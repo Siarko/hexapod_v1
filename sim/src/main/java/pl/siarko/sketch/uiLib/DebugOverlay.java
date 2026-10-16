@@ -19,13 +19,21 @@ public class DebugOverlay {
     private boolean enabled = true;
 
     public void add(Element element){
-        this.debugElements.add(element);
+        // Elements are added every frame - don't collect them when nothing will draw and clear them
+        if(this.isEnabled()){
+            this.debugElements.add(element);
+        }
     }
 
     public void draw(PApplet sketch) {
-        if(!this.isEnabled() || this.debugElements.isEmpty()){return;}
-        if(this.buffer == null){ this.buffer = sketch.createGraphics(sketch.width, sketch.height);}
-        //TODO create graphics działa ale tworzy out of memory error po kilku minutach
+        if(!this.isEnabled() || this.debugElements.isEmpty()){
+            this.flush();
+            return;
+        }
+        // Create the buffer once (or on window resize) - creating it every frame is very slow
+        if(this.buffer == null || this.buffer.width != sketch.width || this.buffer.height != sketch.height){
+            this.buffer = sketch.createGraphics(sketch.width, sketch.height);
+        }
         int indent = 0;
         for (Element e : this.debugElements) {
             this.addDebugLine(new DebugLine(indent, "element", e));
@@ -49,7 +57,6 @@ public class DebugOverlay {
     public void flush(){
         this.debugElements.clear();
         this.debugLines.clear();
-        this.buffer.clear();
     }
 
     public boolean isEnabled() {
@@ -76,6 +83,7 @@ public class DebugOverlay {
     private void drawLines(PApplet sketch) {
         int x, y = 5;
         this.buffer.beginDraw();
+        this.buffer.clear();
         this.buffer.textSize(15);
         this.buffer.textAlign(PConstants.LEFT, PConstants.TOP);
         int textSize = (int) (this.buffer.textAscent()+this.buffer.textDescent());
