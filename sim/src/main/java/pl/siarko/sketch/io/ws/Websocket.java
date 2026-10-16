@@ -25,6 +25,13 @@ public class Websocket implements IConnection {
 
     @Override
     public void connect(ConnectionManager.ConnectionConfig config) {
+        if(config.getTarget() == null){
+            executeEventHandlers(EventType.ERROR, "WebSocket target address not set");
+            return;
+        }
+        if(this.client != null){
+            this.client.close();
+        }
         this.client = new WsClient(config.getTarget());
         this.client.setTcpNoDelay(true);
         this.client.connect();
@@ -37,7 +44,9 @@ public class Websocket implements IConnection {
 
     @Override
     public void close() {
-        this.client.close();
+        if(this.client != null){
+            this.client.close();
+        }
     }
 
     @Override
@@ -47,6 +56,10 @@ public class Websocket implements IConnection {
 
     @Override
     public void sendText(String message) {
+        if(!this.isConnected()){
+            executeEventHandlers(EventType.ERROR, "Could not send data over WebSocket, connection not active");
+            return;
+        }
         this.client.send(message);
     }
 
@@ -78,15 +91,26 @@ public class Websocket implements IConnection {
             if(connectionEventHandlers != null){
                 executeEventHandlers(EventType.MESSAGE, message);
             }
+            JSONObject json;
             try{
-                JSONObject json = JSONObject.parse(message);
-                String type = json.getString("type");
+                json = JSONObject.parse(message);
+            }catch (RuntimeException notJson){
+                // Plain text message - already delivered as MESSAGE above
+                return;
+            }
+            // Handler errors are real bugs - don't swallow them like non-JSON messages
+            try{
+                String type = json.getString("type", null);
                 executeEventHandlers(EventType.MESSAGE_JSON, json);
-                if(!jsonDataHandlers.containsKey(type)){
+                if(type == null || !jsonDataHandlers.containsKey(type)){
                     return;
                 }
                 jsonDataHandlers.get(type).handle(json, null);
-            }catch (RuntimeException ignored){}
+            }catch (RuntimeException e){
+                System.err.println("Failed to handle WebSocket message '" + message + "': " + e);
+                e.printStackTrace();
+                executeEventHandlers(EventType.ERROR, "Failed to handle message: " + e.getMessage());
+            }
         }
 
         @Override

@@ -40,16 +40,18 @@ public class Serial implements SerialPortMessageListener, IConnection {
                         System.out.println("Connected to hexapod on " + port.getSystemPortName());
                     } else {
                         this.activePort = null;
-                        int error = port.getLastErrorCode();
-                        System.out.println("Could not connect to hexapod, ERR:" + error);
+                        String error = "Could not open " + p.getSystemPortName()
+                                + " (error code " + p.getLastErrorCode() + ", location " + p.getLastErrorLocation() + ")";
+                        System.err.println(error);
+                        this.emit(EventType.ERROR, error);
                     }
                 }else{
                     System.out.println("Serial port "+port.getSystemPortName()+" is already open");
                 }
             }
         }
-        if(result && this.eventHandler != null){
-            this.eventHandler.onEvent(EventType.CONNECT, this.activePort.getSystemPortName());
+        if(result){
+            this.emit(EventType.CONNECT, this.activePort.getSystemPortName());
         }
         return result;
     }
@@ -79,11 +81,21 @@ public class Serial implements SerialPortMessageListener, IConnection {
     public void sendText(String data) {
         if (this.activePort != null) {
             byte[] bytes = data.getBytes();
-            this.activePort.writeBytes(bytes, bytes.length);
+            int written = this.activePort.writeBytes(bytes, bytes.length);
+            if (written != bytes.length) {
+                this.emit(EventType.ERROR, "Could not send data to UART: written " + written + " of " + bytes.length + " bytes");
+                return;
+            }
             System.out.println("Sent " + bytes.length + " bytes to " + this.activePort.getSystemPortName());
             System.out.println("Serial: "+data);
-        } else if (this.eventHandler != null){
-            this.eventHandler.onEvent(EventType.ERROR, "Could not send data to UART, connection not active");
+        } else {
+            this.emit(EventType.ERROR, "Could not send data to UART, connection not active");
+        }
+    }
+
+    private void emit(EventType type, Object data){
+        if (this.eventHandler != null) {
+            this.eventHandler.onEvent(type, data);
         }
     }
 
@@ -112,15 +124,18 @@ public class Serial implements SerialPortMessageListener, IConnection {
                 }
             }
             System.out.println("RECV: "+message.toString());
-            this.executeJsonDataHandler(message.toString(), activePort);
-            if(this.eventHandler != null){
-                this.eventHandler.onEvent(EventType.MESSAGE, message.toString());
+            // Runs on jSerialComm's thread - an exception here would silently stop the listener
+            try {
+                this.executeJsonDataHandler(message.toString(), activePort);
+            } catch (RuntimeException e) {
+                System.err.println("Failed to handle serial message '" + message + "': " + e);
+                e.printStackTrace();
+                this.emit(EventType.ERROR, "Invalid message from hexapod: " + e.getMessage());
             }
+            this.emit(EventType.MESSAGE, message.toString());
         }
-        if(serialPortEvent.getEventType() == SerialPort.LISTENING_EVENT_PORT_DISCONNECTED){
-            if(this.eventHandler != null){
-                this.eventHandler.onEvent(EventType.DISCONNECT, this.activePort.getSystemPortName());
-            }
+        if(serialPortEvent.getEventType() == SerialPort.LISTENING_EVENT_PORT_DISCONNECTED && this.activePort != null){
+            this.emit(EventType.DISCONNECT, this.activePort.getSystemPortName());
             this.activePort.removeDataListener();
             this.activePort.closePort();
             this.activePort = null;
@@ -142,7 +157,7 @@ public class Serial implements SerialPortMessageListener, IConnection {
             if(this.jsonDataHandlers.containsKey(type)){
                 this.jsonDataHandlers.get(type).handle(json, port);
             }
-            this.eventHandler.onEvent(EventType.MESSAGE_JSON, json);
+            this.emit(EventType.MESSAGE_JSON, json);
             return true;
         }
         return false;
