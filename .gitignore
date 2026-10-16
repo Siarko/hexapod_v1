@@ -1,11 +1,6 @@
 # Build output
 target/
-out/
 
 # IDE
 .idea/
 *.iml
-
-# Bundled third-party libraries (to be replaced by Maven dependencies)
-processing-3.5.4/
-libs/
