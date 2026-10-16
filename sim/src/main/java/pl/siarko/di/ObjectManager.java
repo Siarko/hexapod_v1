@@ -41,9 +41,8 @@ public class ObjectManager {
         Constructor<?>[] constructors = clazz.getConstructors();
         Constructor<?> constructor = this.determineValidConstructor(constructors);
         if(constructor == null){
-            System.err.println("Could not initialize class "+clazz.getName() + " - no suitable constructor");
-            new Exception().printStackTrace();
-            System.exit(1);
+            throw new DependencyInjectionException("Could not initialize class "+clazz.getName()
+                    + " - no suitable constructor (use a single constructor, @AutoConstructor or a no-arg one)");
         }
         Object object = null;
         Object[] arguments = new Object[constructor.getParameterCount()];
@@ -56,9 +55,11 @@ public class ObjectManager {
 
         try {
             object = constructor.newInstance(arguments);
-        } catch (Exception e) {
-            System.err.println("Error creating object of class "+clazz.getName());
-            e.printStackTrace();
+        } catch (InvocationTargetException e) {
+            // Exception thrown by the constructor itself - report the real cause
+            throw new DependencyInjectionException("Error creating object of class "+clazz.getName(), e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new DependencyInjectionException("Error creating object of class "+clazz.getName(), e);
         }
         registry.put(clazz.getName(), object);
         this.populateFields(clazz, object);
@@ -102,12 +103,13 @@ public class ObjectManager {
 
     private void injectFieldCollection(Field field, Object object) {
         assert field.getType().isAssignableFrom(Collection.class);
-        Type storedType = ((ParameterizedType)field.getAnnotatedType().getType()).getActualTypeArguments()[0];
         /* TODO Implement this*/
+        throw new DependencyInjectionException("@AutoCollectionPopulate is not implemented yet (field "
+                + field.getDeclaringClass().getName() + "." + field.getName() + ")");
 
     }
 
-    private boolean injectFieldInstantiable(Field field, Object target, InstanceType instanceType){
+    private void injectFieldInstantiable(Field field, Object target, InstanceType instanceType){
         Object fieldObject;
         if(instanceType.equals(InstanceType.EXISTING)){
             fieldObject = this.get(field.getType());
@@ -121,11 +123,10 @@ public class ObjectManager {
         try {
             field.setAccessible(true);
             field.set(target, fieldObject);
-            return true;
-        } catch (IllegalAccessException e) {
-            e.printStackTrace();
+        } catch (IllegalAccessException | RuntimeException e) {
+            throw new DependencyInjectionException("Could not inject field "
+                    + field.getDeclaringClass().getName() + "." + field.getName(), e);
         }
-        return true;
     }
 
     private boolean isInstantiable(Class<?> fieldType){
