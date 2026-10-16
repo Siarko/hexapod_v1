@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# PCB fabrication files: keep byte-for-byte
+boards/** -text

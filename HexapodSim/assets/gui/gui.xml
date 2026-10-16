@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gui
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns=""
+        xsi:schemaLocation="http://www.siarko.pl gui.xsd" xmlns:color.Background=""
+>
+    <views>
+        <view>
+            <id>mainView</id>
+            <bounds x="0" y="0" width="20%" height="100%"/>
+            <container type="FlatContainer">
+                <direction>vertical</direction>
+                <id>main</id>
+                <styles>
+                    <TextSize size="15"/>
+                    <color.Text>100,100,100</color.Text>
+                </styles>
+                <children>
+                    <child size="30">
+                        <container type="FlatContainer">
+                            <id>connectContainer</id>
+                            <direction>horizontal</direction>
+                            <children>
+                                <child>
+                                    <element type="Button">
+                                        <id>connectBtn</id>
+                                        <text>Connect</text>
+                                        <styles use="green"/>
+                                    </element>
+                                </child>
+                                <child size="90">
+                                    <element type="DropdownList">
+                                        <id>connectType</id>
+                                        <options>
+                                            <option default="true" value="serial">Serial</option>
+                                            <option value="wifi">WiFi</option>
+                                        </options>
+                                    </element>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="30">
+                        <element type="Input">
+                            <id>ipInput</id>
+                            <active>false</active>
+                            <placeholder>IP Address</placeholder>
+                            <text>192.168.1.132/ws</text>
+                            <styles>
+                                <Margin up="3"/>
+                                <TextAlign horizontal="center"/>
+                            </styles>
+                        </element>
+                    </child>
+                    <child size="30">
+                        <element type="Button">
+                            <id>tokenControl</id>
+                            <active>false</active>
+                            <text>...</text>
+                            <styles>
+                                <Margin up="3"/>
+                                <TextAlign horizontal="center"/>
+                            </styles>
+                        </element>
+                    </child>
+                    <child size="25">
+                        <container type="FlatContainer">
+                            <direction>horizontal</direction>
+                            <styles>
+                                <Margin up="5"/>
+                            </styles>
+                            <children>
+                                <child>
+                                    <element type="Label">
+                                        <text>Show All Leg Limits</text>
+                                    </element>
+                                </child>
+                                <child size="20">
+                                    <element type="Checkbox" id="showLimits"/>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="25">
+                        <container type="FlatContainer">
+                            <direction>horizontal</direction>
+                            <styles>
+                                <Margin bottom="5" up="5"/>
+                            </styles>
+                            <children>
+                                <child size="30%">
+                                    <element type="Label">
+                                        <text>Gait</text>
+                                    </element>
+                                </child>
+                                <child>
+                                    <element type="DropdownList">
+                                        <id>gaitSelect</id>
+                                        <options>
+                                            <option value="MANUAL">Manual</option>
+                                            <option default="1" value="TRIPOD">Tripod</option>
+                                            <option value="QUAD">Quad</option>
+                                        </options>
+                                    </element>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="210">
+                        <container type="FlatContainer">
+                            <id>manualGaitControls</id>
+                            <direction>vertical</direction>
+                            <children>
+                                <child size="150">
+                                    <container type="FlatContainer">
+                                        <id>legCheckboxes</id>
+                                        <direction>vertical</direction>
+                                    </container>
+                                </child>
+                                <child>
+                                    <container type="FlatContainer">
+                                        <direction>vertical</direction>
+                                        <children>
+                                            <child size="20">
+                                                <element type="Slider">
+                                                    <id>sliderX</id>
+                                                    <minValue>-2000</minValue>
+                                                    <maxValue>2000</maxValue>
+                                                </element>
+                                            </child>
+                                            <child size="20">
+                                                <element type="Slider">
+                                                    <id>sliderY</id>
+                                                </element>
+                                            </child>
+                                            <child size="20">
+                                                <element type="Slider">
+                                                    <id>sliderZ</id>
+                                                </element>
+                                            </child>
+                                        </children>
+                                    </container>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="30">
+                        <container type="FlatContainer">
+                            <direction>horizontal</direction>
+                            <id>parableSizeControls</id>
+                            <styles>
+                                <Margin up="5"/>
+                            </styles>
+                            <children>
+                                <child size="70%">
+                                    <element type="Label">
+                                        <text>Parable size</text>
+                                    </element>
+                                </child>
+                                <child size="30%">
+                                    <element type="Input">
+                                        <id>parableSize</id>
+                                        <validator>^[0-9]+$</validator>
+                                        <text>100</text>
+                                    </element>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                </children>
+            </container>
+        </view>
+        <view>
+            <bounds x="100%" y="0" width="205" height="130"/>
+            <container type="FlatContainer">
+                <bounds x="0" y="0" width="100%" height="100%"/>
+                <direction>vertical</direction>
+                <children>
+                    <child size="100">
+                        <container type="FlatContainer">
+                            <direction>horizontal</direction>
+                            <styles>
+                                <color.Background>50, 0, 0</color.Background>
+                            </styles>
+                            <children>
+                                <child size="100">
+                                    <element type="Joystick">
+                                        <id>joyLeft</id>
+                                        <springy>false</springy>
+                                    </element>
+                                </child>
+                                <child>
+                                    <element type="Separator"/>
+                                </child>
+                                <child size="100">
+                                    <element type="Joystick">
+                                        <id>joyRight</id>
+                                        <deadSpace>10</deadSpace>
+                                    </element>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="5">
+                        <element type="Separator"/>
+                    </child>
+                    <child>
+                        <container type="FlatContainer">
+                            <direction>horizontal</direction>
+                            <children>
+                                <child>
+                                    <element type="Button">
+                                        <text>Reset</text>
+                                        <id>resetLeftJoystick</id>
+                                    </element>
+                                </child>
+                                <child size="5">
+                                    <element type="Separator"/>
+                                </child>
+                                <child>
+                                    <element type="Button">
+                                        <text>Reset</text>
+                                        <id>resetRightJoystick</id>
+                                    </element>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                </children>
+            </container>
+
+        </view>
+    </views>
+    <gfx>
+        <class name="@default">
+            <color.Background>100,100,100</color.Background>
+            <color.Background:hover>120,120,120</color.Background:hover>
+        </class>
+        <class name="@FlatContainer">
+            <color.Background>100,100,100,100</color.Background>
+            <color.Background:hover>100,100,100, 100</color.Background:hover>
+        </class>
+        <class name="@Label">
+            <color.Background>100,100,100,100</color.Background>
+            <color.Background:hover>100,100,100, 100</color.Background:hover>
+        </class>
+        <class name="@Input">
+            <color.Background:focus>21, 123, 147</color.Background:focus>
+        </class>
+        <class name="red">
+            <color.Background>100, 10, 0</color.Background>
+            <color.Background:hover>120, 10, 0</color.Background:hover>
+        </class>
+        <class name="green">
+            <color.Background>10, 200, 0</color.Background>
+            <color.Background flavour="inner">10, 90, 0</color.Background>
+            <color.Background:hover>10, 120, 0</color.Background:hover>
+            <color.Background:hover flavour="inner">10, 70, 0</color.Background:hover>
+        </class>
+    </gfx>
+</gui>

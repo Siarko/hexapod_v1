@@ -1,0 +1,131 @@
+package pl.siarko.sketch.ui.configurators;
+
+import pl.siarko.sketch.Config;
+import pl.siarko.sketch.data.TokenManager;
+import pl.siarko.sketch.io.ConnectionManager;
+import pl.siarko.sketch.io.handlers.EventType;
+import pl.siarko.sketch.io.handlers.IConnectionEvent;
+import pl.siarko.sketch.io.ws.Websocket;
+import pl.siarko.sketch.uiLib.GUI;
+import pl.siarko.sketch.uiLib.element.*;
+import processing.core.PVector;
+import processing.data.JSONObject;
+
+import java.net.URISyntaxException;
+
+public class ConnectionControls extends AbstractUiConfigurator{
+
+    GUI gui;
+
+    ConnectionManager connectionManager;
+
+    public ConnectionControls(GUI gui, ConnectionManager connectionManager){
+        this.gui = gui;
+        this.connectionManager = connectionManager;
+    }
+
+    @Override
+    public void configure() {
+        Button connect = (Button) gui.getById("connectBtn");
+        Button tokenControl = (Button) gui.getById("tokenControl");
+        Input ipInput = (Input) gui.getById("ipInput");
+        Joystick joyLeft = (Joystick)gui.getById("joyLeft");
+        Joystick joyRight = (Joystick)gui.getById("joyRight");
+
+        tokenControl.setOnClick(event -> {
+            if(TokenManager.isUserNone()){
+                connectionManager.sendText("{\"type\":\"tokenInfo\"}");
+            }else if(TokenManager.isUserCurrent()){
+                connectionManager.sendText("{\"type\":\"tokenFree\"}");
+            }else{
+                connectionManager.sendText("{\"type\":\"tokenFree\"}");
+            }
+        });
+
+        DropdownList connectionType = (DropdownList) gui.getById("connectType");
+        connectionType.onOptionSelect(event -> {
+            if(((DropdownListOption)event.getInitiator()).getValue().equals(Websocket.CONNECTION_ID)){
+                ipInput.setActive(true);
+            }else{
+                ipInput.setActive(false);
+            }
+        });
+        connect.setOnClick(event -> {
+            if(connectionManager.isConnected()){
+                connectionManager.close();
+                return;
+            }
+            ConnectionManager.ConnectionConfig config = connectionManager.createConfig();
+            if(connectionType.getValue().equals(Websocket.CONNECTION_ID)){
+                try {
+                    config.setTarget("ws://"+ipInput.get());
+                    ipInput.setError(null);
+                } catch (URISyntaxException e) {
+                    ipInput.setError(e.getMessage());
+                    return;
+                }
+            }
+            connectionManager.connect(connectionType.getValue(), config);
+        });
+
+        connectionManager.setConnectHandler((type, data) -> {
+            String message = (String) data;
+            connect.getStyleContainer().addParentStyleClassName("red");
+            connect.setText("Disconnect ("+message+")");
+            ipInput.addFlag(Element.FLAG_DISABLED);
+        });
+        connectionManager.setDisconnectHandler(((type, data) -> {
+            connect.getStyleContainer().removeParentStyleClassName("red");
+            connect.setText("Connect");
+            ipInput.removeFlag(Element.FLAG_DISABLED);
+        }));
+        connectionManager.setMessageHandler(((type, data) -> {
+            String message = (String) data;
+        }));
+
+        Websocket websocketConnection = (Websocket) connectionManager.getConnectionRawObject(Websocket.CONNECTION_ID);
+        websocketConnection.onEvent(new IConnectionEvent() {
+            @Override
+            public void onEvent(EventType type, Object data) {
+                if(type.equals(EventType.CONNECT)){
+                    tokenControl.setActive(true);
+                    websocketConnection.sendText("{\"type\":\"setSelfAdmin\"}");
+                }
+                if(type.equals(EventType.DISCONNECT)){
+                    tokenControl.setActive(false);
+                }
+            }
+        });
+
+        connectionManager.setJsonMessageHandler((object, port) -> {
+            String type = (String) object.get("type");
+            JSONObject data = (JSONObject) object.get("data");
+
+            if(type.equals("tokenInfo")){
+                int tokenState = data.getInt("token");
+                TokenManager.setTokenState(tokenState);
+                if(TokenManager.isUserNone()){
+                    tokenControl.setText("Grab token");
+                }else if(!TokenManager.isUserCurrent()){
+                    tokenControl.setText("Revoke token");
+                }else{
+                    tokenControl.setText("Drop token");
+                }
+            }
+            if(type.equals("adminRetransmission")){
+                String subtype = data.getString("type");
+                JSONObject subData = data.getJSONObject("data");
+                if(subtype.equals("controlUpdate")){
+                    JSONObject left = subData.getJSONObject("joyLeft");
+                    JSONObject right = subData.getJSONObject("joyRight");
+                    joyLeft.setValues(new PVector(left.getInt("x"), left.getInt("y")));
+                    joyRight.setValues(new PVector(right.getInt("x"), right.getInt("y")));
+                    long packetTime = subData.getLong("time");
+                    long milis = System.currentTimeMillis();
+                    System.out.println("Packet time diff: "+(milis-packetTime));
+
+                }
+            }
+        });
+    }
+}

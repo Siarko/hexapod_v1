@@ -1,0 +1,163 @@
+package pl.siarko.sketch.io.serial;
+
+
+import com.fazecast.jSerialComm.SerialPort;
+import com.fazecast.jSerialComm.SerialPortEvent;
+import com.fazecast.jSerialComm.SerialPortMessageListener;
+import pl.siarko.sketch.io.ConnectionManager;
+import pl.siarko.sketch.io.IConnection;
+import pl.siarko.sketch.io.handlers.EventType;
+import pl.siarko.sketch.io.handlers.IConnectionEvent;
+import processing.data.JSONObject;
+
+import java.util.HashMap;
+
+public class Serial implements SerialPortMessageListener, IConnection {
+
+    private final String UART_STRING = "CP2102";
+    public static final String CONNECTION_ID = "serial";
+
+    public SerialPort activePort = null;
+
+    private IConnectionEvent eventHandler = null;
+    private HashMap<String, IJSONDataHandler> jsonDataHandlers = new HashMap<>();
+    private String JsonDataPrefix = null;
+
+    public boolean findAndConnect() {
+        SerialPort[] ports = SerialPort.getCommPorts();
+        boolean result = false;
+        for (SerialPort port : ports) {
+            if (port.getPortDescription().contains(this.UART_STRING)) {
+                System.out.println("Found valid hexapod serial port -> " + port.getSystemPortName());
+                SerialPort p = SerialPort.getCommPort(port.getSystemPortName());
+                if (!p.isOpen()) {
+                    p.setComPortParameters(115200, 8, SerialPort.ONE_STOP_BIT, SerialPort.NO_PARITY);
+                    p.setComPortTimeouts(SerialPort.TIMEOUT_NONBLOCKING, 1000, 1000);
+                    if (p.openPort()) {
+                        this.activePort = p;
+                        result = true;
+                        p.addDataListener(this);
+                        System.out.println("Connected to hexapod on " + port.getSystemPortName());
+                    } else {
+                        this.activePort = null;
+                        int error = port.getLastErrorCode();
+                        System.out.println("Could not connect to hexapod, ERR:" + error);
+                    }
+                }else{
+                    System.out.println("Serial port "+port.getSystemPortName()+" is already open");
+                }
+            }
+        }
+        if(result && this.eventHandler != null){
+            this.eventHandler.onEvent(EventType.CONNECT, this.activePort.getSystemPortName());
+        }
+        return result;
+    }
+
+    public SerialPort getActivePort() {
+        return activePort;
+    }
+
+    public void close() {
+        if (this.activePort != null) {
+            this.activePort.closePort();
+            if(this.eventHandler != null){
+                this.eventHandler.onEvent(EventType.DISCONNECT, this.activePort.getSystemPortName());
+            }
+        }
+    }
+
+    @Override
+    public void onEvent(IConnectionEvent handler) {
+        this.eventHandler = handler;
+    }
+
+    public boolean isConnected(){
+        return (this.activePort != null && this.activePort.isOpen());
+    }
+
+    public void sendText(String data) {
+        if (this.activePort != null) {
+            byte[] bytes = data.getBytes();
+            this.activePort.writeBytes(bytes, bytes.length);
+            System.out.println("Sent " + bytes.length + " bytes to " + this.activePort.getSystemPortName());
+            System.out.println("Serial: "+data);
+        } else if (this.eventHandler != null){
+            this.eventHandler.onEvent(EventType.ERROR, "Could not send data to UART, connection not active");
+        }
+    }
+
+    public byte[] getMessageDelimiter() {
+        return new byte[]{(byte) '\n'};
+    }
+
+    public boolean delimiterIndicatesEndOfMessage() {
+        return true;
+    }
+
+    @Override
+    public int getListeningEvents() {
+        return SerialPort.LISTENING_EVENT_DATA_RECEIVED|SerialPort.LISTENING_EVENT_PORT_DISCONNECTED;
+    }
+
+    @Override
+    public void serialEvent(SerialPortEvent serialPortEvent) {
+        if (serialPortEvent.getEventType() == SerialPort.LISTENING_EVENT_DATA_RECEIVED) {
+            byte[] newData = serialPortEvent.getReceivedData();
+            StringBuilder message = new StringBuilder();
+            for (byte newDatum : newData) {
+                //if not carriage return or new line
+                if (newDatum != 13 && newDatum != 10) {
+                    message.append((char) newDatum);
+                }
+            }
+            System.out.println("RECV: "+message.toString());
+            this.executeJsonDataHandler(message.toString(), activePort);
+            if(this.eventHandler != null){
+                this.eventHandler.onEvent(EventType.MESSAGE, message.toString());
+            }
+        }
+        if(serialPortEvent.getEventType() == SerialPort.LISTENING_EVENT_PORT_DISCONNECTED){
+            if(this.eventHandler != null){
+                this.eventHandler.onEvent(EventType.DISCONNECT, this.activePort.getSystemPortName());
+            }
+            this.activePort.removeDataListener();
+            this.activePort.closePort();
+            this.activePort = null;
+        }
+
+    }
+
+
+    public void onJsonMessage(String messageType, IJSONDataHandler handler){
+        this.jsonDataHandlers.put(messageType, handler);
+    }
+
+    private boolean executeJsonDataHandler(String message, SerialPort port){
+        if(getJsonDataPrefix() == null){return false;}
+        if(getJsonDataPrefix().length() == 0 || message.startsWith(getJsonDataPrefix())){
+            String msg = message.substring(getJsonDataPrefix().length());
+            JSONObject json = JSONObject.parse(msg);
+            String type = json.getString("type");
+            if(this.jsonDataHandlers.containsKey(type)){
+                this.jsonDataHandlers.get(type).handle(json, port);
+            }
+            this.eventHandler.onEvent(EventType.MESSAGE_JSON, json);
+            return true;
+        }
+        return false;
+    }
+
+    public String getJsonDataPrefix() {
+        return JsonDataPrefix;
+    }
+
+    public void setJsonDataPrefix(String jsonDataPrefix) {
+        JsonDataPrefix = jsonDataPrefix;
+    }
+
+    @Override
+    public void connect(ConnectionManager.ConnectionConfig config) {
+        this.findAndConnect();
+    }
+}

@@ -1,0 +1,154 @@
+package pl.siarko.sketch;
+
+import pl.siarko.di.AutoDependency;
+import pl.siarko.di.ObjectManager;
+import pl.siarko.sketch.io.ConnectionManager;
+import pl.siarko.sketch.io.Gamepad;
+import pl.siarko.sketch.io.KeyEventManager;
+import pl.siarko.sketch.io.MouseEventManager;
+import pl.siarko.sketch.io.serial.Serial;
+import pl.siarko.sketch.io.ws.Websocket;
+import pl.siarko.sketch.kinematics.HexModel;
+import pl.siarko.sketch.kinematics.gait.*;
+import pl.siarko.sketch.render.RenderQueue;
+import pl.siarko.sketch.ui.UiConfiguratorManager;
+import pl.siarko.sketch.ui.configurators.MovementControls;
+import pl.siarko.sketch.ui.PlaneSelectionManager;
+import pl.siarko.sketch.uiLib.GUI;
+import pl.siarko.sketch.uiLib.element.*;
+import pl.siarko.sketch.util.Camera;
+import processing.core.PApplet;
+import processing.core.PVector;
+import pl.siarko.sketch.models.Environment;
+
+import java.io.File;
+
+public class Hex extends PApplet {
+
+    public static final float RUMBLE_OFF = 0.500009f;
+
+    public static final ObjectManager objectManager = ObjectManager.getInstance();
+
+    @AutoDependency
+    GaitController gaitController;
+
+    @AutoDependency
+    Environment environment;
+
+    @AutoDependency
+    HexModel hexModel;
+
+    @AutoDependency
+    Serial serialConnection;
+    @AutoDependency
+    Websocket websocketConnection;
+
+    @AutoDependency
+    Camera camera;
+
+    @AutoDependency
+    ConnectionManager connectionManager;
+
+    @AutoDependency
+    Gamepad gamepad;
+
+    @AutoDependency
+    PlaneSelectionManager planeSelectionManager;
+
+    @AutoDependency
+    RenderQueue renderQueue;
+
+    @AutoDependency
+    MovementController movementController;
+
+    @AutoDependency
+    MouseEventManager mouseEventManager;
+    @AutoDependency
+    KeyEventManager keyEventManager;
+    @AutoDependency
+    UiConfiguratorManager uiConfiguratorManager;
+    @AutoDependency
+    MovementControls uiMovementControls;
+
+    GUI gui;
+
+    public Hex(){
+        gui = GUI.loadFromFile(this, new File("assets/gui/gui.xml"));
+
+        objectManager.bindObject(PApplet.class, this);
+        objectManager.bindObject(GUI.class, gui);
+    }
+
+    public void settings(){
+        size(1200, 800, P3D);
+        smooth(5);
+
+        gaitController.registerGait(TripodGait.class);
+        gaitController.registerGait(QuadGait.class);
+        gaitController.registerGait(ManualControlGait.class);
+        gaitController.setActiveGait(GaitController.GAIT_ID.TRIPOD);
+
+        serialConnection.setJsonDataPrefix(Config.JSON_DATA_PREFIX);
+        this.connectionManager.addConnectionMethod(Serial.CONNECTION_ID,serialConnection);
+        this.connectionManager.addConnectionMethod(Websocket.CONNECTION_ID,websocketConnection);
+
+        mouseEventManager.addHandler(gui);
+        mouseEventManager.addHandler(planeSelectionManager);
+        mouseEventManager.addHandler(camera);
+        keyEventManager.addHandler(gui);
+        keyEventManager.addHandler(planeSelectionManager);
+
+    }
+
+    @Override
+    public void setup() {
+        camera.initialize();
+
+        hexModel.loadModels();
+        movementController.loadModels();
+
+        camera.setPitch(PApplet.radians(30));
+        camera.setYaw(PApplet.radians(45));
+        camera.translate(0,0,300);
+
+        objectManager.bindObject(Camera.class, camera);
+
+        this.renderQueue.addJob(this.hexModel);
+        this.renderQueue.addJob(planeSelectionManager);
+
+        this.uiConfiguratorManager.configure();
+
+        lights();
+    }
+
+    public void draw(){
+
+        translate(camera.getTranslation().x,camera.getTranslation().y, camera.getTranslation().z);
+        camera.update();
+        rotateX(radians(-90));
+        this.environment.render(this);
+
+        gamepad.checkEvents();
+        uiMovementControls.updateGamePadCamera(camera);
+
+        Joystick joyLeft = (Joystick)gui.getById("joyLeft");
+        Joystick joyRight = (Joystick)gui.getById("joyRight");
+
+        hexModel.setMoveDirection(new PVector(
+                -joyLeft.getValueX(),
+                joyLeft.getValueY(),
+                joyRight.getValueY()
+        ));
+
+        hexModel.updatePosition();
+        this.renderQueue.dispatch();
+        gui.draw();
+    }
+
+    @Override
+    public void stop() {
+        serialConnection.close();
+        super.stop();
+    }
+
+}
