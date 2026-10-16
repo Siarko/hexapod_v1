@@ -18,7 +18,7 @@ import processing.event.MouseEvent;
 
 import java.awt.*;
 
-import static controlP5.ControlP5Constants.PI;
+import static processing.core.PConstants.PI;
 import static pl.siarko.sketch.Config.*;
 import static processing.core.PConstants.OPEN;
 

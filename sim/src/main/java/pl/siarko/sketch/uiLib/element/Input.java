@@ -10,6 +10,7 @@ import pl.siarko.sketch.uiLib.style.color.Text;
 import pl.siarko.sketch.uiLib.style.container.Selector;
 import pl.siarko.sketch.util.AABBInt;
 import processing.core.PApplet;
+import processing.core.PConstants;
 import processing.core.PVector;
 import processing.event.KeyEvent;
 import processing.event.MouseEvent;
@@ -145,7 +146,7 @@ public class Input extends Label implements IKeyEventHandler {
     @Override
     public boolean handleKeyEvent(KeyEvent event) {
         if(event.getAction() != KeyEvent.PRESS){return false;}
-        if(((com.jogamp.newt.event.KeyEvent) event.getNative()).isPrintableKey() && event.getKeyCode() != 8){
+        if(event.getKey() != PConstants.CODED && !Character.isISOControl(event.getKey())){
             this.addChars(String.valueOf(event.getKey()));
         }else{
             if(event.getKeyCode() == 8){

@@ -1,7 +1,6 @@
 package pl.siarko;
 
 import pl.siarko.di.ObjectManager;
-import pl.siarko.iktests.IkTest;
 import processing.core.PApplet;
 import pl.siarko.sketch.Hex;
 

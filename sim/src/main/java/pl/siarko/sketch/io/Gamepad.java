@@ -1,6 +1,5 @@
 package pl.siarko.sketch.io;
 
-import de.ralleytn.plugins.jinput.xinput.XInputEnvironmentPlugin;
 import net.java.games.input.*;
 
 import java.util.HashMap;
@@ -16,12 +15,8 @@ public class Gamepad {
     private boolean initialized = false;
 
     public void initialize() {
-        ControllerEnvironment env = new XInputEnvironmentPlugin();
-
-        if (!env.isSupported()) {
-            env = ControllerEnvironment.getDefaultEnvironment();
-        }
-        Controller[] controllers = env.getControllers();
+        JInputNatives.prepare();
+        Controller[] controllers = ControllerEnvironment.getDefaultEnvironment().getControllers();
         for (Controller c : controllers) {
             if (c.getType().equals(Controller.Type.GAMEPAD)) {
                 gamepad = c;
