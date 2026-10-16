@@ -8,6 +8,9 @@ import java.awt.*;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 
@@ -26,7 +29,7 @@ public class STL {
         ArrayDeque<PVector> vertices = this.loadASCII(new String(data, StandardCharsets.US_ASCII).split("\\R"));
 
         if(vertices.size() == 0){
-            vertices = this.loadBinary(new DataInputStream(new ByteArrayInputStream(data)));
+            vertices = this.loadBinary(filename, data);
             println(filename, " loaded as a binary file");
         }else{
             println(filename, " loaded as ASCII file");
@@ -35,7 +38,6 @@ public class STL {
         shape = sketch.createShape();
         shape.beginShape(PApplet.TRIANGLES);
         shape.noStroke();
-        assert vertices != null;
         for (PVector vertex : vertices) {
             float x, y, z;
             x = vertex.x-minCoords.x;
@@ -53,8 +55,17 @@ public class STL {
         return this.shape;
     }
 
-    private ArrayDeque<PVector> loadBinary(DataInputStream input){
-        try {
+    private ArrayDeque<PVector> loadBinary(String filename, byte[] data){
+        // Binary STL: 80 byte header, 4 byte triangle count, 50 bytes per triangle
+        if(data.length < 84){
+            throw new IllegalArgumentException(filename + " is neither ASCII STL nor binary STL (too short)");
+        }
+        long triangles = Integer.toUnsignedLong(ByteBuffer.wrap(data, 80, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+        if(data.length < 84 + triangles * 50){
+            throw new IllegalArgumentException(filename + " is truncated: header declares " + triangles
+                    + " triangles but file has only " + data.length + " bytes");
+        }
+        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(data))) {
             ArrayDeque<PVector> output = new ArrayDeque<>();
             int vertices;
             byte[] header = new byte[80];
@@ -84,12 +95,11 @@ public class STL {
                 }
                 input.read(attribute); //ignore attribute
             }
-            input.close();
             return output;
         } catch (IOException e) {
-            System.out.println("IOException : " + e);
+            // Can't really happen when reading from memory
+            throw new UncheckedIOException("Failed to parse binary STL " + filename, e);
         }
-        return null;
     }
 
     private ArrayDeque<PVector> loadASCII(String[] lines){
