@@ -1,5 +1,6 @@
 package pl.siarko.sketch.uiLib.serialization.xmlConverters.container;
 
+import com.thoughtworks.xstream.converters.ConversionException;
 import com.thoughtworks.xstream.converters.Converter;
 import com.thoughtworks.xstream.converters.MarshallingContext;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
@@ -26,7 +27,7 @@ public class ContainerConverter implements Converter {
             container = (Container) context.convertAnother(container, clazz);
             container.getStyleContainer().mergeStyleContainer(styleContainer);
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new ConversionException("Could not create GUI container of type " + type, e);
         }
         return container;
     }

@@ -457,9 +457,9 @@ public abstract class Element extends AbstractTreeElement {
             }
             return c;
         } catch (CloneNotSupportedException e) {
-            e.printStackTrace();
+            // Element (and AbstractTreeElement) don't implement Cloneable yet
+            throw new UnsupportedOperationException("Cloning GUI elements is not supported yet", e);
         }
-        return null;
     }
 
     /**

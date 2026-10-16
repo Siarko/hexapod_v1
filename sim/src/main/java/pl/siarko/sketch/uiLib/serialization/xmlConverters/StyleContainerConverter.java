@@ -1,5 +1,6 @@
 package pl.siarko.sketch.uiLib.serialization.xmlConverters;
 
+import com.thoughtworks.xstream.converters.ConversionException;
 import com.thoughtworks.xstream.converters.Converter;
 import com.thoughtworks.xstream.converters.MarshallingContext;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
@@ -72,10 +73,11 @@ public class StyleContainerConverter implements Converter {
             }
         }
         catch (ClassNotFoundException e){
+            // Unknown style tag - skip it, the rest of the GUI can still load
             System.err.println("Unable to load GfxStyle child class for "+styleType+" : "+value);
         }
         catch (Exception e) {
-            e.printStackTrace();
+            throw new ConversionException("Could not create GUI style " + styleType, e);
         }
 
         return style;

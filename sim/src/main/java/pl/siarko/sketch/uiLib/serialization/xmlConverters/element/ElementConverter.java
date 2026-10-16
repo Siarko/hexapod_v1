@@ -1,5 +1,6 @@
 package pl.siarko.sketch.uiLib.serialization.xmlConverters.element;
 
+import com.thoughtworks.xstream.converters.ConversionException;
 import com.thoughtworks.xstream.converters.Converter;
 import com.thoughtworks.xstream.converters.MarshallingContext;
 import com.thoughtworks.xstream.converters.UnmarshallingContext;
@@ -38,7 +39,8 @@ public class ElementConverter implements Converter {
                 this.reflectionHelper.callMethod(element, "set", value);
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new ConversionException("Could not create GUI element of type " + typeName
+                    + (id != null ? " (id=" + id + ")" : ""), e);
         }
         return element;
     }

@@ -179,9 +179,9 @@ public class StyleContainer {
         GfxStyle gfxStyle;
         try {
             gfxStyle = (GfxStyle) type.getConstructor().newInstance();
-        } catch (Exception e) {
-            e.printStackTrace();
-            return null;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not create default style " + type.getName()
+                    + " - GfxStyle classes need a public no-arg constructor", e);
         }
         return new Style(gfxStyle).setDefault(true);
     }
@@ -191,9 +191,9 @@ public class StyleContainer {
             gfxStyle = template.getClass().getConstructor().newInstance();
             gfxStyle.setFlavour(template.getFlavour());
             gfxStyle.setModifiers(template.getModifiers());
-        } catch (Exception e) {
-            e.printStackTrace();
-            System.exit(1);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not create default style " + template.getClass().getName()
+                    + " - GfxStyle classes need a public no-arg constructor", e);
         }
         Style p = new Style(gfxStyle);
         p.setDefault(true);

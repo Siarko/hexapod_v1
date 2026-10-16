@@ -3,6 +3,7 @@ package pl.siarko.sketch.util;
 import pl.siarko.sketch.uiLib.style.TextAlign;
 import pl.siarko.sketch.uiLib.serialization.xmlConverters.propertyParser.IPropertyFieldParser;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 
@@ -71,7 +72,7 @@ public class Reflection {
                     params[i] = v.charAt(0);
                 }
                 if (type.getName().equals("byte")) {
-                    params[i] = v.charAt(0);
+                    params[i] = Byte.parseByte(v);
                 }
                 if (type.getName().equals("long")) {
                     params[i] = Long.parseLong(v);
@@ -84,8 +85,12 @@ public class Reflection {
                 }
             }
             method.invoke(object, params);
+        }catch (InvocationTargetException e){
+            // The called method itself failed - report its exception, not the reflection wrapper
+            System.err.println("Exception for GUI method call: " + method + " " + e.getCause());
+            e.getCause().printStackTrace();
         }catch (Exception e){
-            System.err.println("Exception for GUI method call: " + method+" "+ e.getMessage());
+            System.err.println("Exception for GUI method call: " + method + " " + e);
         }
     }
 }
