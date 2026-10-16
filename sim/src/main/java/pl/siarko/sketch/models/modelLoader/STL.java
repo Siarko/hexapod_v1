@@ -5,9 +5,10 @@ import processing.core.PShape;
 import processing.core.PVector;
 
 import java.awt.*;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
-import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 
 import static processing.core.PApplet.*;
@@ -18,21 +19,15 @@ public class STL {
     PVector bb = new PVector();
     PVector minCoords = new PVector();
 
-    public STL(PApplet sketch, String filename) {
-        this(sketch, filename, new Color(255,255,255));
+    public STL(PApplet sketch, String filename, byte[] data) {
+        this(sketch, filename, data, new Color(255,255,255));
     }
-    public STL(PApplet sketch, String filename, Color color) {
-        ArrayDeque<PVector> vertices = this.loadASCII(sketch.loadStrings(filename));
+    public STL(PApplet sketch, String filename, byte[] data, Color color) {
+        ArrayDeque<PVector> vertices = this.loadASCII(new String(data, StandardCharsets.US_ASCII).split("\\R"));
 
         if(vertices.size() == 0){
-            try {
-                FileInputStream fis = new FileInputStream(sketch.sketchPath(filename));
-                vertices = this.loadBinary(new DataInputStream(fis));
-                println(filename, " loaded as a binary file");
-            } catch (IOException e) {
-                System.out.println("IOException : " + e);
-            }
-
+            vertices = this.loadBinary(new DataInputStream(new ByteArrayInputStream(data)));
+            println(filename, " loaded as a binary file");
         }else{
             println(filename, " loaded as ASCII file");
         }

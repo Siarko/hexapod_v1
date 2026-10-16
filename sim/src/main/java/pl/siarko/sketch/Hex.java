@@ -21,7 +21,6 @@ import processing.core.PApplet;
 import processing.core.PVector;
 import pl.siarko.sketch.models.Environment;
 
-import java.io.File;
 
 public class Hex extends PApplet {
 
@@ -73,7 +72,7 @@ public class Hex extends PApplet {
     GUI gui;
 
     public Hex(){
-        gui = GUI.loadFromFile(this, new File("assets/gui/gui.xml"));
+        gui = GUI.loadFromUrl(this, Hex.class.getResource("/assets/gui/gui.xml"));
 
         objectManager.bindObject(PApplet.class, this);
         objectManager.bindObject(GUI.class, gui);

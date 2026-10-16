@@ -16,7 +16,7 @@ import processing.core.PApplet;
 import processing.event.KeyEvent;
 import processing.event.MouseEvent;
 
-import java.io.File;
+import java.net.URL;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 
@@ -185,9 +185,9 @@ public class GUI implements IMouseEventHandler, IKeyEventHandler {
         GUI.xmlSerializationHandlers.add(handler);
     }
 
-    private static GUI loadGuiFromFile(PApplet sketch, File xmlFile){
-        if(!xmlFile.exists()){
-            System.err.println("GUI xml file not found: "+xmlFile.getAbsolutePath());
+    private static GUI loadGuiFromUrl(PApplet sketch, URL xmlUrl){
+        if(xmlUrl == null){
+            throw new IllegalArgumentException("GUI xml file not found");
         }
         XStream xstream = new XStream(new PureJavaReflectionProvider());
         xstream.allowTypesByWildcard(new String[]{"pl.siarko.**"});
@@ -196,21 +196,21 @@ public class GUI implements IMouseEventHandler, IKeyEventHandler {
         for (IGuiXmlSerialization handler : GUI.xmlSerializationHandlers) {
             handler.handle(xstream);
         }
-        GUI gui = (GUI) xstream.fromXML(xmlFile);
+        GUI gui = (GUI) xstream.fromXML(xmlUrl);
         for (View v : gui.views) {
             v.setContainer(v.getContainer());
         }
         return gui;
     }
 
-    public static GUI loadFromFile(PApplet sketch, File xmlFile){
+    public static GUI loadFromUrl(PApplet sketch, URL xmlUrl){
         GUI gui = GUI.getInstance(sketch);
-        gui.loadFromFile(xmlFile);
+        gui.loadFromUrl(xmlUrl);
         return gui;
     }
 
-    public void loadFromFile(File xmlFile){
-        GUI gui = GUI.loadGuiFromFile(this.sketch, xmlFile);
+    public void loadFromUrl(URL xmlUrl){
+        GUI gui = GUI.loadGuiFromUrl(this.sketch, xmlUrl);
         this.views = gui.views;
         this.gfxClasses = gui.gfxClasses;
     }
