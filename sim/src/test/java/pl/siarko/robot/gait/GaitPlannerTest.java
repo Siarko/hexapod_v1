@@ -12,47 +12,78 @@ class GaitPlannerTest {
 
     private static final float HEIGHT = 50;
     private static final float DT = 0.02f;
+    private static final float SPEED = 40;
 
     private GaitPlanner planner;
+    /** Stance foot positions seen in the previous tick - feet must not slide */
+    private float[][] lastStanceFoot;
+    private float minMargin;
+    private int lifts;
 
     @BeforeEach
     void setUp() {
         planner = new GaitPlanner();
         planner.reset(HEIGHT);
+        lastStanceFoot = new float[planner.getLegCount()][];
+        minMargin = Float.POSITIVE_INFINITY;
+        lifts = 0;
     }
 
-    private void assertAllFeetReachable() {
+    /** One tick plus all invariants that must hold at any time */
+    private void step(float vx, float vy, float vz, float yawRate) {
+        GaitPlanner.Phase[] before = new GaitPlanner.Phase[planner.getLegCount()];
+        for (int i = 0; i < before.length; i++) {
+            before[i] = planner.getPhase(i);
+        }
+        planner.tick(DT, vx, vy, vz, yawRate);
+
         JointAngles angles = new JointAngles();
+        int stance = 0;
         for (int i = 0; i < planner.getLegCount(); i++) {
             float[] f = planner.getFootInLegFrame(i);
             assertTrue(LegKinematics.DEFAULT.isReachable(RobotGeometry.LEGS[i], f[0], f[1], f[2], angles),
-                    "leg " + i + " unreachable at " + f[0] + "," + f[1] + "," + f[2]);
+                    "leg " + i + " (" + planner.getPhase(i) + ") unreachable at " + f[0] + "," + f[1] + "," + f[2]);
+            if (planner.getPhase(i) == GaitPlanner.Phase.STANCE) {
+                stance++;
+                float[] w = planner.getFootWorld(i);
+                assertEquals(0, w[2], 1e-3f, "stance foot " + i + " above the floor");
+                if (before[i] == GaitPlanner.Phase.STANCE && lastStanceFoot[i] != null) {
+                    assertArrayEquals(lastStanceFoot[i], w, 1e-3f, "stance foot " + i + " slid");
+                }
+                lastStanceFoot[i] = w.clone();
+            } else {
+                if (before[i] == GaitPlanner.Phase.STANCE) {
+                    lifts++;
+                }
+                lastStanceFoot[i] = null;
+            }
         }
+        assertTrue(stance >= 3, "only " + stance + " feet on the ground");
+        assertTrue(planner.getStabilityMargin() > 0, "centre of mass outside support polygon: " + planner.getStabilityMargin());
+        minMargin = Math.min(minMargin, planner.getStabilityMargin());
     }
 
-    private float[][] copyFeetWorld() {
-        float[][] copy = new float[planner.getLegCount()][];
-        for (int i = 0; i < copy.length; i++) {
-            copy[i] = planner.getFootWorld(i).clone();
+    private void run(float seconds, float vx, float vy, float vz, float yawRate) {
+        for (int t = 0; t < Math.round(seconds / DT); t++) {
+            step(vx, vy, vz, yawRate);
         }
-        return copy;
     }
 
     @Test
     void resetStandsOnTheFloorWithAllFeetReachable() {
+        step(0, 0, 0, 0);
         for (int i = 0; i < planner.getLegCount(); i++) {
-            assertEquals(0, planner.getFootWorld(i)[2], 1e-3f, "foot " + i + " not on the floor");
+            assertEquals(GaitPlanner.Phase.STANCE, planner.getPhase(i));
             assertEquals(-HEIGHT, planner.getFootInLegFrame(i)[2], 1e-3f);
         }
-        assertAllFeetReachable();
+        assertTrue(planner.getStabilityMargin() > 20);
     }
 
     @Test
-    void noCommandKeepsPose() {
-        planner.tick(DT, 0, 0, 0);
+    void standingStillNeverLiftsALeg() {
+        run(3, 0, 0, 0, 0);
+        assertEquals(0, lifts);
         assertEquals(0, planner.getPose().x);
-        assertEquals(0, planner.getPose().y);
-        assertEquals(1, planner.getSpeedScale());
     }
 
     @Test
@@ -64,46 +95,81 @@ class GaitPlannerTest {
     }
 
     @Test
-    void feetStayFixedOnTheGroundWhileBodyMoves() {
-        float[][] before = copyFeetWorld();
-        for (int t = 0; t < 20; t++) {
-            planner.tick(DT, 15, 5, 0.1f);
-        }
-        assertNotEquals(0, planner.getPose().x);
-        for (int i = 0; i < before.length; i++) {
-            assertArrayEquals(before[i], planner.getFootWorld(i), "foot " + i + " moved");
-        }
-    }
-
-    @Test
-    void stanceFeetMoveOppositeToBodyInLegFrame() {
-        float before = planner.getFootInLegFrame(4)[0];
-        // Leg 4 sits on +X and its frame is not rotated: body moving +X brings the foot closer
-        planner.tick(0.1f, 20, 0, 0);
-        assertEquals(before - 2, planner.getFootInLegFrame(4)[0], 1e-3f);
-    }
-
-    @Test
-    void bodyStopsAtRangeOfMotionInsteadOfBreakingIt() {
-        for (int t = 0; t < 1000; t++) {
-            planner.tick(DT, 40, 0, 0);
-            assertAllFeetReachable();
-        }
-        assertEquals(0, planner.getSpeedScale(), 0.01f);
+    void walksStraightForward() {
+        run(10, SPEED, 0, 0, 0);
         float x = planner.getPose().x;
-        assertTrue(x > 5 && x < RobotGeometry.MAX_LEG_LENGTH, "body travelled " + x + " mm");
-        // and it can still go back
-        planner.tick(DT, -40, 0, 0);
-        assertEquals(1, planner.getSpeedScale());
+        // at least 75% of the commanded speed on average
+        assertTrue(x > 0.75f * SPEED * 10, "walked only " + x + " mm in 10 s");
+        assertEquals(0, planner.getPose().y, 1);
+        assertTrue(lifts >= 12, "only " + lifts + " steps");
     }
 
     @Test
-    void rotationIsLimitedTheSameWay() {
-        for (int t = 0; t < 1000; t++) {
-            planner.tick(DT, 0, 0, 0.5f);
-            assertAllFeetReachable();
+    void walksSideways() {
+        run(10, 0, SPEED, 0, 0);
+        assertTrue(planner.getPose().y > 0.75f * SPEED * 10, "walked only " + planner.getPose().y + " mm");
+    }
+
+    @Test
+    void walksDiagonallyBackwards() {
+        run(10, -SPEED * 0.7f, -SPEED * 0.7f, 0, 0);
+        float distance = (float) Math.hypot(planner.getPose().x, planner.getPose().y);
+        assertTrue(distance > 0.75f * SPEED * 10, "walked only " + distance + " mm");
+    }
+
+    @Test
+    void turnsInPlace() {
+        run(15, 0, 0, 0, 0.6f);
+        assertTrue(planner.getPose().yaw > 2 * Math.PI, "turned only " + Math.toDegrees(planner.getPose().yaw) + " deg");
+        assertEquals(0, Math.hypot(planner.getPose().x, planner.getPose().y), 1);
+    }
+
+    @Test
+    void walksInACircle() {
+        run(15, SPEED, 0, 0, 0.3f);
+        assertTrue(planner.getPose().yaw > Math.PI, "turned only " + Math.toDegrees(planner.getPose().yaw) + " deg");
+    }
+
+    @Test
+    void changesDirectionMidWalk() {
+        run(3, SPEED, 0, 0, 0);
+        run(3, 0, -SPEED, 0, 0);
+        run(3, -SPEED, SPEED, 0, 0.4f);
+        run(3, SPEED, 0, 0, -0.6f);
+        assertTrue(minMargin >= planner.getMinStabilityMargin() * 0.5f, "stability margin dropped to " + minMargin);
+    }
+
+    @Test
+    void stopsCleanlyWhenCommandReleased() {
+        run(2, SPEED, 0, 0, 0);
+        int liftsBefore = lifts;
+        run(1, 0, 0, 0, 0);
+        float x = planner.getPose().x;
+        // legs in the air land, nothing new is lifted, body does not drift
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            assertEquals(GaitPlanner.Phase.STANCE, planner.getPhase(i));
         }
-        assertEquals(0, planner.getSpeedScale(), 0.01f);
-        assertTrue(planner.getPose().yaw > 0.05f);
+        assertEquals(liftsBefore, lifts);
+        run(1, 0, 0, 0, 0);
+        assertEquals(x, planner.getPose().x);
+    }
+
+    @Test
+    void bodyHeightChangesWithinReach() {
+        run(1, 0, 0, 20, 0);
+        assertEquals(HEIGHT + 20, planner.getPose().z, 0.5f);
+        // far beyond what the legs can do - stops at the limit instead of breaking it
+        run(20, 0, 0, 20, 0);
+        float top = planner.getPose().z;
+        assertTrue(top > HEIGHT + 20 && top < RobotGeometry.FEMUR_LENGTH + RobotGeometry.TIBIA_LENGTH, "height " + top);
+        run(20, 0, 0, -20, 0);
+        assertTrue(planner.getPose().z < HEIGHT, "height " + planner.getPose().z);
+    }
+
+    @Test
+    void walksAfterChangingHeight() {
+        run(1, 0, 0, -15, 0);
+        run(5, SPEED, 0, 0, 0);
+        assertTrue(planner.getPose().x > 0.6f * SPEED * 5, "walked only " + planner.getPose().x + " mm");
     }
 }
