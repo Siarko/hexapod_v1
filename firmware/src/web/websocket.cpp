@@ -1,0 +1,181 @@
+#include "websocket.h"
+#include <ESPAsyncWebServer.h>
+#include <ArduinoJson-v6.19.4.h>
+#include <util/GString.h>
+#include <algorithm>
+#include <functional>
+
+#include "dataPacketTypes/TokenInfoPacket.h"
+#include "dataPacketTypes/ControllUpdatePacket.h"
+#include "dataPacketTypes/AdminRetransmissionPacket.h"
+
+std::vector<uint32_t> Websocket::adminClientIds;
+AsyncWebSocket* Websocket::wsServer = nullptr;
+std::vector<AbstractDataPacket*> Websocket::packetPool;
+std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
+
+AsyncWebSocket* Websocket::getServer(){
+    return Websocket::wsServer;
+}
+
+/* CLIENT TYPES (ADMIN/NORMAL) */
+void Websocket::setClientType(uint32_t clientId, bool type){
+    auto iterator = std::find(Websocket::adminClientIds.begin(), Websocket::adminClientIds.end(), clientId);
+    if(iterator != Websocket::adminClientIds.end()){
+        if(!type){
+            Websocket::adminClientIds.erase(iterator);
+        }
+    }else{
+        Websocket::adminClientIds.push_back(clientId);
+    }
+    
+}
+bool Websocket::getClientType(uint32_t clientId){
+    return std::find(Websocket::adminClientIds.begin(), Websocket::adminClientIds.end(), clientId) != Websocket::adminClientIds.end();
+}
+void Websocket::freeClient(uint32_t clientId){
+    Websocket::setClientType(clientId, false);
+}
+
+/* PACKET CODE */
+AbstractDataPacket* Websocket::getPacketById(String packetId){
+    for(int i = 0; i < Websocket::packetPool.size(); i++){
+        if(Websocket::packetPool[i]->getID().equals(packetId)){
+            return Websocket::packetPool[i];
+        }
+    }
+    return nullptr;
+}
+void Websocket::send(AsyncWebSocketClient *client, AbstractDataPacket* packet){
+    client->text(packet->createJson());
+}
+void Websocket::send(AbstractDataPacket* packet){
+    Websocket::getServer()->textAll(packet->createJson());
+}
+void Websocket::passPacketToAdmin(AbstractDataPacket* dataPacket){
+    AdminRetransmissionPacket* retransmissionPacket = (AdminRetransmissionPacket*)Websocket::getPacketById(AdminRetransmissionPacket::ID);
+    retransmissionPacket->encapsulate(dataPacket);
+    for(uint32_t adminclientId: Websocket::adminClientIds){
+        AsyncWebSocketClient* client = Websocket::getServer()->client(adminclientId);
+        if(client != nullptr){
+            Websocket::send(client, retransmissionPacket);
+        }
+    }
+}
+void Websocket::addPacketHandler(String packetType, void(*_handler)(AbstractDataPacket*) ){
+    Websocket::packetHandlers[packetType] = _handler;
+}
+void Websocket::executePacketHandler(String packetType, AbstractDataPacket* packet){
+    auto it = Websocket::packetHandlers.find(packetType);
+    if(it != Websocket::packetHandlers.end()){
+        it->second(packet);
+    }
+}
+
+AsyncWebSocket* Websocket::init(){
+    Websocket::wsServer = new AsyncWebSocket("/ws");
+    Websocket::wsServer->onEvent(Websocket::handleEvent);
+
+    Websocket::packetPool.push_back(new TokenInfoPacket());
+    Websocket::packetPool.push_back(new ControllUpdatePacket());
+    Websocket::packetPool.push_back(new AdminRetransmissionPacket());
+    
+    return Websocket::wsServer;
+}
+
+void Websocket::handleEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len){
+    if(type == WS_EVT_CONNECT){
+        Websocket::onConnect(server, client);
+    }else if(type == WS_EVT_DISCONNECT){
+        Websocket::onDisconnect(server, client);
+    }else if(type == WS_EVT_DATA){
+         AwsFrameInfo *info = (AwsFrameInfo*)arg;
+        if (info->final && info->index == 0 && info->len == len && info->opcode == WS_TEXT) {
+            data[len] = 0;
+            Websocket::onMessage(server, client, data);
+        }
+    }else if(type == WS_EVT_ERROR){
+        Websocket::onError(server, client, data);
+    }
+}
+
+void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
+    Serial.printf("WEB -> WebSocket client #%u connected from %s\n", client->id(), client->remoteIP().toString().c_str());
+    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
+    tokenPacket->setRequestingClient(client->id());
+    if(server->count() == 1){
+        tokenPacket->setToken(client->id());
+    }
+    Websocket::send(client, tokenPacket);
+}
+
+void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
+    Serial.printf("WEB -> WebSocket client #%u disconnected\n", client->id());
+    Websocket::freeClient(client->id());
+    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
+    tokenPacket->setRequestingClient(client->id());
+    if(tokenPacket->isAuthorized()){
+        tokenPacket->freeToken();
+        Websocket::send(tokenPacket);
+    }
+}
+void Websocket::onError(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){}
+void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){
+    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
+    tokenPacket->setRequestingClient(client->id());
+    bool isAdmin = Websocket::getClientType(client->id());
+    //no one is authorized - grant perms to first user that sends packets 
+    if(tokenPacket->isFree()){
+        tokenPacket->setToken(client->id()+1);
+        Websocket::send(tokenPacket);
+        tokenPacket->setToken(client->id());
+        Websocket::send(client, tokenPacket);
+        Serial.printf("Usage token granted to %s\n", client->remoteIP().toString().c_str());
+    }
+
+
+    StaticJsonDocument<JSON_OBJECT_SIZE(40)> doc;
+    DeserializationError err = deserializeJson(doc, (char*)data);
+    if(err){
+        Serial.printf("JSON Deserialization error: %s\n", err.c_str());
+        return;
+    }
+    //self authorization - for admin
+    if(doc["type"] == "setSelfAdmin"){
+        Websocket::setClientType(client->id(), true);
+        return;
+    }
+    //client is authorized and is dumping token
+    if((tokenPacket->isAuthorized() || isAdmin) && doc["type"] == "tokenFree"){
+        tokenPacket->freeToken();
+        Websocket::send(tokenPacket);
+        return;
+    }
+    //client not authorized and not admin - ignore packet
+    if(!tokenPacket->isAuthorized() && !Websocket::getClientType(client->id())){
+        return;
+    }
+
+    String requestType((const char*)doc["type"]);
+    AbstractDataPacket* packet = Websocket::getPacketById(requestType);
+    if(packet != nullptr){
+        if(doc.containsKey("data")){
+            JsonVariant variant = doc["data"];
+            packet->deserialize(variant);
+            Websocket::executePacketHandler(requestType, packet);
+            //if not admin packet then retransmit to admins
+            if(!Websocket::getClientType(client->id())){
+                Websocket::passPacketToAdmin(packet);
+            }
+            if(Serial){
+                AdminRetransmissionPacket* retransmissionPacket = (AdminRetransmissionPacket*)Websocket::getPacketById(AdminRetransmissionPacket::ID);
+                retransmissionPacket->encapsulate(packet);
+                Serial.printf("JSON:%s\n", retransmissionPacket->createJson().c_str());
+            }
+            
+        }
+    }else{
+        Serial.printf("No parser found for request type: %s\n", requestType.c_str());
+    }
+
+}

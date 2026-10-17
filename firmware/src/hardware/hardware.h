@@ -1,0 +1,85 @@
+//JOYSTICK PINS
+#define JOY_UP 36
+#define JOY_DOWN 32
+#define JOY_LEFT 39
+#define JOY_RIGHT 35
+#define JOY_PRESS 34 
+
+#define COXA_LENGTH 270
+#define FEMUR_LENGTH 425
+#define TIBIA_LENGTH 890
+//Servo pulses => 750 - 2250 us
+//Value of 4 is 1 us
+#define SERVO_MIN 750
+#define SERVO_MAX 2250
+#define SERVO_MOVEMENT_ANGLE 145
+#define SERVO_FREQUENCY 50
+//Servo movement for maestro
+#define MAESTRO_SERVO_MIN SERVO_MIN*4
+#define MAESTRO_SERVO_MAX SERVO_MAX*4
+
+//LEG SERVO DEFINITION
+#define COXA_1 15
+#define COXA_2 11
+#define COXA_3 8
+#define COXA_4 5
+#define COXA_5 2
+#define COXA_6 17
+
+#define FEMUR_1 13
+#define FEMUR_2 9
+#define FEMUR_3 7
+#define FEMUR_4 4
+#define FEMUR_5 1
+#define FEMUR_6 12
+
+#define TIBIA_1 14
+#define TIBIA_2 10
+#define TIBIA_3 6
+#define TIBIA_4 3
+#define TIBIA_5 0
+#define TIBIA_6 16
+
+//LEG SERVO ANGLE OFFSET
+#define OFFSET_COXA_1 73
+#define OFFSET_COXA_2 73
+#define OFFSET_COXA_3 73
+#define OFFSET_COXA_4 73
+#define OFFSET_COXA_5 69
+#define OFFSET_COXA_6 79
+
+#define OFFSET_FEMUR_1 85
+#define OFFSET_FEMUR_2 88
+#define OFFSET_FEMUR_3 82
+#define OFFSET_FEMUR_4 80
+#define OFFSET_FEMUR_5 82
+#define OFFSET_FEMUR_6 86
+
+#define OFFSET_TIBIA_1 25
+#define OFFSET_TIBIA_2 22
+#define OFFSET_TIBIA_3 18
+#define OFFSET_TIBIA_4 15
+#define OFFSET_TIBIA_5 14
+#define OFFSET_TIBIA_6 18
+
+//LEG SERVO DIRECTIONS
+#define INVERT_COXA_1 false
+#define INVERT_COXA_2 false
+#define INVERT_COXA_3 false
+#define INVERT_COXA_4 false
+#define INVERT_COXA_5 false
+#define INVERT_COXA_6 false
+
+#define INVERT_FEMUR_1 false
+#define INVERT_FEMUR_2 false
+#define INVERT_FEMUR_3 false
+#define INVERT_FEMUR_4 false
+#define INVERT_FEMUR_5 false
+#define INVERT_FEMUR_6 false
+
+#define INVERT_TIBIA_1 true
+#define INVERT_TIBIA_2 false
+#define INVERT_TIBIA_3 false
+#define INVERT_TIBIA_4 false
+#define INVERT_TIBIA_5 false
+#define INVERT_TIBIA_6 false
