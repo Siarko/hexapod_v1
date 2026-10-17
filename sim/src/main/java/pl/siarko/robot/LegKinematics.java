@@ -49,7 +49,14 @@ public final class LegKinematics {
      * femur - horizontal, tibia - RobotGeometry.TIBIA_ANGLE_OFFSET.
      */
     public static boolean withinServoLimits(LegMount mount, JointAngles angles) {
-        float half = RobotGeometry.SERVO_RANGE / 2;
+        return withinServoLimits(mount, angles, 0);
+    }
+
+    /**
+     * @param margin how far from the hard limits the angles must stay, radians
+     */
+    public static boolean withinServoLimits(LegMount mount, JointAngles angles, float margin) {
+        float half = RobotGeometry.SERVO_RANGE / 2 - margin;
         float tibiaServo = angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET;
         return angles.coxa > mount.coxaCenter - half && angles.coxa < mount.coxaCenter + half
                 && angles.femur > -half && angles.femur < half
@@ -60,6 +67,13 @@ public final class LegKinematics {
      * Inverse kinematics + servo limits check
      */
     public boolean isReachable(LegMount mount, float x, float y, float z, JointAngles scratch) {
-        return inverse(x, y, z, scratch) && withinServoLimits(mount, scratch);
+        return isReachable(mount, x, y, z, scratch, 0);
+    }
+
+    /**
+     * @param margin how far from the hard servo limits the angles must stay, radians
+     */
+    public boolean isReachable(LegMount mount, float x, float y, float z, JointAngles scratch, float margin) {
+        return inverse(x, y, z, scratch) && withinServoLimits(mount, scratch, margin);
     }
 }

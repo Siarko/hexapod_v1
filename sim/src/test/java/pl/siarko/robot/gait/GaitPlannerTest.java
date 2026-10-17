@@ -13,12 +13,15 @@ class GaitPlannerTest {
     private static final float HEIGHT = 50;
     private static final float DT = 0.02f;
     private static final float SPEED = 40;
+    private static final float LEG_WIDTH = 20;
 
     private GaitPlanner planner;
     /** Stance foot positions seen in the previous tick - feet must not slide */
     private float[][] lastStanceFoot;
     private float minMargin;
     private int lifts;
+    private int movingTicks;
+    private int blockedTicks;
 
     @BeforeEach
     void setUp() {
@@ -27,6 +30,8 @@ class GaitPlannerTest {
         lastStanceFoot = new float[planner.getLegCount()][];
         minMargin = Float.POSITIVE_INFINITY;
         lifts = 0;
+        movingTicks = 0;
+        blockedTicks = 0;
     }
 
     /** One tick plus all invariants that must hold at any time */
@@ -59,8 +64,19 @@ class GaitPlannerTest {
             }
         }
         assertTrue(stance >= 3, "only " + stance + " feet on the ground");
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            // legs are ~20 mm wide: closer than that means they collide
+            assertTrue(planner.getNeighbourDistance(i) >= LEG_WIDTH,
+                    "legs " + i + " and " + (i + 1) % planner.getLegCount() + " collide: " + planner.getNeighbourDistance(i) + " mm");
+        }
         assertTrue(planner.getStabilityMargin() > 0, "centre of mass outside support polygon: " + planner.getStabilityMargin());
         minMargin = Math.min(minMargin, planner.getStabilityMargin());
+        if (vx != 0 || vy != 0 || yawRate != 0) {
+            movingTicks++;
+            if (planner.getSpeedScale() < 0.05f) {
+                blockedTicks++;
+            }
+        }
     }
 
     private void run(float seconds, float vx, float vy, float vz, float yawRate) {
@@ -152,6 +168,33 @@ class GaitPlannerTest {
         assertEquals(liftsBefore, lifts);
         run(1, 0, 0, 0, 0);
         assertEquals(x, planner.getPose().x);
+    }
+
+    @Test
+    void randomDrivingKeepsAllInvariants() {
+        // Joystick-like input: random commands held for 0.5-2 s, including height changes
+        int moving = 0, blocked = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            setUp();
+            java.util.Random random = new java.util.Random(seed);
+            float time = 0;
+            while (time < 60) {
+                float hold = 0.5f + random.nextFloat() * 1.5f;
+                float vx = (random.nextFloat() * 2 - 1) * SPEED;
+                float vy = (random.nextFloat() * 2 - 1) * SPEED;
+                float vz = random.nextFloat() < 0.2f ? (random.nextFloat() * 2 - 1) * 20 : 0;
+                float yaw = random.nextFloat() < 0.5f ? (random.nextFloat() * 2 - 1) * 0.6f : 0;
+                if (random.nextFloat() < 0.1f) {
+                    vx = vy = yaw = 0;
+                }
+                run(hold, vx, vy, vz, yaw);
+                time += hold;
+            }
+            moving += movingTicks;
+            blocked += blockedTicks;
+        }
+        // Safety is checked every tick above; this checks the robot does not get stuck too often
+        assertTrue(blocked < moving * 0.05f, "blocked " + (100f * blocked / moving) + "% of the time");
     }
 
     @Test
