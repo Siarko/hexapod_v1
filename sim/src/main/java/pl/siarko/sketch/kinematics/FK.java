@@ -1,5 +1,7 @@
 package pl.siarko.sketch.kinematics;
 
+import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.LegKinematics;
 import processing.core.PVector;
 
 /** Forward kinematics (angles -> position) */
@@ -10,13 +12,10 @@ public class FK extends AbstractKinematicModel {
     * Calculate end effector position with given angles
     * */
     public PVector calculate(PVector angles){
-        float x1 = (float)(this.femurLength*Math.cos(angles.y)+this.tibiaLength*Math.cos(angles.y+angles.z))+this.coxaLength;
-        PVector xy = new PVector(x1,0,0).rotate(angles.x);
-        return new PVector(
-                xy.x,
-                xy.y,
-                -(float)Math.round((this.femurLength*Math.sin(angles.y)+this.tibiaLength*(Math.sin(angles.y+angles.z)))*10000)/10000f
-        );
+        float[] out = new float[3];
+        new LegKinematics(coxaLength, femurLength, tibiaLength)
+                .forward(new JointAngles().set(angles.x, angles.y, angles.z), out);
+        return new PVector(out[0], out[1], out[2]);
     }
 
 }
