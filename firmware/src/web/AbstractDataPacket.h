@@ -1,7 +1,7 @@
 #ifndef ABSTRACT_DATA_PACKET_H2S_H
 #define ABSTRACT_DATA_PACKET_H2S_H
 
-#include <ArduinoJson-v6.19.4.h>
+#include <ArduinoJson.h>
 
 class AbstractDataPacket{
 private:

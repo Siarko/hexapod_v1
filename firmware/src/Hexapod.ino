@@ -276,7 +276,8 @@ void webSetup(){
         String url = request->url();
         url = url.endsWith("/") ? url+"index.html":url;
         if(SD.exists(url)){
-          response = request->beginResponse(SD.open(url), url);
+          // empty content type = derived from the file extension
+          response = request->beginResponse(SD, url, String());
           msg = "OK (200)";
         }else{
           response = request->beginResponse(404, "text/html", "Requested file was not found");

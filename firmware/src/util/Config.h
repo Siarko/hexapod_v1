@@ -2,7 +2,7 @@
 #define CONFIG_H2S_H
 
 #include <SD.h>
-#include <ArduinoJson-v6.19.4.h>
+#include <ArduinoJson.h>
 
 #define CONFIG_FILE_PATH "/config.cf"
 #define CONFIG_JSON_SIZE JSON_OBJECT_SIZE(20)
