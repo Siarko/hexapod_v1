@@ -63,13 +63,13 @@ public class GaitController {
         return movementController;
     }
 
-    public void advance(PVector target){
+    public void advance(PVector target, float rotation){
         if(this.activeGait != null){
-            this.activeGait.advance(target, movementController);
+            this.activeGait.advance(target, rotation, movementController);
         }
     }
 
     public enum GAIT_ID{
-        MANUAL, TRIPOD, QUAD
+        MANUAL, TRIPOD, QUAD, FREE
     }
 }

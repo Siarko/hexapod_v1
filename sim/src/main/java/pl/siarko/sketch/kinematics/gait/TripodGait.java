@@ -16,7 +16,7 @@ public class TripodGait implements IGait {
     }
 
     @Override
-    public void advance(PVector direction, MovementController movementController) {
+    public void advance(PVector direction, float rotation, MovementController movementController) {
         if(direction.mag() < 0.1){
             return;
         }

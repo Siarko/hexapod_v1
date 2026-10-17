@@ -85,7 +85,8 @@ public class Hex extends PApplet {
         gaitController.registerGait(TripodGait.class);
         gaitController.registerGait(QuadGait.class);
         gaitController.registerGait(ManualControlGait.class);
-        gaitController.setActiveGait(GaitController.GAIT_ID.TRIPOD);
+        gaitController.registerGait(FreeGait.class);
+        gaitController.setActiveGait(GaitController.GAIT_ID.FREE);
 
         serialConnection.setJsonDataPrefix(Config.JSON_DATA_PREFIX);
         this.connectionManager.addConnectionMethod(Serial.CONNECTION_ID,serialConnection);
@@ -138,6 +139,7 @@ public class Hex extends PApplet {
                 joyLeft.getValueY(),
                 joyRight.getValueY()
         ));
+        hexModel.setRotation(-joyRight.getValueX() / 100);
 
         hexModel.updatePosition();
         this.renderQueue.dispatch();

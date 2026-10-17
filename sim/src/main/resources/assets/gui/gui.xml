@@ -96,8 +96,9 @@
                                     <element type="DropdownList">
                                         <id>gaitSelect</id>
                                         <options>
+                                            <option default="1" value="FREE">Free</option>
                                             <option value="MANUAL">Manual</option>
-                                            <option default="1" value="TRIPOD">Tripod</option>
+                                            <option value="TRIPOD">Tripod</option>
                                             <option value="QUAD">Quad</option>
                                         </options>
                                     </element>

@@ -1,5 +1,6 @@
 package pl.siarko.sketch.kinematics;
 
+import pl.siarko.robot.BodyPose;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.kinematics.gait.GaitController;
 import pl.siarko.sketch.models.HexBody;
@@ -16,6 +17,7 @@ public class HexModel implements IRenderJob {
     PApplet sketch;
 
     PVector moveDirection = new PVector();
+    float rotation = 0;
     private PVector modelRenderPosition = new PVector();
 
     GaitController gaitController;
@@ -44,9 +46,19 @@ public class HexModel implements IRenderJob {
         return this;
     }
 
+    /**
+     * @param rotation -1..1, positive = counter-clockwise seen from above
+     */
+    public HexModel setRotation(float rotation){
+        this.rotation = Math.max(-1, Math.min(1, rotation));
+        return this;
+    }
+
     public void updatePosition(){
-        this.gaitController.advance(this.getMoveDirection());
-        this.translateModelZ();
+        this.gaitController.advance(this.getMoveDirection(), this.rotation);
+        if(this.gaitController.getActiveGait().getBodyPose() == null){
+            this.translateModelZ();
+        }
     }
 
     private void translateModelZ() {
@@ -61,7 +73,14 @@ public class HexModel implements IRenderJob {
     @Override
     public void render(PApplet sketch) {
         this.sketch.push();
-        this.sketch.translate(this.modelRenderPosition.x, this.modelRenderPosition.y, this.modelRenderPosition.z);
+        this.gaitController.getActiveGait().renderWorld(this.sketch);
+        BodyPose pose = this.gaitController.getActiveGait().getBodyPose();
+        if(pose != null){
+            this.sketch.translate(pose.x, pose.y, pose.z);
+            this.sketch.rotateZ(pose.yaw);
+        }else{
+            this.sketch.translate(this.modelRenderPosition.x, this.modelRenderPosition.y, this.modelRenderPosition.z);
+        }
         this.bodyModel.draw();
         this.sketch.translate(0,0,0);
         for(HexLeg leg: this.gaitController.getMovementController().getAllLegs()){

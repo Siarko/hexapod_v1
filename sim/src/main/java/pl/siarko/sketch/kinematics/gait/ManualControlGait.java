@@ -29,7 +29,7 @@ public class ManualControlGait implements IGait {
     }
 
     @Override
-    public void advance(PVector direction, MovementController movementController) {
+    public void advance(PVector direction, float rotation, MovementController movementController) {
         if(this.target != null){
             activeLeg.move(target);
             this.broadcastEvent(target);

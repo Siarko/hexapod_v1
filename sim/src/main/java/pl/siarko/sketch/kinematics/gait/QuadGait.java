@@ -14,7 +14,7 @@ public class QuadGait implements IGait{
     }
 
     @Override
-    public void advance(PVector direction, MovementController movementController) {
+    public void advance(PVector direction, float rotation, MovementController movementController) {
 
     }
 }

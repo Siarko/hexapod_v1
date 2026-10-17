@@ -53,6 +53,10 @@ public class GaitControls extends AbstractUiConfigurator{
             manualGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.MANUAL));
             parableSizeControls.setActive(gait.usesParableWalk());
         });
+        // Initial state for the gait selected at startup
+        IGait initialGait = gaitController.getActiveGait();
+        manualGaitControls.setActive(initialGait.getId().equals(GaitController.GAIT_ID.MANUAL));
+        parableSizeControls.setActive(initialGait.usesParableWalk());
 
         manualControlGait.registerLegMovedEventHandler(target -> {
             sliderX.setValue(target.x);
