@@ -54,6 +54,14 @@ public class HexModel implements IRenderJob {
         return this;
     }
 
+    /**
+     * @return world point the camera should look at - the body position when the gait moves the body
+     */
+    public PVector getCameraFocus(){
+        BodyPose pose = this.gaitController.getActiveGait().getBodyPose();
+        return pose == null ? new PVector() : new PVector(pose.x, pose.y, 0);
+    }
+
     public void updatePosition(){
         this.gaitController.advance(this.getMoveDirection(), this.rotation);
         if(this.gaitController.getActiveGait().getBodyPose() == null){

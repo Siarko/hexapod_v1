@@ -126,6 +126,9 @@ public class Hex extends PApplet {
         translate(camera.getTranslation().x,camera.getTranslation().y, camera.getTranslation().z);
         camera.update();
         rotateX(radians(-90));
+        // Follow the robot when a gait moves its body
+        PVector focus = hexModel.getCameraFocus();
+        translate(-focus.x, -focus.y, 0);
         this.environment.render(this);
 
         gamepad.checkEvents();

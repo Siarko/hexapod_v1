@@ -1,7 +1,9 @@
 package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.robot.BodyPose;
+import pl.siarko.robot.Frames;
 import pl.siarko.robot.gait.GaitPlanner;
+import pl.siarko.robot.gait.SupportPolygon;
 import pl.siarko.sketch.Config;
 import processing.core.PApplet;
 import processing.core.PVector;
@@ -10,21 +12,24 @@ import java.awt.*;
 
 /**
  * Simulator adapter for the portable {@link GaitPlanner}: feeds it joystick input and real time,
- * applies its foot positions to the leg models and draws foot contacts.
+ * applies its foot positions to the leg models and draws the gait state on the floor.
  */
 public class FreeGait implements IGait {
 
-    /** Body height above the floor, mm */
+    /** Body height above the floor at start, mm */
     public static final float BODY_HEIGHT = 50;
     /** Body speed at full joystick deflection, mm/s */
     public static final float MAX_SPEED = 40;
     /** Body rotation speed at full joystick deflection, rad/s */
     public static final float MAX_YAW_RATE = 0.6f;
+    /** Body height change speed at full joystick deflection, mm/s */
+    public static final float MAX_HEIGHT_SPEED = 20;
     /** Longest time step accepted - protects against hiccups (window drag, GC) */
     private static final float MAX_DT = 0.1f;
 
     private final GaitPlanner planner = new GaitPlanner();
     private long lastTickNanos = 0;
+    private final float[] point = new float[3];
 
     public FreeGait() {
         planner.reset(BODY_HEIGHT);
@@ -46,7 +51,11 @@ public class FreeGait implements IGait {
         float dt = lastTickNanos == 0 ? 0 : Math.min(MAX_DT, (now - lastTickNanos) / 1e9f);
         lastTickNanos = now;
 
-        planner.tick(dt, direction.x * MAX_SPEED, direction.y * MAX_SPEED, rotation * MAX_YAW_RATE);
+        planner.tick(dt,
+                direction.x * MAX_SPEED,
+                direction.y * MAX_SPEED,
+                direction.z * MAX_HEIGHT_SPEED,
+                rotation * MAX_YAW_RATE);
 
         for (int i = 0; i < planner.getLegCount(); i++) {
             float[] foot = planner.getFootInLegFrame(i);
@@ -59,19 +68,63 @@ public class FreeGait implements IGait {
         return planner.getPose();
     }
 
+    /**
+     * Floor overlay: support polygon (green = stable, orange = below the required margin,
+     * red = centre of mass outside), centre of mass projection, stance feet and landing
+     * points of legs in the air.
+     */
     @Override
     public void renderWorld(PApplet sketch) {
         sketch.push();
+        // slightly above the floor so it is not hidden by the grid
+        sketch.translate(0, 0, 0.5f);
+
+        float margin = planner.getStabilityMargin();
+        if (margin >= planner.getMinStabilityMargin()) {
+            sketch.stroke(60, 220, 60);
+        } else if (margin > 0) {
+            sketch.stroke(255, 160, 0);
+        } else {
+            sketch.stroke(255, 40, 40);
+        }
+        sketch.strokeWeight(2);
+        sketch.noFill();
+        SupportPolygon polygon = planner.getSupportPolygon();
+        sketch.beginShape();
+        for (int i = 0; i < polygon.getHullSize(); i++) {
+            sketch.vertex(polygon.getHullX(i), polygon.getHullY(i), 0);
+        }
+        sketch.endShape(PApplet.CLOSE);
+
+        BodyPose pose = planner.getPose();
         sketch.noStroke();
+        sketch.fill(255, 255, 255);
+        sketch.push();
+        sketch.translate(pose.x, pose.y, 0.2f);
+        sketch.ellipse(0, 0, 8, 8);
+        sketch.pop();
+
         for (int i = 0; i < planner.getLegCount(); i++) {
-            float[] foot = planner.getFootWorld(i);
             Color c = Config.colors[i];
-            sketch.fill(c.getRed(), c.getGreen(), c.getBlue(), 160);
-            sketch.push();
-            // slightly above the floor so it is not hidden by the grid
-            sketch.translate(foot[0], foot[1], foot[2] + 0.5f);
-            sketch.ellipse(0, 0, 12, 12);
-            sketch.pop();
+            if (planner.getPhase(i) == GaitPlanner.Phase.STANCE) {
+                float[] foot = planner.getFootWorld(i);
+                sketch.noStroke();
+                sketch.fill(c.getRed(), c.getGreen(), c.getBlue(), 180);
+                sketch.push();
+                sketch.translate(foot[0], foot[1], 0);
+                sketch.ellipse(0, 0, 12, 12);
+                sketch.pop();
+            } else {
+                float[] target = planner.getSwingTarget(i);
+                Frames.bodyToWorld(pose, target[0], target[1], target[2], point);
+                sketch.noFill();
+                sketch.stroke(c.getRed(), c.getGreen(), c.getBlue());
+                sketch.strokeWeight(2);
+                sketch.push();
+                sketch.translate(point[0], point[1], 0);
+                sketch.ellipse(0, 0, 12, 12);
+                sketch.pop();
+            }
         }
         sketch.pop();
     }
