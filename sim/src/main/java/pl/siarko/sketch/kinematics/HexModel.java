@@ -55,7 +55,7 @@ public class HexModel implements IRenderJob {
             float z = leg.getTarget().z;
             if(z < minZ){ minZ = z;}
         }
-        this.modelRenderPosition.z = (-minZ+Config.FLOOR_LEG_Z_POSITION)/10;
+        this.modelRenderPosition.z = -minZ+Config.FLOOR_LEG_Z_POSITION;
     }
 
     @Override

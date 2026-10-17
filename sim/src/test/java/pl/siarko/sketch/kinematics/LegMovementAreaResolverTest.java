@@ -4,24 +4,24 @@ import org.junit.jupiter.api.Test;
 import processing.core.PVector;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static pl.siarko.sketch.Config.*;
+import static pl.siarko.robot.RobotGeometry.*;
 
 class LegMovementAreaResolverTest {
 
-    private static final float EPS = 0.5f;
+    private static final float EPS = 0.05f;
 
     private final LegMovementAreaResolver resolver = new LegMovementAreaResolver();
 
     @Test
     void atLevelHeightMaxReachIsWholeLeg() {
         PVector bounds = resolver.getLengthBounds(0);
-        assertEquals(COXA_L + FEMUR_L + TIBIA_L, bounds.y, EPS);
+        assertEquals(COXA_LENGTH + FEMUR_LENGTH + TIBIA_LENGTH, bounds.y, EPS);
     }
 
     @Test
     void minNeverExceedsMaxAcrossHeights() {
-        // Foot reach in Z is about +-1295 mm (femur at servo limit + tibia)
-        for (float z = -1290; z <= 1290; z += 10) {
+        // Foot reach in Z is about +-129.5 mm (femur at servo limit + tibia)
+        for (float z = -129; z <= 129; z += 1) {
             PVector bounds = resolver.getLengthBounds(z);
             assertFalse(Float.isNaN(bounds.x), "min is NaN at z=" + z);
             assertFalse(Float.isNaN(bounds.y), "max is NaN at z=" + z);
@@ -32,26 +32,26 @@ class LegMovementAreaResolverTest {
     @Test
     void heightOutsideReachGivesNaN() {
         // Documents current behaviour: no validation, callers must stay within reach
-        assertTrue(Float.isNaN(resolver.getLengthBounds(-1300).x));
+        assertTrue(Float.isNaN(resolver.getLengthBounds(-130).x));
     }
 
     @Test
     void maxReachShrinksWhenLegGoesDown() {
-        assertTrue(resolver.getLengthBounds(-800).y < resolver.getLengthBounds(-200).y);
+        assertTrue(resolver.getLengthBounds(-80).y < resolver.getLengthBounds(-20).y);
     }
 
     @Test
     void maxReachIsPhysicallyReachable() {
-        for (float z = -1000; z <= 0; z += 50) {
+        for (float z = -100; z <= 0; z += 5) {
             float max = resolver.getLengthBounds(z).y;
-            float fromFemur = (float) Math.hypot(max - COXA_L, z);
-            assertTrue(fromFemur <= FEMUR_L + TIBIA_L + EPS, "z=" + z + " max=" + max);
+            float fromFemur = (float) Math.hypot(max - COXA_LENGTH, z);
+            assertTrue(fromFemur <= FEMUR_LENGTH + TIBIA_LENGTH + EPS, "z=" + z + " max=" + max);
         }
     }
 
     @Test
     void borderStraightOutwardIsOuterArc() {
-        PVector bounds = resolver.getLengthBounds(-300);
+        PVector bounds = resolver.getLengthBounds(-30);
         PVector target = new PVector((bounds.x + bounds.y) / 2, 0);
         PVector border = resolver.getBorderByVector(bounds, new PVector(1, 0), target);
         assertNotNull(border);
@@ -61,7 +61,7 @@ class LegMovementAreaResolverTest {
 
     @Test
     void borderStraightInwardIsInnerArc() {
-        PVector bounds = resolver.getLengthBounds(-300);
+        PVector bounds = resolver.getLengthBounds(-30);
         PVector target = new PVector((bounds.x + bounds.y) / 2, 0);
         PVector border = resolver.getBorderByVector(bounds, new PVector(-1, 0), target);
         assertNotNull(border);
@@ -71,14 +71,14 @@ class LegMovementAreaResolverTest {
 
     @Test
     void sidewaysBorderHitsOuterArcWithinAngleLimit() {
-        PVector bounds = resolver.getLengthBounds(-300);
+        PVector bounds = resolver.getLengthBounds(-30);
         PVector target = new PVector((bounds.x + bounds.y) / 2, 0);
         PVector border = resolver.getBorderByVector(bounds, new PVector(0, 1), target);
         assertNotNull(border);
         assertEquals(target.x, border.x, EPS);
         assertTrue(border.y > 0);
         assertEquals(bounds.y, border.mag(), EPS);
-        assertTrue(Math.atan2(border.y, border.x) < MAX_SERVO_ANGLE / 2);
+        assertTrue(Math.atan2(border.y, border.x) < SERVO_RANGE / 2);
     }
 
     @Test

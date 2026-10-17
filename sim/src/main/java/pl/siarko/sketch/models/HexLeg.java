@@ -2,6 +2,8 @@ package pl.siarko.sketch.models;
 
 import pl.siarko.di.AutoDependency;
 import pl.siarko.di.InstanceType;
+import pl.siarko.robot.LegMount;
+import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.kinematics.IK;
 import pl.siarko.sketch.kinematics.LegMovementAreaResolver;
 import pl.siarko.sketch.kinematics.gait.MovementService;
@@ -10,7 +12,6 @@ import pl.siarko.sketch.ui.configurators.GaitControls;
 import processing.core.PApplet;
 import processing.core.PConstants;
 import processing.core.PVector;
-import pl.siarko.sketch.Config;
 import pl.siarko.sketch.models.modelLoader.ModelLoader;
 import pl.siarko.sketch.models.set.ModelSet;
 import pl.siarko.sketch.models.set.PositionedModel;
@@ -23,16 +24,14 @@ public class HexLeg extends DrawableModel {
     private Segment femur;
     private Segment tibia;
 
-    private PVector drawingTranslations = new PVector();
-    private PVector drawingRotations = new PVector();
+    private LegMount mount = new LegMount(0, 0, 0, 0, 0);
+    private PVector mountPosition = new PVector();
 
-    private PVector lastTarget = new PVector(Config.MAX_LEG_LEN, 0, 0);
-    private PVector lastTargetNormalized = new PVector(Config.MAX_LEG_LEN, 0, 0);
+    private PVector lastTarget = new PVector(RobotGeometry.MAX_LEG_LENGTH, 0, 0);
+    private PVector lastTargetNormalized = new PVector(RobotGeometry.MAX_LEG_LENGTH, 0, 0);
 
     private Color BBColor = new Color(0xFFFFFF);
     private Color BBDarkerColor = BBColor.darker();
-
-    private float originRotation = 0;
 
     @AutoDependency
     private LegMovementAreaResolver legMovementAreaResolver;
@@ -47,17 +46,17 @@ public class HexLeg extends DrawableModel {
         super(sketch);
 
         ik = new IK();
-        ik.setOffsets(0, 0, -1.26536371f);
-        ik.setCoxaLength(Config.COXA_L);
-        ik.setFemurLength(Config.FEMUR_L);
-        ik.setTibiaLength(Config.TIBIA_L);
+        ik.setOffsets(0, 0, -RobotGeometry.TIBIA_ANGLE_OFFSET);
+        ik.setCoxaLength(RobotGeometry.COXA_LENGTH);
+        ik.setFemurLength(RobotGeometry.FEMUR_LENGTH);
+        ik.setTibiaLength(RobotGeometry.TIBIA_LENGTH);
 
-        coxa = new Segment(new PVector(), Config.COXA_L, sketch);
-        femur = new Segment(coxa, Config.FEMUR_L, sketch);
-        tibia = new Segment(femur, Config.TIBIA_L, sketch);
+        coxa = new Segment(new PVector(), RobotGeometry.COXA_LENGTH, sketch);
+        femur = new Segment(coxa, RobotGeometry.FEMUR_LENGTH, sketch);
+        tibia = new Segment(femur, RobotGeometry.TIBIA_LENGTH, sketch);
         coxa.setRotationAxis(new PVector(0, 0, 1));
         femur.setRotationAxis(new PVector(0, 1, 0));
-        tibia.setRotationAxis(new PVector(0, 1, 0)).setRotationOffset(1.26536371f);
+        tibia.setRotationAxis(new PVector(0, 1, 0)).setRotationOffset(RobotGeometry.TIBIA_ANGLE_OFFSET);
     }
 
     public void loadModels() {
@@ -126,15 +125,19 @@ public class HexLeg extends DrawableModel {
         );
     }
 
-    public float getOriginRotation() {
-        return originRotation;
+    /**
+     * Attach the leg to the body - sets its position, frame orientation and coxa range
+     */
+    public HexLeg setMount(LegMount mount) {
+        this.mount = mount;
+        this.mountPosition = new PVector(mount.x, mount.y, mount.z);
+        this.coxa.setMaxTopRotation(mount.coxaCenter - RobotGeometry.SERVO_RANGE / 2);
+        this.coxa.setMaxBottomRotation(mount.coxaCenter + RobotGeometry.SERVO_RANGE / 2);
+        return this;
     }
 
-    public HexLeg setOriginRotation(float originRotation) {
-        this.originRotation = originRotation;
-        this.coxa.setMaxTopRotation(this.coxa.getMaxTopRotation() - originRotation);
-        this.coxa.setMaxBottomRotation(this.coxa.getMaxBottomRotation() - originRotation);
-        return this;
+    public LegMount getMount() {
+        return mount;
     }
 
     public HexLeg setBBColor(Color BBColor) {
@@ -218,16 +221,8 @@ public class HexLeg extends DrawableModel {
     @Override
     public void draw() {
         super.sketch.pushMatrix();
-        super.sketch.translate(this.drawingTranslations.x, this.drawingTranslations.y, this.drawingTranslations.z);
-        if (this.drawingRotations.x != 0) {
-            super.sketch.rotateX(PApplet.radians(this.drawingRotations.x));
-        }
-        if (this.drawingRotations.y != 0) {
-            super.sketch.rotateY(PApplet.radians(this.drawingRotations.y));
-        }
-        if (this.drawingRotations.z != 0) {
-            super.sketch.rotateZ(PApplet.radians(this.drawingRotations.z));
-        }
+        super.sketch.translate(this.mountPosition.x, this.mountPosition.y, this.mountPosition.z);
+        super.sketch.rotateZ(this.mount.frameAngle);
 
         this.legLimitsRenderer.render(super.sketch);
 
@@ -285,10 +280,10 @@ public class HexLeg extends DrawableModel {
      */
     public PVector getRelativePosition(PVector absolutePosition) {
         PVector position = new PVector().set(absolutePosition);
-        position.sub(this.drawingTranslations);
-        position.x *= drawingTranslations.x > 0 ? 10 : -10;
-        position.y *= drawingTranslations.x > 0 ? 10 : -10;
-        position.z *= 10;
+        position.sub(this.mountPosition);
+        float z = position.z;
+        position.rotate(-this.mount.frameAngle);
+        position.z = z;
         return position;
     }
 
@@ -300,23 +295,18 @@ public class HexLeg extends DrawableModel {
      */
     public PVector getAbsolutePosition(PVector relativePosition) {
         PVector position = new PVector().set(relativePosition);
-        position.x /= drawingTranslations.x > 0 ? 10 : -10;
-        position.y /= drawingTranslations.x > 0 ? 10 : -10;
-        position.z /= 10;
-        position.add(this.drawingTranslations);
+        float z = position.z;
+        position.rotate(this.mount.frameAngle);
+        position.z = z;
+        position.add(this.mountPosition);
         return position;
     }
 
-    public void setDrawingTranslations(PVector drawingTranslations) {
-        this.drawingTranslations = drawingTranslations;
-    }
-
-    public PVector getDrawingTranslations() {
-        return drawingTranslations;
-    }
-
-    public void setDrawingRotations(PVector drawingRotations) {
-        this.drawingRotations = drawingRotations;
+    /**
+     * @return coxa joint position in the body frame
+     */
+    public PVector getMountPosition() {
+        return mountPosition;
     }
 
     public Segment getCoxa() {

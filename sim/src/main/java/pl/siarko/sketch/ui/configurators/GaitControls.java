@@ -1,6 +1,7 @@
 package pl.siarko.sketch.ui.configurators;
 
 import pl.siarko.di.AutoDependency;
+import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.kinematics.gait.*;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
@@ -72,7 +73,7 @@ public class GaitControls extends AbstractUiConfigurator{
         MovementService.setParableHeight(Float.parseFloat(parableSizeInput.get()));
 
 
-        for(int i = 0; i < Config.LEG_COUNT; i++){
+        for(int i = 0; i < RobotGeometry.LEG_COUNT; i++){
             FlatContainer legCheckbox = new FlatContainer();
             legCheckbox.setDirection(FlatContainer.HORIZONTAL);
             Radio radio = new Radio();

@@ -1,6 +1,6 @@
 package pl.siarko.sketch.models;
 
-import pl.siarko.sketch.Config;
+import pl.siarko.robot.RobotGeometry;
 import processing.core.PApplet;
 import processing.core.PVector;
 
@@ -14,14 +14,14 @@ public class Segment {
 
     private PVector rotationAxis = new PVector();
     private float rotation = 0;
-    private float maxTopRotation = -Config.MAX_SERVO_ANGLE/2;
-    private float maxBottomRotation = Config.MAX_SERVO_ANGLE/2;
+    private float maxTopRotation = -RobotGeometry.SERVO_RANGE/2;
+    private float maxBottomRotation = RobotGeometry.SERVO_RANGE/2;
     private float rotationOffset = 0;
 
     public Segment(PVector origin, float length, PApplet sketch){
         this.origin = origin;
         this.sketch = sketch;
-        this.end = new PVector(length/10, 0);
+        this.end = new PVector(length, 0);
     }
 
     public Segment(Segment parent, float length, PApplet sketch){

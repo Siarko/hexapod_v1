@@ -60,7 +60,7 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
         PVector newFloorTarget = new PVector(
                 relativeVerticalClick.x,
                 relativeVerticalClick.y,
-                relativeVerticalClick.z + activeLeg.getDrawingTranslations().z
+                relativeVerticalClick.z + activeLeg.getMountPosition().z
         );
         if(floorTarget == null){
             floorTarget = new PVector().set(activeLeg.getTarget());
@@ -117,7 +117,7 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
      * @return
      */
     private PVector getPositionOnVerticalPlane() {
-        PVector pos = manualControlGait.getActiveLeg().getDrawingTranslations();
+        PVector pos = manualControlGait.getActiveLeg().getMountPosition();
         PVector norm = new PVector(0, 1, 0);
         norm.rotate(manualControlGait.getActiveLeg().getJointRotation(HexLeg.Joint.COXA));
         return Camera.getUnProjectedPointOnPlane(sketch.mouseX, sketch.mouseY, pos, norm);

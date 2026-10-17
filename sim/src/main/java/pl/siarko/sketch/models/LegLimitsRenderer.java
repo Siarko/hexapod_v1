@@ -12,7 +12,7 @@ import processing.core.PVector;
 import java.awt.*;
 
 import static processing.core.PConstants.PI;
-import static pl.siarko.sketch.Config.*;
+import static pl.siarko.robot.RobotGeometry.*;
 import static processing.core.PConstants.OPEN;
 
 public class LegLimitsRenderer implements IRenderJob {
@@ -43,37 +43,36 @@ public class LegLimitsRenderer implements IRenderJob {
     }
 
     private void drawVerticalPlane(PApplet sketch) {
-        PVector translation = leg.getDrawingTranslations();
         Color color = leg.getBBColor().brighter();
-        boolean invert = translation.x > 0;
         float rotation = leg.getJointRotation(HexLeg.Joint.COXA);
 
         sketch.push();
-        sketch.rotateZ((float) (rotation + (!invert ? 0 : Math.PI)));
+        // Rendered inside the leg frame (HexLeg.draw), the original code added PI on the +X side
+        sketch.rotateZ((float) (rotation + (leg.getMount().frameAngle == 0 ? Math.PI : 0)));
         sketch.rotateX(PApplet.radians(270));
 
         sketch.noFill();
 
         sketch.stroke(color.getRed(), color.getGreen(), color.getBlue());
         //MAXIMUM - OUTSIDE
-        final float OUTSIDE_MEET_ANGLE = PI / 2 - (PI - MAX_SERVO_ANGLE) / 2;
-        sketch.arc(COXA_L / 10, 0, (FEMUR_L + TIBIA_L) / 5, (FEMUR_L + TIBIA_L) / 5, -MAX_SERVO_ANGLE / 2, OUTSIDE_MEET_ANGLE, OPEN);
-        float ox = (float) (Math.cos(MAX_SERVO_ANGLE / 2) * FEMUR_L);
-        float a = COXA_L + ox;
-        float asq = (float) Math.pow(a, 2), csq = (float) Math.pow(TIBIA_L, 2);
+        final float OUTSIDE_MEET_ANGLE = PI / 2 - (PI - SERVO_RANGE) / 2;
+        sketch.arc(COXA_LENGTH, 0, (FEMUR_LENGTH + TIBIA_LENGTH) * 2, (FEMUR_LENGTH + TIBIA_LENGTH) * 2, -SERVO_RANGE / 2, OUTSIDE_MEET_ANGLE, OPEN);
+        float ox = (float) (Math.cos(SERVO_RANGE / 2) * FEMUR_LENGTH);
+        float a = COXA_LENGTH + ox;
+        float asq = (float) Math.pow(a, 2), csq = (float) Math.pow(TIBIA_LENGTH, 2);
         float bsq = csq - asq;
-        float ang = (float) Math.acos((asq + csq - bsq) / (2 * a * TIBIA_L));
-        float oy = (float) (Math.sin(MAX_SERVO_ANGLE / 2) * FEMUR_L);
-        sketch.arc((COXA_L + ox) / 10, oy / 10, TIBIA_L / 5, TIBIA_L / 5, OUTSIDE_MEET_ANGLE, PI - ang, OPEN);
+        float ang = (float) Math.acos((asq + csq - bsq) / (2 * a * TIBIA_LENGTH));
+        float oy = (float) (Math.sin(SERVO_RANGE / 2) * FEMUR_LENGTH);
+        sketch.arc(COXA_LENGTH + ox, oy, TIBIA_LENGTH * 2, TIBIA_LENGTH * 2, OUTSIDE_MEET_ANGLE, PI - ang, OPEN);
 
         //MINIMUM - INSIDE
         //CALCULATE MINIMAL BENT LEG LENGTH
-        float angle = (float) (Math.PI - MAX_SERVO_ANGLE);
-        float minLength = (float) Math.sqrt(Math.pow(FEMUR_L, 2) + Math.pow(TIBIA_L, 2) - 2 * FEMUR_L * TIBIA_L * Math.cos(angle));
-        ox = (float) (Math.cos(-MAX_SERVO_ANGLE / 2) * FEMUR_L);
-        oy = (float) (Math.sin(-MAX_SERVO_ANGLE / 2) * FEMUR_L);
-        sketch.arc((COXA_L + ox) / 10, oy / 10, TIBIA_L / 5, TIBIA_L / 5, -MAX_SERVO_ANGLE / 2, PI / 2 - (PI - MAX_SERVO_ANGLE) / 2, OPEN);
-        sketch.arc(COXA_L / 10, 0, minLength / 5, minLength / 5, PI / 5, PI - ang);
+        float angle = (float) (Math.PI - SERVO_RANGE);
+        float minLength = (float) Math.sqrt(Math.pow(FEMUR_LENGTH, 2) + Math.pow(TIBIA_LENGTH, 2) - 2 * FEMUR_LENGTH * TIBIA_LENGTH * Math.cos(angle));
+        ox = (float) (Math.cos(-SERVO_RANGE / 2) * FEMUR_LENGTH);
+        oy = (float) (Math.sin(-SERVO_RANGE / 2) * FEMUR_LENGTH);
+        sketch.arc(COXA_LENGTH + ox, oy, TIBIA_LENGTH * 2, TIBIA_LENGTH * 2, -SERVO_RANGE / 2, PI / 2 - (PI - SERVO_RANGE) / 2, OPEN);
+        sketch.arc(COXA_LENGTH, 0, minLength * 2, minLength * 2, PI / 5, PI - ang);
 
         sketch.pop();
     }
@@ -81,28 +80,26 @@ public class LegLimitsRenderer implements IRenderJob {
     public void drawHorizontalPlane(PApplet sketch) {
         sketch.push();
         //Min and Max arcs
-        sketch.translate(0, 0, leg.getLastCorrectTarget().z / 10);
+        sketch.translate(0, 0, leg.getLastCorrectTarget().z);
         PVector border = this.legMovementAreaResolver.getLengthBounds(leg.getTarget().z);
         float maxTop = leg.getCoxa().getMaxTopRotation();
         float maxBottom = leg.getCoxa().getMaxBottomRotation();
         sketch.noFill();
         sketch.stroke(leg.getBBColor().getRed(), leg.getBBColor().getGreen(), leg.getBBColor().getBlue());
-        PVector lineStart = new PVector(border.x, 0, 0).rotate(maxTop).div(10);
-        PVector lineEnd = new PVector(border.y, 0, 0).rotate(maxTop).div(10);
+        PVector lineStart = new PVector(border.x, 0, 0).rotate(maxTop);
+        PVector lineEnd = new PVector(border.y, 0, 0).rotate(maxTop);
         sketch.line(lineStart.x, lineStart.y, lineEnd.x, lineEnd.y);
         lineStart.rotate(-maxTop).rotate(maxBottom);
         lineEnd.rotate(-maxTop).rotate(maxBottom);
         sketch.line(lineStart.x, lineStart.y, lineEnd.x, lineEnd.y);
-        sketch.arc(0, 0, border.x / 5, border.x / 5, maxTop, maxBottom, PConstants.OPEN);
-        sketch.arc(0, 0, border.y / 5, border.y / 5, maxTop, maxBottom, PConstants.OPEN);
+        sketch.arc(0, 0, border.x * 2, border.x * 2, maxTop, maxBottom, PConstants.OPEN);
+        sketch.arc(0, 0, border.y * 2, border.y * 2, maxTop, maxBottom, PConstants.OPEN);
         sketch.pop();
     }
 
     private void drawTargetPointers(PApplet sketch) {
         PVector targetScaled = leg.getTarget().copy();
         PVector correctTargetScaled = leg.getLastCorrectTarget().copy();
-        targetScaled.div(10);
-        correctTargetScaled.div(10);
         //lastTargetRotated.rotate(this.originRotation);
 
         sketch.push();
@@ -124,9 +121,9 @@ public class LegLimitsRenderer implements IRenderJob {
             sketch.fill(this.BBDarkerColor.getRed(), this.BBDarkerColor.getGreen(), this.BBDarkerColor.getBlue());
             sketch.line(
                     targetScaled.x, targetScaled.y, targetScaled.z,
-                    this.movementService.getTargetPosition().x/10,this.movementService.getTargetPosition().y/10,this.movementService.getTargetPosition().z/10
+                    this.movementService.getTargetPosition().x,this.movementService.getTargetPosition().y,this.movementService.getTargetPosition().z
             );
-            sketch.translate(this.movementService.getTargetPosition().x/10,this.movementService.getTargetPosition().y/10,this.movementService.getTargetPosition().z/10);
+            sketch.translate(this.movementService.getTargetPosition().x,this.movementService.getTargetPosition().y,this.movementService.getTargetPosition().z);
             sketch.sphere(3);
             sketch.pop();
         }*/

@@ -24,7 +24,7 @@ public class TripodGait implements IGait {
             PVector directionVector = direction.copy();
             directionVector.z *= -1; //invert z so we go in opposite direction
             //left/right side of hexapod -> inverted vector
-            if (leg.getDrawingTranslations().x < 0) {
+            if (leg.getMountPosition().x < 0) {
                 directionVector.set(-directionVector.x, -directionVector.y, directionVector.z);
             }
             MovementService movementService = leg.getWalkerService();

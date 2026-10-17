@@ -5,21 +5,20 @@ import processing.core.PVector;
 
 import java.util.ArrayList;
 
-import static pl.siarko.sketch.Config.*;
-import static pl.siarko.sketch.Config.COXA_L;
+import static pl.siarko.robot.RobotGeometry.*;
 
 public class LegMovementAreaResolver {
 
     //These constants can be pre-calculated since they relay on physical limitations (Leg lengths and servo angles)
-    final private double TIBIA_SQARED = Math.pow(TIBIA_L, 2);
-    final private double FEMUR_TIBIA_SQUARED = Math.pow(FEMUR_L+TIBIA_L,2);
-    final private double MIN_LEG_LENGTH = Math.sqrt(Math.pow(FEMUR_L, 2)+TIBIA_SQARED - 2*FEMUR_L*TIBIA_L*Math.cos(Math.PI-MAX_SERVO_ANGLE));
+    final private double TIBIA_SQARED = Math.pow(TIBIA_LENGTH, 2);
+    final private double FEMUR_TIBIA_SQUARED = Math.pow(FEMUR_LENGTH+TIBIA_LENGTH,2);
+    final private double MIN_LEG_LENGTH = Math.sqrt(Math.pow(FEMUR_LENGTH, 2)+TIBIA_SQARED - 2*FEMUR_LENGTH*TIBIA_LENGTH*Math.cos(Math.PI-SERVO_RANGE));
     final private double MIN_LEG_LENGTH_SQUARED = Math.pow(MIN_LEG_LENGTH, 2);
-    final private double ROTATED_FEMUR_OFFSET_X = COXA_L+Math.cos(MAX_SERVO_ANGLE/2)*FEMUR_L;
-    final private double ROTATED_FEMUR_OFFSET_Y = Math.sin(MAX_SERVO_ANGLE/2)*FEMUR_L;
-    final private double MZ1 = -Math.sin(MAX_SERVO_ANGLE/2)*TIBIA_L - Math.sin(-MAX_SERVO_ANGLE/2)*FEMUR_L;
-    final private double MZ2 = ROTATED_FEMUR_OFFSET_Y + Math.sqrt(Math.pow(TIBIA_L,2)- Math.pow(ROTATED_FEMUR_OFFSET_X,2));
-    final private double MZO = (float) (Math.sin(MAX_SERVO_ANGLE / 2) * FEMUR_L);
+    final private double ROTATED_FEMUR_OFFSET_X = COXA_LENGTH+Math.cos(SERVO_RANGE/2)*FEMUR_LENGTH;
+    final private double ROTATED_FEMUR_OFFSET_Y = Math.sin(SERVO_RANGE/2)*FEMUR_LENGTH;
+    final private double MZ1 = -Math.sin(SERVO_RANGE/2)*TIBIA_LENGTH - Math.sin(-SERVO_RANGE/2)*FEMUR_LENGTH;
+    final private double MZ2 = ROTATED_FEMUR_OFFSET_Y + Math.sqrt(Math.pow(TIBIA_LENGTH,2)- Math.pow(ROTATED_FEMUR_OFFSET_X,2));
+    final private double MZO = (float) (Math.sin(SERVO_RANGE / 2) * FEMUR_LENGTH);
 
 
     /**
@@ -44,24 +43,24 @@ public class LegMovementAreaResolver {
         if(height > MZ1-topOffset){
             //AREA 1
             if(height > MZO-topOffset && height < MZO){
-                minX = (float) (TIBIA_L+COXA_L+(Math.cos(MAX_SERVO_ANGLE/2)*FEMUR_L));
+                minX = (float) (TIBIA_LENGTH+COXA_LENGTH+(Math.cos(SERVO_RANGE/2)*FEMUR_LENGTH));
             }else{
                 float conditionedOffset = (height > MZO?0:topOffset);
                 minX = (float) (Math.sqrt(TIBIA_SQARED - Math.pow(height - ROTATED_FEMUR_OFFSET_Y+conditionedOffset, 2)) + ROTATED_FEMUR_OFFSET_X);
             }
             float conditionedOffset = (height > -topOffset/2) ? topOffset : 0;
-            maxX = (float) (COXA_L + Math.sqrt(Math.pow(FEMUR_L + TIBIA_L, 2) - Math.pow(Math.abs(height+conditionedOffset), 2)));
+            maxX = (float) (COXA_LENGTH + Math.sqrt(Math.pow(FEMUR_LENGTH + TIBIA_LENGTH, 2) - Math.pow(Math.abs(height+conditionedOffset), 2)));
             if(maxX < minX){
                 maxX = minX;
             }
         }else if(height > -MIN_LEG_LENGTH-topOffset){
             //AREA 2
-            minX = COXA_L+(float) Math.sqrt(MIN_LEG_LENGTH_SQUARED - TARGET_HEIGHT_SQUARED);
-            maxX = (float) (COXA_L+Math.sqrt(FEMUR_TIBIA_SQUARED - TARGET_HEIGHT_SQUARED));
+            minX = COXA_LENGTH+(float) Math.sqrt(MIN_LEG_LENGTH_SQUARED - TARGET_HEIGHT_SQUARED);
+            maxX = (float) (COXA_LENGTH+Math.sqrt(FEMUR_TIBIA_SQUARED - TARGET_HEIGHT_SQUARED));
         }else if(height > -MZ2) {
             //AREA 4
             minX = 0;
-            maxX = (float) (COXA_L+Math.sqrt(FEMUR_TIBIA_SQUARED - TARGET_HEIGHT_SQUARED));
+            maxX = (float) (COXA_LENGTH+Math.sqrt(FEMUR_TIBIA_SQUARED - TARGET_HEIGHT_SQUARED));
         }else{
             //AREA 5
             double xFar = ROTATED_FEMUR_OFFSET_X+Math.sqrt(TIBIA_SQARED - Math.pow(-height-ROTATED_FEMUR_OFFSET_Y, 2));
@@ -74,7 +73,7 @@ public class LegMovementAreaResolver {
     }
 
     public PVector getBorderByVector(PVector border, PVector normal, PVector target){
-        return this.getBorderByVector(border, normal, target, -MAX_SERVO_ANGLE/2, MAX_SERVO_ANGLE/2);
+        return this.getBorderByVector(border, normal, target, -SERVO_RANGE/2, SERVO_RANGE/2);
     }
 
     /**
@@ -87,7 +86,7 @@ public class LegMovementAreaResolver {
     public PVector getBorderByVector(PVector border, PVector normal, PVector target, float topAngle, float bottomAngle) {
         ArrayList<PVector> intersections = new ArrayList<>();
         // Can be precalculated
-        final float MAX_SERVO_ANGLE_DIV = MAX_SERVO_ANGLE/2;
+        final float MAX_SERVO_ANGLE_DIV = SERVO_RANGE/2;
 
         //For initial check of heading towards target (if heading is opposite, we can not use this intersection)
         boolean normalHeadingPositive = normal.heading() >= 0;

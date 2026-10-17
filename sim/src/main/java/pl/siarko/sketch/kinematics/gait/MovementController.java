@@ -1,15 +1,17 @@
 package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.di.ObjectManager;
+import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.models.HexLeg;
 import processing.core.PApplet;
+import processing.core.PVector;
 
 import java.awt.*;
 
 public class MovementController {
 
-    private HexLeg[] legs = new HexLeg[Config.LEG_COUNT];
+    private HexLeg[] legs = new HexLeg[RobotGeometry.LEG_COUNT];
     private boolean initialized = false;
     private ObjectManager objectManager;
 
@@ -19,13 +21,11 @@ public class MovementController {
 
     public void initialize(){
         if(!initialized){
-            for(int i = 0; i < Config.LEG_COUNT; i++){
+            for(int i = 0; i < RobotGeometry.LEG_COUNT; i++){
                 this.legs[i] = objectManager.create(HexLeg.class);
                 this.legs[i].setBBColor(Config.colors[i]);
-                this.legs[i].setDrawingTranslations(Config.legDrawingTranslations[i]);
-                this.legs[i].setDrawingRotations(Config.legDrawingRotations[i]);
-                this.legs[i].setOriginRotation(Config.legOriginRotations[i]);
-                this.legs[i].move(Config.initialLegPosition[i]);
+                this.legs[i].setMount(RobotGeometry.LEGS[i]);
+                this.legs[i].move(new PVector(RobotGeometry.INITIAL_FOOT_DISTANCE, 0, 0));
             }
         }
     }

@@ -21,7 +21,7 @@ public class MovementService {
     /**
      * Length of single division of a step
      */
-    private float stepDivision = 5;
+    private float stepDivision = 0.5f;
 
     /**
      * @return Parable height - used also as offset for resolving bounding box
@@ -83,7 +83,7 @@ public class MovementService {
 
     private PVector generateTarget(HexLeg leg, PVector normal, float z){
         PVector target = leg.getBorderFromDirection(normal, z, 0, 0);
-        target.sub(new PVector().set(normal).mult(20));
+        target.sub(new PVector().set(normal).mult(2));
         return target;
     }
 

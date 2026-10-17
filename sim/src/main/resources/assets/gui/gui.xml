@@ -160,7 +160,7 @@
                                     <element type="Input">
                                         <id>parableSize</id>
                                         <validator>^[0-9]+$</validator>
-                                        <text>100</text>
+                                        <text>10</text>
                                     </element>
                                 </child>
                             </children>
