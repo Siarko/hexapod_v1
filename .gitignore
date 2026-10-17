@@ -4,3 +4,6 @@ target/
 # IDE
 .idea/
 *.iml
+
+# PlatformIO build output
+.pio/
