@@ -1,5 +1,6 @@
 #include <unity.h>
 #include <math.h>
+#include <stdio.h>
 
 #include "../../src/control/gaitDriver.h"
 
@@ -179,6 +180,51 @@ void test_same_with_the_robot_leg_map(void){
     TEST_ASSERT_EQUAL(16, ids[2]);
 }
 
+/**
+ * With the robot's real servo limits (calibration): stand up to every height and lie down after raising the
+ * body further with the stick - bugs found here on 2026-10-18 (lying down stuck at ~65 mm, standing up to
+ * 70 mm stuck at the last stage). The planner directly, no driver: fast.
+ */
+void test_postures_with_the_real_calibration_at_every_height(void){
+    Gait::LegKinematics kinematics(Gait::RobotGeometry::COXA_LENGTH, Gait::RobotGeometry::FEMUR_LENGTH,
+                                   Gait::RobotGeometry::TIBIA_LENGTH);
+    Gait::JointLimits limits[LEG_COUNT];
+    for(int i = 0; i < LEG_COUNT; i++){
+        limits[i] = Gait::limitsFromCalibration(CAL[ROBOT_MAP[i]], Gait::RobotGeometry::LEGS[i]);
+    }
+    char message[96];
+    for(float stand = 30; stand <= 80; stand += 10){
+        for(float extra = 0; extra <= 60; extra += 15){
+            static Gait::GaitPlanner* planner;
+            planner = new Gait::GaitPlanner(kinematics, Gait::RobotGeometry::LEGS, limits, LEG_COUNT);
+            planner->setRestHeight(REST);
+            TEST_ASSERT_TRUE(planner->resetResting());
+            planner->standUp(stand);
+            int t = 0;
+            while(planner->getPosture() != Gait::GaitPlanner::STANDING && t++ < 1500){
+                planner->tick(DT, 0, 0, 0, 0);
+            }
+            snprintf(message, sizeof(message), "stand up to %.0f mm", stand);
+            TEST_ASSERT_EQUAL_MESSAGE(Gait::GaitPlanner::STANDING, planner->getPosture(), message);
+            for(int k = 0; k < (int)(extra / 20 / DT) + 25 && extra > 0; k++){
+                planner->tick(DT, 0, 0, 20, 0);
+            }
+            for(int k = 0; k < 50; k++){
+                planner->tick(DT, 0, 0, 0, 0);
+            }
+            float from = planner->getPose().z;
+            planner->lieDown();
+            t = 0;
+            while(planner->getPosture() != Gait::GaitPlanner::RESTING && t++ < 2000){
+                planner->tick(DT, 0, 0, 0, 0);
+            }
+            snprintf(message, sizeof(message), "lie down from %.1f mm (stood up to %.0f)", from, stand);
+            TEST_ASSERT_EQUAL_MESSAGE(Gait::GaitPlanner::RESTING, planner->getPosture(), message);
+            delete planner;
+        }
+    }
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_joysticks_map_to_velocities);
@@ -189,5 +235,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
     RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
     RUN_TEST(test_same_with_the_robot_leg_map);
+    RUN_TEST(test_postures_with_the_real_calibration_at_every_height);
     return UNITY_END();
 }

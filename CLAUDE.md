@@ -24,7 +24,7 @@ cd sim && mvn test                     # 73 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 65 tests; sim 78)
+cd firmware && pio test -e native               # host unit tests (no board, 66 tests; sim 80)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```

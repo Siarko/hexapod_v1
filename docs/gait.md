@@ -109,8 +109,8 @@ standing up to 70 mm stopped at the last stage (the walking middle at 70 mm, ~69
 
 Measured with the robot's calibration (C++): standing up 20 -> 50 mm 6.3 s - corner legs turn 45 deg and
 pull in while still on the belly, then every loaded step is 8-16 mm, 2 per foot; lying down 6.7 s,
-2 loaded steps per foot (6-14 mm) + spreading out on the belly. Robot calibration (C++): stand up to 30..80 mm and lie down from up to +60 mm higher - 78
-cases, none stuck, slowest 11 s / 15 s. Tests: `restsAndStandsUpSmoothly` (2-4 steps per foot),
+2 loaded steps per foot (6-14 mm) + spreading out on the belly. Robot calibration (C++, native test `test_postures_with_the_real_calibration_at_every_height`):
+stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests: `restsAndStandsUpSmoothly` (2-4 steps per foot),
 `standsUpToAnyHeight`, `liesDownFromAnyHeight`, `changingTheMindHalfWay`, `randomPostureChangesWhileDriving`
 (all invariants every tick incl. "stance feet never move"). Simulator: key **R** toggles.
 
