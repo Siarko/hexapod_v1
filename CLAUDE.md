@@ -72,7 +72,12 @@ Next (agreed order):
    Hooked into the loop (`control/gaitDriver.h`), leg positions set (1-6 clockwise from the right front).
    First walk: robot on the stand.
 4. Planner stalls (livelock) when walking >= 60 mm/s while turning - see `docs/gait.md`, "Known limit".
-   Max speed raised to 160 mm/s at the user's request (2026-10-18).
+   Max speed raised to 160 mm/s at the user's request (2026-10-18). On the robot (user): stalls seen, none
+   permanent, usually freed by lowering the body. Some legs sometimes "lose strength" for a moment and
+   recover - suspected supply voltage sag under load (not verified; measure the servo rail while walking).
+   Walking on the robot works: web joysticks, START/STOP, speed slider 20..160 mm/s.
+   Open: the calibration save to NVS apparently failed (boot log: offsets NOT_FOUND) - values are in
+   hardware.h, ask the user whether the OLED said SAVED or SAVE FAILED.
 5. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 
