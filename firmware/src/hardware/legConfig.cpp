@@ -14,6 +14,23 @@ namespace LegConfig {
         {COXA_6, FEMUR_6, TIBIA_6},
     };
 
+    const int PLANNER_TO_FIRMWARE_LEG[LEG_COUNT] = {
+        LEG_LEFT_FRONT - 1, LEG_LEFT_MIDDLE - 1, LEG_LEFT_BACK - 1,
+        LEG_RIGHT_BACK - 1, LEG_RIGHT_MIDDLE - 1, LEG_RIGHT_FRONT - 1,
+    };
+
+    bool isLegMapValid(){
+        int seen = 0;
+        for(int i = 0; i < LEG_COUNT; i++){
+            int leg = PLANNER_TO_FIRMWARE_LEG[i];
+            if(leg < 0 || leg >= LEG_COUNT || (seen & (1 << leg))){
+                return false;
+            }
+            seen |= 1 << leg;
+        }
+        return true;
+    }
+
 #define LEG_CALIBRATION(n) { \
     OFFSET_COXA_##n * LegMath::DEG_TO_RAD_F, OFFSET_FEMUR_##n * LegMath::DEG_TO_RAD_F, \
     OFFSET_TIBIA_##n * LegMath::DEG_TO_RAD_F, INVERT_COXA_##n, INVERT_FEMUR_##n, INVERT_TIBIA_##n }

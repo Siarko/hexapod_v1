@@ -139,20 +139,29 @@ schedule restarts from now). Each tick:
 1. latest command from `CommandMailbox` (FreeRTOS queue of length 1: the WebSocket handler in the AsyncTCP
    task overwrites, the loop peeks - only the newest command matters, no torn reads);
 2. `BoardUi.update` - joystick polling, servo test / calibration (they drive the servos instead);
-3. otherwise `controlTick`: all legs to the foot target - (1350, 0, 0) before the first command since boot,
-   then (1350 + leftX, 0, -450 - leftY) (0.1 mm, leg frame), a stale command = centred joystick;
+3. otherwise `controlTick`: `GaitDriver` (`control/gaitDriver.h`, host tested) - command -> gait planner ->
+   IK -> `LegMath::toServoAngles` -> servos; a stale command = centred joysticks = the robot stops;
 4. one 8 px row of the OLED (`DisplayPager`); the frame (every 8 ticks = 160 ms) is drawn into the buffer
    first. A full `sendBuffer()` would hold the shared I2C bus (PCA9685, IMU; 400 kHz) for most of a tick.
 
-The status screen shows the network, the command in effect and `loop <max work ms> over <overruns>`
-(max over the last frame). The gait will run in `controlTick`.
+The status screen shows the network, the command in effect, `h<body height> <legs> v<speed %>` (legs in
+the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` (max over the last frame).
+
+### Walking (`GaitDriver`)
+- Joysticks as in the simulator: left = walk (x right, y forward, 40 mm/s), right x = turn (right =
+  clockwise, 0.6 rad/s), right y = body height (20 mm/s). Deadzone +-5.
+- Planner body frame on the robot: +Y forward, +X right, Z up (right handed, matches the calibrated coxa
+  direction). Planner legs: left front, left middle, left back, right back, right middle, right front -
+  mapped to firmware legs 1-6 by `LEG_*` in `hardware.h`. **Unset (0) = the legs are not driven at all.**
+- Servo travel for the planner from the calibration (`gait/servoLimits.h`); coxa: planner angle =
+  firmware angle + `coxaCenter`.
+- Start (boot, and after leaving the servo test / calibration): legs go one after another (0.3 s apart) to
+  the neutral pose for a 30 mm body height, then the planner runs. Raise the body with the right stick.
 
 ## Known issues / to do
 
-- **Normal firmware drives all 18 servos continuously and all at once** (current spike at boot).
-- **Units**: `hardware.h` leg lengths are in 0.1 mm (270/425/890) - the simulator uses mm (27/42.5/89).
-- **Leg frame**: firmware leg frame has the coxa servo centre at angle 0 for every leg; the simulator's
-  front/back legs have `coxaCenter = +-45 deg`. Rotate targets by `coxaCenter` when porting.
+- The old `Leg` class / `math/kinematics/IK` (0.1 mm units, `*_LENGTH_DMM` in `hardware.h`) is no longer
+  used by the main loop - the gait computes IK itself (`gait/`).
 - **On-board joystick inputs are high impedance.** Pins 36, 39, 35, 34 are input-only with no internal
   pull resistors (`INPUT_PULLDOWN` does nothing there), 32 is also touch pad T9. The board's pull-downs are
   weak or missing: touching the pins can register a press (known to the user, hardware issue). Buttons read
@@ -196,6 +205,4 @@ tools/sd.py put test/test_gait/trace.csv /gait/trace.csv
 pio run -e gait-bench -t upload && pio device monitor
 ```
 
-Still to do: hook it into `controlTick` - sim leg index <-> firmware leg 1-6, `JointLimits` from the
-calibration (coxa: firmware leg frame has the servo centre at 0, the planner's at `coxaCenter`), foot
--> IK -> `LegMath::toServoAngles`, joystick -> (vx, vy, vz, yaw), start-up into the neutral pose.
+Hooked into the control loop by `GaitDriver`, see "Walking".

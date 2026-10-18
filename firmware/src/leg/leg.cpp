@@ -8,9 +8,9 @@ Leg::Leg(int coxaServo, int femurServo, int tibiaServo){
     this->femurServoId = femurServo;
     this->tibiaServoID = tibiaServo;
 
-    this->inverseKinematics.setCoxaLength(COXA_LENGTH);
-    this->inverseKinematics.setFemurLength(FEMUR_LENGTH);
-    this->inverseKinematics.setTibiaLength(TIBIA_LENGTH);
+    this->inverseKinematics.setCoxaLength(COXA_LENGTH_DMM);
+    this->inverseKinematics.setFemurLength(FEMUR_LENGTH_DMM);
+    this->inverseKinematics.setTibiaLength(TIBIA_LENGTH_DMM);
 }
 
 void Leg::setServoOffsets(float coxa, float femur, float tibia){

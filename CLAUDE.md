@@ -24,7 +24,7 @@ cd sim && mvn test                     # 73 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 48 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 53 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -67,7 +67,8 @@ Next (agreed order):
    timing on the robot.
 3. ~~Port `GaitPlanner` to C++~~ - `firmware/src/gait`, bit-identical to Java traces, 2.1/11.4 ms per tick
    on the ESP32. **Keep Java and C++ in sync**, regenerate `test/test_gait/trace.csv` after planner changes.
-   Next: hook it into `controlTick` (leg mapping, limits from calibration, joystick mapping).
+   Hooked into the loop (`control/gaitDriver.h`). **Needs `LEG_*` positions in `hardware.h`** (0 = legs not
+   driven). First walk: robot on the stand.
 4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 

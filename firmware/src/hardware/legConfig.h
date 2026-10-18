@@ -16,6 +16,14 @@ namespace LegConfig {
     /** [leg][coxa, femur, tibia] servo channels */
     extern const int SERVO_IDS[LEG_COUNT][3];
 
+    /**
+     * Firmware leg index (0-5) of each gait planner leg (Gait::RobotGeometry::LEGS order: left front,
+     * left middle, left back, right back, right middle, right front), from the LEG_* positions in hardware.h
+     */
+    extern const int PLANNER_TO_FIRMWARE_LEG[LEG_COUNT];
+    /** The LEG_* positions in hardware.h name every leg exactly once */
+    bool isLegMapValid();
+
     /** Current calibration (radians), edited in place by the calibration mode */
     extern LegMath::Calibration calibration[LEG_COUNT];
 

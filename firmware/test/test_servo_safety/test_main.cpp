@@ -95,15 +95,15 @@ void test_nan_rejects_whole_move(void){
 
 static IK legIK(){
     IK ik;
-    ik.setCoxaLength(COXA_LENGTH);
-    ik.setFemurLength(FEMUR_LENGTH);
-    ik.setTibiaLength(TIBIA_LENGTH);
+    ik.setCoxaLength(COXA_LENGTH_DMM);
+    ik.setFemurLength(FEMUR_LENGTH_DMM);
+    ik.setTibiaLength(TIBIA_LENGTH_DMM);
     return ik;
 }
 
 void test_unreachable_target_is_rejected(void){
     IK ik = legIK();
-    IKResult r = ik.calculate(Vector3F(COXA_LENGTH + FEMUR_LENGTH + TIBIA_LENGTH + 100.0f, 0.0f, 0.0f));
+    IKResult r = ik.calculate(Vector3F(COXA_LENGTH_DMM + FEMUR_LENGTH_DMM + TIBIA_LENGTH_DMM + 100.0f, 0.0f, 0.0f));
     TEST_ASSERT_TRUE(isnan(r.getAngleTibia()));
     ServoAngles out;
     TEST_ASSERT_FALSE(LegMath::toServoAngles(r.getAngleCoxa(), r.getAngleFemur(), r.getAngleTibia(),

@@ -3,7 +3,6 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include "hardware/hardware.h"
-#include "math/kinematics/IK.h"
 #include <SPI.h>
 #include <Wire.h>
 #include <SD.h>
@@ -15,8 +14,6 @@
 #include <Adafruit_PWMServoDriver.h>
 
 #include "util/Config.h"
-#include "math/vector2F.h"
-#include "leg/leg.h"
 #include "hardware/servo.h"
 #include "hardware/joystick.h"
 #include "hardware/imu/imu.h"
@@ -29,6 +26,7 @@
 #include "control/command.h"
 #include "control/commandMailbox.h"
 #include "control/controlLoop.h"
+#include "control/gaitDriver.h"
 #include "hardware/displayPager.h"
 
 #define RXD2 16
@@ -60,17 +58,7 @@ CommandMailbox commandMailbox;
 ControlLoop controlLoop;
 DisplayPager displayPager;
 
-IK ik;
-
-//MAESTRO
-Leg leg1 = Leg(COXA_1, FEMUR_1, TIBIA_1);
-Leg leg2 = Leg(COXA_2, FEMUR_2, TIBIA_2);
-Leg leg3 = Leg(COXA_3, FEMUR_3, TIBIA_3);
-Leg leg4 = Leg(COXA_4, FEMUR_4, TIBIA_4);
-Leg leg5 = Leg(COXA_5, FEMUR_5, TIBIA_5);
-Leg leg6 = Leg(COXA_6, FEMUR_6, TIBIA_6);
-
-Leg *legs[6] = {&leg1, &leg2, &leg3, &leg4, &leg5, &leg6};
+GaitDriver::Driver gaitDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG);
 
 TaskHandle_t WebTask;
 
@@ -102,11 +90,13 @@ size_t split(const std::string &txt, std::vector<std::string> &strs, char ch)
 }
 
 
-/** Leg offsets/directions from LegConfig (hardware.h defaults or the calibration saved in NVS) */
-void applyCalibration(){
-  for(int i = 0; i < 6; i++){
-    legs[i]->setCalibration(LegConfig::calibration[i]);
+/** Gait from the start pose; it uses the current calibration (hardware.h defaults or saved in NVS) */
+void startGait(){
+  if(!LegConfig::isLegMapValid()){
+    Serial.println("GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven");
+    return;
   }
+  Serial.println(gaitDriver.begin(millis()) ? "GAIT -> start pose" : "GAIT -> start pose not reachable - legs are not driven");
 }
 
 // the setup function runs once when you press reset or power the board
@@ -155,7 +145,6 @@ void setup() {
 
   Serial.print("Servo calibration -> ");
   Serial.println(LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (hardware.h)");
-  applyCalibration();
 
   pwm.begin();
   pwm.setPWMFreq(SERVO_FREQ);
@@ -168,17 +157,14 @@ void setup() {
 
 #ifdef GAIT_BENCH
   GaitBench::run();
+#else
+  startGait();
 #endif
 
   Serial.println("==== MAIN SETUP COMPLETE ====");
 
   digitalWrite(LED_YELLOW, HIGH);
 }
-
-/** Foot target of every leg (leg frame, 0.1 mm) with the joystick centred */
-const Vector3F NEUTRAL_TARGET(1350, 0, -450);
-/** Foot target before the first command since boot (as in the original firmware) */
-const Vector3F BOOT_TARGET(1350, 0, 0);
 
 /** WebSocket (AsyncTCP task) -> control loop */
 void updateControls(AbstractDataPacket* p){
@@ -188,21 +174,15 @@ void updateControls(AbstractDataPacket* p){
 }
 
 /**
- * Normal operation: every leg follows the left joystick around the neutral target. A stale command
- * counts as a centred joystick (Control::effective).
+ * Normal operation: the gait planner walks as the remote commands (GaitDriver). A stale command
+ * counts as centred joysticks (Control::effective) - the robot stops.
  */
-void controlTick(const Control::Command& command, bool everReceived){
-  if(!everReceived){
-    for(int i = 0; i < 6; i++){
-      legs[i]->move(BOOT_TARGET);
-    }
-    return;
-  }
-  Vector3F target = NEUTRAL_TARGET;
-  target.x += command.leftX;
-  target.z -= command.leftY;
-  for(int i = 0; i < 6; i++){
-    legs[i]->move(target);
+void controlTick(const Control::Command& command, uint32_t now){
+  int ids[GaitDriver::MAX_COMMANDS];
+  float angles[GaitDriver::MAX_COMMANDS];
+  int count = gaitDriver.tick(command, ControlLoop::PERIOD_MS / 1000.0f, now, ids, angles);
+  for(int i = 0; i < count; i++){
+    Servo::setAngle(ids[i], angles[i]);
   }
 }
 
@@ -228,10 +208,24 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   }
   display.drawStr(0, 33, line);
 
+  const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
+  if(!gaitDriver.isStarted()){
+    snprintf(line, sizeof(line), LegConfig::isLegMapValid() ? "GAIT: no start pose" : "GAIT: set LEG_* map");
+  }else{
+    // legs in the planner's order around the body, '^' = in the air
+    char legs[GaitDriver::LEG_COUNT + 1];
+    for(int i = 0; i < GaitDriver::LEG_COUNT; i++){
+      legs[i] = planner.getPhase(i) == Gait::GaitPlanner::SWING ? '^' : '_';
+    }
+    legs[GaitDriver::LEG_COUNT] = 0;
+    snprintf(line, sizeof(line), "h%3.0f %s v%3.0f%%%s", planner.getPose().z, legs, planner.getSpeedScale() * 100,
+             gaitDriver.getInvalidLegs() ? " ERR" : "");
+  }
+  display.drawStr(0, 45, line);
+
   snprintf(line, sizeof(line), "loop %4.1fms over %u", controlLoop.getMaxWorkUs() / 1000.0f,
            (unsigned)controlLoop.getOverruns());
-  display.drawStr(0, 45, line);
-  display.drawStr(0, 57, "hold P: calibration");
+  display.drawStr(0, 57, line);
 }
 
 bool diagnosticsActive = false;
@@ -257,11 +251,11 @@ void loop() {
     diagnosticsActive = true;
   }else{
     if(diagnosticsActive){
-      // the calibration may have changed
-      applyCalibration();
+      // the calibration may have changed, and the legs are wherever the diagnostics left them
+      startGait();
       diagnosticsActive = false;
     }
-    controlTick(command, received);
+    controlTick(command, now);
   }
 
   if(displayPager.startsFrame()){

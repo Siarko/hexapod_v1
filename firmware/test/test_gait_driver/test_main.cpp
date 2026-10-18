@@ -1,0 +1,132 @@
+#include <unity.h>
+#include <math.h>
+
+#include "../../src/control/gaitDriver.h"
+
+using namespace GaitDriver;
+
+static const int IDS[LEG_COUNT][3] = {
+    {15, 13, 14}, {11, 9, 10}, {8, 7, 6}, {5, 4, 3}, {2, 1, 0}, {17, 12, 16},
+};
+static const float DEG = 0.0174532925f;
+// the robot's calibration (hardware.h, 2026-10-18)
+static const LegMath::Calibration CAL[LEG_COUNT] = {
+    {73 * DEG, 85 * DEG, 14 * DEG, true, false, false},
+    {73 * DEG, 88 * DEG, 19 * DEG, true, false, false},
+    {78 * DEG, 82 * DEG, 11.5f * DEG, true, false, false},
+    {73 * DEG, 80 * DEG, 19 * DEG, true, false, false},
+    {69 * DEG, 82 * DEG, 8 * DEG, true, false, false},
+    {79 * DEG, 86 * DEG, 9 * DEG, true, false, false},
+};
+static const int IDENTITY[LEG_COUNT] = {0, 1, 2, 3, 4, 5};
+static const float DT = 0.02f;
+
+static int ids[MAX_COMMANDS];
+static float angles[MAX_COMMANDS];
+
+void setUp(void){}
+void tearDown(void){}
+
+static Control::Command command(int lx, int ly, int rx, int ry){
+    return Control::fromPacket(lx, ly, rx, ry, 0);
+}
+
+void test_joysticks_map_to_velocities(void){
+    Velocity v = fromCommand(command(100, -50, 100, 100));
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, MAX_SPEED, v.vx);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -MAX_SPEED / 2, v.vy);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -MAX_YAW_RATE, v.yawRate);   // right = clockwise
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, MAX_HEIGHT_RATE, v.vz);
+}
+
+void test_deadzone(void){
+    Velocity v = fromCommand(command(DEADZONE - 1, -(DEADZONE - 1), 3, -2));
+    TEST_ASSERT_EQUAL_FLOAT(0, v.vx);
+    TEST_ASSERT_EQUAL_FLOAT(0, v.vy);
+    TEST_ASSERT_EQUAL_FLOAT(0, v.vz);
+    TEST_ASSERT_EQUAL_FLOAT(0, v.yawRate);
+}
+
+void test_limits_from_calibration_end_at_the_servo_travel(void){
+    for(int l = 0; l < LEG_COUNT; l++){
+        const Gait::LegMount& mount = Gait::RobotGeometry::LEGS[l];
+        Gait::JointLimits limits = Gait::limitsFromCalibration(CAL[l], mount);
+        for(int side = -1; side <= 1; side += 2){
+            // just inside the limits on every joint at once
+            Gait::JointAngles planner;
+            planner.set(limits.center[0] + side * (limits.half[0] - 1e-3f),
+                        limits.center[1] + side * (limits.half[1] - 1e-3f),
+                        limits.center[2] + side * (limits.half[2] - 1e-3f));
+            Gait::JointAngles firmware = Gait::toFirmwareAngles(planner, mount);
+            ServoAngles servo;
+            TEST_ASSERT_TRUE(LegMath::toServoAngles(firmware.coxa, firmware.femur, firmware.tibia, CAL[l], servo));
+            // and the ends are the ends of the travel
+            const float s[3] = {servo.coxa, servo.femur, servo.tibia};
+            for(int j = 0; j < 3; j++){
+                TEST_ASSERT_TRUE(s[j] < 0.2f || s[j] > ServoMath::RANGE_DEG - 0.2f);
+            }
+        }
+        // the coxa servo centre is the mount's coxaCenter in the planner
+        TEST_ASSERT_FLOAT_WITHIN(1e-3f, mount.coxaCenter + (72.5f - LegMath::offset(CAL[l], 0) / DEG) * DEG * -1.0f, limits.center[0]);
+    }
+}
+
+void test_legs_are_posed_one_after_another_before_the_planner_runs(void){
+    static Driver driver(IDS, CAL, IDENTITY);
+    TEST_ASSERT_TRUE(driver.begin(1000));
+    TEST_ASSERT_EQUAL(3, driver.tick(command(0, 100, 0, 0), DT, 1000, ids, angles));
+    TEST_ASSERT_FALSE(driver.isRunning());
+    TEST_ASSERT_EQUAL(6, driver.tick(command(0, 100, 0, 0), DT, 1000 + START_STAGGER_MS, ids, angles));
+    // walking was commanded all along, but nothing moved yet
+    TEST_ASSERT_EQUAL_FLOAT(0, driver.getPlanner().getPose().y);
+    TEST_ASSERT_EQUAL(MAX_COMMANDS, driver.tick(command(0, 0, 0, 0), DT, 1000 + LEG_COUNT * START_STAGGER_MS, ids, angles));
+    TEST_ASSERT_TRUE(driver.isRunning());
+    for(int i = 0; i < MAX_COMMANDS; i++){
+        TEST_ASSERT_TRUE(ServoMath::isInRange(angles[i]));
+    }
+}
+
+/** Drive the robot for `seconds`, every servo command must be valid every tick */
+static void drive(Driver& driver, uint32_t& now, float seconds, const Control::Command& c){
+    for(int k = 0; k < (int)(seconds / DT); k++){
+        now += 20;
+        int n = driver.tick(c, DT, now, ids, angles);
+        TEST_ASSERT_EQUAL(0, driver.getInvalidLegs());
+        if(driver.isRunning()){
+            TEST_ASSERT_EQUAL(MAX_COMMANDS, n);
+        }
+        for(int i = 0; i < n; i++){
+            TEST_ASSERT_TRUE(ServoMath::isInRange(angles[i]));
+        }
+    }
+}
+
+void test_walks_turns_and_changes_height_with_the_real_calibration(void){
+    static Driver driver(IDS, CAL, IDENTITY);
+    uint32_t now = 0;
+    driver.begin(now);
+    drive(driver, now, 2, command(0, 0, 0, 0));
+    TEST_ASSERT_TRUE(driver.isRunning());
+    drive(driver, now, 3, command(0, 0, 0, 100));          // stand up
+    float height = driver.getPlanner().getPose().z;
+    TEST_ASSERT_TRUE(height > START_HEIGHT + 20);
+    drive(driver, now, 10, command(0, 100, 0, 0));          // forward
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().y > 0.6f * MAX_SPEED * 10);
+    float x = driver.getPlanner().getPose().x;
+    drive(driver, now, 5, command(100, 0, 0, 0));           // right
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().x > x + 0.6f * MAX_SPEED * 5);
+    drive(driver, now, 5, command(0, 0, 100, 0));           // turn right = clockwise
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().yaw < -0.6f * MAX_YAW_RATE * 5);
+    drive(driver, now, 5, command(-70, -70, -50, -100));    // back left, turning, going down
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().z < height);
+}
+
+int main(int argc, char** argv){
+    UNITY_BEGIN();
+    RUN_TEST(test_joysticks_map_to_velocities);
+    RUN_TEST(test_deadzone);
+    RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
+    RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
+    RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
+    return UNITY_END();
+}

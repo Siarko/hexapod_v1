@@ -5,9 +5,10 @@
 #define JOY_RIGHT 35
 #define JOY_PRESS 34 
 
-#define COXA_LENGTH 270
-#define FEMUR_LENGTH 425
-#define TIBIA_LENGTH 890
+// leg lengths in 0.1 mm (old Leg class); the gait code uses Gait::RobotGeometry (mm)
+#define COXA_LENGTH_DMM 270
+#define FEMUR_LENGTH_DMM 425
+#define TIBIA_LENGTH_DMM 890
 //Servo pulses => 750 - 2250 us
 //Value of 4 is 1 us
 #define SERVO_MIN 750
@@ -86,3 +87,13 @@
 #define INVERT_TIBIA_4 false
 #define INVERT_TIBIA_5 false
 #define INVERT_TIBIA_6 false
+
+//LEG POSITIONS - firmware leg number (1-6) at each place on the body, seen from above with the front up.
+//Used by the gait (the planner numbers the legs around the body: left front, left middle, left back,
+//right back, right middle, right front). 0 = not known yet -> no walking, the legs are not driven.
+#define LEG_LEFT_FRONT 0
+#define LEG_LEFT_MIDDLE 0
+#define LEG_LEFT_BACK 0
+#define LEG_RIGHT_BACK 0
+#define LEG_RIGHT_MIDDLE 0
+#define LEG_RIGHT_FRONT 0
