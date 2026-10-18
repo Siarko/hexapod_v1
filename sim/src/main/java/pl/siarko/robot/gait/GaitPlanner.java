@@ -84,6 +84,16 @@ public class GaitPlanner {
      * Minimum distance between neighbouring legs seen from above, mm (centre lines - legs are ~20 mm wide)
      */
     private float legClearance = 25f;
+    /**
+     * With no motion commanded for this long the feet step back to their neutral points, s - long enough
+     * that a short pause between joystick moves does not start it
+     */
+    private float settleDelay = 1.0f;
+    /** A foot further than this from its neutral point is moved back when settling, mm */
+    private float settleTolerance = 3f;
+    /** Settling steps are slower and lower than walking steps - nothing is in a hurry */
+    private float settleSwingDuration = 0.5f;
+    private float settleStepHeight = 10f;
 
     private final LegKinematics kinematics;
     private final LegMount[] legs;
@@ -102,12 +112,16 @@ public class GaitPlanner {
     private final float[][] swingTarget;
     private final float[] swingProgress;
     private final float[] swingLift;
+    /** Duration of the current swing of each leg, s */
+    private final float[] swingTime;
     /** Neutral foot points (body frame) for the body height they were computed at */
     private final float[][] neutral;
     private float neutralHeight = Float.NaN;
     private final int[] swingHeldTicks;
 
     private float commandVx, commandVy, commandYawRate;
+    /** How long no motion has been commanded, s */
+    private float idleTime = 0;
     private float speedScale = 1;
     private float stabilityMargin = 0;
 
@@ -144,6 +158,7 @@ public class GaitPlanner {
         this.swingTarget = new float[legCount][3];
         this.swingProgress = new float[legCount];
         this.swingLift = new float[legCount];
+        this.swingTime = new float[legCount];
         this.swingHeldTicks = new int[legCount];
         this.neutral = new float[legCount][3];
         this.urgency = new float[legCount];
@@ -164,6 +179,7 @@ public class GaitPlanner {
             phase[i] = Phase.STANCE;
         }
         commandVx = commandVy = commandYawRate = 0;
+        idleTime = 0;
         speedScale = 1;
         updateFeet();
         stabilityMargin = currentStabilityMargin();
@@ -193,7 +209,13 @@ public class GaitPlanner {
         moveBody(dt);
         advanceSwings(dt);
         if (isMovingCommanded()) {
+            idleTime = 0;
             liftLegs(dt);
+        } else {
+            idleTime += dt;
+            if (idleTime > settleDelay) {
+                settleLegs();
+            }
         }
         updateFeet();
         stabilityMargin = currentStabilityMargin();
@@ -338,7 +360,7 @@ public class GaitPlanner {
                 continue;
             }
             float previous = swingProgress[i];
-            swingProgress[i] += dt / swingDuration;
+            swingProgress[i] += dt / swingTime[i];
             // A neighbour may have moved into the path (the command changed since lift-off):
             // wait in the air rather than hit it
             swingPosition(i, nextSwing);
@@ -570,14 +592,72 @@ public class GaitPlanner {
         if (!chooseFoothold(i, swingTarget[i])) {
             return false;
         }
+        startSwing(i, swingDuration, stepHeight);
+        return true;
+    }
+
+    /** Leg i into the air towards swingTarget[i] */
+    private void startSwing(int i, float duration, float height) {
         swingStart[i][0] = footBody[i][0];
         swingStart[i][1] = footBody[i][1];
         swingStart[i][2] = footBody[i][2];
         swingProgress[i] = 0;
-        swingLift[i] = stepHeight;
+        swingTime[i] = duration;
+        swingLift[i] = height;
         swingHeldTicks[i] = 0;
         phase[i] = Phase.SWING;
-        return true;
+    }
+
+    /**
+     * Standing still: feet away from their neutral points step back there, the furthest first, under
+     * the same rules as walking (no neighbour in the air, the rest keeps the centre of mass inside the
+     * support polygon, foothold clear of the neighbours). The body does not move.
+     */
+    private void settleLegs() {
+        int stanceCount = 0;
+        for (int i = 0; i < legCount; i++) {
+            considered[i] = phase[i] != Phase.STANCE;
+            if (phase[i] == Phase.STANCE) {
+                stanceCount++;
+            }
+        }
+        while (stanceCount > 3) {
+            int best = -1;
+            float bestOffset = settleTolerance;
+            for (int i = 0; i < legCount; i++) {
+                if (!considered[i]) {
+                    float offset = neutralOffset(i);
+                    if (offset > bestOffset) {
+                        best = i;
+                        bestOffset = offset;
+                    }
+                }
+            }
+            if (best < 0) {
+                break;
+            }
+            considered[best] = true;
+            if (hasSwingingNeighbour(best) || !isStableWithout(best)) {
+                continue;
+            }
+            neutralPoint(best, nextSwing);
+            if (!isFootholdClear(best, nextSwing)) {
+                continue;
+            }
+            swingTarget[best][0] = nextSwing[0];
+            swingTarget[best][1] = nextSwing[1];
+            swingTarget[best][2] = nextSwing[2];
+            startSwing(best, settleSwingDuration, settleStepHeight);
+            stanceCount--;
+        }
+    }
+
+    /** Horizontal distance of leg i's foot from its neutral point (body frame), mm */
+    private float neutralOffset(int i) {
+        neutralPoint(i, point2);
+        float dx = footBody[i][0] - point2[0];
+        float dy = footBody[i][1] - point2[1];
+        return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
     /**

@@ -81,8 +81,9 @@ Next (agreed order):
    Walking on the robot works: web joysticks, START/STOP, speed slider 20..160 mm/s.
    NVS: calibration save said SAVED but the entry was erased later - NVS nearly full of Wi-Fi entries;
    fixed with WiFi.persistent(false) + read-back check (docs/firmware.md). Values are in hardware.h.
-5. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
-   gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
+5. ~~Return to the neutral pose when idle~~ - `settleLegs` (Java + C++, trace regenerated).
+6. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
+   gait tuning ("movements look unusual but sensible" - user).
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
 in `Hexapod.ino`); the client mode config on the SD card (`GALAKTYKA_KURVIX`) is ignored. Client mode, if

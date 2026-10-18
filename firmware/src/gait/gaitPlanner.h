@@ -85,6 +85,11 @@ namespace Gait {
         float maxStepOffset = 35.0f;
         float comfortRadius = 60.0f;
         float legClearance = 25.0f;
+        /** Idle this long -> feet step back to their neutral points, s */
+        float settleDelay = 1.0f;
+        float settleTolerance = 3.0f;
+        float settleSwingDuration = 0.5f;
+        float settleStepHeight = 10.0f;
 
         const LegKinematics& kinematics;
         const LegMount* legs;
@@ -101,12 +106,16 @@ namespace Gait {
         float swingTarget[MAX_LEGS][3];
         float swingProgress[MAX_LEGS];
         float swingLift[MAX_LEGS];
+        /** Duration of the current swing of each leg, s */
+        float swingTime[MAX_LEGS];
         float neutral[MAX_LEGS][3];
         float neutralHeight = NAN;
         bool neutralError = false;
         int swingHeldTicks[MAX_LEGS];
 
         float commandVx = 0, commandVy = 0, commandYawRate = 0;
+        /** How long no motion has been commanded, s */
+        float idleTime = 0;
         float speedScale = 1;
         float stabilityMargin = 0;
 
@@ -145,6 +154,9 @@ namespace Gait {
         void shiftBodyTowardsSupportWithout(int lifted, float dt);
         bool hasSwingingNeighbour(int i) const;
         bool lift(int i);
+        void startSwing(int i, float duration, float height);
+        void settleLegs();
+        float neutralOffset(int i);
         bool chooseFoothold(int i, float* out);
         bool isFootholdClear(int i, const float* target);
         float timeToLimit(int i);

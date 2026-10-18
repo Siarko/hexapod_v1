@@ -27,6 +27,10 @@ to put it down.
 3. **Swings** (`advanceSwings`): legs in the air progress; land at progress 1.
 4. **Lift-off** (`liftLegs`, only while a motion is commanded): stance legs sorted by urgency
    (time until they run out of room); the most urgent are lifted first if allowed.
+   **Settling** (`settleLegs`, after `settleDelay` = 1 s without a motion command; height changes
+   don't count as motion): feet further than `settleTolerance` (3 mm) from their neutral points step back
+   there, furthest first, with the same rules (no neighbour in the air, stable without the leg, foothold
+   clear). Slower, lower steps (0.5 s, 10 mm). The body stays where it is.
 5. **Output**: foot positions in each leg's frame (`getFootInLegFrame`) -> IK.
 
 ### Feasibility (`isFeasible`) - checked for every candidate body pose
@@ -80,6 +84,9 @@ centroid of the remaining feet (20 mm/s, within feasibility) - what animals do b
 | `comfortRadius` | 60 mm | |
 | `minStabilityMargin` | 10 mm | body never goes below half of it |
 | `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
+| `settleDelay` | 1 s | idle time before the feet return to the neutral points |
+| `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling steps |
+| `settleTolerance` | 3 mm | |
 | servo planning margin | 1 deg | |
 | sim: body height | 50 mm | `FreeGait` |
 | sim: max speed / yaw / height rate | 40 mm/s, 0.6 rad/s, 20 mm/s | `FreeGait` |

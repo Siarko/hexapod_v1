@@ -159,15 +159,48 @@ class GaitPlannerTest {
     void stopsCleanlyWhenCommandReleased() {
         run(2, SPEED, 0, 0, 0);
         int liftsBefore = lifts;
-        run(1, 0, 0, 0, 0);
+        run(0.8f, 0, 0, 0, 0);
         float x = planner.getPose().x;
-        // legs in the air land, nothing new is lifted, body does not drift
+        // legs in the air land, nothing new is lifted before the settle delay, body does not drift
         for (int i = 0; i < planner.getLegCount(); i++) {
             assertEquals(GaitPlanner.Phase.STANCE, planner.getPhase(i));
         }
         assertEquals(liftsBefore, lifts);
-        run(1, 0, 0, 0, 0);
+        run(3, 0, 0, 0, 0);
         assertEquals(x, planner.getPose().x);
+    }
+
+    /** Every foot on the ground within tolerance of where reset() put it relative to the body */
+    private void assertSettled(float tolerance) {
+        GaitPlanner fresh = new GaitPlanner();
+        fresh.reset(planner.getPose().z);
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            assertEquals(GaitPlanner.Phase.STANCE, planner.getPhase(i), "leg " + i + " still in the air");
+            float[] foot = planner.getFootInBodyFrame(i);
+            float[] neutral = fresh.getFootInBodyFrame(i);
+            float offset = (float) Math.hypot(foot[0] - neutral[0], foot[1] - neutral[1]);
+            assertTrue(offset <= tolerance, "leg " + i + " is " + offset + " mm from its neutral point");
+        }
+    }
+
+    @Test
+    void feetReturnToTheNeutralPointsWhenIdle() {
+        run(3, SPEED, SPEED * 0.5f, 0, 0);
+        run(4, 0, 0, 0, 0);
+        assertSettled(3.5f);
+        // and stay there
+        int settledLifts = lifts;
+        run(2, 0, 0, 0, 0);
+        assertEquals(settledLifts, lifts);
+
+        run(3, 0, 0, 0, 0.6f);
+        run(4, 0, 0, 0, 0);
+        assertSettled(3.5f);
+
+        run(2, -SPEED, 0, 0, 0);
+        run(2, 0, 0, 15, 0);   // height change while idle - neutral points move with it
+        run(4, 0, 0, 0, 0);
+        assertSettled(3.5f);
     }
 
     @Test

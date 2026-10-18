@@ -33,6 +33,7 @@ namespace Gait {
             phase[i] = STANCE;
             swingProgress[i] = 0;
             swingLift[i] = 0;
+            swingTime[i] = swingDuration;
             swingHeldTicks[i] = 0;
             for(int k = 0; k < 3; k++){
                 footWorld[i][k] = footBody[i][k] = footLeg[i][k] = 0;
@@ -54,6 +55,7 @@ namespace Gait {
             phase[i] = STANCE;
         }
         commandVx = commandVy = commandYawRate = 0;
+        idleTime = 0;
         speedScale = 1;
         updateFeet();
         stabilityMargin = currentStabilityMargin();
@@ -71,7 +73,13 @@ namespace Gait {
         moveBody(dt);
         advanceSwings(dt);
         if(isMovingCommanded()){
+            idleTime = 0;
             liftLegs(dt);
+        }else{
+            idleTime += dt;
+            if(idleTime > settleDelay){
+                settleLegs();
+            }
         }
         updateFeet();
         stabilityMargin = currentStabilityMargin();
@@ -209,7 +217,7 @@ namespace Gait {
                 continue;
             }
             float previous = swingProgress[i];
-            swingProgress[i] += dt / swingDuration;
+            swingProgress[i] += dt / swingTime[i];
             // A neighbour may have moved into the path (the command changed since lift-off):
             // wait in the air rather than hit it
             swingPosition(i, nextSwing);
@@ -425,12 +433,68 @@ namespace Gait {
         if(!chooseFoothold(i, swingTarget[i])){
             return false;
         }
+        startSwing(i, swingDuration, stepHeight);
+        return true;
+    }
+
+    /** Leg i into the air towards swingTarget[i] */
+    void GaitPlanner::startSwing(int i, float duration, float height){
         copy3(footBody[i], swingStart[i]);
         swingProgress[i] = 0;
-        swingLift[i] = stepHeight;
+        swingTime[i] = duration;
+        swingLift[i] = height;
         swingHeldTicks[i] = 0;
         phase[i] = SWING;
-        return true;
+    }
+
+    /**
+     * Standing still: feet away from their neutral points step back there, the furthest first, under
+     * the same rules as walking (no neighbour in the air, the rest keeps the centre of mass inside the
+     * support polygon, foothold clear of the neighbours). The body does not move.
+     */
+    void GaitPlanner::settleLegs(){
+        int stanceCount = 0;
+        for(int i = 0; i < legCount; i++){
+            considered[i] = phase[i] != STANCE;
+            if(phase[i] == STANCE){
+                stanceCount++;
+            }
+        }
+        while(stanceCount > 3){
+            int best = -1;
+            float bestOffset = settleTolerance;
+            for(int i = 0; i < legCount; i++){
+                if(!considered[i]){
+                    float offset = neutralOffset(i);
+                    if(offset > bestOffset){
+                        best = i;
+                        bestOffset = offset;
+                    }
+                }
+            }
+            if(best < 0){
+                break;
+            }
+            considered[best] = true;
+            if(hasSwingingNeighbour(best) || !isStableWithout(best)){
+                continue;
+            }
+            neutralPoint(best, nextSwing);
+            if(!isFootholdClear(best, nextSwing)){
+                continue;
+            }
+            copy3(nextSwing, swingTarget[best]);
+            startSwing(best, settleSwingDuration, settleStepHeight);
+            stanceCount--;
+        }
+    }
+
+    /** Horizontal distance of leg i's foot from its neutral point (body frame), mm */
+    float GaitPlanner::neutralOffset(int i){
+        neutralPoint(i, point2);
+        float dx = footBody[i][0] - point2[0];
+        float dy = footBody[i][1] - point2[1];
+        return (float)GaitMath::sqrt(dx * dx + dy * dy);
     }
 
     /**
