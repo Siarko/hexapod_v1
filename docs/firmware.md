@@ -77,6 +77,13 @@ tibia, whole leg), PRESS start/stop a +-20 deg sweep around 72.5 deg (4 s cycle)
 stops. Stopped servos keep their position. OLED: selection, servo channel, angle, pulse, raw button states.
 Serial log on every button event. Logic in `diagnostics/servoTestLogic.h` (host tested).
 
+The sweep uses raw servo commands (no calibration). The last U/D option, **CAL POSE**, poses all legs with
+the calibration (offsets + `INVERT_*`, through `LegMath` like the kinematics): coxa 0, femur level, tibia
+vertical - all six legs should look identical. Legs move one after another (0.4 s apart) to avoid the
+current spike of 18 servos starting at once. A leg whose calibration would put a joint out of the servo
+travel is skipped and shown as `ERR legs n`. Expected commands with the current offsets
+(coxa/femur/tibia): leg 1 73/85/115, 2 73/88/112, 3 73/82/108, 4 73/80/105, 5 69/82/104, 6 79/86/108.
+
 ## Known issues / to do
 
 - **Control loop**: `loop()` runs unthrottled and refreshes the whole OLED (~1 KB over I2C) every pass; the

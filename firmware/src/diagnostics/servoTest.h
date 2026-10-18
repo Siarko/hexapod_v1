@@ -21,8 +21,9 @@ private:
     static const uint32_t SERVO_INTERVAL_MS = 20;    // 50 Hz, same as the servo PWM
     static const uint32_t DISPLAY_INTERVAL_MS = 100;
 
-    ServoTest::Logic logic = ServoTest::Logic(SERVO_IDS);
     static const int SERVO_IDS[ServoTest::LEG_COUNT][3];
+    static const LegMath::Calibration CALIBRATIONS[ServoTest::LEG_COUNT];
+    ServoTest::Logic logic = ServoTest::Logic(SERVO_IDS, CALIBRATIONS);
 
     bool rawState[BUTTON_COUNT] = {};
     bool stableState[BUTTON_COUNT] = {};
