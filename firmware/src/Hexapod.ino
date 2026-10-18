@@ -74,6 +74,8 @@ TaskHandle_t WebTask;
 
 /** Client mode gives up and starts the hotspot after this */
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
+/** For now the robot always starts its own access point, the client mode config on the SD card is ignored */
+const bool ALWAYS_HOTSPOT = true;
 
 char joystickValue = 'N';
 
@@ -309,7 +311,7 @@ bool connectToWifi(){
 
 void webSetup(){
   bool success = false;
-  if(configManager.createHotspot){
+  if(ALWAYS_HOTSPOT || configManager.createHotspot){
     success = startHotspot();
   }else{
     success = connectToWifi();

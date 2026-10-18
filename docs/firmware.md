@@ -50,7 +50,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `hardware/imu/` | MPU6050 with DMP (yaw/pitch/roll) |
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
 | `web/` | AsyncWebServer: WebSocket `/ws` with JSON packets, files from the SD card |
-| `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. Client mode falls back to the hotspot after 20 s |
+| `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `Hexapod.ino`); client mode, when enabled, falls back to the hotspot after 20 s |
 | `hardware/legConfig.*` | servo channels per leg, current calibration (hardware.h defaults overridden by NVS) |
 | `diagnostics/` | on-board joystick + OLED: servo calibration (every build), servo test (`servo-test` build) |
 

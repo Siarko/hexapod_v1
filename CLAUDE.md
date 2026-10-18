@@ -68,5 +68,6 @@ Next (agreed order):
 4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 
-Wi-Fi: the SD config is client mode for `GALAKTYKA_KURVIX` (out of range); since 2026-10-18 client mode
-falls back to the hotspot (`H2S_HEX`) after 20 s instead of waiting forever.
+Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
+in `Hexapod.ino`); the client mode config on the SD card (`GALAKTYKA_KURVIX`) is ignored. Client mode, if
+re-enabled, falls back to the hotspot after 20 s.
