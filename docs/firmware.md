@@ -190,6 +190,14 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
   the 2S pack). It draws ~40 uA at 8.4 V, nothing below ~6.8 V.
 - The battery sense measures the battery, not the 6 V servo rail after the UBEC - a current-limited UBEC
   would sag the servos while the battery looks fine.
+- **UBEC = Pololu D24V150F6** (6 V, 15 A typ., ~32 A instantaneous limit, board "reg18b 0J9727"; photos
+  `hardware/0J7409.1200.jpg`, `0J7424.1200.jpg`). Step-down: on 2S a sagging battery puts it in dropout
+  and the servo rail drops with the battery - the likely cause of legs "losing strength" for a moment.
+  Its PG pin (open drain, low below ~85 % = ~5.1 V) could go to a free GPIO to log servo rail sags.
+- **Battery sense limits** (pin <= 3.3 V): safe even with a shorted zener up to ~14 V (3S, 12.6 V -> 3.0 V);
+  zener intact up to ~20.8 V; measurable up to ~10.8 V at 0 dB attenuation, ~17 V at 11 dB. 2S: use 0 dB
+  (~0.38 V at 8.4 V). 3S: 6/11 dB. 4S would need a smaller R62.
+  **Plan (user): move to 3S later** - the regulator then has headroom above 6 V + dropout.
 
 ## Known issues / to do
 
