@@ -168,7 +168,8 @@ void setup() {
 void updateControls(AbstractDataPacket* p){
     ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
-                                            packet->getRightX(), packet->getRightY(), millis()));
+                                            packet->getRightX(), packet->getRightY(), millis(),
+                                            packet->getMaxSpeed()));
 }
 
 /**

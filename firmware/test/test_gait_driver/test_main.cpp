@@ -52,6 +52,19 @@ void test_diagonal_is_not_faster_than_straight(void){
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, -0.6f * MAX_SPEED, v.vy);
 }
 
+void test_speed_slider_scales_full_stick(void){
+    Control::Command c = Control::fromPacket(0, 100, 0, 0, 0, 60);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 60, fromCommand(c).vy);
+    c = Control::fromPacket(100, 100, 0, 0, 0, 60);
+    Velocity v = fromCommand(c);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 60, sqrtf(v.vx * v.vx + v.vy * v.vy));
+    // out of range values from the network are clamped, missing = the maximum
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, MAX_SPEED, fromCommand(Control::fromPacket(0, 100, 0, 0, 0, 5000)).vy);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, MIN_SPEED_LIMIT, fromCommand(Control::fromPacket(0, 100, 0, 0, 0, 3)).vy);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, MAX_SPEED, fromCommand(Control::fromPacket(0, 100, 0, 0, 0, -40)).vy);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, MAX_SPEED, fromCommand(Control::fromPacket(0, 100, 0, 0, 0)).vy);
+}
+
 void test_deadzone(void){
     Velocity v = fromCommand(command(DEADZONE - 1, -(DEADZONE - 1), 3, -2));
     TEST_ASSERT_EQUAL_FLOAT(0, v.vx);
@@ -156,6 +169,7 @@ int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_joysticks_map_to_velocities);
     RUN_TEST(test_diagonal_is_not_faster_than_straight);
+    RUN_TEST(test_speed_slider_scales_full_stick);
     RUN_TEST(test_deadzone);
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);

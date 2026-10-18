@@ -1,20 +1,24 @@
-let joyleft = new JoyStick('joystickLeft');
-let joyRight = new JoyStick('joystickRight');
+// Two joy.js canvases need their own ids
+let joyleft = new JoyStick('joystickLeft', {title: 'canvasLeft'});
+let joyRight = new JoyStick('joystickRight', {title: 'canvasRight'});
 const MODE = 'prod'; //dev/prod
-
+const SPEED_KEY = 'hexapod.maxSpeed';
 
 var gateway = `ws://${window.location.hostname}/ws`;
 var websocket;
 
 let enableButton;
-let hexState = false;
+let speedSlider;
+let speedValue;
+/** START/STOP: while false the robot is sent centred joysticks - it stands still */
+let controlEnabled = false;
 
 function initWebSocket() {
     console.log('Trying to open a WebSocket connection...');
     websocket = new WebSocket(gateway);
     websocket.onopen    = onOpen;
     websocket.onclose   = onClose;
-    websocket.onmessage = onMessage; // <-- add this line
+    websocket.onmessage = onMessage;
 }
 function onOpen(event) {
     console.log('Connection opened');
@@ -28,43 +32,63 @@ function onClose(event) {
     let e = document.getElementById('mainContainer');
     e.classList.add('inactive');
     e.classList.remove('active');
+    // never resume walking by itself after the connection comes back
+    setControlEnabled(false);
     setTimeout(initWebSocket, 2000);
 }
 function onMessage(event) {
 
 }
 
+function setControlEnabled(enabled) {
+    controlEnabled = enabled;
+    enableButton.textContent = enabled ? "STOP" : "START";
+    enableButton.classList.toggle("active", enabled);
+    enableButton.classList.toggle("inactive", !enabled);
+    document.getElementById('mainContainer').classList.toggle("disabled", !enabled);
+}
+
+function showSpeed() {
+    speedValue.textContent = speedSlider.value;
+}
+
 window.addEventListener('load', onLoad);
 
 function onLoad(event) {
-    initWebSocket();
-
     enableButton = document.getElementById("enableButton");
+    speedSlider = document.getElementById("speedSlider");
+    speedValue = document.getElementById("speedValue");
+
     enableButton.addEventListener('click', function(){
-        if(hexState){
-            enableButton.textContent = "ON"
-            enableButton.classList.remove("active")
-            enableButton.classList.add("inactive");
-        }else{
-            enableButton.textContent = "OFF"
-            enableButton.classList.add("active");
-            enableButton.classList.remove("inactive");
-        }
-        hexState =!hexState;
+        setControlEnabled(!controlEnabled);
     });
-    enableButton.textContent = "ON"
-    enableButton.classList.add("inavtive");
+    setControlEnabled(false);
+
+    try {
+        let saved = localStorage.getItem(SPEED_KEY);
+        if (saved !== null) { speedSlider.value = saved; }
+    } catch (e) { /* storage blocked - keep the default */ }
+    showSpeed();
+    speedSlider.addEventListener('input', function(){
+        showSpeed();
+        try { localStorage.setItem(SPEED_KEY, speedSlider.value); } catch (e) {}
+    });
+
+    initWebSocket();
 
     // controlUpdate (firmware web/dataPacketTypes/ControllUpdatePacket.h) every 50 ms, also when nothing
     // changed: the robot treats a command older than 500 ms as a centred joystick (lost connection = stop)
     setInterval(function(){
         if(MODE === "prod" && websocket.readyState !== WebSocket.OPEN){ return; }
+        // joy.js returns the values as strings
+        let enabled = controlEnabled;
         let data = {
             type: "controlUpdate",
             data: {
-                // joy.js returns the values as strings
-                joyLeft: {x: Number(joyleft.GetX()), y: Number(joyleft.GetY())},
-                joyRight: {x: Number(joyRight.GetX()), y: Number(joyRight.GetY())},
+                joyLeft: {x: enabled ? Number(joyleft.GetX()) : 0, y: enabled ? Number(joyleft.GetY()) : 0},
+                joyRight: {x: enabled ? Number(joyRight.GetX()) : 0, y: enabled ? Number(joyRight.GetY()) : 0},
+                // walking speed at full stick, mm/s (the robot clamps it to 20..160)
+                maxSpeed: Number(speedSlider.value),
                 time: Date.now()
             }
         }

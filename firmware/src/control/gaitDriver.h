@@ -25,6 +25,8 @@ namespace GaitDriver {
      * stops, the legs step in place until the command changes) - see docs/gait.md.
      */
     const float MAX_SPEED = 160.0f;
+    /** Lowest speed limit the remote can set, mm/s */
+    const float MIN_SPEED_LIMIT = 20.0f;
     const float MAX_YAW_RATE = 0.6f;       // rad/s
     const float MAX_HEIGHT_RATE = 20.0f;   // mm/s
     /** Joystick values within +-DEADZONE count as 0 - a released web joystick may not return exactly 0 */
@@ -47,15 +49,25 @@ namespace GaitDriver {
         return (float)value / Control::AXIS_MAX;
     }
 
+    /** Walking speed at full stick: the remote's slider within MIN_SPEED_LIMIT..MAX_SPEED, MAX_SPEED if not set */
+    inline float speedLimit(const Control::Command& command){
+        if(command.maxSpeed <= 0){
+            return MAX_SPEED;
+        }
+        float limit = (float)command.maxSpeed;
+        return limit < MIN_SPEED_LIMIT ? MIN_SPEED_LIMIT : limit > MAX_SPEED ? MAX_SPEED : limit;
+    }
+
     inline Velocity fromCommand(const Control::Command& command){
         Velocity v;
-        v.vx = axis(command.leftX) * MAX_SPEED;
-        v.vy = axis(command.leftY) * MAX_SPEED;
+        float limit = speedLimit(command);
+        v.vx = axis(command.leftX) * limit;
+        v.vy = axis(command.leftY) * limit;
         // the web joystick is square (x and y both reach 100 in a corner): limit the speed, not each axis
         float speed = sqrtf(v.vx * v.vx + v.vy * v.vy);
-        if(speed > MAX_SPEED){
-            v.vx *= MAX_SPEED / speed;
-            v.vy *= MAX_SPEED / speed;
+        if(speed > limit){
+            v.vx *= limit / speed;
+            v.vy *= limit / speed;
         }
         v.vz = axis(command.rightY) * MAX_HEIGHT_RATE;
         v.yawRate = -axis(command.rightX) * MAX_YAW_RATE;

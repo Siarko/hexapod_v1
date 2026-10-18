@@ -7,6 +7,8 @@ class ControllUpdatePacket : public AbstractDataPacket{
 
     private:
     int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    /** Speed slider, mm/s; 0 = not sent (older remotes) */
+    int maxSpeed = 0;
 
     public:
     long long timestamp = 0;
@@ -19,6 +21,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         this->x2 = data["joyRight"]["x"];
         this->y2 = data["joyRight"]["y"];
         this->timestamp = data["time"].as<long long>();
+        this->maxSpeed = data["maxSpeed"] | 0;
     }
 
     void serialize(JsonObject object){
@@ -27,6 +30,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         object["joyRight"]["x"] = this->x2;
         object["joyRight"]["y"] = this->y2;
         object["time"] = this->timestamp;
+        object["maxSpeed"] = this->maxSpeed;
     }
 
     virtual String getID(){
@@ -44,6 +48,9 @@ class ControllUpdatePacket : public AbstractDataPacket{
     }
     int getRightY(){
         return this->y2;
+    }
+    int getMaxSpeed(){
+        return this->maxSpeed;
     }
 };
 

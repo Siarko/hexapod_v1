@@ -51,16 +51,19 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `hardware/imu/` | MPU6050 with DMP (yaw/pitch/roll) |
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
 | `web/` | AsyncWebServer: WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
-| `sdcard/` | contents of the robot's SD card (web app: `index.html`, `assets/js/main.js`, joy.js MIT) |
+| `sdcard/` | contents of the robot's SD card (web app: `index.html`, `style.css`, `assets/js/main.js`, joy.js MIT) |
 | `tools/sd.py` | SD card over Wi-Fi from the computer |
 | `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `Hexapod.ino`); client mode, when enabled, falls back to the hotspot after 20 s |
 | `hardware/legConfig.*` | servo channels per leg, current calibration (hardware.h defaults overridden by NVS) |
 | `diagnostics/` | on-board joystick + OLED: servo calibration (every build), servo test (`servo-test` build) |
 
 ### Protocol (WebSocket, JSON `{type, data}`)
-- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, time}` (-100..100, clamped on arrival). The remote
-  must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a centred joystick.
-  The web app on the SD card (`sdcard/assets/js/main.js`) sends it every 50 ms; the Java app does not yet.
+- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, time}` (axes -100..100, clamped on arrival;
+  `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160).
+  The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
+  centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
+- Web app: two joysticks, START/STOP (off at load and after a lost connection - sends centred joysticks,
+  joysticks dimmed), max speed slider 20..160 mm/s (default 80, remembered in the browser).
   Until 2026-10-18 the page sent `{type:"webapp", joyLeft, joyRight}` (no `data` wrapper, joy.js values as
   strings, only on change) which the firmware never understood ("No parser found for request type: webapp").
 - `tokenInfo`: only one client controls the robot; the first one sending gets the token, `tokenFree` releases.

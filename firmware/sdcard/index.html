@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Title</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>Hexapod</title>
     <link rel="stylesheet" href="style.css">
     <script src="assets/js/joy.js" language="JavaScript"></script>
-    <!--<script src="assets/js/joy.min.js" language="JavaScript"></script>-->
 </head>
 <body>
 <div class="container inactive" id="mainContainer">
@@ -13,8 +13,10 @@
         <div class="joystick left" id="joystickLeft"></div>
     </div>
     <div class="control-container">
-        <div>
-            <button id="enableButton" class="inactive"></button>
+        <button id="enableButton" class="inactive">START</button>
+        <div class="speed">
+            <label for="speedSlider">Max speed <span id="speedValue">80</span> mm/s</label>
+            <input type="range" id="speedSlider" min="20" max="160" step="10" value="80">
         </div>
     </div>
     <div class="joystick-container right">
