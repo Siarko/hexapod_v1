@@ -58,9 +58,18 @@ because the new library has ambiguous overloads (still derived from the file ext
   Anyone can send it - fine on the robot's own network.
 
 ### Servo conventions
-Servo command 0..145 deg -> 750..2250 us. Leg::move: `coxa = ik.coxa + offset`, `femur = -ik.femur + offset`,
-`tibia = ik.tibia + offset` (degrees). Offsets in `hardware.h` are calibration (~73 coxa, ~83 femur,
-~20 tibia). Out of reach (NaN) or out of travel -> the leg does not move at all.
+Servo command 0..145 deg -> 750..2250 us. `LegMath::toServoAngles`: `servo = offset + direction * angle`
+with direction +1 for coxa and tibia, -1 for femur in the standard mounting; `INVERT_*` flips a joint
+(all false - checked with the servo test, every leg behaves the same). Offsets in `hardware.h` are the
+servo command at geometric angle 0 (~73 coxa = straight out, ~83 femur = level, ~20 tibia = straight).
+Out of reach (NaN) or out of travel -> the leg does not move at all.
+
+**Coxa direction.** All six coxa servos are mounted the same way (user, servo test). The kinematics do
+*not* negate one side: leg frames on -X are *rotated* 180 deg, not mirrored, and a rotation keeps the
+sense of rotation - a growing IK coxa angle is counter-clockwise seen from above for every leg. So one
+formula fits all legs, provided a growing servo command turns the coxa counter-clockwise seen from above.
+**Still to confirm on the robot** (the servo test sweep starts with a growing angle). If it is clockwise,
+invert the coxa of *all* legs, not one side.
 
 ## Servo test mode (`servo-test` env)
 Nothing is sent to any servo until started. On-board joystick: L/R leg 1-6, U/D joint (coxa, femur,
@@ -80,7 +89,12 @@ Serial log on every button event. Logic in `diagnostics/servoTestLogic.h` (host 
   front/back legs have `coxaCenter = +-45 deg`. Rotate targets by `coxaCenter` when porting.
 - **`INVERT_*` flags are stored but never applied** (`INVERT_TIBIA_1 = true`). Probably a leftover -
   confirm with the servo test before removing.
-- GPIO 34-39 have no internal pull resistors; `INPUT_PULLDOWN` on the joystick pins does nothing there.
+- **On-board joystick inputs are high impedance.** Pins 36, 39, 35, 34 are input-only with no internal
+  pull resistors (`INPUT_PULLDOWN` does nothing there), 32 is also touch pad T9. The board's pull-downs are
+  weak or missing: touching the pins can register a press (known to the user, hardware issue). Buttons read
+  1 only while pressed (verified with the servo test), so polarity is right. GPIO 36/39 also have an ESP32
+  silicon erratum (spurious short pulses while Wi-Fi/ADC is active) that affects the interrupt-based
+  `Joystick` class; the servo test polls with a 30 ms debounce instead. Hardware fix: ~10 k pull-downs.
 - `RXD2/TXD2` (16/17) are Maestro leftovers and collide with LED pins 16/17 - unused.
 - `util/GString.h` is GPL v3 and unused (only included in `websocket.cpp`).
 - Packet ID constants defined in headers (`TokenInfoPacket.h`, `AdminRetransmissionPacket.h`) - fine

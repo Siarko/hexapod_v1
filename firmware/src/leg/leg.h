@@ -7,8 +7,8 @@
 class Leg{
     private:
     int coxaServoId, femurServoId, tibiaServoID;
-    bool coxaServoInvert, femurServoInvert, tibiaServoInvert; 
-    float coxaServoOffset, femurServoOffset, tibiaServoOffset;
+    bool coxaServoInvert = false, femurServoInvert = false, tibiaServoInvert = false;
+    float coxaServoOffset = 0, femurServoOffset = 0, tibiaServoOffset = 0;
     Vector3F lastTarget;
     IK inverseKinematics;
         

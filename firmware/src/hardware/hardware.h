@@ -62,7 +62,8 @@
 #define OFFSET_TIBIA_5 14
 #define OFFSET_TIBIA_6 18
 
-//LEG SERVO DIRECTIONS
+//LEG SERVO DIRECTIONS - true = servo mounted the other way round than the standard one
+//(checked with the servo test 2026-10-18: all legs behave the same, so none is inverted)
 #define INVERT_COXA_1 false
 #define INVERT_COXA_2 false
 #define INVERT_COXA_3 false
@@ -77,7 +78,7 @@
 #define INVERT_FEMUR_5 false
 #define INVERT_FEMUR_6 false
 
-#define INVERT_TIBIA_1 true
+#define INVERT_TIBIA_1 false
 #define INVERT_TIBIA_2 false
 #define INVERT_TIBIA_3 false
 #define INVERT_TIBIA_4 false

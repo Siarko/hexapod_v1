@@ -46,23 +46,49 @@ void test_range_check_rejects_nan_and_infinity(void){
 
 static const float DEG = 0.0174532925f;
 
+static LegMath::Calibration calibration(float coxa, float femur, float tibia){
+    LegMath::Calibration c = {coxa * DEG, femur * DEG, tibia * DEG, false, false, false};
+    return c;
+}
+
 void test_servo_angles_apply_offsets_and_femur_sign(void){
     ServoAngles out;
-    TEST_ASSERT_TRUE(LegMath::toServoAngles(10 * DEG, 20 * DEG, 30 * DEG, 70 * DEG, 80 * DEG, 20 * DEG, out));
+    TEST_ASSERT_TRUE(LegMath::toServoAngles(10 * DEG, 20 * DEG, 30 * DEG, calibration(70, 80, 20), out));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 80, out.coxa);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 60, out.femur);   // femur is mirrored
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 50, out.tibia);
 }
 
+void test_inverted_servos_turn_the_other_way_around_their_offset(void){
+    LegMath::Calibration c = calibration(70, 80, 20);
+    c.coxaInverted = c.femurInverted = c.tibiaInverted = true;
+    ServoAngles out;
+    TEST_ASSERT_TRUE(LegMath::toServoAngles(10 * DEG, 20 * DEG, 10 * DEG, c, out));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 60, out.coxa);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 100, out.femur);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 10, out.tibia);
+}
+
+void test_zero_angles_give_the_offsets_whatever_the_direction(void){
+    LegMath::Calibration c = calibration(73, 85, 25);
+    ServoAngles normal, inverted;
+    LegMath::toServoAngles(0, 0, 0, c, normal);
+    c.coxaInverted = c.femurInverted = c.tibiaInverted = true;
+    LegMath::toServoAngles(0, 0, 0, c, inverted);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, normal.coxa, inverted.coxa);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, normal.femur, inverted.femur);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, normal.tibia, inverted.tibia);
+}
+
 void test_any_joint_out_of_travel_rejects_whole_move(void){
     ServoAngles out;
-    TEST_ASSERT_FALSE(LegMath::toServoAngles(100 * DEG, 0, 0, 70 * DEG, 80 * DEG, 20 * DEG, out));
-    TEST_ASSERT_FALSE(LegMath::toServoAngles(0, 0, -30 * DEG, 70 * DEG, 80 * DEG, 20 * DEG, out));
+    TEST_ASSERT_FALSE(LegMath::toServoAngles(100 * DEG, 0, 0, calibration(70, 80, 20), out));
+    TEST_ASSERT_FALSE(LegMath::toServoAngles(0, 0, -30 * DEG, calibration(70, 80, 20), out));
 }
 
 void test_nan_rejects_whole_move(void){
     ServoAngles out;
-    TEST_ASSERT_FALSE(LegMath::toServoAngles(0, NAN, 0, 70 * DEG, 80 * DEG, 20 * DEG, out));
+    TEST_ASSERT_FALSE(LegMath::toServoAngles(0, NAN, 0, calibration(70, 80, 20), out));
 }
 
 /* --- IK + LegMath: what Leg::move does --- */
@@ -81,7 +107,7 @@ void test_unreachable_target_is_rejected(void){
     TEST_ASSERT_TRUE(isnan(r.getAngleTibia()));
     ServoAngles out;
     TEST_ASSERT_FALSE(LegMath::toServoAngles(r.getAngleCoxa(), r.getAngleFemur(), r.getAngleTibia(),
-                                             73 * DEG, 85 * DEG, 25 * DEG, out));
+                                             calibration(73, 85, 25), out));
 }
 
 void test_default_firmware_pose_is_accepted(void){
@@ -90,7 +116,7 @@ void test_default_firmware_pose_is_accepted(void){
     IKResult r = ik.calculate(Vector3F(1350.0f, 0.0f, -450.0f));
     ServoAngles out;
     TEST_ASSERT_TRUE(LegMath::toServoAngles(r.getAngleCoxa(), r.getAngleFemur(), r.getAngleTibia(),
-                                            73 * DEG, 85 * DEG, 25 * DEG, out));
+                                            calibration(73, 85, 25), out));
 }
 
 int main(int argc, char **argv){
@@ -101,6 +127,8 @@ int main(int argc, char **argv){
     RUN_TEST(test_out_of_range_angles_are_clamped);
     RUN_TEST(test_range_check_rejects_nan_and_infinity);
     RUN_TEST(test_servo_angles_apply_offsets_and_femur_sign);
+    RUN_TEST(test_inverted_servos_turn_the_other_way_around_their_offset);
+    RUN_TEST(test_zero_angles_give_the_offsets_whatever_the_direction);
     RUN_TEST(test_any_joint_out_of_travel_rejects_whole_move);
     RUN_TEST(test_nan_rejects_whole_move);
     RUN_TEST(test_unreachable_target_is_rejected);

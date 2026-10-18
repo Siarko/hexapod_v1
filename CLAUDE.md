@@ -54,6 +54,8 @@ Done:
 Next (agreed order):
 1. ~~User flashes `servo-test` and checks the servos~~ - flashed 2026-10-18 (board on /dev/ttyUSB0, CP2102),
    boots fine (SD, IMU OK), user: "everything looks good so far" with raw (uncalibrated) sweeps.
+   All legs behave the same (no inverted servos - INVERT_* now implemented, all false); buttons read 1 only
+   while pressed, but the joystick pins are high impedance (touching them can trigger - hardware, known).
    Possible next test: calibrated reference pose (coxa straight, femur level, tibia vertical) to check offsets.
 2. Firmware: fixed-rate 50 Hz control task, commands from WebSocket via a queue (cross-core race today).
 3. Port `GaitPlanner` to C++; test it against the Java version with identical inputs.
@@ -61,9 +63,7 @@ Next (agreed order):
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 
 Open questions:
-- `INVERT_TIBIA_1 = true` in `hardware.h` was never applied by the code; user thinks it's a leftover.
-  Confirm on the robot with the servo test before deleting.
+- Coxa direction: does a growing servo command turn the coxa counter-clockwise seen from above? (all legs
+  are mounted the same; the kinematics need CCW, otherwise invert the coxa of all legs). See docs/firmware.md.
 - Wi-Fi config on the SD card is client mode for `GALAKTYKA_KURVIX` (not in range any more); `webSetup()`
   loops forever on WL_NO_SSID_AVAIL (status 1). Harmless for the servo test (core 0), fix with comms work.
-- Joystick on the board assumed active-high (INPUT_PULLDOWN; GPIO 34-39 have no internal pulls).
-  The servo test screen shows raw button states to verify.

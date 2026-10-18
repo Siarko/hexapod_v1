@@ -61,8 +61,12 @@ void Leg::refresh(){
 bool Leg::move(Vector3F target){
   IKResult angles = this->inverseKinematics.calculate(target);
   ServoAngles servo;
+  LegMath::Calibration calibration = {
+    coxaServoOffset, femurServoOffset, tibiaServoOffset,
+    coxaServoInvert, femurServoInvert, tibiaServoInvert
+  };
   if(!LegMath::toServoAngles(angles.getAngleCoxa(), angles.getAngleFemur(), angles.getAngleTibia(),
-                             coxaServoOffset, femurServoOffset, tibiaServoOffset, servo)){
+                             calibration, servo)){
     return false;
   }
   this->lastTarget = target;
