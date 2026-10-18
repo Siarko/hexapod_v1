@@ -19,7 +19,12 @@
  */
 namespace GaitDriver {
 
-    const float MAX_SPEED = 40.0f;         // mm/s
+    /**
+     * Walking speed with the left stick fully out, any direction, mm/s. The planner keeps up up to about
+     * this when walking straight; walking and turning at once can make it stall from ~60 mm/s (the body
+     * stops, the legs step in place until the command changes) - see docs/gait.md.
+     */
+    const float MAX_SPEED = 160.0f;
     const float MAX_YAW_RATE = 0.6f;       // rad/s
     const float MAX_HEIGHT_RATE = 20.0f;   // mm/s
     /** Joystick values within +-DEADZONE count as 0 - a released web joystick may not return exactly 0 */
@@ -46,6 +51,12 @@ namespace GaitDriver {
         Velocity v;
         v.vx = axis(command.leftX) * MAX_SPEED;
         v.vy = axis(command.leftY) * MAX_SPEED;
+        // the web joystick is square (x and y both reach 100 in a corner): limit the speed, not each axis
+        float speed = sqrtf(v.vx * v.vx + v.vy * v.vy);
+        if(speed > MAX_SPEED){
+            v.vx *= MAX_SPEED / speed;
+            v.vy *= MAX_SPEED / speed;
+        }
         v.vz = axis(command.rightY) * MAX_HEIGHT_RATE;
         v.yawRate = -axis(command.rightX) * MAX_YAW_RATE;
         return v;

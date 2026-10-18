@@ -153,8 +153,9 @@ The status screen shows the network, the command in effect, `h<body height> <leg
 the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` (max over the last frame).
 
 ### Walking (`GaitDriver`)
-- Joysticks as in the simulator: left = walk (x right, y forward, 40 mm/s), right x = turn (right =
-  clockwise, 0.6 rad/s), right y = body height (20 mm/s). Deadzone +-5.
+- Joysticks as in the simulator: left = walk (x right, y forward, up to 160 mm/s - the speed vector is
+  limited, the web joystick is square), right x = turn (right = clockwise, 0.6 rad/s), right y = body
+  height (20 mm/s). Deadzone +-5. Fast walking while turning can stall the planner (`docs/gait.md`).
 - Planner body frame on the robot: +Y forward, +X right, Z up (right handed, matches the calibrated coxa
   direction). Planner legs: left front, left middle, left back, right back, right middle, right front -
   mapped to firmware legs 1-6 by `LEG_*` in `hardware.h`. **Unset (0) = the legs are not driven at all.**

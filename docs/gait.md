@@ -121,3 +121,25 @@ Cost: ~34 us per tick on a desktop JIT; rough estimate 2-3 ms on the ESP32 (budg
   level the body).
 - Leg collision check is top view only (conservative: a leg passing above another counts as a collision).
 - Old gaits (`TripodGait`, `QuadGait`, `MovementService`) are unfinished leftovers.
+
+## Known limit: stalls when walking fast and turning (2026-10-18)
+Measured with the C++ port and the robot's calibration (`limitsFromCalibration`): constant command for
+10 s after 2 s settling, 16 directions x heights 20..90 mm x both turn directions = 256 cases; "stuck" =
+body blocked (speed scale < 0.05) for over 1 s.
+
+| speed | no turn | 0.15 rad/s | 0.3 rad/s | 0.6 rad/s |
+|---|---|---|---|---|
+| 40 mm/s | 0 | 0 | 0 | 0 |
+| 60 mm/s | 0 | 0 | 6 | 15 |
+| 80 mm/s | 0 | 2 | 30 | 33 |
+| 120 mm/s | 0 | 0 | 51 | 51 |
+| 160 mm/s | 4 | 8 | 8 | 72 |
+
+Straight walking keeps up to ~160 mm/s at 50-70 mm body height (theory: stroke ~95 mm per 0.3 s stance =
+~300 mm/s), at 30 mm it saturates at ~120. Above ~200 mm/s every case stalls.
+The stall is a livelock, not a fall (stability margin stays large): one mechanism found - a leg lands too
+close to a neighbour stuck at the edge of reach, is due again at once (urgency 0 beats the neighbour's
+0.02 s) and is lifted again in the same tick; the neighbour always has a leg in the air beside it and is
+never lifted. Letting a leg yield to a neighbour that has waited longer only helped a little (80 mm/s:
+33 -> 22 stuck) and added a case at 40 mm/s - there are other mechanisms. Releasing the stick ends it.
+To do: fix in the planner (Java and C++ together), with this sweep as the test.

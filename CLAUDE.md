@@ -24,7 +24,7 @@ cd sim && mvn test                     # 73 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 59 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 60 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -71,7 +71,9 @@ Next (agreed order):
    on the ESP32. **Keep Java and C++ in sync**, regenerate `test/test_gait/trace.csv` after planner changes.
    Hooked into the loop (`control/gaitDriver.h`), leg positions set (1-6 clockwise from the right front).
    First walk: robot on the stand.
-4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
+4. Planner stalls (livelock) when walking >= 60 mm/s while turning - see `docs/gait.md`, "Known limit".
+   Max speed raised to 160 mm/s at the user's request (2026-10-18).
+5. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`

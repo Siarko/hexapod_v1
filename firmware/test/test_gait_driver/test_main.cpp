@@ -34,11 +34,22 @@ static Control::Command command(int lx, int ly, int rx, int ry){
 }
 
 void test_joysticks_map_to_velocities(void){
-    Velocity v = fromCommand(command(100, -50, 100, 100));
+    Velocity v = fromCommand(command(100, 0, 100, 100));
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, MAX_SPEED, v.vx);
-    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -MAX_SPEED / 2, v.vy);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0, v.vy);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -MAX_SPEED / 2, fromCommand(command(0, -50, 0, 0)).vy);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, -MAX_YAW_RATE, v.yawRate);   // right = clockwise
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, MAX_HEIGHT_RATE, v.vz);
+}
+
+void test_diagonal_is_not_faster_than_straight(void){
+    Velocity v = fromCommand(command(100, 100, 0, 0));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, MAX_SPEED, sqrtf(v.vx * v.vx + v.vy * v.vy));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, v.vx, v.vy);
+    // within the circle nothing changes
+    v = fromCommand(command(60, -60, 0, 0));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 0.6f * MAX_SPEED, v.vx);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3f, -0.6f * MAX_SPEED, v.vy);
 }
 
 void test_deadzone(void){
@@ -144,6 +155,7 @@ void test_same_with_the_robot_leg_map(void){
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_joysticks_map_to_velocities);
+    RUN_TEST(test_diagonal_is_not_faster_than_straight);
     RUN_TEST(test_deadzone);
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
