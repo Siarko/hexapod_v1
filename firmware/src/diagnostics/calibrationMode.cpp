@@ -10,7 +10,7 @@ void CalibrationMode::enter(uint32_t nowMs){
     message = nullptr;
     Serial.println("==== SERVO CALIBRATION ====");
     Serial.println("Reference pose: coxa straight out, femur level, tibia vertical (femur before tibia)");
-    Serial.println("L/R: joint, U/D: move 0.5 deg, PRESS: save + print, hold PRESS: exit");
+    Serial.println("L/R: joint, U/D: move 0.5 deg, PRESS: save + print, hold PRESS: menu");
 }
 
 void CalibrationMode::leave(){
@@ -90,5 +90,5 @@ void CalibrationMode::draw(uint32_t nowMs, U8G2& display){
     display.drawStr(0, 42, line);
 
     display.drawStr(0, 53, "UD move LR joint");
-    display.drawStr(0, 63, "P save  hold P exit");
+    display.drawStr(0, 63, "P save  hold P menu");
 }

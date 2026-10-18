@@ -153,12 +153,10 @@ void setup() {
   Servo::addInternalPwm(16, 25);
   Servo::addInternalPwm(17, 26);
 
-  boardUi.begin();
+  boardUi.begin();   // start menu - no servo is driven until a mode is picked
 
 #ifdef GAIT_BENCH
   GaitBench::run();
-#else
-  startGait();
 #endif
 
   Serial.println("==== MAIN SETUP COMPLETE ====");
@@ -190,7 +188,7 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   char line[32];
   display.clearBuffer();
   display.setFont(u8g2_font_6x10_tf);
-  display.drawStr(0, 9, "HEXAPOD");
+  display.drawStr(0, 9, "WALK");
 
   if(WiFi.getMode() & WIFI_MODE_AP){
     snprintf(line, sizeof(line), "AP %s", WiFi.softAPIP().toString().c_str());
@@ -226,9 +224,10 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   snprintf(line, sizeof(line), "loop %4.1fms over %u", controlLoop.getMaxWorkUs() / 1000.0f,
            (unsigned)controlLoop.getOverruns());
   display.drawStr(0, 57, line);
+  display.drawStr(50, 9, "hold P: menu");
 }
 
-bool diagnosticsActive = false;
+bool walking = false;
 
 /** Fixed 50 Hz: input -> servos, then one row of the display */
 void loop() {
@@ -245,24 +244,25 @@ void loop() {
   Control::Command command = Control::effective(received ? &latest : nullptr, now);
   bool fresh = received && Control::isFresh(latest, now);
 
-  bool diagnostics = boardUi.update(now);
-  if(diagnostics){
-    // servo test / calibration drives the servos itself - never send the leg poses
-    diagnosticsActive = true;
-  }else{
-    if(diagnosticsActive){
-      // the calibration may have changed, and the legs are wherever the diagnostics left them
+  // menu, calibration, servo test: the board UI drives the servos (or nothing) - only WALK sends leg poses
+  BoardMode::Mode mode = boardUi.update(now);
+  if(mode == BoardMode::WALK){
+    if(!walking){
+      // from wherever the legs are, with the calibration as it is now
       startGait();
-      diagnosticsActive = false;
+      walking = true;
     }
     controlTick(command, now);
+  }else if(walking){
+    walking = false;
+    Serial.println("WALK -> stopped, servos hold their position");
   }
 
   if(displayPager.startsFrame()){
-    if(diagnostics){
-      boardUi.draw(now, display);
-    }else{
+    if(mode == BoardMode::WALK){
       drawStatus(display, command, fresh);
+    }else{
+      boardUi.draw(now, display);
     }
     // the longest tick over the last frame
     controlLoop.resetMaxWork();

@@ -3,15 +3,15 @@
 
 #include <U8g2lib.h>
 #include "buttonEvents.h"
+#include "boardMode.h"
 #include "calibrationMode.h"
 #ifdef SERVO_TEST_MODE
 #include "servoTest.h"
 #endif
 
 /*
- * On-board joystick + OLED diagnostics, part of every firmware build.
- * Holding PRESS (LONG_PRESS_MS) enters/leaves the servo calibration. In the servo-test build the servo
- * test runs whenever the calibration does not.
+ * On-board joystick + OLED: the start menu (BoardMode) and the modes that run on the board itself
+ * (servo calibration, servo test). Walking is driven by the caller while getMode() == WALK.
  * The joystick pins are polled once per tick (20 ms): GPIO 36/39 give spurious interrupts while Wi-Fi is
  * on (ESP32 erratum).
  */
@@ -19,20 +19,27 @@ class BoardUi{
 public:
     void begin();
     /**
-     * Call once per control tick: polls the joystick, drives the servos in a diagnostic mode.
-     * @return true while a diagnostic mode drives the servos and owns the display - the caller must not
+     * Call once per control tick: polls the joystick, switches modes, drives the servos in calibration /
+     * servo test.
+     * @return the mode now - the caller drives the servos only in WALK
      */
-    bool update(uint32_t nowMs);
-    /** Draw the active diagnostic mode into the display buffer (not sent) */
+    BoardMode::Mode update(uint32_t nowMs);
+    /** Draw the active screen into the display buffer (not sent) - everything except WALK */
     void draw(uint32_t nowMs, U8G2& display);
 
 private:
     Buttons::Poller buttons;
-    CalibrationMode calibration;
-    bool calibrating = false;
 #ifdef SERVO_TEST_MODE
+    BoardMode::Logic modes = BoardMode::Logic(true);
     ServoTestMode servoTest;
+#else
+    BoardMode::Logic modes = BoardMode::Logic(false);
 #endif
+    CalibrationMode calibration;
+    BoardMode::Mode lastMode = BoardMode::MENU;
+
+    void changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t nowMs);
+    void drawMenu(U8G2& display);
 };
 
 #endif

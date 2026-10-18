@@ -81,14 +81,19 @@ formula fits all legs, provided a growing servo command turns the coxa counter-c
 On the robot it turns **clockwise** (servo test 2026-10-18), so `INVERT_COXA_1..6 = true` - all legs, not
 one side. Offsets are unaffected (inversion does nothing at angle 0, which is all the old firmware used).
 
-## On-board joystick (`diagnostics/boardUi.*`)
-Polled every `loop()` pass (`buttonEvents.h`, host tested): 30 ms debounce, directions fire on press,
-PRESS fires on release, **holding PRESS 1.5 s** = long press (no short press on release). U/D repeat
-while held in the calibration (after 0.5 s, every 0.1 s). Long press enters/leaves the servo calibration
-in every firmware build; the `servo-test` build runs the servo test otherwise. While a diagnostic mode is
-active `loop()` returns before sending its own leg poses and re-applies the calibration to the legs after.
+## Start menu and on-board joystick (`diagnostics/boardUi.*`, `boardMode.h`)
+**After power-on nothing is sent to the servos** - the OLED shows a menu (selected item inverted):
+U/D select, PRESS picks. **Walk**: 1 s countdown, then the gait poses the legs and follows the remote.
+**Servo calibration**. **Servo test** (`servo-test` build only). **Holding PRESS 1.5 s returns to the
+menu** from every mode; leaving a mode stops the servo commands (servos keep their last position).
+Mode logic in `boardMode.h` (host tested); only in WALK does `loop()` send leg poses, and it restarts
+the gait (start pose, current calibration) every time WALK is entered.
 
-## Servo calibration (any build, hold PRESS)
+Joystick polled every tick (`buttonEvents.h`, host tested): 30 ms debounce, directions fire on press,
+PRESS fires on release, holding PRESS 1.5 s = long press (no short press on release). U/D repeat while
+held in the calibration (after 0.5 s, every 0.1 s).
+
+## Servo calibration (menu item, any build)
 For re-seated servo horns. All legs go to the reference pose computed with the calibration being edited
 (one leg every 0.4 s): **coxa straight out along its mount direction, femur level, tibia vertical**.
 L/R walk through the 18 joints (leg 1 coxa, femur, tibia, leg 2 coxa, ...); the selected joint twitches
@@ -155,8 +160,8 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
   mapped to firmware legs 1-6 by `LEG_*` in `hardware.h`. **Unset (0) = the legs are not driven at all.**
 - Servo travel for the planner from the calibration (`gait/servoLimits.h`); coxa: planner angle =
   firmware angle + `coxaCenter`.
-- Start (boot, and after leaving the servo test / calibration): legs go one after another (0.3 s apart) to
-  the neutral pose for a 30 mm body height, then the planner runs. Raise the body with the right stick.
+- Start (every time Walk is picked in the menu): legs go one after another (0.3 s apart) to the neutral
+  pose for a 30 mm body height, then the planner runs. Raise the body with the right stick.
 
 ## Known issues / to do
 
@@ -168,7 +173,7 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
   1 only while pressed (verified with the servo test), so polarity is right. GPIO 36/39 also have an ESP32
   silicon erratum (spurious short pulses while Wi-Fi/ADC is active) that affects the interrupt-based
   `Joystick` class; `BoardUi` polls with a 30 ms debounce instead. A touch would have to last 1.5 s to
-  enter the calibration from normal operation. Hardware fix: ~10 k pull-downs.
+  leave the walk mode. Hardware fix: ~10 k pull-downs.
 - `RXD2/TXD2` (16/17) are Maestro leftovers and collide with LED pins 16/17 - unused.
 - `util/GString.h` is GPL v3 and unused (only included in `websocket.cpp`).
 - Packet ID constants defined in headers (`TokenInfoPacket.h`, `AdminRetransmissionPacket.h`) - fine

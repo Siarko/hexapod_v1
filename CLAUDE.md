@@ -24,7 +24,7 @@ cd sim && mvn test                     # 73 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 53 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 59 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -51,7 +51,9 @@ Done:
 - Free gait in the simulator (default gait "Free"): walks in any direction, turns, changes height,
   avoids leg collisions. See `docs/gait.md`.
 - Firmware builds on Linux; servo safety layer (NaN/range); servo test mode (`servo-test` env).
-- Servo calibration on the robot (hold joystick PRESS 1.5 s, any build): walk through 18 joints, adjust
+- Start menu on the OLED (no servo signal until a mode is picked): Walk, Servo calibration (+ Servo test
+  in the servo-test build); hold PRESS 1.5 s = back to the menu.
+- Servo calibration on the robot (menu): walk through 18 joints, adjust
   with U/D, PRESS saves to NVS + prints `hardware.h` lines to serial. See `docs/firmware.md`.
   2026-10-18: legs broke in an accident, parts reprinted, horns re-seated, recalibrated (values in hardware.h + NVS).
 - Firmware `loop()` at a fixed 50 Hz, WebSocket commands through a 1-slot queue with a 500 ms timeout,
@@ -67,8 +69,8 @@ Next (agreed order):
    timing on the robot.
 3. ~~Port `GaitPlanner` to C++~~ - `firmware/src/gait`, bit-identical to Java traces, 2.1/11.4 ms per tick
    on the ESP32. **Keep Java and C++ in sync**, regenerate `test/test_gait/trace.csv` after planner changes.
-   Hooked into the loop (`control/gaitDriver.h`). **Needs `LEG_*` positions in `hardware.h`** (0 = legs not
-   driven). First walk: robot on the stand.
+   Hooked into the loop (`control/gaitDriver.h`), leg positions set (1-6 clockwise from the right front).
+   First walk: robot on the stand.
 4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 
