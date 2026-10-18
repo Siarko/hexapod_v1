@@ -115,9 +115,9 @@ ignored. `INVERT_*` always come from `hardware.h`.
 partition (`esptool read_flash 0x9000 0x6000`): all four versions of `hexcal/offsets` were marked erased,
 the partition was nearly full of Wi-Fi stack entries (`sta.apinfo` 700 B, `ap.mac`... rewritten at every
 boot - Arduino's `WiFi.persistent(true)` default, plus the old client mode). Since then
-`WiFi.persistent(false)` and the save reads the value back (SAVE FAILED if it differs). An `esptool
-erase_region 0x9000 0x6000` would clean the partition (only Wi-Fi caches and the calibration live there -
-the calibration is also in `hardware.h`). The NVS partition survives normal uploads; `pio run -t
+`WiFi.persistent(false)` and the save reads the value back (SAVE FAILED if it differs). The partition was
+erased on 2026-10-18 (`esptool.py --chip esp32 erase_region 0x9000 0x6000`); after a boot it holds only
+the PHY calibration and one Wi-Fi entry (1 of 6 pages used). The NVS partition survives normal uploads; `pio run -t
 erase` wipes it. Logic in `diagnostics/calibrationLogic.h` (host tested), UI in `calibrationMode.*`.
 
 ## Servo test mode (`servo-test` env)
