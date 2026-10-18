@@ -63,21 +63,39 @@ Done (details in `docs/`):
   joysticks, STAND UP / LIE DOWN, speed slider 20..160 mm/s; SD card managed over Wi-Fi (`tools/sd.py`).
 - Board schematic in `hardware/Schematic.pdf`; power path, UBEC (Pololu D24V150F6) documented.
 
-Open (2026-10-18):
-1. Planner stalls: fixed 2026-10-19 except fast turning (14 of 6400 sweep cases, all 0.6 rad/s at
+Open (2026-10-19, in the proposed order):
+1. Robot state for the clients + web app feedback (next): the robot sends nothing about its state yet
+   (only token packets; `onMessage` in `main.js` is empty). Plan: a state packet every ~200 ms (mode
+   MENU/WALK/CALIBRATION, posture, battery, loop timing); the web app locks the sticks and the button with
+   a message ("walk mode not active - pick Walk in the robot menu") when not in WALK or no state for ~1 s,
+   shows the real posture on the button and the battery. Base for 2.
+2. Simulator / Steam Deck app <-> robot: the Java app has the old serial + WebSocket plumbing (GUI
+   connection choice) but sends only token / `setSelfAdmin` messages. Step 1: gamepad -> `controlUpdate`
+   + show the state packet; step 2 (later): live 3D mirror of the robot (foot positions / joint angles,
+   18 numbers at 10-20 Hz).
+3. Black box on the SD card (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
+   text logs). Must not load the control loop: fixed-size binary records copied into a RAM ring buffer in
+   `loop()` (a memcpy, never blocks), written to the SD by a low-priority task in 512 B-aligned blocks (SD
+   writes can stall for 100+ ms); one file per session, oldest deleted when the card fills; when full the
+   buffer drops records and counts them, never waits. Candidates: per tick (or every 2nd) command, pose,
+   speed scale, stability margin, phases, foot targets / servo angles, tick time; events: mode / posture
+   changes, stalls (speed scale ~0 > 1 s), loop overruns, battery minimum, command timeouts. Plus a host
+   decoder (`tools/`, CSV / plots); maybe replay through the planner like the native trace test.
+4. Test fast walking on the robot after the stall fixes (2026-10-19): fast turning, raising the body to
+   the cap (110 mm), loop timing (`loop ... over ...`) on the OLED (the arc look-ahead adds sin/cos).
+5. Planner stalls: fixed 2026-10-19 except fast turning (14 of 6400 sweep cases, all 0.6 rad/s at
    >= 80 mm/s) - `docs/gait.md` "Stalls"; sweep: `firmware/tools/gait_sweep.cpp`. Body height capped at
-   110 mm (`maxBodyHeight`), feet >= 47 mm from the coxa axis (`minFootRadius`). To test on the robot.
-2. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
-   check with the battery minimum on the OLED; plan: 3S battery (user).
-3. `BODY_REST_HEIGHT` (20 mm) - user: rest height looks right; measure only if needed.
-4. Check the loop timing (`loop ... over ...`) on the OLED while walking fast.
-5. Gait tuning ("movements look unusual but sensible" - user): step height, swing time, ...
-6. IMU (MPU6050 initialised, unused): tilt / centre of mass correction.
-7. Steam Deck / desktop app: robot state + gamepad control (the Java app does not send controlUpdate yet).
-8. Hardware (user): ~10 k pull-downs on the joystick pins; the board is behind a USB hub on the PC
+   110 mm (`maxBodyHeight`), feet >= 47 mm from the coxa axis (`minFootRadius`). Only if seen on the robot.
+6. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
+   check with the battery minimum on the OLED (the black box will show it too); plan: 3S battery (user).
+7. Gait tuning ("movements look unusual but sensible" - user): step height, swing time, longer steps for
+   speed (160 mm/s straight reaches 81 %: the stroke is ~95 mm).
+8. IMU (MPU6050 initialised, unused): tilt / centre of mass correction.
+9. Hardware (user): ~10 k pull-downs on the joystick pins; the board is behind a USB hub on the PC
    (GenesysLogic 05e3:0610, EPROTO errors -> first upload often fails, the second works).
-9. Cleanup: fewer `JSON:` serial logs while driving (20 lines/s); dead code: old `Leg` class + `math/kinematics/IK`,
+10. Cleanup: fewer `JSON:` serial logs while driving (20 lines/s); dead code: old `Leg` class + `math/kinematics/IK`,
    `util/GString.h` (GPL, unused), interrupt `Joystick` class, Maestro `RXD2/TXD2`.
+11. `BODY_REST_HEIGHT` (20 mm) - user: rest height looks right; measure only if needed.
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
 in `Hexapod.ino`); the client mode config on the SD card (`GALAKTYKA_KURVIX`) is ignored. Client mode, if
