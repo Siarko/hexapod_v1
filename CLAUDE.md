@@ -52,7 +52,9 @@ Done:
 - Firmware builds on Linux; servo safety layer (NaN/range); servo test mode (`servo-test` env).
 
 Next (agreed order):
-1. User flashes `servo-test` and checks every servo (direction, channel, range).
+1. ~~User flashes `servo-test` and checks the servos~~ - flashed 2026-10-18 (board on /dev/ttyUSB0, CP2102),
+   boots fine (SD, IMU OK), user: "everything looks good so far" with raw (uncalibrated) sweeps.
+   Possible next test: calibrated reference pose (coxa straight, femur level, tibia vertical) to check offsets.
 2. Firmware: fixed-rate 50 Hz control task, commands from WebSocket via a queue (cross-core race today).
 3. Port `GaitPlanner` to C++; test it against the Java version with identical inputs.
 4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
@@ -61,5 +63,7 @@ Next (agreed order):
 Open questions:
 - `INVERT_TIBIA_1 = true` in `hardware.h` was never applied by the code; user thinks it's a leftover.
   Confirm on the robot with the servo test before deleting.
+- Wi-Fi config on the SD card is client mode for `GALAKTYKA_KURVIX` (not in range any more); `webSetup()`
+  loops forever on WL_NO_SSID_AVAIL (status 1). Harmless for the servo test (core 0), fix with comms work.
 - Joystick on the board assumed active-high (INPUT_PULLDOWN; GPIO 34-39 have no internal pulls).
   The servo test screen shows raw button states to verify.
