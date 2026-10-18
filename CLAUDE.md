@@ -63,7 +63,5 @@ Next (agreed order):
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 
 Open questions:
-- Coxa direction: does a growing servo command turn the coxa counter-clockwise seen from above? (all legs
-  are mounted the same; the kinematics need CCW, otherwise invert the coxa of all legs). See docs/firmware.md.
 - Wi-Fi config on the SD card is client mode for `GALAKTYKA_KURVIX` (not in range any more); `webSetup()`
   loops forever on WL_NO_SSID_AVAIL (status 1). Harmless for the servo test (core 0), fix with comms work.

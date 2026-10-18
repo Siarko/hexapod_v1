@@ -62,14 +62,15 @@
 #define OFFSET_TIBIA_5 14
 #define OFFSET_TIBIA_6 18
 
-//LEG SERVO DIRECTIONS - true = servo mounted the other way round than the standard one
-//(checked with the servo test 2026-10-18: all legs behave the same, so none is inverted)
-#define INVERT_COXA_1 false
-#define INVERT_COXA_2 false
-#define INVERT_COXA_3 false
-#define INVERT_COXA_4 false
-#define INVERT_COXA_5 false
-#define INVERT_COXA_6 false
+//LEG SERVO DIRECTIONS - true = servo turns the other way than the kinematics' positive direction
+//(servo test 2026-10-18: all legs behave the same; a growing coxa command turns clockwise seen
+//from above, the kinematics count counter-clockwise -> every coxa inverted)
+#define INVERT_COXA_1 true
+#define INVERT_COXA_2 true
+#define INVERT_COXA_3 true
+#define INVERT_COXA_4 true
+#define INVERT_COXA_5 true
+#define INVERT_COXA_6 true
 
 #define INVERT_FEMUR_1 false
 #define INVERT_FEMUR_2 false

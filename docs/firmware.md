@@ -68,8 +68,8 @@ Out of reach (NaN) or out of travel -> the leg does not move at all.
 *not* negate one side: leg frames on -X are *rotated* 180 deg, not mirrored, and a rotation keeps the
 sense of rotation - a growing IK coxa angle is counter-clockwise seen from above for every leg. So one
 formula fits all legs, provided a growing servo command turns the coxa counter-clockwise seen from above.
-**Still to confirm on the robot** (the servo test sweep starts with a growing angle). If it is clockwise,
-invert the coxa of *all* legs, not one side.
+On the robot it turns **clockwise** (servo test 2026-10-18), so `INVERT_COXA_1..6 = true` - all legs, not
+one side. Offsets are unaffected (inversion does nothing at angle 0, which is all the old firmware used).
 
 ## Servo test mode (`servo-test` env)
 Nothing is sent to any servo until started. On-board joystick: L/R leg 1-6, U/D joint (coxa, femur,
