@@ -16,19 +16,13 @@ public:
     /** Stops the sweep, the servos keep their position */
     void leave();
     void onButton(Buttons::Button button, uint32_t nowMs);
-    /** Call from loop() as often as possible while the mode is active */
-    void update(uint32_t nowMs, U8G2& display, const Buttons::Poller& buttons);
+    /** Call once per control tick while the mode is active: drives the servos */
+    void update(uint32_t nowMs);
+    /** Draw the screen into the display buffer (not sent) */
+    void draw(U8G2& display, const Buttons::Poller& buttons);
 
 private:
-    static const uint32_t SERVO_INTERVAL_MS = 20;    // 50 Hz, same as the servo PWM
-    static const uint32_t DISPLAY_INTERVAL_MS = 100;
-
     ServoTest::Logic logic = ServoTest::Logic(LegConfig::SERVO_IDS, LegConfig::calibration);
-
-    uint32_t lastServoMs = 0;
-    uint32_t lastDisplayMs = 0;
-
-    void draw(U8G2& display, const Buttons::Poller& buttons);
 };
 
 #endif

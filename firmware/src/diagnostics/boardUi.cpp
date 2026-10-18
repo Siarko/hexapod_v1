@@ -17,8 +17,7 @@ void BoardUi::begin(){
 #endif
 }
 
-bool BoardUi::update(U8G2& display){
-    uint32_t now = millis();
+bool BoardUi::update(uint32_t now){
     bool raw[Buttons::COUNT];
     for(int i = 0; i < Buttons::COUNT; i++){
         raw[i] = digitalRead(PINS[i]) == HIGH;
@@ -47,16 +46,26 @@ bool BoardUi::update(U8G2& display){
         if(button != Buttons::NONE){
             calibration.onButton(button, now);
         }
-        calibration.update(now, display);
+        calibration.update(now);
         return true;
     }
 #ifdef SERVO_TEST_MODE
     if(button != Buttons::NONE){
         servoTest.onButton(button, now);
     }
-    servoTest.update(now, display, buttons);
+    servoTest.update(now);
     return true;
 #else
     return false;
+#endif
+}
+
+void BoardUi::draw(uint32_t now, U8G2& display){
+    if(calibrating){
+        calibration.draw(now, display);
+        return;
+    }
+#ifdef SERVO_TEST_MODE
+    servoTest.draw(display, buttons);
 #endif
 }

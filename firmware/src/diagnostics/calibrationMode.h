@@ -15,23 +15,20 @@ public:
     void enter(uint32_t nowMs);
     void leave();
     void onButton(Buttons::Button button, uint32_t nowMs);
-    /** Call from loop() as often as possible while the mode is active */
-    void update(uint32_t nowMs, U8G2& display);
+    /** Call once per control tick while the mode is active: drives the servos */
+    void update(uint32_t nowMs);
+    /** Draw the screen into the display buffer (not sent) */
+    void draw(uint32_t nowMs, U8G2& display);
 
 private:
-    static const uint32_t SERVO_INTERVAL_MS = 20;    // 50 Hz, same as the servo PWM
-    static const uint32_t DISPLAY_INTERVAL_MS = 100;
     static const uint32_t MESSAGE_MS = 2000;
 
     ServoCal::Logic logic = ServoCal::Logic(LegConfig::SERVO_IDS, LegConfig::calibration);
-    uint32_t lastServoMs = 0;
-    uint32_t lastDisplayMs = 0;
     /** Shown for MESSAGE_MS after saving */
     const char* message = nullptr;
     uint32_t messageMs = 0;
 
     void save(uint32_t nowMs);
-    void draw(uint32_t nowMs, U8G2& display);
 };
 
 #endif

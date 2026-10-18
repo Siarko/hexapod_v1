@@ -24,6 +24,10 @@
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
+#include "control/command.h"
+#include "control/commandMailbox.h"
+#include "control/controlLoop.h"
+#include "hardware/displayPager.h"
 
 #define RXD2 16
 #define TXD2 17
@@ -50,6 +54,9 @@ Config configManager;
 
 Joystick joystick;
 BoardUi boardUi;
+CommandMailbox commandMailbox;
+ControlLoop controlLoop;
+DisplayPager displayPager;
 
 IK ik;
 
@@ -133,6 +140,7 @@ void setup() {
  
   Serial.println("WEB -> Registering web thread");
 
+  commandMailbox.begin();   // before the web task can post
   xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, &WebTask, 0);
   digitalWrite(LED_GREEN_2, HIGH);
 
@@ -156,86 +164,100 @@ void setup() {
   digitalWrite(LED_YELLOW, HIGH);
 }
 
-int max_v = 1585, min_v = 1310;
-float i = min_v, incr = 2;
-bool dir = true;
-bool active = false;
+/** Foot target of every leg (leg frame, 0.1 mm) with the joystick centred */
+const Vector3F NEUTRAL_TARGET(1350, 0, -450);
+/** Foot target before the first command since boot (as in the original firmware) */
+const Vector3F BOOT_TARGET(1350, 0, 0);
 
-int servonum = 0;
-int joyX = 0;
-int joyY = 0;
-
-
-Vector3F target(1350,0,0);
+/** WebSocket (AsyncTCP task) -> control loop */
 void updateControls(AbstractDataPacket* p){
     ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
-    joyX = map(packet->getLeftX(), -100, 100, 0, SCREEN_HEIGHT);
-    joyY = map(-packet->getLeftY(), -100, 100, 0, SCREEN_HEIGHT);
-    target.x = 1350 + packet->getLeftX();
-    target.z = -450-packet->getLeftY();
+    commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
+                                            packet->getRightX(), packet->getRightY(), millis()));
+}
+
+/**
+ * Normal operation: every leg follows the left joystick around the neutral target. A stale command
+ * counts as a centred joystick (Control::effective).
+ */
+void controlTick(const Control::Command& command, bool everReceived){
+  if(!everReceived){
+    for(int i = 0; i < 6; i++){
+      legs[i]->move(BOOT_TARGET);
+    }
+    return;
+  }
+  Vector3F target = NEUTRAL_TARGET;
+  target.x += command.leftX;
+  target.z -= command.leftY;
+  for(int i = 0; i < 6; i++){
+    legs[i]->move(target);
+  }
+}
+
+void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
+  char line[32];
+  display.clearBuffer();
+  display.setFont(u8g2_font_6x10_tf);
+  display.drawStr(0, 9, "HEXAPOD");
+
+  if(WiFi.getMode() & WIFI_MODE_AP){
+    snprintf(line, sizeof(line), "AP %s", WiFi.softAPIP().toString().c_str());
+  }else if(WiFi.status() == WL_CONNECTED){
+    snprintf(line, sizeof(line), "WiFi %s", WiFi.localIP().toString().c_str());
+  }else{
+    snprintf(line, sizeof(line), "WiFi connecting...");
+  }
+  display.drawStr(0, 21, line);
+
+  if(fresh){
+    snprintf(line, sizeof(line), "L %4d %4d R %4d %4d", command.leftX, command.leftY, command.rightX, command.rightY);
+  }else{
+    snprintf(line, sizeof(line), "no control - neutral");
+  }
+  display.drawStr(0, 33, line);
+
+  snprintf(line, sizeof(line), "loop %4.1fms over %u", controlLoop.getMaxWorkUs() / 1000.0f,
+           (unsigned)controlLoop.getOverruns());
+  display.drawStr(0, 45, line);
+  display.drawStr(0, 57, "hold P: calibration");
 }
 
 bool diagnosticsActive = false;
 
+/** Fixed 50 Hz: input -> servos, then one row of the display */
 void loop() {
+  controlLoop.waitForNextTick();
+  uint32_t now = millis();
 
-  if(boardUi.update(display)){
-    // servo test / calibration drives the servos itself - never send the leg poses below
+  Control::Command latest;
+  bool received = commandMailbox.read(latest);
+  Control::Command command = Control::effective(received ? &latest : nullptr, now);
+  bool fresh = received && Control::isFresh(latest, now);
+
+  bool diagnostics = boardUi.update(now);
+  if(diagnostics){
+    // servo test / calibration drives the servos itself - never send the leg poses
     diagnosticsActive = true;
-    return;
-  }
-  if(diagnosticsActive){
-    // the calibration may have changed
-    applyCalibration();
-    diagnosticsActive = false;
-  }
-
-  //delay(20);
-
-  
-  for(int i = 0; i < 6; i++){
-    legs[i]->move(target);
-  }
-
-  display.clearBuffer();
-  display.setFont(u8g2_font_ncenB08_tr);
-
-  if(imu.isAvailable()){
-    //Vector3F angle = imu.getAngle();
-
-    //display.drawLine(0, row, 127, row);
-    //display.drawLine(column, 0, column, 63);
-
-    /*
-    int w = display.drawStr(0, 15, "Roll:");
-    display.drawStr(w+2, 15, String(angle.y).c_str());
-    w = display.drawStr(0, 30, "Pitch:");
-    display.drawStr(w+2, 30, String(angle.x).c_str());
-    w = display.drawStr(0, 45, "HEAP:");
-    display.drawStr(w+2, 45, String(freeHeap).c_str());
-    if(Joystick::getState() != 0){
-      String s;
-      if(Joystick::getState() == Joystick::BUTTON_PRESS){s="+";}
-      if(Joystick::getState() == Joystick::BUTTON_UP){s="^";}
-      if(Joystick::getState() == Joystick::BUTTON_DOWN){s="v";}
-      if(Joystick::getState() == Joystick::BUTTON_LEFT){s="<";}
-      if(Joystick::getState() == Joystick::BUTTON_RIGHT){s=">";}
-      display.drawStr(100, 15, s.c_str());
-    }else{
-      display.drawStr(100, 15, "  ");
-    }
-    display.drawStr(0, 60, WiFi.localIP().toString().c_str());
   }else{
-    display.drawStr(1, 15, "IMU INIT ERROR");
+    if(diagnosticsActive){
+      // the calibration may have changed
+      applyCalibration();
+      diagnosticsActive = false;
+    }
+    controlTick(command, received);
   }
 
-  */
-
+  if(displayPager.startsFrame()){
+    if(diagnostics){
+      boardUi.draw(now, display);
+    }else{
+      drawStatus(display, command, fresh);
+    }
+    // the longest tick over the last frame
+    controlLoop.resetMaxWork();
   }
-
-  display.drawPixel(joyX, joyY);
-  display.sendBuffer();
-  
+  displayPager.sendRow(display);
 }
 
 void webTaskCode(void * pvParameters){

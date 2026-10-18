@@ -47,19 +47,12 @@ void CalibrationMode::save(uint32_t nowMs){
     LegConfig::printCalibration(Serial);
 }
 
-void CalibrationMode::update(uint32_t nowMs, U8G2& display){
-    if(nowMs - lastServoMs >= SERVO_INTERVAL_MS){
-        lastServoMs = nowMs;
-        int ids[ServoCal::MAX_COMMANDS];
-        float angles[ServoCal::MAX_COMMANDS];
-        int count = logic.commands(nowMs, ids, angles);
-        for(int i = 0; i < count; i++){
-            Servo::setAngle(ids[i], angles[i]);
-        }
-    }
-    if(nowMs - lastDisplayMs >= DISPLAY_INTERVAL_MS){
-        lastDisplayMs = nowMs;
-        draw(nowMs, display);
+void CalibrationMode::update(uint32_t nowMs){
+    int ids[ServoCal::MAX_COMMANDS];
+    float angles[ServoCal::MAX_COMMANDS];
+    int count = logic.commands(nowMs, ids, angles);
+    for(int i = 0; i < count; i++){
+        Servo::setAngle(ids[i], angles[i]);
     }
 }
 
@@ -98,5 +91,4 @@ void CalibrationMode::draw(uint32_t nowMs, U8G2& display){
 
     display.drawStr(0, 53, "UD move LR joint");
     display.drawStr(0, 63, "P save  hold P exit");
-    display.sendBuffer();
 }

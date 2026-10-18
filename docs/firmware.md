@@ -39,7 +39,9 @@ because the new library has ambiguous overloads (still derived from the file ext
 
 | Path | Role |
 |---|---|
-| `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), loop |
+| `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()` |
+| `control/` | `command.h` (remote input, clamping, timeout - host tested), `commandMailbox.h` (WebSocket -> loop), `controlLoop.h` (fixed rate + timing stats) |
+| `hardware/displayPager.h` | sends the OLED buffer one 8 px row per tick |
 | `hardware/hardware.h` | pins, leg lengths, servo channels, calibration offsets, `INVERT_*` flags |
 | `hardware/servo.*` | 16 servos on PCA9685 (I2C 0x40) + 2 on ESP32 LEDC (servo 16 -> GPIO 25, 17 -> GPIO 26), 50 Hz |
 | `hardware/servoMath.h` | angle -> pulse -> 12-bit ticks; range check (host tested) |
@@ -53,7 +55,9 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `diagnostics/` | on-board joystick + OLED: servo calibration (every build), servo test (`servo-test` build) |
 
 ### Protocol (WebSocket, JSON `{type, data}`)
-- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, time}` (-100..100) - matches the Java app.
+- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, time}` (-100..100, clamped on arrival). The remote
+  must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a centred joystick.
+  Today only the web page on the SD card sends it; the Java app does not yet.
 - `tokenInfo`: only one client controls the robot; the first one sending gets the token, `tokenFree` releases.
 - `setSelfAdmin`: client receives retransmissions of other clients' packets (`adminRetransmission`).
   Anyone can send it - fine on the robot's own network.
@@ -109,13 +113,23 @@ current spike of 18 servos starting at once. A leg whose calibration would put a
 travel is skipped and shown as `ERR legs n`. Expected commands with the `hardware.h` offsets
 (coxa/femur/tibia): leg 1 73/85/104, 2 73/88/109, 3 78/82/101.5, 4 73/80/109, 5 69/82/98, 6 79/86/99.
 
+## Control loop
+`loop()` (core 1) runs at a fixed 50 Hz (`ControlLoop`, `xTaskDelayUntil`; an overrun is counted and the
+schedule restarts from now). Each tick:
+1. latest command from `CommandMailbox` (FreeRTOS queue of length 1: the WebSocket handler in the AsyncTCP
+   task overwrites, the loop peeks - only the newest command matters, no torn reads);
+2. `BoardUi.update` - joystick polling, servo test / calibration (they drive the servos instead);
+3. otherwise `controlTick`: all legs to the foot target - (1350, 0, 0) before the first command since boot,
+   then (1350 + leftX, 0, -450 - leftY) (0.1 mm, leg frame), a stale command = centred joystick;
+4. one 8 px row of the OLED (`DisplayPager`); the frame (every 8 ticks = 160 ms) is drawn into the buffer
+   first. A full `sendBuffer()` would hold the shared I2C bus (PCA9685, IMU; 400 kHz) for most of a tick.
+
+The status screen shows the network, the command in effect and `loop <max work ms> over <overruns>`
+(max over the last frame). The gait will run in `controlTick`.
+
 ## Known issues / to do
 
-- **Control loop**: `loop()` runs unthrottled and refreshes the whole OLED (~1 KB over I2C) every pass; the
-  same bus carries PCA9685 and IMU. The gait needs a fixed-rate task (50 Hz) and a slower display.
-- **Cross-core race**: WebSocket handler (core 0) writes `target` that `loop()` (core 1) reads - use a
-  queue/mutex for gait commands.
-- **Normal firmware drives all 18 servos continuously** to (1350, 0, -450) (+ joystick from the app).
+- **Normal firmware drives all 18 servos continuously and all at once** (current spike at boot).
 - **Units**: `hardware.h` leg lengths are in 0.1 mm (270/425/890) - the simulator uses mm (27/42.5/89).
 - **Leg frame**: firmware leg frame has the coxa servo centre at angle 0 for every leg; the simulator's
   front/back legs have `coxaCenter = +-45 deg`. Rotate targets by `coxaCenter` when porting.
