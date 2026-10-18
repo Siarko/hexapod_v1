@@ -197,6 +197,13 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
 - **Battery sense limits** (pin <= 3.3 V): safe even with a shorted zener up to ~14 V (3S, 12.6 V -> 3.0 V);
   zener intact up to ~20.8 V; measurable up to ~10.8 V at 0 dB attenuation, ~17 V at 11 dB. 2S: use 0 dB
   (~0.38 V at 8.4 V). 3S: 6/11 dB. 4S would need a smaller R62.
+- **Battery in firmware** (`hardware/battery.*`, math in `batteryMath.h` host tested): read every tick;
+  OLED shows the averaged voltage (menu and walk title line) and in WALK also `m<min>` = lowest value of a
+  ~60 ms filtered signal in the last full second (sags under load). `LOW` under 3.5 V per cell, `BAT<7V`
+  when the ADC reads raw 0 (at 0 dB the ESP32 ADC reads 0 below ~75 mV and `analogReadMilliVolts` then
+  returns a constant ~75 mV - the raw value decides). Serial log every 5 s with pin mV and raw.
+  `BATTERY_CELLS`, `BATTERY_OFFSET_V`, `BATTERY_SCALE` in `hardware.h` (nominal until calibrated;
+  `Battery::calibrate` = two point calibration).
   **Plan (user): move to 3S later** - the regulator then has headroom above 6 V + dropout.
 
 ## Known issues / to do

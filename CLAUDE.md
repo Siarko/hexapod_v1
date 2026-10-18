@@ -24,7 +24,7 @@ cd sim && mvn test                     # 73 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 61 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 65 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -75,8 +75,9 @@ Next (agreed order):
    Max speed raised to 160 mm/s at the user's request (2026-10-18). On the robot (user): stalls seen, none
    permanent, usually freed by lowering the body. Some legs sometimes "lose strength" for a moment and
    recover - suspected supply voltage sag under load (not verified; measure the +6V servo rail while
-   walking; servos run from a 6 V UBEC). Battery sense exists on IO33 (zener + divider), needs a wire
-   battery + -> H1 pin 6 (docs/firmware.md "Board hardware"); not used in firmware yet.
+   walking; servos run from a 6 V UBEC, Pololu D24V150F6 - on 2S it drops out with the battery; plan: 3S).
+   Battery sense on IO33 wired (battery + -> H1 pin 6) and read by the firmware (OLED, serial) - not
+   calibrated yet; first reading raw 0 = below range.
    Walking on the robot works: web joysticks, START/STOP, speed slider 20..160 mm/s.
    Open: the calibration save to NVS apparently failed (boot log: offsets NOT_FOUND) - values are in
    hardware.h, ask the user whether the OLED said SAVED or SAVE FAILED.

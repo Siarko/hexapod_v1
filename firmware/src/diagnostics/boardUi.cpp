@@ -1,6 +1,7 @@
 #include "boardUi.h"
 #include <Arduino.h>
 #include "../hardware/hardware.h"
+#include "../hardware/battery.h"
 
 // same order as Buttons::Poller::update
 static const uint8_t PINS[Buttons::COUNT] = {JOY_PRESS, JOY_UP, JOY_DOWN, JOY_LEFT, JOY_RIGHT};
@@ -113,6 +114,9 @@ void BoardUi::drawMenu(U8G2& display){
     display.clearBuffer();
     display.setFont(u8g2_font_6x10_tf);
     display.drawStr(0, 9, "HEXAPOD");
+    char battery[16];
+    BatterySense::describe(battery, sizeof(battery));
+    display.drawStr(display.getDisplayWidth() - display.getStrWidth(battery), 9, battery);
     display.drawHLine(0, 11, display.getDisplayWidth());
     for(int i = 0; i < modes.getItemCount(); i++){
         int top = TOP + i * ROW;

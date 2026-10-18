@@ -28,6 +28,7 @@
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
 #include "hardware/displayPager.h"
+#include "hardware/battery.h"
 
 #define RXD2 16
 #define TXD2 17
@@ -143,6 +144,8 @@ void setup() {
 
 
 
+  BatterySense::begin();
+
   Serial.print("Servo calibration -> ");
   Serial.println(LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (hardware.h)");
 
@@ -190,6 +193,13 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   display.clearBuffer();
   display.setFont(u8g2_font_6x10_tf);
   display.drawStr(0, 9, "WALK");
+  // battery now and its lowest value in the last second - sags under load show there
+  BatterySense::describe(line, sizeof(line));
+  int n = strlen(line);
+  if(BatterySense::monitor().hasReading() && !BatterySense::monitor().isBelowRange()){
+    snprintf(line + n, sizeof(line) - n, " m%.2f", BatterySense::monitor().getMinVolts());
+  }
+  display.drawStr(display.getDisplayWidth() - display.getStrWidth(line), 9, line);
 
   if(WiFi.getMode() & WIFI_MODE_AP){
     snprintf(line, sizeof(line), "AP %s", WiFi.softAPIP().toString().c_str());
@@ -198,14 +208,14 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   }else{
     snprintf(line, sizeof(line), "WiFi connecting...");
   }
-  display.drawStr(0, 21, line);
+  display.drawStr(0, 20, line);
 
   if(fresh){
     snprintf(line, sizeof(line), "L %4d %4d R %4d %4d", command.leftX, command.leftY, command.rightX, command.rightY);
   }else{
     snprintf(line, sizeof(line), "no control - neutral");
   }
-  display.drawStr(0, 33, line);
+  display.drawStr(0, 31, line);
 
   const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
   if(!gaitDriver.isStarted()){
@@ -220,12 +230,12 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
     snprintf(line, sizeof(line), "h%3.0f %s v%3.0f%%%s", planner.getPose().z, legs, planner.getSpeedScale() * 100,
              gaitDriver.getInvalidLegs() ? " ERR" : "");
   }
-  display.drawStr(0, 45, line);
+  display.drawStr(0, 42, line);
 
   snprintf(line, sizeof(line), "loop %4.1fms over %u", controlLoop.getMaxWorkUs() / 1000.0f,
            (unsigned)controlLoop.getOverruns());
-  display.drawStr(0, 57, line);
-  display.drawStr(50, 9, "hold P: menu");
+  display.drawStr(0, 53, line);
+  display.drawStr(0, 63, "hold P: menu");
 }
 
 bool walking = false;
@@ -239,6 +249,7 @@ void loop() {
 #endif
   controlLoop.waitForNextTick();
   uint32_t now = millis();
+  BatterySense::update(now);
 
   Control::Command latest;
   bool received = commandMailbox.read(latest);

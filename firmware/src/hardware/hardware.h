@@ -98,3 +98,11 @@
 #define LEG_RIGHT_BACK 3
 #define LEG_RIGHT_MIDDLE 2
 #define LEG_RIGHT_FRONT 1
+
+//BATTERY SENSE - VBAT -> zener -> divider -> ADC (docs/firmware.md "Board hardware")
+#define BATTERY_SENSE_PIN 33
+//cells in series: 2S -> 0 dB ADC attenuation (pin < ~0.4 V), 3S -> 11 dB
+#define BATTERY_CELLS 2
+//VBAT = BATTERY_OFFSET_V + BATTERY_SCALE * V_pin - nominal from the schematic until calibrated
+#define BATTERY_OFFSET_V 6.8f
+#define BATTERY_SCALE 4.2424f
