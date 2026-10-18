@@ -91,9 +91,10 @@
 //LEG POSITIONS - firmware leg number (1-6) at each place on the body, seen from above with the front up.
 //Used by the gait (the planner numbers the legs around the body: left front, left middle, left back,
 //right back, right middle, right front). 0 = not known yet -> no walking, the legs are not driven.
-#define LEG_LEFT_FRONT 0
-#define LEG_LEFT_MIDDLE 0
-#define LEG_LEFT_BACK 0
-#define LEG_RIGHT_BACK 0
-#define LEG_RIGHT_MIDDLE 0
-#define LEG_RIGHT_FRONT 0
+//(user 2026-10-18: legs 1-6 go clockwise seen from above, starting at the right front)
+#define LEG_LEFT_FRONT 6
+#define LEG_LEFT_MIDDLE 5
+#define LEG_LEFT_BACK 4
+#define LEG_RIGHT_BACK 3
+#define LEG_RIGHT_MIDDLE 2
+#define LEG_RIGHT_FRONT 1

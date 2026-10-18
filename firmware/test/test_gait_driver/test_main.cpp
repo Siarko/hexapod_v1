@@ -19,6 +19,8 @@ static const LegMath::Calibration CAL[LEG_COUNT] = {
     {79 * DEG, 86 * DEG, 9 * DEG, true, false, false},
 };
 static const int IDENTITY[LEG_COUNT] = {0, 1, 2, 3, 4, 5};
+/** The robot (hardware.h LEG_*): legs 1-6 clockwise from the right front; planner order LF, LM, LB, RB, RM, RF */
+static const int ROBOT_MAP[LEG_COUNT] = {5, 4, 3, 2, 1, 0};
 static const float DT = 0.02f;
 
 static int ids[MAX_COMMANDS];
@@ -101,8 +103,10 @@ static void drive(Driver& driver, uint32_t& now, float seconds, const Control::C
     }
 }
 
-void test_walks_turns_and_changes_height_with_the_real_calibration(void){
-    static Driver driver(IDS, CAL, IDENTITY);
+static void walksTurnsAndChangesHeight(const int* map){
+    static Driver* driverPtr;
+    driverPtr = new Driver(IDS, CAL, map);
+    Driver& driver = *driverPtr;
     uint32_t now = 0;
     driver.begin(now);
     drive(driver, now, 2, command(0, 0, 0, 0));
@@ -119,6 +123,22 @@ void test_walks_turns_and_changes_height_with_the_real_calibration(void){
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().yaw < -0.6f * MAX_YAW_RATE * 5);
     drive(driver, now, 5, command(-70, -70, -50, -100));    // back left, turning, going down
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().z < height);
+    delete driverPtr;
+}
+
+void test_walks_turns_and_changes_height_with_the_real_calibration(void){
+    walksTurnsAndChangesHeight(IDENTITY);
+}
+
+void test_same_with_the_robot_leg_map(void){
+    walksTurnsAndChangesHeight(ROBOT_MAP);
+    // planner leg 0 (left front) drives firmware leg 6
+    static Driver driver(IDS, CAL, ROBOT_MAP);
+    driver.begin(0);
+    TEST_ASSERT_EQUAL(3, driver.tick(Control::Command(), DT, 0, ids, angles));
+    TEST_ASSERT_EQUAL(17, ids[0]);
+    TEST_ASSERT_EQUAL(12, ids[1]);
+    TEST_ASSERT_EQUAL(16, ids[2]);
 }
 
 int main(int argc, char** argv){
@@ -128,5 +148,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
     RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
+    RUN_TEST(test_same_with_the_robot_leg_map);
     return UNITY_END();
 }
