@@ -74,7 +74,9 @@ Next (agreed order):
 4. Planner stalls (livelock) when walking >= 60 mm/s while turning - see `docs/gait.md`, "Known limit".
    Max speed raised to 160 mm/s at the user's request (2026-10-18). On the robot (user): stalls seen, none
    permanent, usually freed by lowering the body. Some legs sometimes "lose strength" for a moment and
-   recover - suspected supply voltage sag under load (not verified; measure the servo rail while walking).
+   recover - suspected supply voltage sag under load (not verified; measure the +6V servo rail while
+   walking). USB alone powers the servos through D2 (see docs/firmware.md "Board hardware") - servo work
+   only with the battery on. Battery sense exists on IO33 (zener + divider), not used yet.
    Walking on the robot works: web joysticks, START/STOP, speed slider 20..160 mm/s.
    Open: the calibration save to NVS apparently failed (boot log: offsets NOT_FOUND) - values are in
    hardware.h, ask the user whether the OLED said SAVED or SAVE FAILED.

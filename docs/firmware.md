@@ -182,7 +182,12 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
   pressed (GPIO 34-39 have no internal pulls); DOWN 32 has a working internal pull-down.
 - USB: CP2102N, auto-reset/boot via two BC817 (DTR/RTS). USB VBUS feeds the +6V rail through D2 (SS14,
   anode at VBUS) - the board runs from USB alone (~4.6 V on +6V); with the battery the diode blocks.
-  +6V feeds the 3.3 V regulator (NCP1117).
+  +6V feeds the 3.3 V regulator (NCP1117) **and the servos** (through the PDB, user 2026-10-18).
+  **USB without the battery powers the servos through D2 (SS14, 1 A) from the computer's port** - moving
+  servos overload it (likely cause of the USB disconnects seen at boot). Servo work only with the battery
+  on; uploading over USB alone is fine (no servo signal until a menu mode is picked).
+  The battery sense (IO33) measures the battery, not the +6V servo rail after the PDB regulator - a
+  current-limited regulator would sag the servos while the battery looks fine.
 
 ## Known issues / to do
 
