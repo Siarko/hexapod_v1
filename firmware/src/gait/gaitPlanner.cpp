@@ -11,8 +11,11 @@ namespace Gait {
     static const float EPSILON = 1e-4f;
     /** A posture transition counts as at its target height within this, mm */
     static const float HEIGHT_TOLERANCE = 0.05f;
-    /** Height change per posture transition stage (one step of every foot each), mm, and stage count limits */
-    static const float STAGE_HEIGHT = 10;
+    /**
+     * Height change per posture transition stage (one step of every foot each), mm, and stage count limits:
+     * 20 -> 50 mm is two stages - feet in and up half way, then the walking footholds and up the rest
+     */
+    static const float STAGE_HEIGHT = 20;
     static const int MIN_STAGES = 2;
     static const int MAX_STAGES = 4;
     /**
@@ -20,7 +23,8 @@ namespace Gait {
      * not further out than this, mm (less torque when the body is low), and this far from the inner edge, mm
      */
     static const float TRANSITION_RADIUS = 115;
-    static const float TRANSITION_MARGIN = 5;
+    static const float TRANSITION_MARGIN = 8;   // more than settleTolerance: a foot left within it stays reachable
+
     /** A posture stepping step that makes no progress for this long goes on anyway, s */
     static const float STEP_TIMEOUT = 3;
     /** Plans keep this far from the servo limits, radians - rounding at the edge of reach, servo inaccuracy */
@@ -1014,6 +1018,15 @@ namespace Gait {
             d = (first + last) / 2;
             float closer = GaitMath::maxf(first + TRANSITION_MARGIN, TRANSITION_RADIUS);
             d = GaitMath::minf(d, GaitMath::minf(closer, last));
+            // standing up: straight to the walking neutral point of the final height if it is fine for this
+            // stage too - then no correcting step at the end
+            float walkFirst, walkLast;
+            if(posture == STANDING_UP && reachRange(i, standHeight, c, s, walkFirst, walkLast)){
+                float walking = (walkFirst + walkLast) / 2;
+                if(walking >= first + TRANSITION_MARGIN && walking <= last - TRANSITION_MARGIN){
+                    d = walking;
+                }
+            }
         }
         Frames::legToBody(mount, d * c, d * s, z, out);
         return true;

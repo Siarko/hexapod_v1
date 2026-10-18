@@ -84,8 +84,9 @@ and the body `restFootLift` (2 mm) lower: the feet hang just above the floor, th
 **Rule: never rely on the feet sliding.** The first version raised the body 30 mm in one go on feet
 splayed ~135 mm out - fine in the planner (the feet stay put), but on the robot the loaded servos bend and
 the feet dragged; with rubber feet the robot would get stuck. Now:
-- **stages** of ~10 mm (2-4): every foot steps to the stage's foothold, then the body moves to the stage
-  height on the planted feet.
+- **stages** of ~20 mm (2-4): every foot steps to the stage's foothold, then the body moves to the stage
+  height on the planted feet. Standing up 20 -> 50 mm (user's sequence): feet pulled in (in the air) and
+  put down, body up half way, feet step to the walking footholds, body up the rest.
 - **stage foothold** = reachable over the whole stage: the middle of the reach common to the stage's start
   and end height, but at most `TRANSITION_RADIUS` (115 mm) out (5 mm inside the reach) - less torque when
   the body is low, and a foothold that stays valid while the body moves.
@@ -93,7 +94,10 @@ the feet dragged; with rubber feet the robot would get stuck. Now:
   sideways rest points are reached only unloaded (user's idea): standing up starts while still lying on
   the belly - the hovering feet are pulled in and turned before they touch the floor; lying down spreads
   them out only after the belly is down.
-- standing up ends with a step to the walking neutral points at the final height (not as a stage).
+- standing up uses the walking neutral point of the final height as a stage foothold when it is valid
+  for that stage (usually the last one) - no correcting step at the end; otherwise a final settle step.
+- no tiny steps: a foot within `settleTolerance` (6 mm) of its target doesn't step (also when standing
+  still); stage footholds keep `TRANSITION_MARGIN` (8 mm) inside the reach, so such a foot stays reachable.
 - if a leg's reach stops the body inside a stage, the feet step to the neutral points of where the body is
   and the stage continues; a stepping step making no progress for 3 s goes on anyway (safety net - no
   test case needs it).
@@ -103,8 +107,9 @@ kept stepping (stage footholds at a fraction of the reach put the feet under the
 the knees came close to the neighbours, lowering was blocked, the retry chose the same footholds). And
 standing up to 70 mm stopped at the last stage (the walking middle at 70 mm, ~69 mm out, wasn't clear).
 
-Measured (Java, simulator limits): standing up to 50 mm ~6.3 s, lying down from walking ~7 s, 2 steps per
-foot each way. Robot calibration (C++): stand up to 30..80 mm and lie down from up to +60 mm higher - 78
+Measured with the robot's calibration (C++): standing up 20 -> 50 mm 6.3 s - corner legs turn 45 deg and
+pull in while still on the belly, then every loaded step is 8-16 mm, 2 per foot; lying down 6.7 s,
+2 loaded steps per foot (6-14 mm) + spreading out on the belly. Robot calibration (C++): stand up to 30..80 mm and lie down from up to +60 mm higher - 78
 cases, none stuck, slowest 11 s / 15 s. Tests: `restsAndStandsUpSmoothly` (2-4 steps per foot),
 `standsUpToAnyHeight`, `liesDownFromAnyHeight`, `changingTheMindHalfWay`, `randomPostureChangesWhileDriving`
 (all invariants every tick incl. "stance feet never move"). Simulator: key **R** toggles.
@@ -123,7 +128,7 @@ cases, none stuck, slowest 11 s / 15 s. Tests: `restsAndStandsUpSmoothly` (2-4 s
 | `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
 | `settleDelay` | 1 s | idle time before the feet return to the neutral points |
 | `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling steps |
-| `settleTolerance` | 3 mm | 8 mm while the body goes up or down |
+| `settleTolerance` | 6 mm | 8 mm while the body goes up or down; smaller steps are not worth it |
 | `maxAcceleration` / yaw / height | 200 mm/s^2, 2 rad/s^2, 40 mm/s^2 | |
 | `postureHeightSpeed` | 15 mm/s | lying down / standing up |
 | `restHeight` / `restFootLift` | 20 mm / 2 mm | firmware: `BODY_REST_HEIGHT` in `hardware.h` (to measure) |

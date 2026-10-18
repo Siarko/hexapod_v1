@@ -109,7 +109,8 @@ namespace Gait {
         float legClearance = 25.0f;
         /** Idle this long -> feet step back to their neutral points, s */
         float settleDelay = 1.0f;
-        float settleTolerance = 3.0f;
+        /** Closer than this a settling step would be a barely visible shuffle, mm */
+        float settleTolerance = 6.0f;
         /** Same while the body goes up or down (the neutral points move with the height) */
         float movingSettleTolerance = 8.0f;
         float settleSwingDuration = 0.5f;
@@ -210,6 +211,7 @@ namespace Gait {
         void restartStageHere();
         void setWalkingNeutral();
         void setStep(int step);
+
         bool isSteppingStuck() const;
         float stageHeight() const;
         void applyStage();

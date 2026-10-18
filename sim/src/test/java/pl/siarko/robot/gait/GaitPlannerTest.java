@@ -188,7 +188,7 @@ class GaitPlannerTest {
     void feetReturnToTheNeutralPointsWhenIdle() {
         run(3, SPEED, SPEED * 0.5f, 0, 0);
         run(4, 0, 0, 0, 0);
-        assertSettled(3.5f);
+        assertSettled(6.5f);
         // and stay there
         int settledLifts = lifts;
         run(2, 0, 0, 0, 0);
@@ -196,12 +196,12 @@ class GaitPlannerTest {
 
         run(3, 0, 0, 0, 0.6f);
         run(4, 0, 0, 0, 0);
-        assertSettled(3.5f);
+        assertSettled(6.5f);
 
         run(2, -SPEED, 0, 0, 0);
         run(2, 0, 0, 15, 0);   // height change while idle - neutral points move with it
         run(4, 0, 0, 0, 0);
-        assertSettled(3.5f);
+        assertSettled(6.5f);
     }
 
     /** Ticks with no motion command until the posture is reached (or the time is up), s */
@@ -240,7 +240,7 @@ class GaitPlannerTest {
         planner.standUp(HEIGHT);
         float up = runUntil(GaitPlanner.Posture.STANDING, 20);
         assertEquals(HEIGHT, planner.getPose().z, 0.1f);
-        assertSettled(3.5f);
+        assertSettled(6.5f);
         System.out.println("stand up: " + up + " s, " + lifts + " steps");
         // in stages: every foot steps 2-4 times, never one big height change on splayed legs
         assertTrue(lifts >= 2 * planner.getLegCount() && lifts <= 4 * planner.getLegCount(), lifts + " steps");
@@ -262,7 +262,7 @@ class GaitPlannerTest {
             planner.standUp(height);
             float t = runUntil(GaitPlanner.Posture.STANDING, 30);
             assertEquals(height, planner.getPose().z, 0.1f);
-            assertSettled(3.5f);
+            assertSettled(6.5f);
             System.out.println("stand up to " + height + " mm: " + t + " s");
         }
     }
@@ -331,7 +331,7 @@ class GaitPlannerTest {
             assertResting();
             planner.standUp(HEIGHT);
             runUntil(GaitPlanner.Posture.STANDING, 30);
-            assertSettled(3.5f);
+            assertSettled(6.5f);
         }
     }
 

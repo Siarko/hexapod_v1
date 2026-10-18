@@ -53,19 +53,23 @@ public class GaitPlanner {
     private static final float EPSILON = 1e-4f;
     /** A posture transition counts as at its target height within this, mm */
     private static final float HEIGHT_TOLERANCE = 0.05f;
-    /** Height change per posture transition stage (one step of every foot each), mm, and stage count limits */
-    private static final float STAGE_HEIGHT = 10;
+    /**
+     * Height change per posture transition stage (one step of every foot each), mm, and stage count limits:
+     * 20 -> 50 mm is two stages - feet in and up half way, then the walking footholds and up the rest
+     */
+    private static final float STAGE_HEIGHT = 20;
     private static final int MIN_STAGES = 2;
     private static final int MAX_STAGES = 4;
     /** A posture stepping step that makes no progress for this long goes on anyway, s */
     private static final float STEP_TIMEOUT = 3;
     /**
      * Loaded transition footholds: the middle of the reach common to the stage's start and end height,
-     * but not further out than this (less torque when the body is low), mm, and kept this far from the
-     * inner edge of the reach, mm
+     * but not further out than this (less torque when the body is low), mm
      */
     private static final float TRANSITION_RADIUS = 115;
-    private static final float TRANSITION_MARGIN = 5;
+    /** More than settleTolerance: a foot left within the tolerance of its foothold stays reachable */
+    private static final float TRANSITION_MARGIN = 8;
+
     /**
      * Plans keep this far from the hard servo limits, radians - absorbs rounding at the edge of reach
      * (and on the real robot: servo inaccuracy)
@@ -119,8 +123,11 @@ public class GaitPlanner {
      * that a short pause between joystick moves does not start it
      */
     private float settleDelay = 1.0f;
-    /** A foot further than this from its neutral point is moved back when settling, mm */
-    private float settleTolerance = 3f;
+    /**
+     * A foot further than this from its neutral point is moved back when settling, mm - closer than that
+     * a step would be a barely visible shuffle
+     */
+    private float settleTolerance = 6f;
     /**
      * Same while the body goes up or down - the neutral points move with the height, a small tolerance
      * would make the feet step every few millimetres; they are corrected at the end
@@ -1232,6 +1239,14 @@ public class GaitPlanner {
             d = (first + last) / 2;
             float closer = Math.max(first + TRANSITION_MARGIN, TRANSITION_RADIUS);
             d = Math.min(d, Math.min(closer, last));
+            // standing up: straight to the walking neutral point of the final height if it is fine for this
+            // stage too - then no correcting step at the end
+            if (posture == Posture.STANDING_UP && reachRange(i, standHeight, cos, sin, range2)) {
+                float walking = (range2[0] + range2[1]) / 2;
+                if (walking >= first + TRANSITION_MARGIN && walking <= last - TRANSITION_MARGIN) {
+                    d = walking;
+                }
+            }
         }
         Frames.legToBody(mount, d * cos, d * sin, z, out);
     }
