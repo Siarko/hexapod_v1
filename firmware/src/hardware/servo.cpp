@@ -1,4 +1,5 @@
 #include "servo.h"
+#include "servoMath.h"
 #include <Arduino.h>
 
 Adafruit_PWMServoDriver* Servo::PCAPwm = nullptr;
@@ -21,23 +22,22 @@ void Servo::addInternalPwm(uint8_t id, uint8_t pin){
     Servo::internalPinChannel++;
 }
 
-//calculate number of ticks for adafruit setPWM function
-int Servo::servoTicks(float angle){
-    float pulseWide = map(angle, 0, SERVO_MOVEMENT_ANGLE, SERVO_MIN, SERVO_MAX);
-    return int(pulseWide / 1000000 * SERVO_FREQUENCY * 4096);
-}
-
-//set angle for servo (in degrees), also looks in internal pins
-void Servo::_setAngle(int servoId, float angle){
-    if(Servo::internalPins.find(servoId) != Servo::internalPins.end()){
-        ledcWrite(Servo::internalPins.find(servoId)->second, servoTicks(angle));
+//write duty cycle to the internal LEDC channel or to the PCA9685
+void Servo::writeTicks(int servoId, uint16_t ticks){
+    auto internal = Servo::internalPins.find(servoId);
+    if(internal != Servo::internalPins.end()){
+        ledcWrite(internal->second, ticks);
     }else{
-        PCAPwm->setPWM(servoId, 0, Servo::servoTicks(angle));
+        PCAPwm->setPWM(servoId, 0, ticks);
     }
 }
 
-//public wrapper
-void Servo::setAngle(int id, float angle){
-    Servo::_setAngle(id, angle);
+bool Servo::setAngle(int id, float angle){
+    // NaN would turn into an arbitrary pulse and slam the servo into its end stop
+    if(!isfinite(angle)){
+        return false;
+    }
+    Servo::writeTicks(id, ServoMath::ticks(angle, SERVO_FREQUENCY));
+    return ServoMath::isInRange(angle);
 }
 

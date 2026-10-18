@@ -28,9 +28,12 @@ class Leg{
 
     void refresh();
 
-    static int servoMs(float radians);
-
-    void move(Vector3F target);
+    /**
+     * Move the foot to target (leg frame). If the target is out of reach or any joint would leave
+     * its servo travel, nothing moves and the leg keeps its last valid position.
+     * @return true if the leg moved
+     */
+    bool move(Vector3F target);
 
 };
 #endif

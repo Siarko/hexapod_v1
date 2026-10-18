@@ -1,4 +1,5 @@
 #include "leg.h"
+#include "legMath.h"
 #include "../hardware/hardware.h"
 #include "../hardware/servo.h"
 #include <Arduino.h>
@@ -11,18 +12,6 @@ Leg::Leg(int coxaServo, int femurServo, int tibiaServo){
     this->inverseKinematics.setCoxaLength(COXA_LENGTH);
     this->inverseKinematics.setFemurLength(FEMUR_LENGTH);
     this->inverseKinematics.setTibiaLength(TIBIA_LENGTH);
-}
-
-int Leg::servoMs(float radians){
-  float servo_max = SERVO_MOVEMENT_ANGLE/2;
-  float deg = degrees(radians);
-  if(deg > servo_max){
-    return servo_max;
-  }
-  if(deg < -servo_max){
-    return -servo_max;
-  }
-  return map(deg, -SERVO_MOVEMENT_ANGLE/2, SERVO_MOVEMENT_ANGLE/2, SERVO_MIN, SERVO_MAX)*4;
 }
 
 void Leg::setServoOffsets(float coxa, float femur, float tibia){
@@ -69,15 +58,16 @@ void Leg::refresh(){
   this->move(this->lastTarget);
 }
 
-void Leg::move(Vector3F target){
+bool Leg::move(Vector3F target){
   IKResult angles = this->inverseKinematics.calculate(target);
+  ServoAngles servo;
+  if(!LegMath::toServoAngles(angles.getAngleCoxa(), angles.getAngleFemur(), angles.getAngleTibia(),
+                             coxaServoOffset, femurServoOffset, tibiaServoOffset, servo)){
+    return false;
+  }
   this->lastTarget = target;
-  int coxaAngle = degrees(angles.getAngleCoxa()+coxaServoOffset);
-  int femurAngle = degrees(-angles.getAngleFemur()+femurServoOffset);
-  int tibiaAngle = degrees(angles.getAngleTibia()+tibiaServoOffset);
-
-  Servo::setAngle(coxaServoId, coxaAngle);
-  Servo::setAngle(femurServoId, femurAngle);
-  Servo::setAngle(tibiaServoID, tibiaAngle);
-    
+  Servo::setAngle(coxaServoId, servo.coxa);
+  Servo::setAngle(femurServoId, servo.femur);
+  Servo::setAngle(tibiaServoID, servo.tibia);
+  return true;
 }
