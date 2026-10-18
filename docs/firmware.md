@@ -49,7 +49,8 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
 | `web/` | AsyncWebServer: WebSocket `/ws` with JSON packets, files from the SD card |
 | `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX` |
-| `diagnostics/` | servo test mode |
+| `hardware/legConfig.*` | servo channels per leg, current calibration (hardware.h defaults overridden by NVS) |
+| `diagnostics/` | on-board joystick + OLED: servo calibration (every build), servo test (`servo-test` build) |
 
 ### Protocol (WebSocket, JSON `{type, data}`)
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, time}` (-100..100) - matches the Java app.
@@ -71,6 +72,30 @@ formula fits all legs, provided a growing servo command turns the coxa counter-c
 On the robot it turns **clockwise** (servo test 2026-10-18), so `INVERT_COXA_1..6 = true` - all legs, not
 one side. Offsets are unaffected (inversion does nothing at angle 0, which is all the old firmware used).
 
+## On-board joystick (`diagnostics/boardUi.*`)
+Polled every `loop()` pass (`buttonEvents.h`, host tested): 30 ms debounce, directions fire on press,
+PRESS fires on release, **holding PRESS 1.5 s** = long press (no short press on release). U/D repeat
+while held in the calibration (after 0.5 s, every 0.1 s). Long press enters/leaves the servo calibration
+in every firmware build; the `servo-test` build runs the servo test otherwise. While a diagnostic mode is
+active `loop()` returns before sending its own leg poses and re-applies the calibration to the legs after.
+
+## Servo calibration (any build, hold PRESS)
+For re-seated servo horns. All legs go to the reference pose computed with the calibration being edited
+(one leg every 0.4 s): **coxa straight out along its mount direction, femur level, tibia vertical**.
+L/R walk through the 18 joints (leg 1 coxa, femur, tibia, leg 2 coxa, ...); the selected joint twitches
+once (6 deg) so it can be found. U/D move it by 0.5 deg in its geometric direction (femur up/down, tibia
+foot towards/away from the body, coxa counter-clockwise/clockwise from above) by changing its offset.
+Do the femur before the tibia - "tibia vertical" assumes a level femur. A step that would leave the servo
+travel is refused (`LIMIT: re-seat horn` - the horn is a spline tooth off). PRESS saves to NVS and prints
+all offsets to serial in the `hardware.h` format (paste there to make them the defaults); every change is
+logged too. Leaving with unsaved changes keeps them until reboot.
+
+Storage: `LegConfig` (`hardware/legConfig.*`) - NVS namespace `hexcal`, key `offsets` = 18 floats in
+degrees, [leg][coxa, femur, tibia]. Loaded at boot over the `hardware.h` defaults (logged as
+`Servo calibration -> saved (NVS)` / `defaults (hardware.h)`); corrupt data (non-finite, |x| > 360) is
+ignored. `INVERT_*` always come from `hardware.h`. The NVS partition survives normal uploads; `pio run -t
+erase` wipes it. Logic in `diagnostics/calibrationLogic.h` (host tested), UI in `calibrationMode.*`.
+
 ## Servo test mode (`servo-test` env)
 Nothing is sent to any servo until started. On-board joystick: L/R leg 1-6, U/D joint (coxa, femur,
 tibia, whole leg), PRESS start/stop a +-20 deg sweep around 72.5 deg (4 s cycle). Changing the selection
@@ -78,10 +103,10 @@ stops. Stopped servos keep their position. OLED: selection, servo channel, angle
 Serial log on every button event. Logic in `diagnostics/servoTestLogic.h` (host tested).
 
 The sweep uses raw servo commands (no calibration). The last U/D option, **CAL POSE**, poses all legs with
-the calibration (offsets + `INVERT_*`, through `LegMath` like the kinematics): coxa 0, femur level, tibia
+the current calibration (offsets from NVS or `hardware.h` + `INVERT_*`, through `LegMath` like the kinematics): coxa 0, femur level, tibia
 vertical - all six legs should look identical. Legs move one after another (0.4 s apart) to avoid the
 current spike of 18 servos starting at once. A leg whose calibration would put a joint out of the servo
-travel is skipped and shown as `ERR legs n`. Expected commands with the current offsets
+travel is skipped and shown as `ERR legs n`. Expected commands with the `hardware.h` offsets
 (coxa/femur/tibia): leg 1 73/85/115, 2 73/88/112, 3 73/82/108, 4 73/80/105, 5 69/82/104, 6 79/86/108.
 
 ## Known issues / to do
@@ -94,14 +119,13 @@ travel is skipped and shown as `ERR legs n`. Expected commands with the current 
 - **Units**: `hardware.h` leg lengths are in 0.1 mm (270/425/890) - the simulator uses mm (27/42.5/89).
 - **Leg frame**: firmware leg frame has the coxa servo centre at angle 0 for every leg; the simulator's
   front/back legs have `coxaCenter = +-45 deg`. Rotate targets by `coxaCenter` when porting.
-- **`INVERT_*` flags are stored but never applied** (`INVERT_TIBIA_1 = true`). Probably a leftover -
-  confirm with the servo test before removing.
 - **On-board joystick inputs are high impedance.** Pins 36, 39, 35, 34 are input-only with no internal
   pull resistors (`INPUT_PULLDOWN` does nothing there), 32 is also touch pad T9. The board's pull-downs are
   weak or missing: touching the pins can register a press (known to the user, hardware issue). Buttons read
   1 only while pressed (verified with the servo test), so polarity is right. GPIO 36/39 also have an ESP32
   silicon erratum (spurious short pulses while Wi-Fi/ADC is active) that affects the interrupt-based
-  `Joystick` class; the servo test polls with a 30 ms debounce instead. Hardware fix: ~10 k pull-downs.
+  `Joystick` class; `BoardUi` polls with a 30 ms debounce instead. A touch would have to last 1.5 s to
+  enter the calibration from normal operation. Hardware fix: ~10 k pull-downs.
 - `RXD2/TXD2` (16/17) are Maestro leftovers and collide with LED pins 16/17 - unused.
 - `util/GString.h` is GPL v3 and unused (only included in `websocket.cpp`).
 - Packet ID constants defined in headers (`TokenInfoPacket.h`, `AdminRetransmissionPacket.h`) - fine

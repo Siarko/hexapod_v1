@@ -3,6 +3,7 @@
 
 #include "../math/vector3F.h"
 #include "../math/kinematics/IK.h"
+#include "legMath.h"
 
 class Leg{
     private:
@@ -17,6 +18,8 @@ class Leg{
     Leg(int coxaServo, int femurServo, int tibiaServo);
 
     void setServoOffsets(float coxa, float femur, float tibia);
+    /** Offsets and directions at once (offsets in radians) */
+    void setCalibration(const LegMath::Calibration& calibration);
     Vector3F getJointOffsets();
     void setServoDirection(bool coxa, bool femur, bool tibia);
     void setCoxaOffset(float degrees);

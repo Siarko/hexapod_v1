@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "../hardware/servoMath.h"
 #include "../leg/legMath.h"
+#include "buttonEvents.h"
 
 /*
  * Servo test mode state machine - no Arduino dependencies, unit tested on the host.
@@ -20,7 +21,13 @@
  */
 namespace ServoTest {
 
-    enum Button { NONE = 0, PRESS, UP, DOWN, LEFT, RIGHT };
+    using Buttons::Button;
+    using Buttons::NONE;
+    using Buttons::PRESS;
+    using Buttons::UP;
+    using Buttons::DOWN;
+    using Buttons::LEFT;
+    using Buttons::RIGHT;
     enum Joint { COXA = 0, FEMUR = 1, TIBIA = 2, WHOLE_LEG = 3, CAL_POSE = 4 };
 
     const int LEG_COUNT = 6;
@@ -82,6 +89,11 @@ namespace ServoTest {
                 default:
                     break;
             }
+        }
+
+        /** Stop the sweep / pose, the servos keep their position */
+        void stop(){
+            running = false;
         }
 
         /**

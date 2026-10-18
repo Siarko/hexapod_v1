@@ -22,10 +22,8 @@
 #include "hardware/imu/imu.h"
 #include "web/websocket.h"
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
-#ifdef SERVO_TEST_MODE
-#include "diagnostics/servoTest.h"
-ServoTestMode servoTest;
-#endif
+#include "hardware/legConfig.h"
+#include "diagnostics/boardUi.h"
 
 #define RXD2 16
 #define TXD2 17
@@ -51,6 +49,7 @@ Imu imu;
 Config configManager;
 
 Joystick joystick;
+BoardUi boardUi;
 
 IK ik;
 
@@ -88,6 +87,13 @@ size_t split(const std::string &txt, std::vector<std::string> &strs, char ch)
     return strs.size();
 }
 
+
+/** Leg offsets/directions from LegConfig (hardware.h defaults or the calibration saved in NVS) */
+void applyCalibration(){
+  for(int i = 0; i < 6; i++){
+    legs[i]->setCalibration(LegConfig::calibration[i]);
+  }
+}
 
 // the setup function runs once when you press reset or power the board
 void setup() {
@@ -132,20 +138,9 @@ void setup() {
 
 
 
-  leg1.setServoOffsets(OFFSET_COXA_1, OFFSET_FEMUR_1, OFFSET_TIBIA_1);
-  leg2.setServoOffsets(OFFSET_COXA_2, OFFSET_FEMUR_2, OFFSET_TIBIA_2);
-  leg3.setServoOffsets(OFFSET_COXA_3, OFFSET_FEMUR_3, OFFSET_TIBIA_3);
-  leg4.setServoOffsets(OFFSET_COXA_4, OFFSET_FEMUR_4, OFFSET_TIBIA_4);
-  leg5.setServoOffsets(OFFSET_COXA_5, OFFSET_FEMUR_5, OFFSET_TIBIA_5);
-  leg6.setServoOffsets(OFFSET_COXA_6, OFFSET_FEMUR_6, OFFSET_TIBIA_6);
-
-  leg1.setServoDirection(INVERT_COXA_1, INVERT_FEMUR_1, INVERT_TIBIA_1);
-  leg2.setServoDirection(INVERT_COXA_2, INVERT_FEMUR_2, INVERT_TIBIA_2);
-  leg3.setServoDirection(INVERT_COXA_3, INVERT_FEMUR_3, INVERT_TIBIA_3);
-  leg4.setServoDirection(INVERT_COXA_4, INVERT_FEMUR_4, INVERT_TIBIA_4);
-  leg5.setServoDirection(INVERT_COXA_5, INVERT_FEMUR_5, INVERT_TIBIA_5);
-  leg6.setServoDirection(INVERT_COXA_6, INVERT_FEMUR_6, INVERT_TIBIA_6);
-  
+  Serial.print("Servo calibration -> ");
+  Serial.println(LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (hardware.h)");
+  applyCalibration();
 
   pwm.begin();
   pwm.setPWMFreq(SERVO_FREQ);
@@ -154,9 +149,7 @@ void setup() {
   Servo::addInternalPwm(16, 25);
   Servo::addInternalPwm(17, 26);
 
-#ifdef SERVO_TEST_MODE
-  servoTest.begin();
-#endif
+  boardUi.begin();
 
   Serial.println("==== MAIN SETUP COMPLETE ====");
 
@@ -182,13 +175,20 @@ void updateControls(AbstractDataPacket* p){
     target.z = -450-packet->getLeftY();
 }
 
+bool diagnosticsActive = false;
+
 void loop() {
 
-#ifdef SERVO_TEST_MODE
-  // test mode drives the servos itself - never send the leg poses below
-  servoTest.update(display);
-  return;
-#endif
+  if(boardUi.update(display)){
+    // servo test / calibration drives the servos itself - never send the leg poses below
+    diagnosticsActive = true;
+    return;
+  }
+  if(diagnosticsActive){
+    // the calibration may have changed
+    applyCalibration();
+    diagnosticsActive = false;
+  }
 
   //delay(20);
 

@@ -1,5 +1,4 @@
 #include "leg.h"
-#include "legMath.h"
 #include "../hardware/hardware.h"
 #include "../hardware/servo.h"
 #include <Arduino.h>
@@ -18,6 +17,15 @@ void Leg::setServoOffsets(float coxa, float femur, float tibia){
     this->coxaServoOffset = radians(coxa);
     this->femurServoOffset = radians(femur);
     this->tibiaServoOffset = radians(tibia);
+}
+
+void Leg::setCalibration(const LegMath::Calibration& calibration){
+    this->coxaServoOffset = calibration.coxaOffset;
+    this->femurServoOffset = calibration.femurOffset;
+    this->tibiaServoOffset = calibration.tibiaOffset;
+    this->coxaServoInvert = calibration.coxaInverted;
+    this->femurServoInvert = calibration.femurInverted;
+    this->tibiaServoInvert = calibration.tibiaInverted;
 }
 
 Vector3F Leg::getJointOffsets(){
