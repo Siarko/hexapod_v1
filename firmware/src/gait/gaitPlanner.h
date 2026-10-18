@@ -1,0 +1,166 @@
+#ifndef GAIT_PLANNER_H2S_H
+#define GAIT_PLANNER_H2S_H
+
+#include "robotGeometry.h"
+#include "legKinematics.h"
+#include "supportPolygon.h"
+#include "legClearance.h"
+
+namespace Gait {
+
+    /**
+     * Free gait planner - port of pl.siarko.robot.gait.GaitPlanner (keep both in sync; the native test
+     * test_gait replays traces recorded from the Java one).
+     *
+     * The robot walks by moving its body - feet on the ground (stance) stay fixed in the world frame,
+     * so in each leg's frame they move opposite to the body. Every tick:
+     *  1. the body moves as far as the command asks, but never so far that a stance foot would leave
+     *     its reachable area - it slows down instead (speed scale below 1)
+     *  2. legs in the air (swing) continue towards their new foothold and land
+     *  3. stance legs that will soon run out of reach are lifted - the most urgent first - if no
+     *     neighbour is in the air and the remaining feet keep the centre of mass inside the support
+     *     polygon with a safety margin
+     * Gait patterns (tripod, wave...) are not programmed, they emerge from these rules.
+     * Swing legs move in the body frame, so body motion never pushes them out of reach.
+     *
+     * Units: mm, mm/s, radians, rad/s, seconds. No allocations.
+     */
+    class GaitPlanner{
+    public:
+        enum Phase { STANCE, SWING };
+
+        static const int MAX_LEGS = RobotGeometry::LEG_COUNT;
+
+        /**
+         * @param legs   mounts, numbered around the body (neighbours are i-1 and i+1)
+         * @param limits servo travel of each leg - the planner never plans a pose outside it
+         */
+        GaitPlanner(const LegKinematics& kinematics, const LegMount* legs, const JointLimits* limits, int legCount);
+
+        /**
+         * Stand at the world origin: body at the given height, every foot at its neutral point.
+         * @return false if no foot position is reachable at that height (state unchanged then)
+         */
+        bool reset(float bodyHeight);
+
+        /**
+         * Advance the simulation.
+         * @param dt      seconds since the last tick
+         * @param vx      body velocity along body X, mm/s
+         * @param vy      body velocity along body Y, mm/s
+         * @param vz      body height change, mm/s
+         * @param yawRate body rotation speed, rad/s (counter-clockwise seen from above)
+         */
+        void tick(float dt, float vx, float vy, float vz, float yawRate);
+
+        const BodyPose& getPose() const { return pose; }
+        int getLegCount() const { return legCount; }
+        Phase getPhase(int i) const { return phase[i]; }
+        /** Foot position of stance leg i in the world frame */
+        const float* getFootWorld(int i) const { return footWorld[i]; }
+        /** Foot position of leg i in the body frame */
+        const float* getFootInBodyFrame(int i) const { return footBody[i]; }
+        /** Foot position of leg i in its own frame (input for IK) */
+        const float* getFootInLegFrame(int i) const { return footLeg[i]; }
+        /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
+        float getSpeedScale() const { return speedScale; }
+        /** Distance of the centre of mass from the edge of the support polygon, mm (negative = falling) */
+        float getStabilityMargin() const { return stabilityMargin; }
+        /** No reachable neutral foot point at the current height - the neutral points were not updated */
+        bool hasNeutralError() const { return neutralError; }
+
+        GaitPlanner& setSwingDuration(float value){ swingDuration = value; return *this; }
+        GaitPlanner& setStepHeight(float value){ stepHeight = value; return *this; }
+        GaitPlanner& setLiftAheadTime(float value){ liftAheadTime = value; return *this; }
+        GaitPlanner& setFootholdFraction(float value){ footholdFraction = value; return *this; }
+        GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }
+
+    private:
+        // --- tuning --- (see GaitPlanner.java for the reasoning behind each value)
+        float swingDuration = 0.3f;
+        float stepHeight = 15.0f;
+        float minStabilityMargin = 10.0f;
+        float liftAheadTime = 0.8f;
+        float footholdFraction = 0.8f;
+        float maxStepOffset = 35.0f;
+        float comfortRadius = 60.0f;
+        float legClearance = 25.0f;
+
+        const LegKinematics& kinematics;
+        const LegMount* legs;
+        const JointLimits* limits;
+        int legCount;
+
+        // --- state ---
+        BodyPose pose;
+        Phase phase[MAX_LEGS];
+        float footWorld[MAX_LEGS][3];
+        float footBody[MAX_LEGS][3];
+        float footLeg[MAX_LEGS][3];
+        float swingStart[MAX_LEGS][3];
+        float swingTarget[MAX_LEGS][3];
+        float swingProgress[MAX_LEGS];
+        float swingLift[MAX_LEGS];
+        float neutral[MAX_LEGS][3];
+        float neutralHeight = NAN;
+        bool neutralError = false;
+        int swingHeldTicks[MAX_LEGS];
+
+        float commandVx = 0, commandVy = 0, commandYawRate = 0;
+        float speedScale = 1;
+        float stabilityMargin = 0;
+
+        // --- scratch ---
+        BodyPose candidate;
+        JointAngles angles;
+        float point[3];
+        float point2[3];
+        float urgency[MAX_LEGS];
+        bool considered[MAX_LEGS];
+        SupportPolygon polygon;
+        LegClearance clearance;
+        float candidateFoot[MAX_LEGS][3];
+        JointAngles startAngles;
+        JointAngles targetAngles;
+        float desired[3];
+        float nextSwing[3];
+        float footI[3];
+        float footNeighbour[3];
+
+        bool isMovingCommanded() const;
+        void moveBody(float dt);
+        void moveHeight(float dz);
+        const BodyPose& stepPose(float dt, float scale);
+        bool isFeasible(const BodyPose& candidatePose);
+        float legDistance(int i, const float* a, int j, const float* b);
+        bool isFootAllowed(int i, float x, float y, float z);
+        bool isClearOf(int i, float x, float y, float z, int j, const float* footJ);
+        void advanceSwings(float dt);
+        void replanSwing(int i);
+        bool wouldGetCloser(int i, const float* next);
+        void swingPosition(int i, float* out);
+        void jointSpaceSwingPosition(int i, float s, float* out);
+        void liftLegs(float dt);
+        void shiftBodyTowardsSupportWithout(int lifted, float dt);
+        bool hasSwingingNeighbour(int i) const;
+        bool lift(int i);
+        bool chooseFoothold(int i, float* out);
+        bool isFootholdClear(int i, const float* target);
+        float timeToLimit(int i);
+        bool isLegFeasibleAt(int i, const BodyPose& at);
+        void footAt(int i, const BodyPose& at, float* out);
+        float footVelocityX(float x, float y) const;
+        float footVelocityY(float x, float y) const;
+        float reachAlongRay(int i, float x, float y, float z, float dx, float dy);
+        bool isReachableInBody(int i, float x, float y, float z);
+        bool isReachableInLeg(int i, float x, float y, float z);
+        void neutralPoint(int i, float* out);
+        bool computeNeutralPoint(int i, float bodyHeight, float* out);
+        bool updateNeutralPoints(float bodyHeight);
+        bool isStableWithout(int lifted);
+        float currentStabilityMargin();
+        void updateFeet();
+    };
+}
+
+#endif
