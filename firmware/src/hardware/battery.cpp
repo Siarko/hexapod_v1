@@ -1,5 +1,6 @@
 #include "battery.h"
 #include <Arduino.h>
+#include <esp_adc_cal.h>
 #include <stdio.h>
 #include "hardware.h"
 
@@ -10,19 +11,28 @@ namespace BatterySense {
     static const uint32_t LOG_INTERVAL_MS = 5000;
     static uint32_t lastLogMs = 0;
     static int lastRaw = 0;
+    /**
+     * ADC characterisation (eFuse calibration of this chip), made once: analogReadMilliVolts() redoes it on
+     * every call (~0.6-2 ms per control tick). Same function and parameters, so the same millivolts.
+     */
+    static esp_adc_cal_characteristics_t adcCharacteristics;
 
     void begin(){
         // 2S: at most ~0.4 V on the pin - the most sensitive range; 3S: up to ~1.4 V
-        analogSetPinAttenuation(BATTERY_SENSE_PIN, BATTERY_CELLS <= 2 ? ADC_0db : ADC_11db);
+        adc_atten_t attenuation = BATTERY_CELLS <= 2 ? ADC_ATTEN_DB_0 : ADC_ATTEN_DB_11;
+        analogSetPinAttenuation(BATTERY_SENSE_PIN, (adc_attenuation_t)attenuation);
+        // as analogReadMilliVolts(): ADC1 (pin 33), 12 bits, default Vref 1100 mV when the eFuse has none
+        esp_adc_cal_characterize(ADC_UNIT_1, attenuation, ADC_WIDTH_BIT_12, 1100, &adcCharacteristics);
         update(millis());
         Serial.printf("Battery -> %dS, pin %.0f mV, %.2f V\n", BATTERY_CELLS,
                       batteryMonitor.getLastPinMv(), batteryMonitor.getVolts());
     }
 
     void update(uint32_t nowMs){
-        // mV calibrated with the eFuse reference of this chip; raw to tell "nothing measurable"
+        // one reading: mV calibrated with the eFuse reference of this chip; raw to tell "nothing measurable"
         int raw = analogRead(BATTERY_SENSE_PIN);
-        batteryMonitor.update((float)analogReadMilliVolts(BATTERY_SENSE_PIN), raw, nowMs);
+        float pinMv = (float)esp_adc_cal_raw_to_voltage(raw, &adcCharacteristics);
+        batteryMonitor.update(pinMv, raw, nowMs);
         lastRaw = raw;
         if(nowMs - lastLogMs >= LOG_INTERVAL_MS){
             lastLogMs = nowMs;

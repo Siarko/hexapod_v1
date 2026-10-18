@@ -21,7 +21,7 @@ public:
 
     String createJson(){
         String jsonString;
-        StaticJsonDocument<JSON_OBJECT_SIZE(20)> jsonDocument;
+        StaticJsonDocument<JSON_OBJECT_SIZE(32)> jsonDocument;
         jsonDocument["type"] = this->getID();
         JsonObject dataObject = jsonDocument.createNestedObject("data");
         this->serialize(dataObject);

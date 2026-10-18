@@ -42,7 +42,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 |---|---|
 | `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()` |
 | `control/` | `command.h` (remote input, clamping, timeout - host tested), `commandMailbox.h` (WebSocket -> loop), `controlLoop.h` (fixed rate + timing stats) |
-| `hardware/displayPager.h` | sends the OLED buffer one 8 px row per tick |
+| `hardware/displayPager.h` | sends the OLED buffer half an 8 px row per tick, drawing in a tick of its own |
 | `hardware/hardware.h` | pins, leg lengths, servo channels, calibration offsets, `INVERT_*` flags |
 | `hardware/servo.*` | 16 servos on PCA9685 (I2C 0x40) + 2 on ESP32 LEDC (servo 16 -> GPIO 25, 17 -> GPIO 26), 50 Hz |
 | `hardware/servoMath.h` | angle -> pulse -> 12-bit ticks; range check (host tested) |
@@ -168,11 +168,18 @@ schedule restarts from now). Each tick:
 2. `BoardUi.update` - joystick polling, servo test / calibration (they drive the servos instead);
 3. otherwise `controlTick`: `GaitDriver` (`control/gaitDriver.h`, host tested) - command -> gait planner ->
    IK -> `LegMath::toServoAngles` -> servos; a stale command = centred joysticks = the robot stops;
-4. one 8 px row of the OLED (`DisplayPager`); the frame (every 8 ticks = 160 ms) is drawn into the buffer
-   first. A full `sendBuffer()` would hold the shared I2C bus (PCA9685, IMU; 400 kHz) for most of a tick.
+4. the OLED (`DisplayPager`): a frame is 17 ticks (340 ms) - one tick draws it into the buffer (~2 ms),
+   then each tick sends half of an 8 px row (64 x 8 px, ~2.5 ms). A full `sendBuffer()` would hold the
+   shared I2C bus (PCA9685, IMU; 400 kHz) for most of a tick; a whole row per tick was ~4.5 ms.
 
 The status screen shows the network, the command in effect, `h<body height> <legs> v<speed %>` (legs in
 the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` (max over the last frame).
+
+Time per part of the tick (longest over the last display frame) goes out in `robotState.partsUs`
+(battery, board UI, gait, servo writes, display drawing, display send). Measured 2026-10-19 in the menu:
+loop 7.2 -> 3.0 ms after reading the battery once with the ADC characterised once (`analogReadMilliVolts`
+characterises it on every call: 0.7-2.2 ms -> ~0.5 ms) and the display changes above. Walk mode (gait,
+16 PCA9685 writes) still to measure - the user saw 13-19 ms standing still, over 20 sometimes.
 
 ### Walking (`GaitDriver`)
 - Joysticks as in the simulator: left = walk (x right, y forward, up to 160 mm/s - the speed vector is

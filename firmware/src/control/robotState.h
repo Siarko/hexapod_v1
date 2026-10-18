@@ -12,6 +12,9 @@
  */
 namespace Control {
 
+    /** Parts of a control tick, timed separately (robotState partsUs) */
+    enum LoopPart { PART_BATTERY, PART_UI, PART_GAIT, PART_SERVOS, PART_DRAW, PART_DISPLAY_SEND, PART_COUNT };
+
     /** How often the web task sends the state, ms - a remote that hears nothing for a few periods locks itself */
     const uint32_t STATE_PERIOD_MS = 200;
 
@@ -35,6 +38,8 @@ namespace Control {
         /** Longest control tick recently, ms, and ticks that overran the period since boot */
         float loopMaxMs = 0;
         uint32_t overruns = 0;
+        /** Longest time of each LoopPart over the last display frame (17 ticks), us */
+        uint32_t partsUs[PART_COUNT] = {};
     };
 
     /** Short names for the JSON protocol */

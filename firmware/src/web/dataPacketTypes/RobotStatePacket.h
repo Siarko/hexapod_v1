@@ -10,7 +10,9 @@
  * {"type":"robotState","data":{"mode":"walk","accepts":true,"posture":"standing","height":50.0,...}}
  * mode: menu / walkStarting / walk / calibration / servoTest; accepts: the sticks and STAND UP / LIE DOWN
  * work (walk mode, gait started); posture: resting / standingUp / standing / lyingDown (walk mode only);
- * battery: volts or null if unknown. Include in one translation unit only (Hexapod.ino) - it defines ID.
+ * battery: volts or null if unknown; partsUs: longest battery read, board UI, gait planner, servo writes,
+ * display drawing, display send (I2C) over the last display frame (17 ticks), microseconds.
+ * Include in one translation unit only (Hexapod.ino) - it defines ID.
  */
 class RobotStatePacket : public AbstractDataPacket{
     private:
@@ -58,6 +60,10 @@ class RobotStatePacket : public AbstractDataPacket{
         }
         object["loopMs"] = serialized(format(4, state.loopMaxMs, 1));
         object["overruns"] = state.overruns;
+        JsonArray parts = object.createNestedArray("partsUs");
+        for(int i = 0; i < Control::PART_COUNT; i++){
+            parts.add(state.partsUs[i]);
+        }
     }
 
     virtual String getID(){

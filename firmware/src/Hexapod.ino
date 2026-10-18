@@ -174,6 +174,19 @@ void setup() {
   digitalWrite(LED_YELLOW, HIGH);
 }
 
+/** Longest time of each Control::LoopPart: in the current display frame, and in the last complete one */
+uint32_t partUs[Control::PART_COUNT];
+uint32_t lastFramePartUs[Control::PART_COUNT];
+
+/** Time since `since` counts towards `part`; since = now */
+void lap(Control::LoopPart part, uint32_t& since){
+  uint32_t now = micros();
+  if(now - since > partUs[part]){
+    partUs[part] = now - since;
+  }
+  since = now;
+}
+
 /** WebSocket (AsyncTCP task) -> control loop */
 void updateControls(AbstractDataPacket* p){
     ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
@@ -189,10 +202,13 @@ void updateControls(AbstractDataPacket* p){
 void controlTick(const Control::Command& command, bool fresh, uint32_t now){
   int ids[GaitDriver::MAX_COMMANDS];
   float angles[GaitDriver::MAX_COMMANDS];
+  uint32_t since = micros();
   int count = gaitDriver.tick(command, fresh, ControlLoop::PERIOD_MS / 1000.0f, now, ids, angles);
+  lap(Control::PART_GAIT, since);
   for(int i = 0; i < count; i++){
     Servo::setAngle(ids[i], angles[i]);
   }
+  lap(Control::PART_SERVOS, since);
 }
 
 void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
@@ -266,6 +282,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.batteryMinVolts = battery.getMinVolts();
   state.loopMaxMs = controlLoop.getMaxWorkUs() / 1000.0f;
   state.overruns = controlLoop.getOverruns();
+  memcpy(state.partsUs, lastFramePartUs, sizeof(state.partsUs));
   stateMailbox.post(state);
 }
 
@@ -278,7 +295,9 @@ void loop() {
 #endif
   controlLoop.waitForNextTick();
   uint32_t now = millis();
+  uint32_t since = micros();
   BatterySense::update(now);
+  lap(Control::PART_BATTERY, since);
 
   Control::Command latest;
   bool received = commandMailbox.read(latest);
@@ -287,6 +306,7 @@ void loop() {
 
   // menu, calibration, servo test: the board UI drives the servos (or nothing) - only WALK sends leg poses
   BoardMode::Mode mode = boardUi.update(now);
+  lap(Control::PART_UI, since);
   if(mode == BoardMode::WALK){
     if(!walking){
       // from wherever the legs are, with the calibration as it is now
@@ -302,6 +322,9 @@ void loop() {
   postState(mode, fresh, now);
 
   if(displayPager.startsFrame()){
+    memcpy(lastFramePartUs, partUs, sizeof(partUs));
+    memset(partUs, 0, sizeof(partUs));
+    since = micros();
     if(mode == BoardMode::WALK){
       drawStatus(display, command, fresh);
     }else{
@@ -309,8 +332,11 @@ void loop() {
     }
     // the longest tick over the last frame
     controlLoop.resetMaxWork();
+    lap(Control::PART_DRAW, since);
   }
-  displayPager.sendRow(display);
+  since = micros();
+  displayPager.sendPiece(display);
+  lap(Control::PART_DISPLAY_SEND, since);
 }
 
 void webTaskCode(void * pvParameters){
