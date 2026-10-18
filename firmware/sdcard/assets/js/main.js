@@ -5,7 +5,6 @@ const MODE = 'prod'; //dev/prod
 
 var gateway = `ws://${window.location.hostname}/ws`;
 var websocket;
-let lastSendData = "";
 
 let enableButton;
 let hexState = false;
@@ -56,21 +55,24 @@ function onLoad(event) {
     enableButton.textContent = "ON"
     enableButton.classList.add("inavtive");
 
+    // controlUpdate (firmware web/dataPacketTypes/ControllUpdatePacket.h) every 50 ms, also when nothing
+    // changed: the robot treats a command older than 500 ms as a centred joystick (lost connection = stop)
     setInterval(function(){
         if(MODE === "prod" && websocket.readyState !== WebSocket.OPEN){ return; }
         let data = {
-            type: "webapp",
-            joyLeft: {x: joyleft.GetX(), y: joyleft.GetY()},
-            joyRight: {x: joyRight.GetX(), y: joyRight.GetY()}
+            type: "controlUpdate",
+            data: {
+                // joy.js returns the values as strings
+                joyLeft: {x: Number(joyleft.GetX()), y: Number(joyleft.GetY())},
+                joyRight: {x: Number(joyRight.GetX()), y: Number(joyRight.GetY())},
+                time: Date.now()
+            }
         }
         let stringData = JSON.stringify(data);
-        if(stringData !== lastSendData){
-            lastSendData = stringData;
-            if(MODE === "prod"){
-                websocket.send(stringData);
-            }else{
-                console.log(stringData);
-            }
+        if(MODE === "prod"){
+            websocket.send(stringData);
+        }else{
+            console.log(stringData);
         }
     }, 50);
 }

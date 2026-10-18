@@ -7,3 +7,7 @@ target/
 
 # PlatformIO build output
 .pio/
+
+# robot SD card mirror (firmware/tools/sd.py pull): Wi-Fi config with passwords, Windows metadata
+firmware/sdcard/config.cf
+firmware/sdcard/System Volume Information/

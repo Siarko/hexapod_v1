@@ -49,7 +49,9 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `math/` | vectors, IK (same formulas as the simulator) |
 | `hardware/imu/` | MPU6050 with DMP (yaw/pitch/roll) |
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
-| `web/` | AsyncWebServer: WebSocket `/ws` with JSON packets, files from the SD card |
+| `web/` | AsyncWebServer: WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
+| `sdcard/` | contents of the robot's SD card (web app: `index.html`, `assets/js/main.js`, joy.js MIT) |
+| `tools/sd.py` | SD card over Wi-Fi from the computer |
 | `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `Hexapod.ino`); client mode, when enabled, falls back to the hotspot after 20 s |
 | `hardware/legConfig.*` | servo channels per leg, current calibration (hardware.h defaults overridden by NVS) |
 | `diagnostics/` | on-board joystick + OLED: servo calibration (every build), servo test (`servo-test` build) |
@@ -57,7 +59,9 @@ because the new library has ambiguous overloads (still derived from the file ext
 ### Protocol (WebSocket, JSON `{type, data}`)
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, time}` (-100..100, clamped on arrival). The remote
   must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a centred joystick.
-  Today only the web page on the SD card sends it; the Java app does not yet.
+  The web app on the SD card (`sdcard/assets/js/main.js`) sends it every 50 ms; the Java app does not yet.
+  Until 2026-10-18 the page sent `{type:"webapp", joyLeft, joyRight}` (no `data` wrapper, joy.js values as
+  strings, only on change) which the firmware never understood ("No parser found for request type: webapp").
 - `tokenInfo`: only one client controls the robot; the first one sending gets the token, `tokenFree` releases.
 - `setSelfAdmin`: client receives retransmissions of other clients' packets (`adminRetransmission`).
   Anyone can send it - fine on the robot's own network.
@@ -112,6 +116,21 @@ vertical - all six legs should look identical. Legs move one after another (0.4 
 current spike of 18 servos starting at once. A leg whose calibration would put a joint out of the servo
 travel is skipped and shown as `ERR legs n`. Expected commands with the `hardware.h` offsets
 (coxa/femur/tibia): leg 1 73/85/104, 2 73/88/109, 3 78/82/101.5, 4 73/80/109, 5 69/82/98, 6 79/86/99.
+
+## SD card over Wi-Fi
+No card swapping during development: connect to `H2S_HEX`, then from `firmware/`:
+```sh
+tools/sd.py tree                 # list everything
+tools/sd.py push sdcard          # upload the web app from the repo
+tools/sd.py put sdcard/assets/js/main.js /assets/js/main.js
+tools/sd.py pull / sdcard        # download the card (config.cf is git-ignored)
+tools/sd.py get|rm|mkdir <path>
+```
+API (`web/fileApi.*`, registered before the catch-all static handler): `GET /api/ls?path=`,
+`GET|PUT|DELETE /api/file?path=`, `POST /api/mkdir?path=`. PUT body is the raw file
+(`application/octet-stream`), written to `<path>.part` and renamed when complete; parent directories are
+created. Paths are checked by `web/sdPath.h` (absolute, no `.`/`..`, host tested). No authentication beyond
+the access point password. The ESP32 (no native USB) cannot appear as a USB drive.
 
 ## Control loop
 `loop()` (core 1) runs at a fixed 50 Hz (`ControlLoop`, `xTaskDelayUntil`; an overrun is counted and the

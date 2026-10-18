@@ -21,6 +21,7 @@
 #include "hardware/joystick.h"
 #include "hardware/imu/imu.h"
 #include "web/websocket.h"
+#include "web/fileApi.h"
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
@@ -326,6 +327,8 @@ void webSetup(){
   if(success){
     Websocket::addPacketHandler(ControllUpdatePacket::ID, updateControls);
     server.addHandler(Websocket::init());
+
+    FileApi::registerHandlers(server);   // before the catch-all below
 
     server.on("/*", HTTP_GET, [](AsyncWebServerRequest *request){
       AsyncWebServerResponse *response;
