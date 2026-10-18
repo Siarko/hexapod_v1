@@ -72,6 +72,9 @@ Leg *legs[6] = {&leg1, &leg2, &leg3, &leg4, &leg5, &leg6};
 
 TaskHandle_t WebTask;
 
+/** Client mode gives up and starts the hotspot after this */
+const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
+
 char joystickValue = 'N';
 
 size_t split(const std::string &txt, std::vector<std::string> &strs, char ch)
@@ -270,33 +273,51 @@ void webTaskCode(void * pvParameters){
   }
 }
 
+/** Access point with the hotspot config. @return true if it started */
+bool startHotspot(){
+  if(WiFi.softAP(configManager.hotspotSSID.c_str(), configManager.hotspotPassword.c_str())){
+    Serial.print("WEB -> AcessPoint => active, ip: ");
+    Serial.println(WiFi.softAPIP());
+    return true;
+  }
+  Serial.println("WEB -> AcessPoint => ERROR");
+  return false;
+}
+
+/** Client mode with the wifi config, gives up after WIFI_CONNECT_TIMEOUT_MS. @return true if connected */
+bool connectToWifi(){
+  WiFi.begin(configManager.wifiSSID.c_str(), configManager.wifiPassword.c_str());
+  wl_status_t lastStatus = WiFi.status();
+  Serial.printf("WEB -> WiFi => Connecting to %s p:[%s]...\n", configManager.wifiSSID.c_str(), configManager.wifiPassword.c_str());
+  uint32_t startMs = millis();
+  while(millis() - startMs < WIFI_CONNECT_TIMEOUT_MS){
+    if(WiFi.status() == WL_CONNECTED){
+      Serial.printf("WEB -> WiFi => Connected, ip:%s\n", WiFi.localIP().toString().c_str());
+      return true;
+    }else if(WiFi.status() == WL_CONNECT_FAILED){
+      Serial.println("WEB -> WiFi => Connection failed");
+      return false;
+    }else if(lastStatus != WiFi.status()){
+      Serial.printf("WEB -> WiFi => %d\n", WiFi.status());
+    }
+    lastStatus = WiFi.status();
+    vTaskDelay(11);
+  }
+  Serial.println("WEB -> WiFi => Timeout");
+  return false;
+}
+
 void webSetup(){
   bool success = false;
   if(configManager.createHotspot){
-    if(WiFi.softAP(configManager.hotspotSSID.c_str(), configManager.hotspotPassword.c_str())){
-      Serial.print("WEB -> AcessPoint => active, ip: ");
-      Serial.println(WiFi.softAPIP());
-      success = true;
-    }else{
-      Serial.println("WEB -> AcessPoint => ERROR");
-    }
+    success = startHotspot();
   }else{
-    WiFi.begin(configManager.wifiSSID.c_str(), configManager.wifiPassword.c_str());
-    wl_status_t lastStatus = WiFi.status();
-    Serial.printf("WEB -> WiFi => Connecting to %s p:[%s]...\n", configManager.wifiSSID.c_str(), configManager.wifiPassword.c_str());
-    while(true){
-      if(WiFi.status() == WL_CONNECTED){
-        Serial.printf("WEB -> WiFi => Connected, ip:%s\n", WiFi.localIP().toString().c_str());
-        success = true;
-        break;
-      }else if(WiFi.status() == WL_CONNECT_FAILED){
-        Serial.println("WEB -> WiFi => Connection failed");
-        break;
-      }else if(lastStatus != WiFi.status()){
-        Serial.printf("WEB -> WiFi => %d\n", WiFi.status());
-      }
-      lastStatus = WiFi.status();
-      vTaskDelay(11);
+    success = connectToWifi();
+    if(!success){
+      // the configured network is out of reach - make the robot reachable anyway
+      Serial.println("WEB -> WiFi => falling back to the hotspot");
+      WiFi.disconnect(true);
+      success = startHotspot();
     }
   }
 

@@ -68,6 +68,5 @@ Next (agreed order):
 4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 
-Open questions:
-- Wi-Fi config on the SD card is client mode for `GALAKTYKA_KURVIX` (not in range any more); `webSetup()`
-  loops forever on WL_NO_SSID_AVAIL (status 1). Harmless for the servo test (core 0), fix with comms work.
+Wi-Fi: the SD config is client mode for `GALAKTYKA_KURVIX` (out of range); since 2026-10-18 client mode
+falls back to the hotspot (`H2S_HEX`) after 20 s instead of waiting forever.
