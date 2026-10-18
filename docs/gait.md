@@ -1,8 +1,10 @@
 # Free gait
 
 `sim/src/main/java/pl/siarko/robot/gait/GaitPlanner.java` - portable (no Processing, no allocations in
-`tick`), meant to be ported to C++ for the ESP32. `sketch/kinematics/gait/FreeGait.java` is the thin
-simulator adapter (joystick -> velocities, real-time `dt`, rendering of the floor overlay).
+`tick`). Ported 1:1 to C++ in `firmware/src/gait/` - bit-identical, checked by replaying traces recorded
+from Java (see `docs/firmware.md`, "Gait planner port"); change both together and regenerate the trace.
+`sketch/kinematics/gait/FreeGait.java` is the thin simulator adapter (joystick -> velocities, real-time
+`dt`, rendering of the floor overlay).
 
 Units: mm, mm/s, radians, rad/s, seconds.
 
