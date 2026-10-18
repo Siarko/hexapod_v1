@@ -57,10 +57,17 @@ public final class LegKinematics {
      */
     public static boolean withinServoLimits(LegMount mount, JointAngles angles, float margin) {
         float half = RobotGeometry.SERVO_RANGE / 2 - margin;
-        float tibiaServo = angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET;
-        return angles.coxa > mount.coxaCenter - half && angles.coxa < mount.coxaCenter + half
-                && angles.femur > -half && angles.femur < half
-                && tibiaServo > -half && tibiaServo < half;
+        return isWithin(angles.coxa - mount.coxaCenter, half)
+                && isWithin(angles.femur, half)
+                && isWithin(angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET, half);
+    }
+
+    /**
+     * Offset from the centre of a servo range inside +-half. The same form as the firmware port
+     * (firmware/src/gait), which has per-leg ranges - keeps both bit-identical.
+     */
+    private static boolean isWithin(float offsetFromCenter, float half) {
+        return offsetFromCenter > -half && offsetFromCenter < half;
     }
 
     /**
