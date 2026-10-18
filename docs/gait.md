@@ -1,0 +1,121 @@
+# Free gait
+
+`sim/src/main/java/pl/siarko/robot/gait/GaitPlanner.java` - portable (no Processing, no allocations in
+`tick`), meant to be ported to C++ for the ESP32. `sketch/kinematics/gait/FreeGait.java` is the thin
+simulator adapter (joystick -> velocities, real-time `dt`, rendering of the floor overlay).
+
+Units: mm, mm/s, radians, rad/s, seconds.
+
+## Idea
+
+A *free gait* (literature since McGhee & Frank, 1960s-70s): no fixed tripod/wave pattern.
+The user only gives a body velocity `(vx, vy)`, yaw rate `w` and height rate `vz`; the planner decides
+which leg steps when and where.
+
+**Key shift: move the body, not the legs.** Feet on the ground (stance) are fixed in the world frame.
+Moving the body by `v*dt` makes every stance foot move by `-(v + w x r)*dt` in the body frame; IK turns
+that into joint angles. That *is* walking. The only real decisions are when to lift which leg and where
+to put it down.
+
+## One tick
+
+1. **Height** (`moveHeight`): change body height by `vz*dt`, bisection-limited by feasibility.
+2. **Body motion** (`moveBody`): move by the command; if infeasible, bisection finds the largest
+   feasible fraction (`speedScale`, 0..1). The body slows down instead of breaking a constraint.
+3. **Swings** (`advanceSwings`): legs in the air progress; land at progress 1.
+4. **Lift-off** (`liftLegs`, only while a motion is commanded): stance legs sorted by urgency
+   (time until they run out of room); the most urgent are lifted first if allowed.
+5. **Output**: foot positions in each leg's frame (`getFootInLegFrame`) -> IK.
+
+### Feasibility (`isFeasible`) - checked for every candidate body pose
+- every stance foot reachable (IK + servo limits, planned **1 deg inside** the hard limits),
+- landing point of every swing leg still reachable (height changes move it in the body frame),
+- neighbouring legs keep `legClearance` (25 mm) - or at least don't get closer if already closer,
+- stability margin does not drop below `minStabilityMargin / 2` - or at least doesn't get worse.
+
+### Lift-off conditions
+- urgency (`timeToLimit`) below `liftAheadTime`,
+- at least 3 other feet stay on the ground, no neighbour (i-1, i+1) in the air,
+- remaining support polygon keeps the centre of mass `minStabilityMargin` inside - now and where the
+  body will be when the leg lands,
+- a clear foothold exists.
+
+**Urgency** is computed by simulating the body ahead in 0.1 s steps (`URGENCY_STEP`) up to 1.5 s, then
+refining with bisection. A leg is "out of room" when it is out of reach, closer than `legClearance` to a
+neighbour (neighbours move too - differently when rotating), or further than `comfortRadius` from its
+neutral point.
+
+### Foothold (`chooseFoothold`)
+From the leg's **neutral point** (middle of the reachable distance along the coxa centre direction, on the
+ground, cached per body height) go against the direction the foot will travel during stance, by
+`footholdFraction` (0.8) of the reach in that direction, capped at `maxStepOffset` (35 mm). Must be clear
+of both neighbours now and where they will be at landing; the step is shortened in 20 % steps until it is.
+
+### Swing path (`swingPosition`)
+Interpolated in the leg's **polar coordinates** (coxa angle + distance), smoothstep in time, parabolic
+lift of `stepHeight` (15 mm). The reachable area is an annular sector around the coxa: a straight line can
+cut through its inner hole, an arc can't. Where even the arc leaves the reachable area (close to the body)
+the foot follows **joint-space interpolation** (servo limits are a box in joint space, so linear
+interpolation between two valid poses is always valid), as close to the desired point as reachable. The
+lift is reduced where the servos don't allow it.
+
+If a neighbour moves into the path (command changed mid-swing) the swing waits; after 3 ticks it replans
+from the current position.
+
+### Body shift
+If the most urgent leg can only be lifted after the centre of mass moves, the body shifts towards the
+centroid of the remaining feet (20 mm/s, within feasibility) - what animals do before lifting a leg.
+
+## Tuning (defaults)
+
+| Parameter | Value | Notes |
+|---|---|---|
+| `swingDuration` | 0.3 s | |
+| `stepHeight` | 15 mm | reduced near the edge of reach |
+| `liftAheadTime` | 0.8 s | must be well over 2x swing: a leg may wait a neighbour's whole swing first. 0.45 s gave 67 % speed sideways, 36 % on curves; ~2.5x swing gives full speed everywhere |
+| `footholdFraction` | 0.8 | |
+| `maxStepOffset` | 35 mm | |
+| `comfortRadius` | 60 mm | |
+| `minStabilityMargin` | 10 mm | body never goes below half of it |
+| `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
+| servo planning margin | 1 deg | |
+| sim: body height | 50 mm | `FreeGait` |
+| sim: max speed / yaw / height rate | 40 mm/s, 0.6 rad/s, 20 mm/s | `FreeGait` |
+
+## Emergent patterns
+Straight: diagonal pairs (1+4, 0+2, 3+5). Turning in place: two legs at a time. Curves: wave (one leg).
+
+## Why each rule exists (failure history)
+
+Found with scenario tests and a randomized driving stress test (200 runs x 60 s, random commands held
+0.5-2 s, checking every tick: no stance foot slides, all joints within servo limits, >= 3 feet down,
+CoM inside the support polygon, no leg collision).
+
+| Problem | Fix |
+|---|---|
+| Legs collided (sideways, diagonal back, turning) | top-view leg segments + `legClearance` in feasibility, urgency and foothold |
+| Swing foot unreachable mid-air when lifted at the edge of reach | lift clamped to what the servos allow per tick |
+| Straight swing path cut through the hole around the coxa | polar interpolation, joint-space fallback near the body |
+| Landing point out of reach after a height change mid-swing | swing landing points part of feasibility |
+| Failures exactly at a servo limit (float rounding through frame conversions) | plan 1 deg inside the limits |
+| Collisions / CoM outside after the command changed mid-swing (predictions wrong) | clearance and stability enforced from the *current* state on every body move; swing waits, then replans |
+| Body blocked with no urgent leg (neighbours converge while body moves) | urgency simulates the motion including neighbour clearance |
+| Urgency missed short excursions out of reach at low heights (bisection assumes monotonic) | march in 0.1 s steps, then bisect |
+| Swing stuck forever behind a stance neighbour | replan after 3 held ticks |
+| Dead-end poses: feet spread to max reach at low heights, a leg can neither stay nor lift | step cap 35 mm + comfort radius 60 mm + body shift |
+
+Stress test after all fixes: 0 failures, blocked 1.1 % of driving time (was 9.5 %), 99 % of commanded
+speed, min stability margin 10.1 mm, min neighbour distance 24.3 mm.
+
+## Debugging
+`describeLegs()` - per leg: phase, time to limit, why it can't lift (`neighbourInAir`, `unstableWithout`,
+`noFoothold`). `describeBlock(dt)` - which constraint stops the body. Both allocate; not for the robot.
+
+Cost: ~34 us per tick on a desktop JIT; rough estimate 2-3 ms on the ESP32 (budget 20 ms at 50 Hz).
+
+## Known limitations
+- Robot stops in whatever pose it is in; no return to a neutral stance when idle.
+- CoM = geometric body centre; leg masses ignored. IMU will replace this (project CoM along gravity,
+  level the body).
+- Leg collision check is top view only (conservative: a leg passing above another counts as a collision).
+- Old gaits (`TripodGait`, `QuadGait`, `MovementService`) are unfinished leftovers.

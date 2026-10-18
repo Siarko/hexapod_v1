@@ -1,0 +1,65 @@
+# Hexapod - project notes
+
+Six-legged robot. Recovered in 2026-10 after a few years; originally written on Windows.
+The user talks in Polish; code, comments, commits and docs are in English.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `sim/` | Simulator + future control app (Java 17+, Processing 4.5, Maven). Target: Steam Deck / any Linux with a gamepad |
+| `sim/src/main/java/pl/siarko/robot/` | **Portable core** - geometry, kinematics, frames, `gait/GaitPlanner`. No Processing, no per-tick allocations; will be ported to C++ for the ESP32 |
+| `sim/src/main/java/pl/siarko/sketch/` | Processing app: rendering, GUI (`uiLib`), input, old gaits |
+| `firmware/` | Robot control board firmware: ESP32 (custom board, WROOM-32D), Arduino framework, PlatformIO |
+| `hardware/` | PCB fabrication files (Gerber, NC drill), board photos. `boards/**` kept byte-for-byte (`-text`) |
+| `docs/` | Detailed docs: `gait.md`, `firmware.md`, `simulator.md` |
+
+## Commands
+
+```sh
+# simulator (JDK 21 used in IntelliJ; JDK 17+ works)
+cd sim && mvn compile exec:java        # run
+cd sim && mvn test                     # 73 tests incl. randomized gait stress test
+# mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
+
+# firmware
+cd firmware && pio run                          # build default env (hexapod)
+cd firmware && pio test -e native               # host unit tests (no board)
+cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
+```
+
+## Rules and preferences
+
+- Linux only, Windows will never be used again - drop Windows-specific things freely.
+- `sim/.../sketch/uiLib` was work in progress: only targeted fixes there, don't delete or restructure.
+- Gait/robot core code must stay portable: plain float math, no Processing, no allocations in `tick()`,
+  deterministic `tick(dt)`. Units: **mm, radians, seconds** everywhere in `sim/`.
+- Firmware: the user chose the Arduino framework on purpose (familiar tech, limited scope) - don't push
+  ESP-IDF. It is meant as a reusable "driver" that could serve another hexapod.
+- Hotspot password in `firmware/src/util/Config.h` may stay in git (user's decision).
+- Safety before features on real hardware: never send unchecked servo commands; ask before changing
+  behaviour that moves physical servos differently (e.g. the unused `INVERT_*` flags).
+- Verify sim rendering changes with screenshots (grim + hyprctl, see `docs/simulator.md`).
+- Commit each logical step separately.
+
+## Status (2026-10-18)
+
+Done:
+- Cleanup: monorepo, Maven, Processing 4.5.7 from Maven Central, assets on classpath, error handling,
+  DebugOverlay leak, single geometry definition in mm (`RobotGeometry`).
+- Free gait in the simulator (default gait "Free"): walks in any direction, turns, changes height,
+  avoids leg collisions. See `docs/gait.md`.
+- Firmware builds on Linux; servo safety layer (NaN/range); servo test mode (`servo-test` env).
+
+Next (agreed order):
+1. User flashes `servo-test` and checks every servo (direction, channel, range).
+2. Firmware: fixed-rate 50 Hz control task, commands from WebSocket via a queue (cross-core race today).
+3. Port `GaitPlanner` to C++; test it against the Java version with identical inputs.
+4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
+   gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
+
+Open questions:
+- `INVERT_TIBIA_1 = true` in `hardware.h` was never applied by the code; user thinks it's a leftover.
+  Confirm on the robot with the servo test before deleting.
+- Joystick on the board assumed active-high (INPUT_PULLDOWN; GPIO 34-39 have no internal pulls).
+  The servo test screen shows raw button states to verify.
