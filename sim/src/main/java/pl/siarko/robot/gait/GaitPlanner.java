@@ -37,9 +37,11 @@ public class GaitPlanner {
      * next stage height (and coxa direction, blended between sideways and the coxa centre), then the body
      * moves to that height on the planted feet. The feet never slide - the legs never carry the body far
      * from a comfortable pose (one big height change on splayed legs bent the servos and dragged the feet
-     * on the real robot). Loaded feet stand closer to the body than the middle of their reach (less
-     * torque); the far rest points are reached in the air while the belly takes the weight: standing up
-     * first pulls the hovering feet in, lying down spreads them out only after the belly is down.
+     * on the real robot). A stage's foothold is reachable over the whole stage (at its start and end
+     * height) and no further out than TRANSITION_RADIUS (less torque when the body is low). Loaded legs
+     * keep the walking coxa direction (most room between the legs); the far, sideways rest points are
+     * reached only in the air while the belly carries the body: standing up first pulls the hovering feet
+     * in, lying down spreads them out only after the belly is down.
      */
     public enum Posture {RESTING, STANDING_UP, STANDING, LYING_DOWN}
 
@@ -55,9 +57,15 @@ public class GaitPlanner {
     private static final float STAGE_HEIGHT = 10;
     private static final int MIN_STAGES = 2;
     private static final int MAX_STAGES = 4;
-    /** Neutral point along the reach: walking and rest in the middle, loaded transition stages closer in */
-    private static final float WALKING_REACH = 0.5f;
-    private static final float TRANSITION_REACH = 0.3f;
+    /** A posture stepping step that makes no progress for this long goes on anyway, s */
+    private static final float STEP_TIMEOUT = 3;
+    /**
+     * Loaded transition footholds: the middle of the reach common to the stage's start and end height,
+     * but not further out than this (less torque when the body is low), mm, and kept this far from the
+     * inner edge of the reach, mm
+     */
+    private static final float TRANSITION_RADIUS = 115;
+    private static final float TRANSITION_MARGIN = 5;
     /**
      * Plans keep this far from the hard servo limits, radians - absorbs rounding at the edge of reach
      * (and on the real robot: servo inaccuracy)
@@ -164,9 +172,12 @@ public class GaitPlanner {
     private boolean heightLimited = false;
     /** How long no motion has been commanded, s */
     private float idleTime = 0;
+    private float lastDt = 0;
     private Posture posture = Posture.STANDING;
     /** Step within a posture transition, see updatePosture */
     private int postureStep = 0;
+    /** Time spent in the current posture step, s */
+    private float postureStepTime = 0;
     private float standHeight;
     /**
      * Neutral points: for this body height (NaN = the current one) and coxa direction, blended from
@@ -174,15 +185,17 @@ public class GaitPlanner {
      */
     private float neutralSpecHeight = Float.NaN;
     private float neutralBlend = 1;
-    /** Where along the reach: 0 = closest to the body, 0.5 = the middle (walking, rest) */
-    private float neutralReach = WALKING_REACH;
+    /** Loaded transition stage: the foothold for a stage from neutralSpecFrom to neutralSpecHeight */
+    private boolean neutralTransition = false;
+    private float neutralSpecFrom = Float.NaN;
     /** What the cached neutral points were computed for */
     private float neutralCachedSpec = Float.NaN;
     private float neutralCachedBlend = 1;
-    private float neutralCachedReach = WALKING_REACH;
-    /** Posture transition stages: from start to end height/blend in stageCount equal steps */
+    private boolean neutralCachedTransition = false;
+    private float neutralCachedFrom = Float.NaN;
+    /** Posture transition stages: from start to end height in stageCount equal steps */
     private int stage, stageCount;
-    private float stageStartHeight, stageEndHeight, stageStartBlend, stageEndBlend;
+    private float stageStartHeight, stageEndHeight;
     private float speedScale = 1;
     private float stabilityMargin = 0;
 
@@ -202,6 +215,8 @@ public class GaitPlanner {
     private final float[] nextSwing = new float[3];
     private final float[] footI = new float[3];
     private final float[] footNeighbour = new float[3];
+    private final float[] range = new float[2];
+    private final float[] range2 = new float[2];
 
     public GaitPlanner() {
         this(LegKinematics.DEFAULT, RobotGeometry.LEGS);
@@ -236,7 +251,7 @@ public class GaitPlanner {
         posture = Posture.STANDING;
         neutralSpecHeight = Float.NaN;
         neutralBlend = 1;
-        neutralReach = WALKING_REACH;
+        neutralTransition = false;
         heightSpeed = 0;
         pose.set(0, 0, bodyHeight, 0);
         for (int i = 0; i < legCount; i++) {
@@ -269,7 +284,7 @@ public class GaitPlanner {
         standHeight = bodyHeight;
         if (posture == Posture.RESTING || posture == Posture.LYING_DOWN) {
             posture = Posture.STANDING_UP;
-            postureStep = 0;
+            setStep(0);
         }
     }
 
@@ -277,7 +292,7 @@ public class GaitPlanner {
     public void lieDown() {
         if (posture == Posture.STANDING || posture == Posture.STANDING_UP) {
             posture = Posture.LYING_DOWN;
-            postureStep = 0;
+            setStep(0);
         }
     }
 
@@ -299,6 +314,7 @@ public class GaitPlanner {
      * @param yawRate body rotation speed, rad/s (counter-clockwise seen from above)
      */
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
+        lastDt = dt;
         boolean standing = posture == Posture.STANDING;
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
         heightSpeed = approach(heightSpeed, standing ? vz : postureHeightSpeed(), maxHeightAcceleration * dt);
@@ -383,25 +399,45 @@ public class GaitPlanner {
             case LYING_DOWN:
                 return postureStep == 1 || postureStep == 4;
             case STANDING_UP:
-                return postureStep == 1;
+                return postureStep == 1 || postureStep == 3;
             default:
                 return false;
         }
+    }
+
+    private void setStep(int step) {
+        postureStep = step;
+        postureStepTime = 0;
+    }
+
+    /**
+     * A stepping step that can't finish (a foothold blocked by a neighbour that is already where it
+     * should be) must not keep the robot stepping forever: after STEP_TIMEOUT with no leg in the air the
+     * transition goes on with the footholds as they are
+     */
+    private boolean isSteppingStuck() {
+        if (postureStepTime < STEP_TIMEOUT) {
+            return false;
+        }
+        for (int i = 0; i < legCount; i++) {
+            if (phase[i] != Phase.STANCE) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The rest points: straight out sideways, middle of the reach at restHeight - only ever reached unloaded */
     private void setRestNeutral() {
         neutralSpecHeight = restHeight;
         neutralBlend = 0;
-        neutralReach = WALKING_REACH;
+        neutralTransition = false;
     }
 
-    /** Plan the stages from fromHeight and the current blend to these */
-    private void startStages(float fromHeight, float toHeight, float toBlend) {
+    /** Plan the stages from fromHeight to toHeight */
+    private void startStages(float fromHeight, float toHeight) {
         stageStartHeight = fromHeight;
         stageEndHeight = toHeight;
-        stageStartBlend = neutralBlend;
-        stageEndBlend = toBlend;
         stageCount = (int) Math.ceil(Math.abs(toHeight - fromHeight) / STAGE_HEIGHT);
         stageCount = Math.max(MIN_STAGES, Math.min(MAX_STAGES, stageCount));
         stage = 1;
@@ -413,14 +449,28 @@ public class GaitPlanner {
     }
 
     /**
-     * Neutral points of the current stage: its height, coxa direction blend, and closer to the body than
-     * the middle of the reach (less torque under load) except at the end of standing up (walking)
+     * Neutral points of the current stage (the body is where the stage starts): walking coxa direction,
+     * a foothold reachable over the whole stage
      */
     private void applyStage() {
         neutralSpecHeight = stageHeight();
-        neutralBlend = stageStartBlend + (stageEndBlend - stageStartBlend) * stage / stageCount;
-        boolean walking = posture == Posture.STANDING_UP && stage == stageCount;
-        neutralReach = walking ? WALKING_REACH : TRANSITION_REACH;
+        neutralSpecFrom = pose.z;
+        neutralBlend = 1;
+        neutralTransition = true;
+    }
+
+    /** Walking neutral points for the current height */
+    private void setWalkingNeutral() {
+        neutralSpecHeight = Float.NaN;
+        neutralBlend = 1;
+        neutralTransition = false;
+    }
+
+    /** A leg's reach stopped the body inside a stage: footholds for where the body is */
+    private void restartStageHere() {
+        neutralSpecHeight = pose.z;
+        neutralSpecFrom = pose.z;
+        setStep(1);
     }
 
     /** Stage step 2 done (at the stage height): next stage, or true if it was the last one */
@@ -430,7 +480,7 @@ public class GaitPlanner {
         }
         stage++;
         applyStage();
-        postureStep = 1;
+        setStep(1);
         return false;
     }
 
@@ -441,54 +491,57 @@ public class GaitPlanner {
      *             2: body to the stage height on the planted feet; next stage -> 1
      *             3: lower restFootLift more (the belly takes the weight)
      *             4: the unloaded feet step out to the rest points -> RESTING
-     * STANDING_UP 0: wait until the body has stopped, plan stages up to standHeight / coxa centre (from
-     *                restHeight when resting: the first step pulls the hovering feet in before they load)
-     *             1, 2: as above; after the last stage -> STANDING
+     * STANDING_UP 0: wait until the body has stopped, plan stages up to standHeight (from restHeight when
+     *                resting: the first step pulls the hovering feet in before they load)
+     *             1, 2: as above
+     *             3: at standHeight the feet step to the walking neutral points -> STANDING
+     * A stepping step (1, 3, 4) stuck for STEP_TIMEOUT goes on anyway (isSteppingStuck).
      * If a leg's reach stops the body in step 2, the feet step to the neutral points of where the body is
-     * (step 1 again) and it continues from there.
+     * (step 1 again) and it continues from there. Lying down ends with blend 0 (sideways) only in step 4,
+     * standing up switches to the walking direction in its first (unloaded) step.
      */
     private void updatePosture() {
+        postureStepTime += lastDt;
         switch (posture) {
             case LYING_DOWN:
                 if (postureStep == 0 && !isMovingCommanded() && heightSpeed == 0) {
-                    startStages(pose.z, restHeight, 0);
-                    postureStep = 1;
-                } else if (postureStep == 1 && areFeetSettled()) {
-                    postureStep = 2;
+                    startStages(pose.z, restHeight);
+                    setStep(1);
+                } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
+                    setStep(2);
                 } else if (postureStep == 2) {
                     if (isAtHeight(stageHeight())) {
                         if (nextStage()) {
-                            postureStep = 3;
+                            setStep(3);
                         }
                     } else if (heightLimited) {
-                        neutralSpecHeight = pose.z;
-                        postureStep = 1;
+                        restartStageHere();
                     }
                 } else if (postureStep == 3 && isAtHeight(restHeight - restFootLift)) {
                     setRestNeutral();
-                    postureStep = 4;
-                } else if (postureStep == 4 && areFeetSettled()) {
+                    setStep(4);
+                } else if (postureStep == 4 && (areFeetSettled() || isSteppingStuck())) {
                     posture = Posture.RESTING;
                 }
                 break;
             case STANDING_UP:
                 if (postureStep == 0 && heightSpeed == 0) {
-                    startStages(Math.max(pose.z, restHeight), standHeight, 1);
-                    postureStep = 1;
-                } else if (postureStep == 1 && areFeetSettled()) {
-                    postureStep = 2;
+                    startStages(Math.max(pose.z, restHeight), standHeight);
+                    setStep(1);
+                } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
+                    setStep(2);
                 } else if (postureStep == 2) {
                     if (isAtHeight(stageHeight())) {
                         if (nextStage()) {
-                            posture = Posture.STANDING;
-                            neutralSpecHeight = Float.NaN;
-                            neutralBlend = 1;
-                            idleTime = 0;
+                            setWalkingNeutral();
+                            setStep(3);
                         }
                     } else if (heightLimited) {
-                        neutralSpecHeight = pose.z;
-                        postureStep = 1;
+                        restartStageHere();
                     }
+                } else if (postureStep == 3 && (areFeetSettled() || isSteppingStuck())) {
+                    posture = Posture.STANDING;
+                    idleTime = 0;
                 }
                 break;
             default:
@@ -1135,7 +1188,9 @@ public class GaitPlanner {
         boolean stale = followHeight
                 ? !Float.isNaN(neutralCachedSpec) || Math.abs(neutralHeight - pose.z) > 0.5f
                 : neutralCachedSpec != neutralSpecHeight;
-        if (stale || Float.isNaN(neutralHeight) || neutralCachedBlend != neutralBlend || neutralCachedReach != neutralReach) {
+        stale |= neutralCachedTransition != neutralTransition
+                || neutralTransition && Float.compare(neutralCachedFrom, neutralSpecFrom) != 0;
+        if (stale || Float.isNaN(neutralHeight) || neutralCachedBlend != neutralBlend) {
             float height = followHeight ? pose.z : neutralSpecHeight;
             for (int k = 0; k < legCount; k++) {
                 computeNeutralPoint(k, height, neutral[k]);
@@ -1143,7 +1198,8 @@ public class GaitPlanner {
             neutralHeight = height;
             neutralCachedSpec = neutralSpecHeight;
             neutralCachedBlend = neutralBlend;
-            neutralCachedReach = neutralReach;
+            neutralCachedTransition = neutralTransition;
+            neutralCachedFrom = neutralSpecFrom;
         }
         out[0] = neutral[i][0];
         out[1] = neutral[i][1];
@@ -1151,8 +1207,10 @@ public class GaitPlanner {
     }
 
     /**
-     * Middle of the reachable distance along the coxa direction (neutralBlend between straight out
-     * sideways = leg frame X and the coxa centre) for the given body height, on the ground (body frame)
+     * Neutral point of leg i (body frame, on the ground) for the given body height, in the coxa direction
+     * neutralBlend (0 = straight out sideways = leg frame X, 1 = the coxa centre): the middle of the reach;
+     * for a loaded transition stage the middle of the reach common to both stage heights, at most
+     * TRANSITION_RADIUS out
      */
     private void computeNeutralPoint(int i, float bodyHeight, float[] out) {
         LegMount mount = legs[i];
@@ -1160,8 +1218,32 @@ public class GaitPlanner {
         float heading = neutralBlend * mount.coxaCenter;
         float cos = (float) Math.cos(heading);
         float sin = (float) Math.sin(heading);
-        // First and last reachable distance on a 0.5 mm grid, scanned from both ends (multiples of 0.5
-        // are exact floats - same values as one scan over the whole grid, fewer IK calls)
+        if (!reachRange(i, bodyHeight, cos, sin, range)) {
+            throw new IllegalStateException("No reachable foot position at body height " + bodyHeight + " mm");
+        }
+        float first = range[0], last = range[1];
+        float d = (first + last) / 2;
+        if (neutralTransition) {
+            if (!Float.isNaN(neutralSpecFrom) && reachRange(i, neutralSpecFrom, cos, sin, range2)
+                    && Math.max(first, range2[0]) <= Math.min(last, range2[1])) {
+                first = Math.max(first, range2[0]);
+                last = Math.min(last, range2[1]);
+            }
+            d = (first + last) / 2;
+            float closer = Math.max(first + TRANSITION_MARGIN, TRANSITION_RADIUS);
+            d = Math.min(d, Math.min(closer, last));
+        }
+        Frames.legToBody(mount, d * cos, d * sin, z, out);
+    }
+
+    /**
+     * First and last reachable distance along (cos, sin) in leg i's frame at that body height, on a 0.5 mm
+     * grid scanned from both ends (multiples of 0.5 are exact floats - same values as one scan over the
+     * whole grid, fewer IK calls), written to out[0..1]. False if nothing is reachable.
+     */
+    private boolean reachRange(int i, float bodyHeight, float cos, float sin, float[] out) {
+        LegMount mount = legs[i];
+        float z = -bodyHeight;
         int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
         float first = -1, last = -1;
         for (int k = 0; k < samples; k++) {
@@ -1178,12 +1260,9 @@ public class GaitPlanner {
                 break;
             }
         }
-        if (first < 0) {
-            throw new IllegalStateException("No reachable foot position at body height " + bodyHeight + " mm");
-        }
-        // the middle exactly as before (walking traces stay bit-identical), otherwise a fraction of the reach
-        float d = neutralReach == WALKING_REACH ? (first + last) / 2 : first + (last - first) * neutralReach;
-        Frames.legToBody(mount, d * cos, d * sin, z, out);
+        out[0] = first;
+        out[1] = last;
+        return first >= 0;
     }
 
     // ---------------------------------------------------------------- stability

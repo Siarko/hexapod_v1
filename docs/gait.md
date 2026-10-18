@@ -84,22 +84,30 @@ and the body `restFootLift` (2 mm) lower: the feet hang just above the floor, th
 **Rule: never rely on the feet sliding.** The first version raised the body 30 mm in one go on feet
 splayed ~135 mm out - fine in the planner (the feet stay put), but on the robot the loaded servos bend and
 the feet dragged; with rubber feet the robot would get stuck. Now:
-- **stages** of ~10 mm (2-4): every foot steps to the next stage's neutral point, then the body moves to
-  the stage height on the planted feet. The coxa direction blends between sideways (rest) and the coxa
-  centre (walking) over the stages.
-- **loaded feet closer in**: transition stages put the feet at 30 % of the reach (`TRANSITION_REACH`)
-  instead of the middle (less torque); only the last standing-up stage goes to the walking middle.
-- **far points only unloaded** (user's idea): standing up starts while still lying on the belly - the
-  hovering feet are pulled in before they touch the floor; lying down spreads the feet out to the rest
-  points only after the belly is down.
-- neutral points of a transition are a spec (height, coxa direction blend, reach fraction), cached.
-- if a leg's reach stops the body inside a stage, the feet step to the neutral points of where the body
-  is and the stage continues.
+- **stages** of ~10 mm (2-4): every foot steps to the stage's foothold, then the body moves to the stage
+  height on the planted feet.
+- **stage foothold** = reachable over the whole stage: the middle of the reach common to the stage's start
+  and end height, but at most `TRANSITION_RADIUS` (115 mm) out (5 mm inside the reach) - less torque when
+  the body is low, and a foothold that stays valid while the body moves.
+- **loaded legs keep the walking coxa direction** (most room between front/back and middle legs). The
+  sideways rest points are reached only unloaded (user's idea): standing up starts while still lying on
+  the belly - the hovering feet are pulled in and turned before they touch the floor; lying down spreads
+  them out only after the belly is down.
+- standing up ends with a step to the walking neutral points at the final height (not as a stage).
+- if a leg's reach stops the body inside a stage, the feet step to the neutral points of where the body is
+  and the stage continues; a stepping step making no progress for 3 s goes on anyway (safety net - no
+  test case needs it).
 
-Measured (Java, simulator limits): standing up ~7.8 s, 18 steps (3 per foot); lying down from walking
-~10 s, 24 steps (3 stages + spreading out). Tests: `restsAndStandsUpSmoothly` (2-4 steps per foot),
-`changingTheMindHalfWay`, `randomPostureChangesWhileDriving` (10 x 60 s random driving + random stand/lie
-commands, all invariants every tick incl. "stance feet never move"). Simulator: key **R** toggles.
+Bugs fixed on the way (2026-10-18): lying down after raising the body with the stick stopped at ~65 mm and
+kept stepping (stage footholds at a fraction of the reach put the feet under the body when it was high,
+the knees came close to the neighbours, lowering was blocked, the retry chose the same footholds). And
+standing up to 70 mm stopped at the last stage (the walking middle at 70 mm, ~69 mm out, wasn't clear).
+
+Measured (Java, simulator limits): standing up to 50 mm ~6.3 s, lying down from walking ~7 s, 2 steps per
+foot each way. Robot calibration (C++): stand up to 30..80 mm and lie down from up to +60 mm higher - 78
+cases, none stuck, slowest 11 s / 15 s. Tests: `restsAndStandsUpSmoothly` (2-4 steps per foot),
+`standsUpToAnyHeight`, `liesDownFromAnyHeight`, `changingTheMindHalfWay`, `randomPostureChangesWhileDriving`
+(all invariants every tick incl. "stance feet never move"). Simulator: key **R** toggles.
 
 ## Tuning (defaults)
 

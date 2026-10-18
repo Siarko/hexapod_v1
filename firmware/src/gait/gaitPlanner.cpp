@@ -15,9 +15,14 @@ namespace Gait {
     static const float STAGE_HEIGHT = 10;
     static const int MIN_STAGES = 2;
     static const int MAX_STAGES = 4;
-    /** Neutral point along the reach: walking and rest in the middle, loaded transition stages closer in */
-    static const float WALKING_REACH = 0.5f;
-    static const float TRANSITION_REACH = 0.3f;
+    /**
+     * Loaded transition footholds: the middle of the reach common to the stage's start and end height, but
+     * not further out than this, mm (less torque when the body is low), and this far from the inner edge, mm
+     */
+    static const float TRANSITION_RADIUS = 115;
+    static const float TRANSITION_MARGIN = 5;
+    /** A posture stepping step that makes no progress for this long goes on anyway, s */
+    static const float STEP_TIMEOUT = 3;
     /** Plans keep this far from the servo limits, radians - rounding at the edge of reach, servo inaccuracy */
     static const float SERVO_MARGIN = (float)(1 * (M_PI / 180.0));
     /** Look-ahead of the time to limit, s - beyond liftAheadTime the exact value does not matter */
@@ -55,11 +60,11 @@ namespace Gait {
         posture = STANDING;
         neutralSpecHeight = NAN;
         neutralBlend = 1;
-        neutralReach = WALKING_REACH;
+        neutralTransition = false;
         heightSpeed = 0;
         // same cache rule as neutralPoint(), but a failure is reported here
         if((fabsf(neutralHeight - bodyHeight) > 0.5f || isnan(neutralHeight) || !isnan(neutralCachedSpec)
-                || neutralCachedBlend != neutralBlend || neutralCachedReach != neutralReach)
+                || neutralCachedBlend != neutralBlend || neutralCachedTransition)
                 && !updateNeutralPoints(bodyHeight)){
             return false;
         }
@@ -101,18 +106,19 @@ namespace Gait {
         standHeight = bodyHeight;
         if(posture == RESTING || posture == LYING_DOWN){
             posture = STANDING_UP;
-            postureStep = 0;
+            setStep(0);
         }
     }
 
     void GaitPlanner::lieDown(){
         if(posture == STANDING || posture == STANDING_UP){
             posture = LYING_DOWN;
-            postureStep = 0;
+            setStep(0);
         }
     }
 
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
+        lastDt = dt;
         bool standing = posture == STANDING;
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
         heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(), maxHeightAcceleration * dt);
@@ -193,25 +199,51 @@ namespace Gait {
             case LYING_DOWN:
                 return postureStep == 1 || postureStep == 4;
             case STANDING_UP:
-                return postureStep == 1;
+                return postureStep == 1 || postureStep == 3;
             default:
                 return false;
         }
+    }
+
+    void GaitPlanner::setStep(int step){
+        postureStep = step;
+        postureStepTime = 0;
+    }
+
+    /**
+     * A stepping step that can't finish (a foothold blocked by a neighbour already in place) must not keep
+     * the robot stepping forever: after STEP_TIMEOUT with no leg in the air the transition goes on
+     */
+    bool GaitPlanner::isSteppingStuck() const {
+        if(postureStepTime < STEP_TIMEOUT){
+            return false;
+        }
+        for(int i = 0; i < legCount; i++){
+            if(phase[i] != STANCE){
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Walking neutral points for the current height */
+    void GaitPlanner::setWalkingNeutral(){
+        neutralSpecHeight = NAN;
+        neutralBlend = 1;
+        neutralTransition = false;
     }
 
     /** The rest points: straight out sideways, middle of the reach at restHeight - only ever reached unloaded */
     void GaitPlanner::setRestNeutral(){
         neutralSpecHeight = restHeight;
         neutralBlend = 0;
-        neutralReach = WALKING_REACH;
+        neutralTransition = false;
     }
 
-    /** Plan the stages from fromHeight and the current blend to these */
-    void GaitPlanner::startStages(float fromHeight, float toHeight, float toBlend){
+    /** Plan the stages from fromHeight to toHeight */
+    void GaitPlanner::startStages(float fromHeight, float toHeight){
         stageStartHeight = fromHeight;
         stageEndHeight = toHeight;
-        stageStartBlend = neutralBlend;
-        stageEndBlend = toBlend;
         stageCount = (int)ceil(fabsf(toHeight - fromHeight) / STAGE_HEIGHT);
         stageCount = stageCount < MIN_STAGES ? MIN_STAGES : stageCount > MAX_STAGES ? MAX_STAGES : stageCount;
         stage = 1;
@@ -222,12 +254,19 @@ namespace Gait {
         return stageStartHeight + (stageEndHeight - stageStartHeight) * stage / stageCount;
     }
 
-    /** Neutral points of the current stage: height, coxa direction blend, closer in except at the walking end */
+    /** Neutral points of the current stage (the body is where it starts): walking direction, reachable over the stage */
     void GaitPlanner::applyStage(){
         neutralSpecHeight = stageHeight();
-        neutralBlend = stageStartBlend + (stageEndBlend - stageStartBlend) * stage / stageCount;
-        bool walking = posture == STANDING_UP && stage == stageCount;
-        neutralReach = walking ? WALKING_REACH : TRANSITION_REACH;
+        neutralSpecFrom = pose.z;
+        neutralBlend = 1;
+        neutralTransition = true;
+    }
+
+    /** A leg's reach stopped the body inside a stage: footholds for where the body is */
+    void GaitPlanner::restartStageHere(){
+        neutralSpecHeight = pose.z;
+        neutralSpecFrom = pose.z;
+        setStep(1);
     }
 
     /** Stage step 2 done: next stage, or true if it was the last one */
@@ -237,7 +276,7 @@ namespace Gait {
         }
         stage++;
         applyStage();
-        postureStep = 1;
+        setStep(1);
         return false;
     }
 
@@ -249,52 +288,55 @@ namespace Gait {
      *             4: the unloaded feet step out to the rest points -> RESTING
      * STANDING_UP 0: wait until the body has stopped, plan stages up (from restHeight when resting: the
      *                first step pulls the hovering feet in before they load)
-     *             1, 2: as above; after the last stage -> STANDING
+     *             1, 2: as above
+     *             3: at standHeight the feet step to the walking neutral points -> STANDING
+     * A stepping step (1, 3, 4) stuck for STEP_TIMEOUT goes on anyway (isSteppingStuck).
      * If a leg's reach stops the body in step 2: neutral points of where the body is, step 1 again.
+     * Lying down turns the legs sideways (blend 0) only in step 4, standing up turns them to the walking
+     * direction in its first, unloaded step.
      */
     void GaitPlanner::updatePosture(){
+        postureStepTime += lastDt;
         switch(posture){
             case LYING_DOWN:
                 if(postureStep == 0 && !isMovingCommanded() && heightSpeed == 0){
-                    startStages(pose.z, restHeight, 0);
-                    postureStep = 1;
-                }else if(postureStep == 1 && areFeetSettled()){
-                    postureStep = 2;
+                    startStages(pose.z, restHeight);
+                    setStep(1);
+                }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
+                    setStep(2);
                 }else if(postureStep == 2){
                     if(isAtHeight(stageHeight())){
                         if(nextStage()){
-                            postureStep = 3;
+                            setStep(3);
                         }
                     }else if(heightLimited){
-                        neutralSpecHeight = pose.z;
-                        postureStep = 1;
+                        restartStageHere();
                     }
                 }else if(postureStep == 3 && isAtHeight(restHeight - restFootLift)){
                     setRestNeutral();
-                    postureStep = 4;
-                }else if(postureStep == 4 && areFeetSettled()){
+                    setStep(4);
+                }else if(postureStep == 4 && (areFeetSettled() || isSteppingStuck())){
                     posture = RESTING;
                 }
                 break;
             case STANDING_UP:
                 if(postureStep == 0 && heightSpeed == 0){
-                    startStages(GaitMath::maxf(pose.z, restHeight), standHeight, 1);
-                    postureStep = 1;
-                }else if(postureStep == 1 && areFeetSettled()){
-                    postureStep = 2;
+                    startStages(GaitMath::maxf(pose.z, restHeight), standHeight);
+                    setStep(1);
+                }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
+                    setStep(2);
                 }else if(postureStep == 2){
                     if(isAtHeight(stageHeight())){
                         if(nextStage()){
-                            posture = STANDING;
-                            neutralSpecHeight = NAN;
-                            neutralBlend = 1;
-                            neutralReach = WALKING_REACH;
-                            idleTime = 0;
+                            setWalkingNeutral();
+                            setStep(3);
                         }
                     }else if(heightLimited){
-                        neutralSpecHeight = pose.z;
-                        postureStep = 1;
+                        restartStageHere();
                     }
+                }else if(postureStep == 3 && (areFeetSettled() || isSteppingStuck())){
+                    posture = STANDING;
+                    idleTime = 0;
                 }
                 break;
             default:
@@ -910,14 +952,17 @@ namespace Gait {
         bool stale = followHeight
             ? !isnan(neutralCachedSpec) || fabsf(neutralHeight - pose.z) > 0.5f
             : neutralCachedSpec != neutralSpecHeight;
-        if(stale || isnan(neutralHeight) || neutralCachedBlend != neutralBlend || neutralCachedReach != neutralReach){
+        stale = stale || neutralCachedTransition != neutralTransition
+            || (neutralTransition && !(neutralCachedFrom == neutralSpecFrom));
+        if(stale || isnan(neutralHeight) || neutralCachedBlend != neutralBlend){
             float height = followHeight ? pose.z : neutralSpecHeight;
             // on failure (Java: exception) keep the old points, don't retry before the spec changes again
             neutralError = !updateNeutralPoints(height);
             neutralHeight = height;
             neutralCachedSpec = neutralSpecHeight;
             neutralCachedBlend = neutralBlend;
-            neutralCachedReach = neutralReach;
+            neutralCachedTransition = neutralTransition;
+            neutralCachedFrom = neutralSpecFrom;
         }
         out[0] = neutral[i][0];
         out[1] = neutral[i][1];
@@ -938,21 +983,51 @@ namespace Gait {
         neutralHeight = bodyHeight;
         neutralCachedSpec = neutralSpecHeight;
         neutralCachedBlend = neutralBlend;
-        neutralCachedReach = neutralReach;
+        neutralCachedTransition = neutralTransition;
+        neutralCachedFrom = neutralSpecFrom;
         return true;
     }
 
-    /** Point along the reach (neutralReach) in the blended coxa direction, for the body height, on the ground (body frame) */
+    /**
+     * Neutral point of leg i (body frame, on the ground) for the body height, in the coxa direction
+     * neutralBlend (0 = straight out sideways, 1 = coxa centre): the middle of the reach; for a loaded
+     * transition stage the middle of the reach common to both stage heights, at most TRANSITION_RADIUS out
+     */
     bool GaitPlanner::computeNeutralPoint(int i, float bodyHeight, float* out){
         const LegMount& mount = legs[i];
         float z = -bodyHeight;
         float heading = neutralBlend * mount.coxaCenter;
         float c = (float)GaitMath::cos(heading);
         float s = (float)GaitMath::sin(heading);
-        // first and last reachable distance on a 0.5 mm grid: scanned from both ends (multiples of 0.5
-        // are exact floats, so this finds the same values as one scan over the whole grid)
+        float first, last;
+        if(!reachRange(i, bodyHeight, c, s, first, last)){
+            return false;
+        }
+        float d = (first + last) / 2;
+        if(neutralTransition){
+            float first2, last2;
+            if(!isnan(neutralSpecFrom) && reachRange(i, neutralSpecFrom, c, s, first2, last2)
+                    && GaitMath::maxf(first, first2) <= GaitMath::minf(last, last2)){
+                first = GaitMath::maxf(first, first2);
+                last = GaitMath::minf(last, last2);
+            }
+            d = (first + last) / 2;
+            float closer = GaitMath::maxf(first + TRANSITION_MARGIN, TRANSITION_RADIUS);
+            d = GaitMath::minf(d, GaitMath::minf(closer, last));
+        }
+        Frames::legToBody(mount, d * c, d * s, z, out);
+        return true;
+    }
+
+    /**
+     * First and last reachable distance along (c, s) in leg i's frame at that body height, on a 0.5 mm grid
+     * scanned from both ends (multiples of 0.5 are exact floats: same values as one scan over the grid)
+     */
+    bool GaitPlanner::reachRange(int i, float bodyHeight, float c, float s, float& first, float& last){
+        float z = -bodyHeight;
         const int samples = (int)(RobotGeometry::MAX_LEG_LENGTH / 0.5f) + 1;
-        float first = -1, last = -1;
+        first = -1;
+        last = -1;
         for(int k = 0; k < samples; k++){
             float d = k * 0.5f;
             if(isReachableInLeg(i, d * c, d * s, z)){
@@ -970,9 +1045,6 @@ namespace Gait {
                 break;
             }
         }
-        // the middle exactly as before (walking traces stay bit-identical), otherwise a fraction of the reach
-        float d = neutralReach == WALKING_REACH ? (first + last) / 2 : first + (last - first) * neutralReach;
-        Frames::legToBody(mount, d * c, d * s, z, out);
         return true;
     }
 

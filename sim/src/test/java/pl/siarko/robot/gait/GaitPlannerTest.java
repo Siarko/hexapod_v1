@@ -255,6 +255,37 @@ class GaitPlannerTest {
     }
 
     @Test
+    void standsUpToAnyHeight() {
+        for (float height = 30; height <= 80; height += 10) {
+            setUp();
+            planner.resetResting();
+            planner.standUp(height);
+            float t = runUntil(GaitPlanner.Posture.STANDING, 30);
+            assertEquals(height, planner.getPose().z, 0.1f);
+            assertSettled(3.5f);
+            System.out.println("stand up to " + height + " mm: " + t + " s");
+        }
+    }
+
+    @Test
+    void liesDownFromAnyHeight() {
+        // bug 2026-10-18: after raising the body with the stick, lying down got stuck at ~65 mm
+        for (float extra = 0; extra <= 60; extra += 5) {
+            setUp();
+            planner.resetResting();
+            planner.standUp(HEIGHT);
+            runUntil(GaitPlanner.Posture.STANDING, 20);
+            run(extra / 20 + 0.5f, 0, 0, 20, 0);
+            run(1, 0, 0, 0, 0);
+            float from = planner.getPose().z;
+            planner.lieDown();
+            float t = runUntil(GaitPlanner.Posture.RESTING, 30);
+            assertResting();
+            System.out.println("lie down from " + from + " mm: " + t + " s");
+        }
+    }
+
+    @Test
     void changingTheMindHalfWay() {
         planner.resetResting();
         planner.standUp(HEIGHT);
