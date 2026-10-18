@@ -16,6 +16,16 @@ let speedValue;
  */
 let controlEnabled = false;
 
+/**
+ * robotState from the robot (firmware web/dataPacketTypes/RobotStatePacket.h), sent every 200 ms.
+ * The controls are locked unless the robot is in walk mode and the state is recent.
+ */
+const STATE_TIMEOUT_MS = 1000;
+let connected = false;
+let robotState = null;
+let stateTime = 0;
+let wasLocked = true;
+
 function initWebSocket() {
     console.log('Trying to open a WebSocket connection...');
     websocket = new WebSocket(gateway);
@@ -25,6 +35,7 @@ function initWebSocket() {
 }
 function onOpen(event) {
     console.log('Connection opened');
+    connected = true;
     let e = document.getElementById('mainContainer');
     e.classList.remove('inactive');
     e.classList.add('active');
@@ -32,6 +43,8 @@ function onOpen(event) {
 
 function onClose(event) {
     console.log('Connection closed');
+    connected = false;
+    robotState = null;
     let e = document.getElementById('mainContainer');
     e.classList.add('inactive');
     e.classList.remove('active');
@@ -40,7 +53,85 @@ function onClose(event) {
     setTimeout(initWebSocket, 2000);
 }
 function onMessage(event) {
+    let message;
+    try {
+        message = JSON.parse(event.data);
+    } catch (e) {
+        return;
+    }
+    if (message.type === 'robotState') {
+        robotState = message.data;
+        stateTime = Date.now();
+        updateLock();
+    }
+}
 
+/** [title, detail] why the robot does not take commands from here, null if it does */
+function lockReason() {
+    if (!connected) {
+        return ["No connection to the robot", "Connect to its Wi-Fi (H2S_HEX) - reconnecting..."];
+    }
+    if (robotState === null || Date.now() - stateTime > STATE_TIMEOUT_MS) {
+        return ["The robot does not report its state", "Connection stalled - or the robot's firmware is older than this page"];
+    }
+    switch (robotState.mode) {
+        case 'walk':
+            return robotState.accepts ? null
+                : ["Walking could not start", "No reachable start pose - see the robot's display"];
+        case 'walkStarting':
+            return ["Walk mode is starting...", "Hands off the robot"];
+        case 'calibration':
+            return ["Servo calibration is running", "Hold the robot's joystick to go back to its menu, then pick Walk"];
+        case 'servoTest':
+            return ["Servo test is running", "Hold the robot's joystick to go back to its menu, then pick Walk"];
+        default:
+            return ["Walk mode is not active", "Pick \"Walk\" in the menu on the robot's display (its joystick: up/down, press)"];
+    }
+}
+
+const POSTURES = {resting: "Lying", standingUp: "Standing up...", standing: "Standing", lyingDown: "Lying down..."};
+
+function batteryText(state) {
+    if (state.battery === null || state.battery === undefined) {
+        return "battery ?";
+    }
+    let text = state.battery.toFixed(2) + " V (min " + state.batteryMin.toFixed(2) + ")";
+    return state.batteryLow ? '<span class="low">LOW ' + text + '</span>' : text;
+}
+
+/** Lock or unlock the controls; called on every robotState and periodically (timeouts) */
+function updateLock() {
+    let reason = lockReason();
+    let locked = reason !== null;
+    document.getElementById('mainContainer').classList.toggle("locked", locked);
+    if (locked) {
+        document.getElementById('lockTitle').textContent = reason[0];
+        document.getElementById('lockDetail').textContent = reason[1];
+        // the robot must not stand up by itself when walk mode becomes active - STAND UP again then
+        if (controlEnabled) {
+            setControlEnabled(false);
+        }
+    } else if (wasLocked) {
+        // walk mode just became active: the button shows what the robot does
+        setControlEnabled(robotState.posture === 'standing' || robotState.posture === 'standingUp');
+    }
+    wasLocked = locked;
+
+    let status = document.getElementById('status');
+    let lockStatus = document.getElementById('lockStatus');
+    if (robotState !== null && connected) {
+        let battery = batteryText(robotState);
+        if (robotState.mode === 'walk') {
+            status.innerHTML = (POSTURES[robotState.posture] || robotState.posture) + " · "
+                + robotState.height.toFixed(0) + " mm<br>" + battery;
+        } else {
+            status.innerHTML = battery;
+        }
+        lockStatus.innerHTML = "robot: " + robotState.mode + " · " + battery;
+    } else {
+        status.textContent = "-";
+        lockStatus.textContent = "";
+    }
 }
 
 function setControlEnabled(enabled) {
@@ -66,6 +157,8 @@ function onLoad(event) {
         setControlEnabled(!controlEnabled);
     });
     setControlEnabled(false);
+    updateLock();
+    setInterval(updateLock, 250);
 
     try {
         let saved = localStorage.getItem(SPEED_KEY);
@@ -83,6 +176,9 @@ function onLoad(event) {
     // changed: the robot treats a command older than 500 ms as a centred joystick (lost connection = stop)
     setInterval(function(){
         if(MODE === "prod" && websocket.readyState !== WebSocket.OPEN){ return; }
+        // nothing while locked: a page opened or reloaded while the robot walks must not make it lie down
+        // before it knows the robot's posture (no commands = the robot stops and keeps its posture)
+        if(MODE === "prod" && lockReason() !== null){ return; }
         // joy.js returns the values as strings
         let enabled = controlEnabled;
         let data = {

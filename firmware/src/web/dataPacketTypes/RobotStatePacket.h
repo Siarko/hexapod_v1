@@ -1,0 +1,70 @@
+#ifndef ROBOT_STATE_PACKET_H2S_H
+#define ROBOT_STATE_PACKET_H2S_H
+
+#include "../AbstractDataPacket.h"
+#include <stdio.h>
+#include "../../control/robotState.h"
+
+/**
+ * Robot -> remotes, every Control::STATE_PERIOD_MS:
+ * {"type":"robotState","data":{"mode":"walk","accepts":true,"posture":"standing","height":50.0,...}}
+ * mode: menu / walkStarting / walk / calibration / servoTest; accepts: the sticks and STAND UP / LIE DOWN
+ * work (walk mode, gait started); posture: resting / standingUp / standing / lyingDown (walk mode only);
+ * battery: volts or null if unknown. Include in one translation unit only (Hexapod.ino) - it defines ID.
+ */
+class RobotStatePacket : public AbstractDataPacket{
+    private:
+    Control::RobotState state;
+
+    /**
+     * Numbers as short text (a float goes out as 7.599999905) - serialized() keeps a pointer, nothing is
+     * copied into the JSON document; the buffers live until createJson() has written it
+     */
+    char text[6][12];
+
+    const char* format(int slot, float value, int decimals){
+        snprintf(text[slot], sizeof(text[slot]), "%.*f", decimals, value);
+        return text[slot];
+    }
+
+    public:
+    static const String ID;
+
+    void set(const Control::RobotState& value){
+        state = value;
+    }
+
+    virtual void deserialize(JsonVariant variant){}
+
+    virtual void serialize(JsonObject object){
+        object["mode"] = Control::modeName(state.mode);
+        object["accepts"] = Control::acceptsRemote(state);
+        if(state.mode == BoardMode::WALK_STARTING){
+            object["startsInMs"] = state.walkStartsInMs;
+        }
+        if(state.mode == BoardMode::WALK){
+            object["gaitStarted"] = state.gaitStarted;
+            object["posture"] = Control::postureName(state.posture);
+            object["height"] = serialized(format(0, state.bodyHeight, 1));
+            object["speedScale"] = serialized(format(1, state.speedScale, 2));
+            object["control"] = state.controlFresh;
+        }
+        if(state.batteryValid){
+            object["battery"] = serialized(format(2, state.batteryVolts, 2));
+            object["batteryMin"] = serialized(format(3, state.batteryMinVolts, 2));
+            object["batteryLow"] = state.batteryLow;
+        }else{
+            object["battery"] = nullptr;
+        }
+        object["loopMs"] = serialized(format(4, state.loopMaxMs, 1));
+        object["overruns"] = state.overruns;
+    }
+
+    virtual String getID(){
+        return RobotStatePacket::ID;
+    }
+};
+
+const String RobotStatePacket::ID("robotState");
+
+#endif

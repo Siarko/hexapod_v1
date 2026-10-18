@@ -26,6 +26,8 @@ public:
     BoardMode::Mode update(uint32_t nowMs);
     /** Draw the active screen into the display buffer (not sent) - everything except WALK */
     void draw(uint32_t nowMs, U8G2& display);
+    /** WALK_STARTING: time left before the legs move, ms */
+    uint32_t walkStartsInMs(uint32_t nowMs) const { return modes.walkStartsInMs(nowMs); }
 
 private:
     Buttons::Poller buttons;

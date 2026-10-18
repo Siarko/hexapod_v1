@@ -1,0 +1,68 @@
+#ifndef ROBOT_STATE_H2S_H
+#define ROBOT_STATE_H2S_H
+
+#include <stdint.h>
+#include "../diagnostics/boardMode.h"
+#include "../gait/gaitPlanner.h"
+
+/*
+ * What the robot is doing, for the remotes (WebSocket robotState, see web/dataPacketTypes/RobotStatePacket.h).
+ * Filled by the control loop every tick (a plain copy, no allocation); the web task sends it. No Arduino
+ * dependencies, unit tested on the host.
+ */
+namespace Control {
+
+    /** How often the web task sends the state, ms - a remote that hears nothing for a few periods locks itself */
+    const uint32_t STATE_PERIOD_MS = 200;
+
+    struct RobotState{
+        BoardMode::Mode mode = BoardMode::MENU;
+        /** WALK_STARTING: time until the legs move, ms */
+        uint32_t walkStartsInMs = 0;
+        /** WALK: the gait found a start pose and drives the legs */
+        bool gaitStarted = false;
+        Gait::GaitPlanner::Posture posture = Gait::GaitPlanner::RESTING;
+        float bodyHeight = 0;
+        /** 1 = walking at the commanded speed, 0 = blocked */
+        float speedScale = 1;
+        /** A fresh command from a remote arrived (within Control::TIMEOUT_MS) */
+        bool controlFresh = false;
+        bool batteryValid = false;
+        bool batteryLow = false;
+        float batteryVolts = 0;
+        /** Lowest reading over the last second */
+        float batteryMinVolts = 0;
+        /** Longest control tick recently, ms, and ticks that overran the period since boot */
+        float loopMaxMs = 0;
+        uint32_t overruns = 0;
+    };
+
+    /** Short names for the JSON protocol */
+    inline const char* modeName(BoardMode::Mode mode){
+        switch(mode){
+            case BoardMode::MENU: return "menu";
+            case BoardMode::WALK_STARTING: return "walkStarting";
+            case BoardMode::WALK: return "walk";
+            case BoardMode::CALIBRATION: return "calibration";
+            case BoardMode::SERVO_TEST: return "servoTest";
+        }
+        return "unknown";
+    }
+
+    inline const char* postureName(Gait::GaitPlanner::Posture posture){
+        switch(posture){
+            case Gait::GaitPlanner::RESTING: return "resting";
+            case Gait::GaitPlanner::STANDING_UP: return "standingUp";
+            case Gait::GaitPlanner::STANDING: return "standing";
+            case Gait::GaitPlanner::LYING_DOWN: return "lyingDown";
+        }
+        return "unknown";
+    }
+
+    /** The remote's sticks and STAND UP / LIE DOWN do something only then */
+    inline bool acceptsRemote(const RobotState& state){
+        return state.mode == BoardMode::WALK && state.gaitStarted;
+    }
+}
+
+#endif

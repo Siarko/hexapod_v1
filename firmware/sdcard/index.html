@@ -13,6 +13,7 @@
         <div class="joystick left" id="joystickLeft"></div>
     </div>
     <div class="control-container">
+        <div id="status" class="status">-</div>
         <button id="enableButton" class="inactive">STAND UP</button>
         <div class="speed">
             <label for="speedSlider">Max speed <span id="speedValue">80</span> mm/s</label>
@@ -21,6 +22,12 @@
     </div>
     <div class="joystick-container right">
         <div class="joystick right" id="joystickRight"></div>
+    </div>
+    <!-- over everything while the robot does not take commands from here (main.js updateLock) -->
+    <div id="lock" class="lock">
+        <div class="lock-title" id="lockTitle">No connection to the robot</div>
+        <div class="lock-detail" id="lockDetail">Connecting...</div>
+        <div class="lock-status" id="lockStatus"></div>
     </div>
 </div>
 <script src="assets/js/main.js" type="text/javascript"></script>

@@ -20,11 +20,13 @@
 #include "web/websocket.h"
 #include "web/fileApi.h"
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
+#include "web/dataPacketTypes/RobotStatePacket.h"
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
 #include "diagnostics/gaitBench.h"
 #include "control/command.h"
 #include "control/commandMailbox.h"
+#include "control/robotState.h"
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
 #include "hardware/displayPager.h"
@@ -56,6 +58,9 @@ Config configManager;
 Joystick joystick;
 BoardUi boardUi;
 CommandMailbox commandMailbox;
+/** Control loop -> web task: what the robot is doing, sent to the remotes (robotState) */
+Mailbox<Control::RobotState> stateMailbox;
+RobotStatePacket statePacket;
 ControlLoop controlLoop;
 DisplayPager displayPager;
 
@@ -140,6 +145,7 @@ void setup() {
   Serial.println("WEB -> Registering web thread");
 
   commandMailbox.begin();   // before the web task can post
+  stateMailbox.begin();
   xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, &WebTask, 0);
   digitalWrite(LED_GREEN_2, HIGH);
 
@@ -242,6 +248,27 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
 
 bool walking = false;
 
+/** Snapshot for the remotes - a plain copy every tick, the web task turns it into JSON */
+void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
+  Control::RobotState state;
+  state.mode = mode;
+  state.walkStartsInMs = boardUi.walkStartsInMs(now);
+  state.gaitStarted = gaitDriver.isStarted();
+  const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
+  state.posture = planner.getPosture();
+  state.bodyHeight = planner.getPose().z;
+  state.speedScale = planner.getSpeedScale();
+  state.controlFresh = fresh;
+  const Battery::Monitor& battery = BatterySense::monitor();
+  state.batteryValid = battery.hasReading() && !battery.isBelowRange();
+  state.batteryLow = battery.isLow();
+  state.batteryVolts = battery.getVolts();
+  state.batteryMinVolts = battery.getMinVolts();
+  state.loopMaxMs = controlLoop.getMaxWorkUs() / 1000.0f;
+  state.overruns = controlLoop.getOverruns();
+  stateMailbox.post(state);
+}
+
 /** Fixed 50 Hz: input -> servos, then one row of the display */
 void loop() {
 #ifdef GAIT_BENCH
@@ -271,6 +298,8 @@ void loop() {
     walking = false;
     Serial.println("WALK -> stopped, servos hold their position");
   }
+
+  postState(mode, fresh, now);
 
   if(displayPager.startsFrame()){
     if(mode == BoardMode::WALK){
@@ -379,5 +408,20 @@ void webSetup(){
   Serial.println("WEB -> Initialization complete");
 }
 
-void webLoop(){}
+/** Web task: the robot state to every remote, every Control::STATE_PERIOD_MS */
+void webLoop(){
+  static uint32_t lastStateMs = 0;
+  uint32_t now = millis();
+  AsyncWebSocket* ws = Websocket::getServer();
+  if(ws == nullptr || now - lastStateMs < Control::STATE_PERIOD_MS){
+    return;
+  }
+  lastStateMs = now;
+  ws->cleanupClients();
+  Control::RobotState state;
+  if(ws->count() > 0 && stateMailbox.read(state)){
+    statePacket.set(state);
+    Websocket::send(&statePacket);
+  }
+}
 

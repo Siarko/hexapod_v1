@@ -24,7 +24,7 @@ cd sim && mvn test                     # 81 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 66 tests; sim 81)
+cd firmware && pio test -e native               # host unit tests (no board, 68 tests; sim 81)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -64,11 +64,8 @@ Done (details in `docs/`):
 - Board schematic in `hardware/Schematic.pdf`; power path, UBEC (Pololu D24V150F6) documented.
 
 Open (2026-10-19, in the proposed order):
-1. Robot state for the clients + web app feedback (next): the robot sends nothing about its state yet
-   (only token packets; `onMessage` in `main.js` is empty). Plan: a state packet every ~200 ms (mode
-   MENU/WALK/CALIBRATION, posture, battery, loop timing); the web app locks the sticks and the button with
-   a message ("walk mode not active - pick Walk in the robot menu") when not in WALK or no state for ~1 s,
-   shows the real posture on the button and the battery. Base for 2.
+1. Robot state for the clients + web app lock: done 2026-10-19 (`robotState` every 200 ms, see
+   `docs/firmware.md` Protocol) - to try on the robot.
 2. Simulator / Steam Deck app <-> robot: the Java app has the old serial + WebSocket plumbing (GUI
    connection choice) but sends only token / `setSelfAdmin` messages. Step 1: gamepad -> `controlUpdate`
    + show the state packet; step 2 (later): live 3D mirror of the robot (foot positions / joint angles,

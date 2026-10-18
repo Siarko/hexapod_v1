@@ -63,8 +63,19 @@ because the new library has ambiguous overloads (still derived from the file ext
   `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160).
   The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
   centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
-- Web app: two joysticks, STAND UP / LIE DOWN (`active`; off at load and after a lost connection - the
-  robot lies down; joysticks dimmed while off), max speed slider 20..160 mm/s (default 80, remembered).
+- `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):
+  `{mode, accepts, startsInMs?, gaitStarted?, posture?, height?, speedScale?, control?, battery,
+  batteryMin?, batteryLow?, loopMs, overruns}`. mode: `menu` / `walkStarting` / `walk` / `calibration` /
+  `servoTest`; `accepts` = the remote's sticks and STAND UP / LIE DOWN do something (walk mode, gait
+  started); posture: `resting` / `standingUp` / `standing` / `lyingDown` (walk mode only); battery `null`
+  if unknown. The control loop posts a plain struct every tick (1-slot queue, `control/mailbox.h`); the web
+  task formats and sends it - no JSON or allocation in the control loop.
+- Web app: two joysticks, STAND UP / LIE DOWN (`active`), max speed slider 20..160 mm/s (default 80,
+  remembered), status line (posture, height, battery; LOW in red). **Locked** (overlay with the reason,
+  sticks and button blocked, nothing sent) while not connected, no `robotState` for 1 s, or the robot is
+  not in walk mode ("pick Walk in the robot's menu", calibration running, ...). While locked the button
+  goes to off; on unlocking it shows the robot's real posture - so a page opened or reloaded while the
+  robot walks does not make it lie down.
   Until 2026-10-18 the page sent `{type:"webapp", joyLeft, joyRight}` (no `data` wrapper, joy.js values as
   strings, only on change) which the firmware never understood ("No parser found for request type: webapp").
 - `tokenInfo`: only one client controls the robot; the first one sending gets the token, `tokenFree` releases.

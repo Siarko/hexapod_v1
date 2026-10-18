@@ -5,6 +5,7 @@ body, html{
 }
 
 .container{
+    position: relative;
     display: flex;
     flex-direction: row;
     justify-content: center;
@@ -86,4 +87,51 @@ button[disabled]{
     display: inline-block;
     font-weight: bold;
     font-size: 20px;
+}
+.status{
+    margin-bottom: 20px;
+    color: white;
+    font-family: sans-serif;
+    font-size: 16px;
+    text-align: center;
+    line-height: 1.4;
+}
+.status .low{
+    color: #ff8a8a;
+    font-weight: bold;
+}
+
+/* the robot does not take commands from here: covers (and blocks) the sticks and the button */
+.lock{
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+    background-color: rgba(0, 0, 0, 0.85);
+    color: white;
+    font-family: sans-serif;
+    text-align: center;
+}
+.container.locked .lock{
+    display: flex;
+}
+.lock-title{
+    font-size: 28px;
+    font-weight: bold;
+}
+.lock-detail{
+    margin-top: 12px;
+    font-size: 18px;
+}
+.lock-status{
+    margin-top: 24px;
+    font-size: 15px;
+    opacity: 0.7;
 }
