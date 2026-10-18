@@ -40,27 +40,28 @@
 #define TIBIA_5 0
 #define TIBIA_6 16
 
-//LEG SERVO ANGLE OFFSET
-#define OFFSET_COXA_1 73
-#define OFFSET_COXA_2 73
-#define OFFSET_COXA_3 73
-#define OFFSET_COXA_4 73
-#define OFFSET_COXA_5 69
-#define OFFSET_COXA_6 79
+//LEG SERVO ANGLE OFFSET - servo command at geometric angle 0, degrees
+//(on-board calibration 2026-10-18 after re-seating the horns; NVS overrides these if saved)
+#define OFFSET_COXA_1 73.0
+#define OFFSET_COXA_2 73.0
+#define OFFSET_COXA_3 78.0
+#define OFFSET_COXA_4 73.0
+#define OFFSET_COXA_5 69.0
+#define OFFSET_COXA_6 79.0
 
-#define OFFSET_FEMUR_1 85
-#define OFFSET_FEMUR_2 88
-#define OFFSET_FEMUR_3 82
-#define OFFSET_FEMUR_4 80
-#define OFFSET_FEMUR_5 82
-#define OFFSET_FEMUR_6 86
+#define OFFSET_FEMUR_1 85.0
+#define OFFSET_FEMUR_2 88.0
+#define OFFSET_FEMUR_3 82.0
+#define OFFSET_FEMUR_4 80.0
+#define OFFSET_FEMUR_5 82.0
+#define OFFSET_FEMUR_6 86.0
 
-#define OFFSET_TIBIA_1 25
-#define OFFSET_TIBIA_2 22
-#define OFFSET_TIBIA_3 18
-#define OFFSET_TIBIA_4 15
-#define OFFSET_TIBIA_5 14
-#define OFFSET_TIBIA_6 18
+#define OFFSET_TIBIA_1 14.0
+#define OFFSET_TIBIA_2 19.0
+#define OFFSET_TIBIA_3 11.5
+#define OFFSET_TIBIA_4 19.0
+#define OFFSET_TIBIA_5 8.0
+#define OFFSET_TIBIA_6 9.0
 
 //LEG SERVO DIRECTIONS - true = servo turns the other way than the kinematics' positive direction
 //(servo test 2026-10-18: all legs behave the same; a growing coxa command turns clockwise seen

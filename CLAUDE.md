@@ -52,14 +52,14 @@ Done:
 - Firmware builds on Linux; servo safety layer (NaN/range); servo test mode (`servo-test` env).
 - Servo calibration on the robot (hold joystick PRESS 1.5 s, any build): walk through 18 joints, adjust
   with U/D, PRESS saves to NVS + prints `hardware.h` lines to serial. See `docs/firmware.md`.
-  2026-10-18: legs broke in an accident, parts reprinted, horns re-seated -> calibration must be redone.
+  2026-10-18: legs broke in an accident, parts reprinted, horns re-seated, recalibrated (values in hardware.h + NVS).
 
 Next (agreed order):
 1. ~~User flashes `servo-test` and checks the servos~~ - flashed 2026-10-18 (board on /dev/ttyUSB0, CP2102),
    boots fine (SD, IMU OK), user: "everything looks good so far" with raw (uncalibrated) sweeps.
    All legs behave the same; every coxa turns clockwise for a growing command -> `INVERT_COXA_1..6 = true`.
    Buttons read 1 only while pressed, but the joystick pins are high impedance (touching them can trigger -
-   hardware, known). Next on the robot: redo the calibration (on-board calibration mode).
+   hardware, known). Recalibrated after the accident (2026-10-18).
 2. Firmware: fixed-rate 50 Hz control task, commands from WebSocket via a queue (cross-core race today).
 3. Port `GaitPlanner` to C++; test it against the Java version with identical inputs.
 4. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,

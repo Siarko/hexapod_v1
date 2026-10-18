@@ -62,7 +62,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 Servo command 0..145 deg -> 750..2250 us. `LegMath::toServoAngles`: `servo = offset + direction * angle`
 with direction +1 for coxa and tibia, -1 for femur in the standard mounting; `INVERT_*` flips a joint
 (all false - checked with the servo test, every leg behaves the same). Offsets in `hardware.h` are the
-servo command at geometric angle 0 (~73 coxa = straight out, ~83 femur = level, ~20 tibia = straight).
+servo command at geometric angle 0 (~73 coxa = straight out, ~83 femur = level, ~8-19 tibia = straight).
 Out of reach (NaN) or out of travel -> the leg does not move at all.
 
 **Coxa direction.** All six coxa servos are mounted the same way (user, servo test). The kinematics do
@@ -107,7 +107,7 @@ the current calibration (offsets from NVS or `hardware.h` + `INVERT_*`, through 
 vertical - all six legs should look identical. Legs move one after another (0.4 s apart) to avoid the
 current spike of 18 servos starting at once. A leg whose calibration would put a joint out of the servo
 travel is skipped and shown as `ERR legs n`. Expected commands with the `hardware.h` offsets
-(coxa/femur/tibia): leg 1 73/85/115, 2 73/88/112, 3 73/82/108, 4 73/80/105, 5 69/82/104, 6 79/86/108.
+(coxa/femur/tibia): leg 1 73/85/104, 2 73/88/109, 3 78/82/101.5, 4 73/80/109, 5 69/82/98, 6 79/86/99.
 
 ## Known issues / to do
 
