@@ -40,6 +40,8 @@ cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over 
 - Hotspot password in `firmware/src/util/Config.h` may stay in git (user's decision).
 - Safety before features on real hardware: never send unchecked servo commands; ask before changing
   behaviour that moves physical servos differently (e.g. the unused `INVERT_*` flags).
+- **Never rely on the feet sliding on the floor** (user, 2026-10-18): big height changes go in stages with
+  steps in between, loaded legs stay close to the body, far poses are reached only unloaded.
 - Verify sim rendering changes with screenshots (grim + hyprctl, see `docs/simulator.md`).
 - Commit each logical step separately.
 

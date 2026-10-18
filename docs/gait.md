@@ -77,19 +77,29 @@ centroid of the remaining feet (20 mm/s, within feasibility) - what animals do b
 
 ## Postures: resting on the floor, standing up, lying down
 `resetResting()`, `standUp(height)`, `lieDown()`, `getPosture()`: RESTING / STANDING_UP / STANDING /
-LYING_DOWN. **Rest pose**: body at `restHeight` (coxa plane on the belly, 20 mm default - robot property),
-legs straight out sideways (leg frame X, parallel to each other), at the middle of their reach for
-`restHeight`, and the body `restFootLift` (2 mm) lower so the feet hang just above the floor.
-Key fact: the rest points (radius ~131-139 mm) are reachable at every height from 20 to 50 mm, the walking
-neutral points of 50 mm (~104-115 mm) are not reachable at 20 mm. So every foot steps exactly once:
-- **lying down**: slow to a stop, feet step to the rest points (`settleLegs` with rest points, which don't
-  depend on the height), body down to `restHeight` (`v = min(15 mm/s, sqrt(2 a d))`, 40 mm/s^2), then
-  `restFootLift` more -> RESTING. ~3.3 s from walking, 6 steps.
-- **standing up**: feet back on the floor (+2 mm), body up to the stand height on the rest points, then
-  the feet step to the walking neutral points -> STANDING. ~4 s, 6 steps. If a leg's reach stops the body
-  on the way up, the feet switch to the walking neutral points there.
-Tests: `restsAndStandsUpSmoothly`, `changingTheMindHalfWay`, `randomPostureChangesWhileDriving` (10 x 60 s
-random driving + random stand/lie commands, all invariants every tick). Simulator: key **R** toggles.
+LYING_DOWN. **Rest pose**: body at `restHeight` (coxa plane on the belly, 20 mm - robot property), legs
+straight out sideways (leg frame X, parallel to each other) at the middle of their reach for `restHeight`,
+and the body `restFootLift` (2 mm) lower: the feet hang just above the floor, the belly carries the body.
+
+**Rule: never rely on the feet sliding.** The first version raised the body 30 mm in one go on feet
+splayed ~135 mm out - fine in the planner (the feet stay put), but on the robot the loaded servos bend and
+the feet dragged; with rubber feet the robot would get stuck. Now:
+- **stages** of ~10 mm (2-4): every foot steps to the next stage's neutral point, then the body moves to
+  the stage height on the planted feet. The coxa direction blends between sideways (rest) and the coxa
+  centre (walking) over the stages.
+- **loaded feet closer in**: transition stages put the feet at 30 % of the reach (`TRANSITION_REACH`)
+  instead of the middle (less torque); only the last standing-up stage goes to the walking middle.
+- **far points only unloaded** (user's idea): standing up starts while still lying on the belly - the
+  hovering feet are pulled in before they touch the floor; lying down spreads the feet out to the rest
+  points only after the belly is down.
+- neutral points of a transition are a spec (height, coxa direction blend, reach fraction), cached.
+- if a leg's reach stops the body inside a stage, the feet step to the neutral points of where the body
+  is and the stage continues.
+
+Measured (Java, simulator limits): standing up ~7.8 s, 18 steps (3 per foot); lying down from walking
+~10 s, 24 steps (3 stages + spreading out). Tests: `restsAndStandsUpSmoothly` (2-4 steps per foot),
+`changingTheMindHalfWay`, `randomPostureChangesWhileDriving` (10 x 60 s random driving + random stand/lie
+commands, all invariants every tick incl. "stance feet never move"). Simulator: key **R** toggles.
 
 ## Tuning (defaults)
 

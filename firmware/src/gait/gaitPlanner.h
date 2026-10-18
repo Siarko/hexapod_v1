@@ -32,10 +32,10 @@ namespace Gait {
         /**
          * RESTING: lying on the floor, legs straight out sideways (parallel), feet just above the floor -
          * the belly takes the weight. STANDING: walking; motion commands are ignored otherwise.
-         * Transitions are smooth, every foot steps once (see GaitPlanner.java):
-         * LYING_DOWN stops, steps the feet to the rest points (computed for restHeight, reachable at any
-         * walking height), lowers the body; STANDING_UP raises the body on the rest points, then steps the
-         * feet to the walking neutral points.
+         * Transitions go in stages (~10 mm, 2-4): every foot steps to the next stage's neutral point (closer
+         * to the body than the middle of the reach - less torque), then the body moves to the stage height
+         * on the planted feet; the far rest points are reached in the air while the belly carries the body.
+         * The feet never slide. See GaitPlanner.java.
          */
         enum Posture { RESTING, STANDING_UP, STANDING, LYING_DOWN };
 
@@ -156,9 +156,19 @@ namespace Gait {
         Posture posture = STANDING;
         int postureStep = 0;
         float standHeight = 0;
-        /** Neutral points along the rest direction (straight out sideways) instead of the coxa centre */
-        bool restNeutral = false;
-        bool neutralRest = false;
+        /**
+         * Neutral points: for this body height (NaN = the current one), coxa direction blend (0 = straight
+         * out sideways, 1 = coxa centre) and position along the reach (0.5 = middle)
+         */
+        float neutralSpecHeight = NAN;
+        float neutralBlend = 1;
+        float neutralReach = 0.5f;
+        float neutralCachedSpec = NAN;
+        float neutralCachedBlend = 1;
+        float neutralCachedReach = 0.5f;
+        /** Posture transition stages */
+        int stage = 0, stageCount = 1;
+        float stageStartHeight = 0, stageEndHeight = 0, stageStartBlend = 0, stageEndBlend = 0;
         float speedScale = 1;
         float stabilityMargin = 0;
 
@@ -189,6 +199,11 @@ namespace Gait {
         void updatePosture();
         bool isAtHeight(float height) const;
         bool areFeetSettled();
+        void setRestNeutral();
+        void startStages(float fromHeight, float toHeight, float toBlend);
+        float stageHeight() const;
+        void applyStage();
+        bool nextStage();
         void moveBody(float dt);
         void moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);

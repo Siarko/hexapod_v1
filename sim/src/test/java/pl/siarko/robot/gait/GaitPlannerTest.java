@@ -242,6 +242,8 @@ class GaitPlannerTest {
         assertEquals(HEIGHT, planner.getPose().z, 0.1f);
         assertSettled(3.5f);
         System.out.println("stand up: " + up + " s, " + lifts + " steps");
+        // in stages: every foot steps 2-4 times, never one big height change on splayed legs
+        assertTrue(lifts >= 2 * planner.getLegCount() && lifts <= 4 * planner.getLegCount(), lifts + " steps");
 
         run(3, SPEED, -SPEED * 0.5f, 0, 0.3f);
         int liftsBefore = lifts;
@@ -249,6 +251,7 @@ class GaitPlannerTest {
         float down = runUntil(GaitPlanner.Posture.RESTING, 20);
         assertResting();
         System.out.println("lie down from walking: " + down + " s, " + (lifts - liftsBefore) + " steps");
+        assertTrue(lifts - liftsBefore >= 2 * planner.getLegCount(), (lifts - liftsBefore) + " steps");
     }
 
     @Test
