@@ -76,8 +76,8 @@ Next (agreed order):
    permanent, usually freed by lowering the body. Some legs sometimes "lose strength" for a moment and
    recover - suspected supply voltage sag under load (not verified; measure the +6V servo rail while
    walking; servos run from a 6 V UBEC, Pololu D24V150F6 - on 2S it drops out with the battery; plan: 3S).
-   Battery sense on IO33 wired (battery + -> H1 pin 6) and read by the firmware (OLED, serial) - not
-   calibrated yet; first reading raw 0 = below range.
+   Battery sense on IO33 wired (battery + -> H1 pin 6), calibrated (+-0.03 V, 7.0-8.4 V), on the OLED
+   (walk: voltage + minimum of the last second) - use it to check the "legs losing strength" sags.
    Walking on the robot works: web joysticks, START/STOP, speed slider 20..160 mm/s.
    Open: the calibration save to NVS apparently failed (boot log: offsets NOT_FOUND) - values are in
    hardware.h, ask the user whether the OLED said SAVED or SAVE FAILED.

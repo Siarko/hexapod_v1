@@ -103,6 +103,8 @@
 #define BATTERY_SENSE_PIN 33
 //cells in series: 2S -> 0 dB ADC attenuation (pin < ~0.4 V), 3S -> 11 dB
 #define BATTERY_CELLS 2
-//VBAT = BATTERY_OFFSET_V + BATTERY_SCALE * V_pin - nominal from the schematic until calibrated
-#define BATTERY_OFFSET_V 6.8f
-#define BATTERY_SCALE 4.2424f
+//VBAT = BATTERY_OFFSET_V + BATTERY_SCALE * V_pin. Calibrated 2026-10-18 against a lab supply, 5 points
+//7.0-8.4 V, fit error +-0.03 V (the schematic's nominal 6.8 / 4.24 read 0.3-0.4 V high: at ~40 uA the
+//zener conducts from ~6.3 V). Measurable from ~6.7 V (ADC raw 0 below).
+#define BATTERY_OFFSET_V 6.301f
+#define BATTERY_SCALE 4.929f

@@ -202,8 +202,15 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
   ~60 ms filtered signal in the last full second (sags under load). `LOW` under 3.5 V per cell, `BAT<7V`
   when the ADC reads raw 0 (at 0 dB the ESP32 ADC reads 0 below ~75 mV and `analogReadMilliVolts` then
   returns a constant ~75 mV - the raw value decides). Serial log every 5 s with pin mV and raw.
-  `BATTERY_CELLS`, `BATTERY_OFFSET_V`, `BATTERY_SCALE` in `hardware.h` (nominal until calibrated;
-  `Battery::calibrate` = two point calibration).
+  `BATTERY_CELLS`, `BATTERY_OFFSET_V`, `BATTERY_SCALE` in `hardware.h`; `Battery::calibrate` = two point
+  calibration. **Calibrated 2026-10-18** (lab supply, pin mV from the serial log, least squares):
+
+  | VBAT | 7.00 | 7.40 | 7.80 | 8.20 | 8.40 | (6.47) |
+  |---|---|---|---|---|---|---|
+  | pin mV | 147 | 219 | 299 | 386 | 429 | ~78, raw ~11 |
+
+  `VBAT = 6.301 + 4.929 * V_pin`, error +-0.03 V. The nominal values (6.8 / 4.24) read 0.3-0.4 V high: at
+  tens of uA the zener conducts from ~6.3 V. Measurable from ~6.7 V; LOW (2S) under 7.0 V.
   **Plan (user): move to 3S later** - the regulator then has headroom above 6 V + dropout.
 
 ## Known issues / to do
