@@ -93,8 +93,12 @@ namespace LegConfig {
             return false;
         }
         bool written = prefs.putBytes(NVS_OFFSETS, degrees, sizeof(degrees)) == sizeof(degrees);
+        // read it back: a write that "succeeded" once came back NOT_FOUND after a reboot
+        float check[VALUE_COUNT];
+        bool verified = written && prefs.getBytes(NVS_OFFSETS, check, sizeof(check)) == sizeof(check)
+            && memcmp(check, degrees, sizeof(degrees)) == 0;
         prefs.end();
-        return written;
+        return verified;
     }
 
     void printCalibration(Print& out){

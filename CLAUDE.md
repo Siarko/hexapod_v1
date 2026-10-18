@@ -79,8 +79,8 @@ Next (agreed order):
    Battery sense on IO33 wired (battery + -> H1 pin 6), calibrated (+-0.03 V, 7.0-8.4 V), on the OLED
    (walk: voltage + minimum of the last second) - use it to check the "legs losing strength" sags.
    Walking on the robot works: web joysticks, START/STOP, speed slider 20..160 mm/s.
-   Open: the calibration save to NVS apparently failed (boot log: offsets NOT_FOUND) - values are in
-   hardware.h, ask the user whether the OLED said SAVED or SAVE FAILED.
+   NVS: calibration save said SAVED but the entry was erased later - NVS nearly full of Wi-Fi entries;
+   fixed with WiFi.persistent(false) + read-back check (docs/firmware.md). Values are in hardware.h.
 5. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user), return to a neutral pose when idle.
 

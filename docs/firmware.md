@@ -110,7 +110,14 @@ logged too. Leaving with unsaved changes keeps them until reboot.
 Storage: `LegConfig` (`hardware/legConfig.*`) - NVS namespace `hexcal`, key `offsets` = 18 floats in
 degrees, [leg][coxa, femur, tibia]. Loaded at boot over the `hardware.h` defaults (logged as
 `Servo calibration -> saved (NVS)` / `defaults (hardware.h)`); corrupt data (non-finite, |x| > 360) is
-ignored. `INVERT_*` always come from `hardware.h`. The NVS partition survives normal uploads; `pio run -t
+ignored. `INVERT_*` always come from `hardware.h`.
+**Lost save (2026-10-18)**: the OLED said SAVED, after a reboot `offsets NOT_FOUND`. Dump of the NVS
+partition (`esptool read_flash 0x9000 0x6000`): all four versions of `hexcal/offsets` were marked erased,
+the partition was nearly full of Wi-Fi stack entries (`sta.apinfo` 700 B, `ap.mac`... rewritten at every
+boot - Arduino's `WiFi.persistent(true)` default, plus the old client mode). Since then
+`WiFi.persistent(false)` and the save reads the value back (SAVE FAILED if it differs). An `esptool
+erase_region 0x9000 0x6000` would clean the partition (only Wi-Fi caches and the calibration live there -
+the calibration is also in `hardware.h`). The NVS partition survives normal uploads; `pio run -t
 erase` wipes it. Logic in `diagnostics/calibrationLogic.h` (host tested), UI in `calibrationMode.*`.
 
 ## Servo test mode (`servo-test` env)

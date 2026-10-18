@@ -328,6 +328,9 @@ bool connectToWifi(){
 
 void webSetup(){
   bool success = false;
+  // the Wi-Fi settings come from the code/SD card at every boot - don't let the Wi-Fi stack rewrite them
+  // in NVS each time (it filled the partition and the servo calibration stored there got lost)
+  WiFi.persistent(false);
   if(ALWAYS_HOTSPOT || configManager.createHotspot){
     success = startHotspot();
   }else{
