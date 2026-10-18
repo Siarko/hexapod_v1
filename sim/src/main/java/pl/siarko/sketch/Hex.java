@@ -97,6 +97,15 @@ public class Hex extends PApplet {
         mouseEventManager.addHandler(camera);
         keyEventManager.addHandler(gui);
         keyEventManager.addHandler(planeSelectionManager);
+        // R: the free gait lies down / stands up
+        keyEventManager.addHandler(event -> {
+            if (event.getAction() == processing.event.KeyEvent.PRESS && Character.toLowerCase(event.getKey()) == 'r'
+                    && gaitController.getActiveGait() instanceof FreeGait freeGait) {
+                freeGait.toggleRest();
+                return true;
+            }
+            return false;
+        });
 
     }
 

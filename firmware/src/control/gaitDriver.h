@@ -14,8 +14,10 @@
  * angle turns counter-clockwise seen from above, as the servo directions are calibrated).
  * Joysticks (like the simulator): left = walk (x right, y forward), right x = turn (right = clockwise),
  * right y = body height.
- * Start: legs go to the neutral pose of START_HEIGHT one after another (no current spike, no jump of the
- * whole robot), only then does the planner run.
+ * Start: legs go to the rest pose (lying on the belly) one after another - the servo positions are unknown
+ * before, so this is the only unsmoothed move; no current spike from 18 servos at once. Then the planner
+ * runs: the remote's ON stands the robot up (smoothly, to the stand height), OFF lays it down. A stale
+ * command (lost connection) stops the robot but keeps its posture - a short Wi-Fi gap must not drop it.
  */
 namespace GaitDriver {
 
@@ -31,8 +33,6 @@ namespace GaitDriver {
     const float MAX_HEIGHT_RATE = 20.0f;   // mm/s
     /** Joystick values within +-DEADZONE count as 0 - a released web joystick may not return exactly 0 */
     const int DEADZONE = 5;
-    /** Body height at start, mm */
-    const float START_HEIGHT = 30.0f;
     /** Delay between legs when going to the start pose, ms */
     const uint32_t START_STAGGER_MS = 300;
     const int LEG_COUNT = Gait::RobotGeometry::LEG_COUNT;
@@ -81,16 +81,23 @@ namespace GaitDriver {
          * @param calibrations per firmware leg
          * @param firmwareLeg  firmware leg index (0-5) of each planner leg (Gait::RobotGeometry::LEGS order)
          */
-        Driver(const int (*servoIds)[3], const LegMath::Calibration* calibrations, const int* firmwareLeg)
-            : servoIds(servoIds), calibrations(calibrations), firmwareLeg(firmwareLeg),
+        /**
+         * @param restHeight  body height lying on the belly, mm
+         * @param standHeight body height after standing up, mm
+         */
+        Driver(const int (*servoIds)[3], const LegMath::Calibration* calibrations, const int* firmwareLeg,
+               float restHeight, float standHeight)
+            : servoIds(servoIds), calibrations(calibrations), firmwareLeg(firmwareLeg), standHeight(standHeight),
               kinematics(Gait::RobotGeometry::COXA_LENGTH, Gait::RobotGeometry::FEMUR_LENGTH, Gait::RobotGeometry::TIBIA_LENGTH),
-              planner(kinematics, Gait::RobotGeometry::LEGS, limits, LEG_COUNT){}
+              planner(kinematics, Gait::RobotGeometry::LEGS, limits, LEG_COUNT){
+            planner.setRestHeight(restHeight);
+        }
 
-        /** Start (again): servo limits from the calibration, stand at START_HEIGHT. @return false if impossible */
+        /** Start (again): servo limits from the calibration, rest pose. @return false if impossible */
         bool begin(uint32_t nowMs){
             updateLimits();
             startMs = nowMs;
-            started = planner.reset(START_HEIGHT);
+            started = planner.resetResting();
             return started;
         }
 
@@ -105,13 +112,21 @@ namespace GaitDriver {
          * One control tick: writes up to MAX_COMMANDS servo channel/angle pairs.
          * @return how many servos to drive
          */
-        int tick(const Control::Command& command, float dt, uint32_t nowMs, int* ids, float* angles){
+        /** @param fresh the command is recent - only then do its ON/OFF change the posture */
+        int tick(const Control::Command& command, bool fresh, float dt, uint32_t nowMs, int* ids, float* angles){
             if(!started){
                 return 0;
             }
             posedLegs = (int)((nowMs - startMs) / START_STAGGER_MS) + 1;
             if(posedLegs >= LEG_COUNT){
                 posedLegs = LEG_COUNT;
+                if(fresh){
+                    if(command.active){
+                        planner.standUp(standHeight);
+                    }else{
+                        planner.lieDown();
+                    }
+                }
                 Velocity v = fromCommand(command);
                 planner.tick(dt, v.vx, v.vy, v.vz, v.yawRate);
             }
@@ -156,6 +171,7 @@ namespace GaitDriver {
         const int (*servoIds)[3];
         const LegMath::Calibration* calibrations;
         const int* firmwareLeg;
+        float standHeight;
         Gait::LegKinematics kinematics;
         Gait::JointLimits limits[LEG_COUNT];
         Gait::GaitPlanner planner;

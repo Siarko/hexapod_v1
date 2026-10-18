@@ -9,6 +9,8 @@ class ControllUpdatePacket : public AbstractDataPacket{
     int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
     /** Speed slider, mm/s; 0 = not sent (older remotes) */
     int maxSpeed = 0;
+    /** ON/OFF button: stand up / lie down; missing = OFF */
+    bool active = false;
 
     public:
     long long timestamp = 0;
@@ -22,6 +24,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         this->y2 = data["joyRight"]["y"];
         this->timestamp = data["time"].as<long long>();
         this->maxSpeed = data["maxSpeed"] | 0;
+        this->active = data["active"] | false;
     }
 
     void serialize(JsonObject object){
@@ -31,6 +34,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         object["joyRight"]["y"] = this->y2;
         object["time"] = this->timestamp;
         object["maxSpeed"] = this->maxSpeed;
+        object["active"] = this->active;
     }
 
     virtual String getID(){
@@ -51,6 +55,9 @@ class ControllUpdatePacket : public AbstractDataPacket{
     }
     int getMaxSpeed(){
         return this->maxSpeed;
+    }
+    bool isActive(){
+        return this->active;
     }
 };
 

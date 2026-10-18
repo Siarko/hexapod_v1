@@ -22,6 +22,8 @@ namespace Control {
         int leftX = 0, leftY = 0, rightX = 0, rightY = 0;
         /** Walking speed at full stick, mm/s, as set on the remote; 0 = not given (the robot's maximum) */
         int maxSpeed = 0;
+        /** The remote's ON/OFF: true = stand up and walk, false = lie down and rest */
+        bool active = false;
         /** millis() when it arrived */
         uint32_t receivedMs = 0;
     };
@@ -34,9 +36,11 @@ namespace Control {
      * Command from untrusted packet values: axes clamped to the protocol range. maxSpeed is passed on as
      * is (negative -> 0) - the gait driver clamps it to its own range.
      */
-    inline Command fromPacket(int leftX, int leftY, int rightX, int rightY, uint32_t nowMs, int maxSpeed = 0){
+    inline Command fromPacket(int leftX, int leftY, int rightX, int rightY, uint32_t nowMs, int maxSpeed = 0,
+                              bool active = true){
         Command command;
         command.maxSpeed = maxSpeed > 0 ? maxSpeed : 0;
+        command.active = active;
         command.leftX = clampAxis(leftX);
         command.leftY = clampAxis(leftY);
         command.rightX = clampAxis(rightX);

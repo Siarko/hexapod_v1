@@ -19,6 +19,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * Format, one line per row:
  * <pre>
  * R,bodyHeight                       reset
+ * Z                                  resetResting
+ * U,bodyHeight                       standUp
+ * D                                  lieDown
  * T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin, phases, 6x foot in leg frame (x,y,z)
  * </pre>
  * phases: bit i set = leg i in swing. Floats in Java's shortest round-trip form (strtof gives the same float).
@@ -60,6 +63,22 @@ class GaitTraceExport {
             run(2, SPEED * 0.5f, SPEED * 0.5f, 0, YAW * 0.5f);
             run(1, 0, 0, 0, 0);
 
+            // lying down and standing up, changing the mind half way, commands while not standing
+            restingReset();
+            run(0.5f, SPEED, 0, 0, 0);
+            standUp(HEIGHT);
+            run(5, 0, 0, 0, 0);
+            run(2, SPEED, SPEED * 0.5f, 0, YAW * 0.5f);
+            lieDown();
+            run(5, 0, 0, 0, 0);
+            standUp(HEIGHT + 10);
+            run(2, 0, 0, 0, 0);
+            lieDown();
+            run(1, 0, 0, 0, 0);
+            standUp(HEIGHT);
+            run(5, 0, 0, 0, 0);
+            run(2, -SPEED, 0, 0, 0);
+
             // joystick-like random driving, as in GaitPlannerTest.randomDrivingKeepsAllInvariants
             for (long seed = 1; seed <= 2; seed++) {
                 reset(HEIGHT);
@@ -85,6 +104,22 @@ class GaitTraceExport {
         planner = new GaitPlanner();
         planner.reset(height);
         out.println("R," + height);
+    }
+
+    private void restingReset() {
+        planner = new GaitPlanner();
+        planner.resetResting();
+        out.println("Z");
+    }
+
+    private void standUp(float height) {
+        planner.standUp(height);
+        out.println("U," + height);
+    }
+
+    private void lieDown() {
+        planner.lieDown();
+        out.println("D");
     }
 
     private void run(float seconds, float vx, float vy, float vz, float yaw) {

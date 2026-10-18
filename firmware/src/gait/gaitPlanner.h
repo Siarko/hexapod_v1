@@ -29,6 +29,16 @@ namespace Gait {
     public:
         enum Phase { STANCE, SWING };
 
+        /**
+         * RESTING: lying on the floor, legs straight out sideways (parallel), feet just above the floor -
+         * the belly takes the weight. STANDING: walking; motion commands are ignored otherwise.
+         * Transitions are smooth, every foot steps once (see GaitPlanner.java):
+         * LYING_DOWN stops, steps the feet to the rest points (computed for restHeight, reachable at any
+         * walking height), lowers the body; STANDING_UP raises the body on the rest points, then steps the
+         * feet to the walking neutral points.
+         */
+        enum Posture { RESTING, STANDING_UP, STANDING, LYING_DOWN };
+
         static const int MAX_LEGS = RobotGeometry::LEG_COUNT;
 
         /**
@@ -42,6 +52,14 @@ namespace Gait {
          * @return false if no foot position is reachable at that height (state unchanged then)
          */
         bool reset(float bodyHeight);
+
+        /** Lie on the floor in the rest pose, as if lying down had just finished. @return false if impossible */
+        bool resetResting();
+        /** Get up from RESTING (or stop lying down) to the given body height, mm */
+        void standUp(float bodyHeight);
+        /** Stop and lie down on the floor (from STANDING or while standing up) */
+        void lieDown();
+        Posture getPosture() const { return posture; }
 
         /**
          * Advance the simulation.
@@ -74,6 +92,10 @@ namespace Gait {
         GaitPlanner& setLiftAheadTime(float value){ liftAheadTime = value; return *this; }
         GaitPlanner& setFootholdFraction(float value){ footholdFraction = value; return *this; }
         GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }
+        GaitPlanner& setMaxAcceleration(float value){ maxAcceleration = value; return *this; }
+        /** Body (coxa plane) height when lying on the belly, mm */
+        GaitPlanner& setRestHeight(float value){ restHeight = value; return *this; }
+        float getRestHeight() const { return restHeight; }
 
     private:
         // --- tuning --- (see GaitPlanner.java for the reasoning behind each value)
@@ -88,8 +110,19 @@ namespace Gait {
         /** Idle this long -> feet step back to their neutral points, s */
         float settleDelay = 1.0f;
         float settleTolerance = 3.0f;
+        /** Same while the body goes up or down (the neutral points move with the height) */
+        float movingSettleTolerance = 8.0f;
         float settleSwingDuration = 0.5f;
         float settleStepHeight = 10.0f;
+        /** Acceleration limits: mm/s^2, rad/s^2, mm/s^2 (height) */
+        float maxAcceleration = 200.0f;
+        float maxYawAcceleration = 2.0f;
+        float maxHeightAcceleration = 40.0f;
+        /** Body height speed when lying down / standing up, mm/s */
+        float postureHeightSpeed = 15.0f;
+        float restHeight = 20.0f;
+        /** At rest the feet are this far above the floor, mm */
+        float restFootLift = 2.0f;
 
         const LegKinematics& kinematics;
         const LegMount* legs;
@@ -116,6 +149,16 @@ namespace Gait {
         float commandVx = 0, commandVy = 0, commandYawRate = 0;
         /** How long no motion has been commanded, s */
         float idleTime = 0;
+        /** Body height speed, mm/s, limited in acceleration */
+        float heightSpeed = 0;
+        /** The last height change was cut short by a leg's reach */
+        bool heightLimited = false;
+        Posture posture = STANDING;
+        int postureStep = 0;
+        float standHeight = 0;
+        /** Neutral points along the rest direction (straight out sideways) instead of the coxa centre */
+        bool restNeutral = false;
+        bool neutralRest = false;
         float speedScale = 1;
         float stabilityMargin = 0;
 
@@ -138,6 +181,14 @@ namespace Gait {
         float segmentEndI[2];
 
         bool isMovingCommanded() const;
+        void accelerate(float dt, float vx, float vy, float yawRate);
+        static float approach(float value, float target, float step);
+        float postureSpeed();
+        float postureTargetHeight() const;
+        bool shouldSettle() const;
+        void updatePosture();
+        bool isAtHeight(float height) const;
+        bool areFeetSettled();
         void moveBody(float dt);
         void moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);

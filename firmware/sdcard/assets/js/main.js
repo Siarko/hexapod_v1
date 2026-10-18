@@ -10,7 +10,10 @@ var websocket;
 let enableButton;
 let speedSlider;
 let speedValue;
-/** START/STOP: while false the robot is sent centred joysticks - it stands still */
+/**
+ * STAND UP / LIE DOWN: true = the robot stands up and follows the joysticks, false = it lies down on the
+ * floor (and gets centred joysticks)
+ */
 let controlEnabled = false;
 
 function initWebSocket() {
@@ -32,7 +35,7 @@ function onClose(event) {
     let e = document.getElementById('mainContainer');
     e.classList.add('inactive');
     e.classList.remove('active');
-    // never resume walking by itself after the connection comes back
+    // never resume walking by itself after the connection comes back (the robot lies down then)
     setControlEnabled(false);
     setTimeout(initWebSocket, 2000);
 }
@@ -42,7 +45,7 @@ function onMessage(event) {
 
 function setControlEnabled(enabled) {
     controlEnabled = enabled;
-    enableButton.textContent = enabled ? "STOP" : "START";
+    enableButton.textContent = enabled ? "LIE DOWN" : "STAND UP";
     enableButton.classList.toggle("active", enabled);
     enableButton.classList.toggle("inactive", !enabled);
     document.getElementById('mainContainer').classList.toggle("disabled", !enabled);
@@ -89,6 +92,8 @@ function onLoad(event) {
                 joyRight: {x: enabled ? Number(joyRight.GetX()) : 0, y: enabled ? Number(joyRight.GetY()) : 0},
                 // walking speed at full stick, mm/s (the robot clamps it to 20..160)
                 maxSpeed: Number(speedSlider.value),
+                // stand up and walk / lie down
+                active: enabled,
                 time: Date.now()
             }
         }

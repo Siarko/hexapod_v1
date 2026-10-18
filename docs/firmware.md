@@ -58,12 +58,13 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `diagnostics/` | on-board joystick + OLED: servo calibration (every build), servo test (`servo-test` build) |
 
 ### Protocol (WebSocket, JSON `{type, data}`)
-- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, time}` (axes -100..100, clamped on arrival;
+- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time}` (axes -100..100, clamped on arrival;
+  `active` = stand up / lie down, missing = lie down;
   `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160).
   The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
   centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
-- Web app: two joysticks, START/STOP (off at load and after a lost connection - sends centred joysticks,
-  joysticks dimmed), max speed slider 20..160 mm/s (default 80, remembered in the browser).
+- Web app: two joysticks, STAND UP / LIE DOWN (`active`; off at load and after a lost connection - the
+  robot lies down; joysticks dimmed while off), max speed slider 20..160 mm/s (default 80, remembered).
   Until 2026-10-18 the page sent `{type:"webapp", joyLeft, joyRight}` (no `data` wrapper, joy.js values as
   strings, only on change) which the firmware never understood ("No parser found for request type: webapp").
 - `tokenInfo`: only one client controls the robot; the first one sending gets the token, `tokenFree` releases.
@@ -171,8 +172,12 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
   mapped to firmware legs 1-6 by `LEG_*` in `hardware.h`. **Unset (0) = the legs are not driven at all.**
 - Servo travel for the planner from the calibration (`gait/servoLimits.h`); coxa: planner angle =
   firmware angle + `coxaCenter`.
-- Start (every time Walk is picked in the menu): legs go one after another (0.3 s apart) to the neutral
-  pose for a 30 mm body height, then the planner runs. Raise the body with the right stick.
+- Start (every time Walk is picked in the menu): legs go one after another (0.3 s apart) to the **rest
+  pose** (lying on the belly) - the only unsmoothed move (servo positions unknown before). Then the planner
+  runs: the web app's STAND UP (`active: true`) stands the robot up smoothly to `BODY_STAND_HEIGHT` (50 mm),
+  LIE DOWN lays it down (`docs/gait.md`, "Postures"). A stale command (lost connection) stops the robot
+  but keeps the posture. OLED: `REST`/`UP..`/`WALK`/`DOWN`, body height, legs, speed scale.
+- `BODY_REST_HEIGHT` (20 mm, coxa plane above the floor lying on the belly) is a guess - measure it.
 
 ## Board hardware (from `hardware/Schematic.pdf`, CircuitMaker export)
 - **Battery voltage sense on IO33 (ADC1_CH5)**: `VBAT -> D1 zener MMSZ4692T1G (6.8 V, low current type,

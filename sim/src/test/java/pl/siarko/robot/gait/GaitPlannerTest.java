@@ -104,6 +104,7 @@ class GaitPlannerTest {
 
     @Test
     void smallMoveFollowsCommandExactly() {
+        planner.setMaxAcceleration(Float.POSITIVE_INFINITY);
         planner.tick(0.1f, 20, -10, 0);
         assertEquals(2, planner.getPose().x, 1e-4f);
         assertEquals(-1, planner.getPose().y, 1e-4f);
@@ -203,6 +204,103 @@ class GaitPlannerTest {
         assertSettled(3.5f);
     }
 
+    /** Ticks with no motion command until the posture is reached (or the time is up), s */
+    private float runUntil(GaitPlanner.Posture posture, float maxSeconds) {
+        float t = 0;
+        while (planner.getPosture() != posture && t < maxSeconds) {
+            step(0, 0, 0, 0);
+            t += DT;
+        }
+        assertEquals(posture, planner.getPosture(), "not " + posture + " after " + maxSeconds + " s");
+        return t;
+    }
+
+    /** Lying on the floor: feet straight out sideways (parallel), just above the floor */
+    private void assertResting() {
+        float lift = planner.getRestHeight() - planner.getPose().z;
+        assertEquals(2, lift, 0.1f, "feet lifted by " + lift + " mm");
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            float[] foot = planner.getFootInLegFrame(i);
+            assertEquals(GaitPlanner.Phase.STANCE, planner.getPhase(i));
+            // leg frame X points straight out sideways
+            assertTrue(Math.abs(foot[1]) < 3.5f, "leg " + i + " not straight out: y " + foot[1]);
+        }
+    }
+
+    @Test
+    void restsAndStandsUpSmoothly() {
+        planner.resetResting();
+        step(0, 0, 0, 0);
+        assertResting();
+        // motion commands are ignored while resting
+        run(1, SPEED, 0, 10, 0.5f);
+        assertEquals(0, planner.getPose().x);
+        assertResting();
+
+        planner.standUp(HEIGHT);
+        float up = runUntil(GaitPlanner.Posture.STANDING, 20);
+        assertEquals(HEIGHT, planner.getPose().z, 0.1f);
+        assertSettled(3.5f);
+        System.out.println("stand up: " + up + " s, " + lifts + " steps");
+
+        run(3, SPEED, -SPEED * 0.5f, 0, 0.3f);
+        int liftsBefore = lifts;
+        planner.lieDown();
+        float down = runUntil(GaitPlanner.Posture.RESTING, 20);
+        assertResting();
+        System.out.println("lie down from walking: " + down + " s, " + (lifts - liftsBefore) + " steps");
+    }
+
+    @Test
+    void changingTheMindHalfWay() {
+        planner.resetResting();
+        planner.standUp(HEIGHT);
+        run(2, 0, 0, 0, 0);
+        planner.lieDown();
+        runUntil(GaitPlanner.Posture.RESTING, 20);
+        assertResting();
+        planner.standUp(HEIGHT + 10);
+        run(3, 0, 0, 0, 0);
+        planner.lieDown();
+        run(1, 0, 0, 0, 0);
+        planner.standUp(HEIGHT);
+        runUntil(GaitPlanner.Posture.STANDING, 20);
+        assertEquals(HEIGHT, planner.getPose().z, 0.1f);
+        run(3, 0, SPEED, 0, 0);
+        assertTrue(planner.getPose().y > SPEED, "walks after standing up: " + planner.getPose().y);
+    }
+
+    @Test
+    void randomPostureChangesWhileDriving() {
+        for (long seed = 1; seed <= 10; seed++) {
+            setUp();
+            planner.resetResting();
+            java.util.Random random = new java.util.Random(seed);
+            float time = 0;
+            while (time < 60) {
+                if (random.nextFloat() < 0.3f) {
+                    if (random.nextBoolean()) {
+                        planner.standUp(30 + random.nextFloat() * 30);
+                    } else {
+                        planner.lieDown();
+                    }
+                }
+                float hold = 0.3f + random.nextFloat() * 2;
+                run(hold, (random.nextFloat() * 2 - 1) * SPEED, (random.nextFloat() * 2 - 1) * SPEED,
+                        random.nextFloat() < 0.2f ? (random.nextFloat() * 2 - 1) * 20 : 0,
+                        random.nextFloat() < 0.5f ? (random.nextFloat() * 2 - 1) * 0.6f : 0);
+                time += hold;
+            }
+            // whatever happened, both transitions still complete
+            planner.lieDown();
+            runUntil(GaitPlanner.Posture.RESTING, 30);
+            assertResting();
+            planner.standUp(HEIGHT);
+            runUntil(GaitPlanner.Posture.STANDING, 30);
+            assertSettled(3.5f);
+        }
+    }
+
     @Test
     void randomDrivingKeepsAllInvariants() {
         // Joystick-like input: random commands held for 0.5-2 s, including height changes
@@ -233,7 +331,8 @@ class GaitPlannerTest {
     @Test
     void bodyHeightChangesWithinReach() {
         run(1, 0, 0, 20, 0);
-        assertEquals(HEIGHT + 20, planner.getPose().z, 0.5f);
+        // 0.5 s to speed up to 20 mm/s at 40 mm/s^2 (5 mm), then 0.5 s at full speed (10 mm)
+        assertEquals(HEIGHT + 15, planner.getPose().z, 0.5f);
         // far beyond what the legs can do - stops at the limit instead of breaking it
         run(20, 0, 0, 20, 0);
         float top = planner.getPose().z;

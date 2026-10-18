@@ -108,3 +108,9 @@
 //zener conducts from ~6.3 V). Measurable from ~6.7 V (ADC raw 0 below).
 #define BATTERY_OFFSET_V 6.301f
 #define BATTERY_SCALE 4.929f
+
+//BODY HEIGHTS (coxa plane above the floor), mm
+//lying on the belly - measure on the robot; the rest pose lifts the feet 2 mm above the floor from there
+#define BODY_REST_HEIGHT 20.0f
+//after standing up
+#define BODY_STAND_HEIGHT 50.0f

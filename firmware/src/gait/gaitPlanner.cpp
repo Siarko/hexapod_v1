@@ -9,6 +9,8 @@ namespace Gait {
     static const float RAY_LENGTH = 150;
     static const float MIN_BODY_HEIGHT = 5;
     static const float EPSILON = 1e-4f;
+    /** A posture transition counts as at its target height within this, mm */
+    static const float HEIGHT_TOLERANCE = 0.05f;
     /** Plans keep this far from the servo limits, radians - rounding at the edge of reach, servo inaccuracy */
     static const float SERVO_MARGIN = (float)(1 * (M_PI / 180.0));
     /** Look-ahead of the time to limit, s - beyond liftAheadTime the exact value does not matter */
@@ -43,8 +45,12 @@ namespace Gait {
     }
 
     bool GaitPlanner::reset(float bodyHeight){
+        posture = STANDING;
+        restNeutral = false;
+        heightSpeed = 0;
         // same cache rule as neutralPoint(), but a failure is reported here
-        if((fabsf(neutralHeight - bodyHeight) > 0.5f || isnan(neutralHeight)) && !updateNeutralPoints(bodyHeight)){
+        if((fabsf(neutralHeight - bodyHeight) > 0.5f || isnan(neutralHeight) || neutralRest != restNeutral)
+                && !updateNeutralPoints(bodyHeight)){
             return false;
         }
         neutralError = false;
@@ -62,13 +68,48 @@ namespace Gait {
         return true;
     }
 
-    void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
-        commandVx = vx;
-        commandVy = vy;
-        commandYawRate = yawRate;
+    bool GaitPlanner::resetResting(){
+        if(!reset(restHeight - restFootLift)){
+            return false;
+        }
+        posture = RESTING;
+        restNeutral = true;
+        if(!updateNeutralPoints(pose.z)){
+            reset(restHeight - restFootLift);
+            return false;
+        }
+        for(int i = 0; i < legCount; i++){
+            neutralPoint(i, point);
+            Frames::bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
+        }
+        updateFeet();
+        stabilityMargin = currentStabilityMargin();
+        return true;
+    }
 
-        if(vz != 0){
-            moveHeight(dt * vz);
+    void GaitPlanner::standUp(float bodyHeight){
+        standHeight = bodyHeight;
+        if(posture == RESTING || posture == LYING_DOWN){
+            posture = STANDING_UP;
+            postureStep = 0;
+        }
+    }
+
+    void GaitPlanner::lieDown(){
+        if(posture == STANDING || posture == STANDING_UP){
+            posture = LYING_DOWN;
+            postureStep = 0;
+        }
+    }
+
+    void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
+        bool standing = posture == STANDING;
+        accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
+        heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(), maxHeightAcceleration * dt);
+
+        heightLimited = false;
+        if(heightSpeed != 0){
+            moveHeight(dt * heightSpeed);
         }
         moveBody(dt);
         advanceSwings(dt);
@@ -77,12 +118,132 @@ namespace Gait {
             liftLegs(dt);
         }else{
             idleTime += dt;
-            if(idleTime > settleDelay){
+            if(shouldSettle()){
                 settleLegs();
             }
         }
+        updatePosture();
         updateFeet();
         stabilityMargin = currentStabilityMargin();
+    }
+
+    /** Body velocity towards the command, changing by at most the acceleration limits */
+    void GaitPlanner::accelerate(float dt, float vx, float vy, float yawRate){
+        float dx = vx - commandVx, dy = vy - commandVy;
+        float change = (float)GaitMath::sqrt(dx * dx + dy * dy);
+        float limit = maxAcceleration * dt;
+        if(change <= limit){
+            commandVx = vx;
+            commandVy = vy;
+        }else{
+            commandVx += dx * limit / change;
+            commandVy += dy * limit / change;
+        }
+        commandYawRate = approach(commandYawRate, yawRate, maxYawAcceleration * dt);
+    }
+
+    float GaitPlanner::approach(float value, float target, float step){
+        if(fabsf(target - value) <= step){
+            return target;
+        }
+        return value + (target > value ? step : -step);
+    }
+
+    /** Height speed a posture transition wants: towards its target, slowing down to arrive (v = sqrt(2 a d)) */
+    float GaitPlanner::postureSpeed(){
+        float target = postureTargetHeight();
+        if(isnan(target)){
+            return 0;
+        }
+        float distance = target - pose.z;
+        if(fabsf(distance) < HEIGHT_TOLERANCE){
+            return 0;
+        }
+        float speed = GaitMath::minf(postureHeightSpeed, (float)GaitMath::sqrt(2 * maxHeightAcceleration * fabsf(distance)));
+        return distance > 0 ? speed : -speed;
+    }
+
+    /** NaN: the current step does not move the body */
+    float GaitPlanner::postureTargetHeight() const {
+        switch(posture){
+            case LYING_DOWN:
+                return postureStep == 0 ? NAN : postureStep == 1 ? restHeight : restHeight - restFootLift;
+            case STANDING_UP:
+                // step 0 only goes up: from the middle of lying down the body just stops
+                return postureStep == 0 ? (pose.z < restHeight ? restHeight : NAN)
+                    : postureStep == 1 ? standHeight : NAN;
+            default:
+                return NAN;
+        }
+    }
+
+    /** Whether the feet step to their neutral points now - see GaitPlanner.java */
+    bool GaitPlanner::shouldSettle() const {
+        switch(posture){
+            case STANDING:
+                return idleTime > settleDelay;
+            case LYING_DOWN:
+                return postureStep >= 1;
+            case STANDING_UP:
+                return postureStep == 2 || (postureStep == 1 && heightLimited);
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * LYING_DOWN  0: wait until the body has stopped, then rest points
+     *             1: feet step to the rest points, the body goes down to restHeight
+     *             2: all feet there - lower restFootLift more -> RESTING
+     * STANDING_UP 0: back up by restFootLift
+     *             1: raise to standHeight on the rest points (walking neutral points if a leg's reach stops it)
+     *             2: feet step to the walking neutral points -> STANDING
+     */
+    void GaitPlanner::updatePosture(){
+        switch(posture){
+            case LYING_DOWN:
+                if(postureStep == 0 && !isMovingCommanded() && heightSpeed == 0){
+                    restNeutral = true;
+                    postureStep = 1;
+                }else if(postureStep == 1 && isAtHeight(restHeight) && areFeetSettled()){
+                    postureStep = 2;
+                }else if(postureStep == 2 && isAtHeight(restHeight - restFootLift)){
+                    posture = RESTING;
+                }
+                break;
+            case STANDING_UP:
+                if(postureStep == 0 && (isAtHeight(restHeight) || (pose.z >= restHeight && heightSpeed == 0))){
+                    postureStep = 1;
+                }else if(postureStep == 1){
+                    if(heightLimited){
+                        restNeutral = false;
+                    }
+                    if(isAtHeight(standHeight)){
+                        restNeutral = false;
+                        postureStep = 2;
+                    }
+                }else if(postureStep == 2 && areFeetSettled()){
+                    posture = STANDING;
+                    idleTime = 0;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    bool GaitPlanner::isAtHeight(float height) const {
+        return fabsf(pose.z - height) < HEIGHT_TOLERANCE && heightSpeed == 0;
+    }
+
+    /** Every foot on the ground at its neutral point */
+    bool GaitPlanner::areFeetSettled(){
+        for(int i = 0; i < legCount; i++){
+            if(phase[i] != STANCE || neutralOffset(i) > settleTolerance){
+                return false;
+            }
+        }
+        return true;
     }
 
     bool GaitPlanner::isMovingCommanded() const {
@@ -123,6 +284,7 @@ namespace Gait {
         candidate = pose;
         candidate.z = GaitMath::maxf(MIN_BODY_HEIGHT, pose.z + dz);
         if(!isFeasible(candidate)){
+            heightLimited = true;
             for(int i = 0; i < SEARCH_ITERATIONS; i++){
                 float mid = (lo + hi) / 2;
                 candidate = pose;
@@ -462,7 +624,7 @@ namespace Gait {
         }
         while(stanceCount > 3){
             int best = -1;
-            float bestOffset = settleTolerance;
+            float bestOffset = heightSpeed != 0 ? movingSettleTolerance : settleTolerance;
             for(int i = 0; i < legCount; i++){
                 if(!considered[i]){
                     float offset = neutralOffset(i);
@@ -672,10 +834,12 @@ namespace Gait {
 
     /** Neutral foot point of leg i on the ground (body frame), cached per body height */
     void GaitPlanner::neutralPoint(int i, float* out){
-        if(fabsf(neutralHeight - pose.z) > 0.5f || isnan(neutralHeight)){
+        // rest points are computed for restHeight - they don't change with the body height
+        if((!restNeutral && fabsf(neutralHeight - pose.z) > 0.5f) || isnan(neutralHeight) || neutralRest != restNeutral){
             // on failure (Java: exception) keep the old points, don't retry before the height changes again
             neutralError = !updateNeutralPoints(pose.z);
             neutralHeight = pose.z;
+            neutralRest = restNeutral;
         }
         out[0] = neutral[i][0];
         out[1] = neutral[i][1];
@@ -694,15 +858,18 @@ namespace Gait {
             copy3(computed[k], neutral[k]);
         }
         neutralHeight = bodyHeight;
+        neutralRest = restNeutral;
         return true;
     }
 
     /** Middle of the reachable distance along the coxa centre direction, on the ground (body frame) */
     bool GaitPlanner::computeNeutralPoint(int i, float bodyHeight, float* out){
         const LegMount& mount = legs[i];
-        float z = -bodyHeight;
-        float c = (float)GaitMath::cos(mount.coxaCenter);
-        float s = (float)GaitMath::sin(mount.coxaCenter);
+        // rest: straight out sideways (leg frame X), for the height lying on the belly
+        float z = restNeutral ? -restHeight : -bodyHeight;
+        float heading = restNeutral ? 0.0f : mount.coxaCenter;
+        float c = (float)GaitMath::cos(heading);
+        float s = (float)GaitMath::sin(heading);
         // first and last reachable distance on a 0.5 mm grid: scanned from both ends (multiples of 0.5
         // are exact floats, so this finds the same values as one scan over the whole grid)
         const int samples = (int)(RobotGeometry::MAX_LEG_LENGTH / 0.5f) + 1;

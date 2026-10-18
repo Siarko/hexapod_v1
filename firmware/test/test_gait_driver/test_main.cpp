@@ -97,26 +97,30 @@ void test_limits_from_calibration_end_at_the_servo_travel(void){
     }
 }
 
+static const float REST = 20, STAND = 50;
+
 void test_legs_are_posed_one_after_another_before_the_planner_runs(void){
-    static Driver driver(IDS, CAL, IDENTITY);
+    static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
     TEST_ASSERT_TRUE(driver.begin(1000));
-    TEST_ASSERT_EQUAL(3, driver.tick(command(0, 100, 0, 0), DT, 1000, ids, angles));
+    TEST_ASSERT_EQUAL(3, driver.tick(command(0, 100, 0, 0), true, DT, 1000, ids, angles));
     TEST_ASSERT_FALSE(driver.isRunning());
-    TEST_ASSERT_EQUAL(6, driver.tick(command(0, 100, 0, 0), DT, 1000 + START_STAGGER_MS, ids, angles));
+    TEST_ASSERT_EQUAL(6, driver.tick(command(0, 100, 0, 0), true, DT, 1000 + START_STAGGER_MS, ids, angles));
     // walking was commanded all along, but nothing moved yet
     TEST_ASSERT_EQUAL_FLOAT(0, driver.getPlanner().getPose().y);
-    TEST_ASSERT_EQUAL(MAX_COMMANDS, driver.tick(command(0, 0, 0, 0), DT, 1000 + LEG_COUNT * START_STAGGER_MS, ids, angles));
+    TEST_ASSERT_EQUAL(MAX_COMMANDS, driver.tick(Control::Command(), true, DT, 1000 + LEG_COUNT * START_STAGGER_MS, ids, angles));
     TEST_ASSERT_TRUE(driver.isRunning());
+    // the start pose is the rest pose
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, driver.getPlanner().getPosture());
     for(int i = 0; i < MAX_COMMANDS; i++){
         TEST_ASSERT_TRUE(ServoMath::isInRange(angles[i]));
     }
 }
 
 /** Drive the robot for `seconds`, every servo command must be valid every tick */
-static void drive(Driver& driver, uint32_t& now, float seconds, const Control::Command& c){
+static void drive(Driver& driver, uint32_t& now, float seconds, const Control::Command& c, bool fresh = true){
     for(int k = 0; k < (int)(seconds / DT); k++){
         now += 20;
-        int n = driver.tick(c, DT, now, ids, angles);
+        int n = driver.tick(c, fresh, DT, now, ids, angles);
         TEST_ASSERT_EQUAL(0, driver.getInvalidLegs());
         if(driver.isRunning()){
             TEST_ASSERT_EQUAL(MAX_COMMANDS, n);
@@ -129,24 +133,34 @@ static void drive(Driver& driver, uint32_t& now, float seconds, const Control::C
 
 static void walksTurnsAndChangesHeight(const int* map){
     static Driver* driverPtr;
-    driverPtr = new Driver(IDS, CAL, map);
+    driverPtr = new Driver(IDS, CAL, map, REST, STAND);
     Driver& driver = *driverPtr;
     uint32_t now = 0;
     driver.begin(now);
-    drive(driver, now, 2, command(0, 0, 0, 0));
+    drive(driver, now, 2, Control::fromPacket(0, 0, 0, 0, 0, 0, false));
     TEST_ASSERT_TRUE(driver.isRunning());
-    drive(driver, now, 3, command(0, 0, 0, 100));          // stand up
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, driver.getPlanner().getPosture());
+    drive(driver, now, 8, command(0, 0, 0, 0));             // ON: stands up
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, STAND, driver.getPlanner().getPose().z);
+    drive(driver, now, 2, command(0, 0, 0, 100));           // higher
     float height = driver.getPlanner().getPose().z;
-    TEST_ASSERT_TRUE(height > START_HEIGHT + 20);
+    TEST_ASSERT_TRUE(height > STAND + 15);
     drive(driver, now, 10, command(0, 100, 0, 0));          // forward
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().y > 0.6f * MAX_SPEED * 10);
     float x = driver.getPlanner().getPose().x;
     drive(driver, now, 5, command(100, 0, 0, 0));           // right
-    TEST_ASSERT_TRUE(driver.getPlanner().getPose().x > x + 0.6f * MAX_SPEED * 5);
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().x > x + 0.5f * MAX_SPEED * 5);
     drive(driver, now, 5, command(0, 0, 100, 0));           // turn right = clockwise
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().yaw < -0.6f * MAX_YAW_RATE * 5);
     drive(driver, now, 5, command(-70, -70, -50, -100));    // back left, turning, going down
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().z < height);
+    // lost connection: stops, stays standing
+    drive(driver, now, 3, Control::Command(), false);
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
+    // OFF: lies down
+    drive(driver, now, 10, Control::fromPacket(0, 0, 0, 0, 0, 0, false));
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, driver.getPlanner().getPosture());
     delete driverPtr;
 }
 
@@ -157,9 +171,9 @@ void test_walks_turns_and_changes_height_with_the_real_calibration(void){
 void test_same_with_the_robot_leg_map(void){
     walksTurnsAndChangesHeight(ROBOT_MAP);
     // planner leg 0 (left front) drives firmware leg 6
-    static Driver driver(IDS, CAL, ROBOT_MAP);
+    static Driver driver(IDS, CAL, ROBOT_MAP, REST, STAND);
     driver.begin(0);
-    TEST_ASSERT_EQUAL(3, driver.tick(Control::Command(), DT, 0, ids, angles));
+    TEST_ASSERT_EQUAL(3, driver.tick(Control::Command(), true, DT, 0, ids, angles));
     TEST_ASSERT_EQUAL(17, ids[0]);
     TEST_ASSERT_EQUAL(12, ids[1]);
     TEST_ASSERT_EQUAL(16, ids[2]);

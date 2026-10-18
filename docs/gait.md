@@ -21,6 +21,9 @@ to put it down.
 
 ## One tick
 
+0. **Acceleration limits** (`accelerate`): the body velocity follows the command with at most 200 mm/s^2
+   (vector), 2 rad/s^2 (yaw), 40 mm/s^2 (height) - smooth starts and stops. Commands count only in
+   STANDING.
 1. **Height** (`moveHeight`): change body height by `vz*dt`, bisection-limited by feasibility.
 2. **Body motion** (`moveBody`): move by the command; if infeasible, bisection finds the largest
    feasible fraction (`speedScale`, 0..1). The body slows down instead of breaking a constraint.
@@ -72,6 +75,22 @@ from the current position.
 If the most urgent leg can only be lifted after the centre of mass moves, the body shifts towards the
 centroid of the remaining feet (20 mm/s, within feasibility) - what animals do before lifting a leg.
 
+## Postures: resting on the floor, standing up, lying down
+`resetResting()`, `standUp(height)`, `lieDown()`, `getPosture()`: RESTING / STANDING_UP / STANDING /
+LYING_DOWN. **Rest pose**: body at `restHeight` (coxa plane on the belly, 20 mm default - robot property),
+legs straight out sideways (leg frame X, parallel to each other), at the middle of their reach for
+`restHeight`, and the body `restFootLift` (2 mm) lower so the feet hang just above the floor.
+Key fact: the rest points (radius ~131-139 mm) are reachable at every height from 20 to 50 mm, the walking
+neutral points of 50 mm (~104-115 mm) are not reachable at 20 mm. So every foot steps exactly once:
+- **lying down**: slow to a stop, feet step to the rest points (`settleLegs` with rest points, which don't
+  depend on the height), body down to `restHeight` (`v = min(15 mm/s, sqrt(2 a d))`, 40 mm/s^2), then
+  `restFootLift` more -> RESTING. ~3.3 s from walking, 6 steps.
+- **standing up**: feet back on the floor (+2 mm), body up to the stand height on the rest points, then
+  the feet step to the walking neutral points -> STANDING. ~4 s, 6 steps. If a leg's reach stops the body
+  on the way up, the feet switch to the walking neutral points there.
+Tests: `restsAndStandsUpSmoothly`, `changingTheMindHalfWay`, `randomPostureChangesWhileDriving` (10 x 60 s
+random driving + random stand/lie commands, all invariants every tick). Simulator: key **R** toggles.
+
 ## Tuning (defaults)
 
 | Parameter | Value | Notes |
@@ -86,7 +105,10 @@ centroid of the remaining feet (20 mm/s, within feasibility) - what animals do b
 | `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
 | `settleDelay` | 1 s | idle time before the feet return to the neutral points |
 | `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling steps |
-| `settleTolerance` | 3 mm | |
+| `settleTolerance` | 3 mm | 8 mm while the body goes up or down |
+| `maxAcceleration` / yaw / height | 200 mm/s^2, 2 rad/s^2, 40 mm/s^2 | |
+| `postureHeightSpeed` | 15 mm/s | lying down / standing up |
+| `restHeight` / `restFootLift` | 20 mm / 2 mm | firmware: `BODY_REST_HEIGHT` in `hardware.h` (to measure) |
 | servo planning margin | 1 deg | |
 | sim: body height | 50 mm | `FreeGait` |
 | sim: max speed / yaw / height rate | 40 mm/s, 0.6 rad/s, 20 mm/s | `FreeGait` |

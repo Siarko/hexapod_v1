@@ -59,7 +59,8 @@ CommandMailbox commandMailbox;
 ControlLoop controlLoop;
 DisplayPager displayPager;
 
-GaitDriver::Driver gaitDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG);
+GaitDriver::Driver gaitDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG,
+                              BODY_REST_HEIGHT, BODY_STAND_HEIGHT);
 
 TaskHandle_t WebTask;
 
@@ -97,7 +98,7 @@ void startGait(){
     Serial.println("GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven");
     return;
   }
-  Serial.println(gaitDriver.begin(millis()) ? "GAIT -> start pose" : "GAIT -> start pose not reachable - legs are not driven");
+  Serial.println(gaitDriver.begin(millis()) ? "GAIT -> rest pose (remote ON stands up)" : "GAIT -> rest pose not reachable - legs are not driven");
 }
 
 // the setup function runs once when you press reset or power the board
@@ -172,17 +173,17 @@ void updateControls(AbstractDataPacket* p){
     ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
                                             packet->getRightX(), packet->getRightY(), millis(),
-                                            packet->getMaxSpeed()));
+                                            packet->getMaxSpeed(), packet->isActive()));
 }
 
 /**
  * Normal operation: the gait planner walks as the remote commands (GaitDriver). A stale command
  * counts as centred joysticks (Control::effective) - the robot stops.
  */
-void controlTick(const Control::Command& command, uint32_t now){
+void controlTick(const Control::Command& command, bool fresh, uint32_t now){
   int ids[GaitDriver::MAX_COMMANDS];
   float angles[GaitDriver::MAX_COMMANDS];
-  int count = gaitDriver.tick(command, ControlLoop::PERIOD_MS / 1000.0f, now, ids, angles);
+  int count = gaitDriver.tick(command, fresh, ControlLoop::PERIOD_MS / 1000.0f, now, ids, angles);
   for(int i = 0; i < count; i++){
     Servo::setAngle(ids[i], angles[i]);
   }
@@ -227,8 +228,9 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
       legs[i] = planner.getPhase(i) == Gait::GaitPlanner::SWING ? '^' : '_';
     }
     legs[GaitDriver::LEG_COUNT] = 0;
-    snprintf(line, sizeof(line), "h%3.0f %s v%3.0f%%%s", planner.getPose().z, legs, planner.getSpeedScale() * 100,
-             gaitDriver.getInvalidLegs() ? " ERR" : "");
+    static const char* POSTURES[] = {"REST", "UP..", "WALK", "DOWN"};
+    snprintf(line, sizeof(line), "%s h%2.0f %s %3.0f%%%s", POSTURES[planner.getPosture()], planner.getPose().z, legs,
+             planner.getSpeedScale() * 100, gaitDriver.getInvalidLegs() ? "!" : "");
   }
   display.drawStr(0, 42, line);
 
@@ -264,7 +266,7 @@ void loop() {
       startGait();
       walking = true;
     }
-    controlTick(command, now);
+    controlTick(command, fresh, now);
   }else if(walking){
     walking = false;
     Serial.println("WALK -> stopped, servos hold their position");

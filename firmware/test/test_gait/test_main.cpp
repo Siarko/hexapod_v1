@@ -52,10 +52,18 @@ void test_planner_matches_the_java_traces(void){
             continue;
         }
         int n = split(line, f, 64);
-        if(f[0][0] == 'R'){
+        if(f[0][0] == 'R' || f[0][0] == 'Z'){
             delete planner;
             planner = new GaitPlanner(kinematics, RobotGeometry::LEGS, limits, RobotGeometry::LEG_COUNT);
-            TEST_ASSERT_TRUE(planner->reset(strtof(f[1], nullptr)));
+            TEST_ASSERT_TRUE(f[0][0] == 'R' ? planner->reset(strtof(f[1], nullptr)) : planner->resetResting());
+            continue;
+        }
+        if(f[0][0] == 'U'){
+            planner->standUp(strtof(f[1], nullptr));
+            continue;
+        }
+        if(f[0][0] == 'D'){
+            planner->lieDown();
             continue;
         }
         TEST_ASSERT_EQUAL_MESSAGE(1 + 4 + 4 + 2 + 1 + 18, n, "malformed trace line");

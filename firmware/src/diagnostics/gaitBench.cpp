@@ -41,9 +41,21 @@ namespace GaitBench {
             for(char* token = strtok(line, ",\r"); token != nullptr && n < 40; token = strtok(nullptr, ",\r")){
                 fields[n++] = token;
             }
-            if(fields[0][0] == 'R'){
-                planner.reset(strtof(fields[1], nullptr));
+            if(fields[0][0] == 'R' || fields[0][0] == 'Z'){
+                if(fields[0][0] == 'R'){
+                    planner.reset(strtof(fields[1], nullptr));
+                }else{
+                    planner.resetResting();
+                }
                 resets++;
+                continue;
+            }
+            if(fields[0][0] == 'U'){
+                planner.standUp(strtof(fields[1], nullptr));
+                continue;
+            }
+            if(fields[0][0] == 'D'){
+                planner.lieDown();
                 continue;
             }
             if(n != 30){

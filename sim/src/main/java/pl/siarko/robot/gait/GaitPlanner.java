@@ -30,12 +30,25 @@ public class GaitPlanner {
 
     public enum Phase {STANCE, SWING}
 
+    /**
+     * RESTING: lying on the floor, legs pointing straight out sideways (parallel to each other), feet just
+     * above the floor - the body rests on its belly. STANDING: walking. Motion commands are ignored outside
+     * STANDING. The transitions are smooth and every foot steps once: the rest points (computed for
+     * restHeight) are reachable at any walking height, the walking neutral points of a normal height are
+     * not reachable at restHeight - so LYING_DOWN stops, steps the feet to the rest points, then lowers the
+     * body (and a little more: the belly takes the weight); STANDING_UP puts the feet back on the floor,
+     * raises the body on the rest points, then steps the feet to the walking neutral points.
+     */
+    public enum Posture {RESTING, STANDING_UP, STANDING, LYING_DOWN}
+
     /** Iterations of every bisection search - 2^-12 of the searched range */
     private static final int SEARCH_ITERATIONS = 12;
     /** Longest distance searched along a ray when looking for the edge of a leg's reach, mm */
     private static final float RAY_LENGTH = 150;
     private static final float MIN_BODY_HEIGHT = 5;
     private static final float EPSILON = 1e-4f;
+    /** A posture transition counts as at its target height within this, mm */
+    private static final float HEIGHT_TOLERANCE = 0.05f;
     /**
      * Plans keep this far from the hard servo limits, radians - absorbs rounding at the edge of reach
      * (and on the real robot: servo inaccuracy)
@@ -91,9 +104,24 @@ public class GaitPlanner {
     private float settleDelay = 1.0f;
     /** A foot further than this from its neutral point is moved back when settling, mm */
     private float settleTolerance = 3f;
+    /**
+     * Same while the body goes up or down - the neutral points move with the height, a small tolerance
+     * would make the feet step every few millimetres; they are corrected at the end
+     */
+    private float movingSettleTolerance = 8f;
     /** Settling steps are slower and lower than walking steps - nothing is in a hurry */
     private float settleSwingDuration = 0.5f;
     private float settleStepHeight = 10f;
+    /** Limits of how fast the body speeds up and slows down: mm/s^2, rad/s^2, mm/s^2 (height) */
+    private float maxAcceleration = 200f;
+    private float maxYawAcceleration = 2f;
+    private float maxHeightAcceleration = 40f;
+    /** Body height speed when lying down / standing up, mm/s */
+    private float postureHeightSpeed = 15f;
+    /** Body (coxa plane) height when lying on the belly, mm - a property of the robot */
+    private float restHeight = 20f;
+    /** At rest the feet are this far above the floor - the weight is on the belly, mm */
+    private float restFootLift = 2f;
 
     private final LegKinematics kinematics;
     private final LegMount[] legs;
@@ -119,9 +147,21 @@ public class GaitPlanner {
     private float neutralHeight = Float.NaN;
     private final int[] swingHeldTicks;
 
+    /** Velocity the body moves with: the command, limited in acceleration */
     private float commandVx, commandVy, commandYawRate;
+    /** Body height speed, mm/s, limited in acceleration */
+    private float heightSpeed = 0;
+    /** The last height change was cut short by a leg's reach */
+    private boolean heightLimited = false;
     /** How long no motion has been commanded, s */
     private float idleTime = 0;
+    private Posture posture = Posture.STANDING;
+    /** Step within a posture transition, see updatePosture */
+    private int postureStep = 0;
+    private float standHeight;
+    /** Neutral points along the rest direction (straight out sideways) instead of the coxa centre */
+    private boolean restNeutral = false;
+    private boolean neutralRest = false;
     private float speedScale = 1;
     private float stabilityMargin = 0;
 
@@ -172,6 +212,9 @@ public class GaitPlanner {
      * Stand at the world origin: body at the given height, every foot at its neutral point.
      */
     public void reset(float bodyHeight) {
+        posture = Posture.STANDING;
+        restNeutral = false;
+        heightSpeed = 0;
         pose.set(0, 0, bodyHeight, 0);
         for (int i = 0; i < legCount; i++) {
             neutralPoint(i, point);
@@ -183,6 +226,40 @@ public class GaitPlanner {
         speedScale = 1;
         updateFeet();
         stabilityMargin = currentStabilityMargin();
+    }
+
+    /** Lie on the floor in the rest pose (restHeight), as if lying down had just finished */
+    public void resetResting() {
+        reset(restHeight - restFootLift);
+        posture = Posture.RESTING;
+        restNeutral = true;
+        for (int i = 0; i < legCount; i++) {
+            neutralPoint(i, point);
+            Frames.bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
+        }
+        updateFeet();
+        stabilityMargin = currentStabilityMargin();
+    }
+
+    /** Get up from RESTING (or stop lying down) to the given body height, mm */
+    public void standUp(float bodyHeight) {
+        standHeight = bodyHeight;
+        if (posture == Posture.RESTING || posture == Posture.LYING_DOWN) {
+            posture = Posture.STANDING_UP;
+            postureStep = 0;
+        }
+    }
+
+    /** Stop and lie down on the floor (from STANDING or while standing up) */
+    public void lieDown() {
+        if (posture == Posture.STANDING || posture == Posture.STANDING_UP) {
+            posture = Posture.LYING_DOWN;
+            postureStep = 0;
+        }
+    }
+
+    public Posture getPosture() {
+        return posture;
     }
 
     public void tick(float dt, float vx, float vy, float yawRate) {
@@ -199,12 +276,13 @@ public class GaitPlanner {
      * @param yawRate body rotation speed, rad/s (counter-clockwise seen from above)
      */
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
-        commandVx = vx;
-        commandVy = vy;
-        commandYawRate = yawRate;
+        boolean standing = posture == Posture.STANDING;
+        accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
+        heightSpeed = approach(heightSpeed, standing ? vz : postureHeightSpeed(), maxHeightAcceleration * dt);
 
-        if (vz != 0) {
-            moveHeight(dt * vz);
+        heightLimited = false;
+        if (heightSpeed != 0) {
+            moveHeight(dt * heightSpeed);
         }
         moveBody(dt);
         advanceSwings(dt);
@@ -213,12 +291,143 @@ public class GaitPlanner {
             liftLegs(dt);
         } else {
             idleTime += dt;
-            if (idleTime > settleDelay) {
+            if (shouldSettle()) {
                 settleLegs();
             }
         }
+        updatePosture();
         updateFeet();
         stabilityMargin = currentStabilityMargin();
+    }
+
+    /** Body velocity towards the command, changing by at most the acceleration limits */
+    private void accelerate(float dt, float vx, float vy, float yawRate) {
+        float dx = vx - commandVx, dy = vy - commandVy;
+        float change = (float) Math.sqrt(dx * dx + dy * dy);
+        float limit = maxAcceleration * dt;
+        if (change <= limit) {
+            commandVx = vx;
+            commandVy = vy;
+        } else {
+            commandVx += dx * limit / change;
+            commandVy += dy * limit / change;
+        }
+        commandYawRate = approach(commandYawRate, yawRate, maxYawAcceleration * dt);
+    }
+
+    /** value moved towards target by at most step */
+    private static float approach(float value, float target, float step) {
+        if (Math.abs(target - value) <= step) {
+            return target;
+        }
+        return value + (target > value ? step : -step);
+    }
+
+    /**
+     * Height speed a posture transition wants: towards its target height, slowing down to arrive
+     * without overshooting (v = sqrt(2 a d)); 0 when there or not moving the body.
+     */
+    private float postureHeightSpeed() {
+        float target = postureTargetHeight();
+        if (Float.isNaN(target)) {
+            return 0;
+        }
+        float distance = target - pose.z;
+        if (Math.abs(distance) < HEIGHT_TOLERANCE) {
+            return 0;
+        }
+        float speed = Math.min(postureHeightSpeed, (float) Math.sqrt(2 * maxHeightAcceleration * Math.abs(distance)));
+        return distance > 0 ? speed : -speed;
+    }
+
+    /** NaN: the current step does not move the body */
+    private float postureTargetHeight() {
+        switch (posture) {
+            case LYING_DOWN:
+                return postureStep == 0 ? Float.NaN : postureStep == 1 ? restHeight : restHeight - restFootLift;
+            case STANDING_UP:
+                // step 0 only goes up: from the middle of lying down the body just stops
+                return postureStep == 0 ? (pose.z < restHeight ? restHeight : Float.NaN)
+                        : postureStep == 1 ? standHeight : Float.NaN;
+            default:
+                return Float.NaN;
+        }
+    }
+
+    /**
+     * Whether the feet step to their neutral points now. Standing still: after settleDelay. Lying down:
+     * as soon as the body has stopped (the rest points don't depend on the height - every foot steps
+     * once). Standing up: not while the body rises on the rest points - unless a leg's reach stops it -
+     * then at the top.
+     */
+    private boolean shouldSettle() {
+        switch (posture) {
+            case STANDING:
+                return idleTime > settleDelay;
+            case LYING_DOWN:
+                return postureStep >= 1;
+            case STANDING_UP:
+                return postureStep == 2 || postureStep == 1 && heightLimited;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Posture transitions, step by step:
+     * LYING_DOWN  0: wait until the body has stopped, then rest points
+     *             1: feet step to the rest points (settleLegs), the body goes down to restHeight
+     *             2: all feet there - lower restFootLift more (the belly takes the weight) -> RESTING
+     * STANDING_UP 0: back up by restFootLift (feet on the floor)
+     *             1: raise to standHeight on the rest points (if a leg's reach stops the body: walking
+     *                neutral points from there on)
+     *             2: feet step to the walking neutral points -> STANDING
+     */
+    private void updatePosture() {
+        switch (posture) {
+            case LYING_DOWN:
+                if (postureStep == 0 && !isMovingCommanded() && heightSpeed == 0) {
+                    restNeutral = true;
+                    postureStep = 1;
+                } else if (postureStep == 1 && isAtHeight(restHeight) && areFeetSettled()) {
+                    postureStep = 2;
+                } else if (postureStep == 2 && isAtHeight(restHeight - restFootLift)) {
+                    posture = Posture.RESTING;
+                }
+                break;
+            case STANDING_UP:
+                if (postureStep == 0 && (isAtHeight(restHeight) || pose.z >= restHeight && heightSpeed == 0)) {
+                    postureStep = 1;
+                } else if (postureStep == 1) {
+                    if (heightLimited) {
+                        restNeutral = false;
+                    }
+                    if (isAtHeight(standHeight)) {
+                        restNeutral = false;
+                        postureStep = 2;
+                    }
+                } else if (postureStep == 2 && areFeetSettled()) {
+                    posture = Posture.STANDING;
+                    idleTime = 0;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private boolean isAtHeight(float height) {
+        return Math.abs(pose.z - height) < HEIGHT_TOLERANCE && heightSpeed == 0;
+    }
+
+    /** Every foot on the ground at its neutral point */
+    private boolean areFeetSettled() {
+        for (int i = 0; i < legCount; i++) {
+            if (phase[i] != Phase.STANCE || neutralOffset(i) > settleTolerance) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean isMovingCommanded() {
@@ -259,6 +468,7 @@ public class GaitPlanner {
         candidate.set(pose);
         candidate.z = Math.max(MIN_BODY_HEIGHT, pose.z + dz);
         if (!isFeasible(candidate)) {
+            heightLimited = true;
             for (int i = 0; i < SEARCH_ITERATIONS; i++) {
                 float mid = (lo + hi) / 2;
                 candidate.set(pose);
@@ -623,7 +833,7 @@ public class GaitPlanner {
         }
         while (stanceCount > 3) {
             int best = -1;
-            float bestOffset = settleTolerance;
+            float bestOffset = heightSpeed != 0 ? movingSettleTolerance : settleTolerance;
             for (int i = 0; i < legCount; i++) {
                 if (!considered[i]) {
                     float offset = neutralOffset(i);
@@ -839,11 +1049,14 @@ public class GaitPlanner {
      * Neutral foot point of leg i on the ground (body frame), cached per body height
      */
     private void neutralPoint(int i, float[] out) {
-        if (Math.abs(neutralHeight - pose.z) > 0.5f || Float.isNaN(neutralHeight)) {
+        // rest points are computed for restHeight - they don't change with the body height
+        if ((!restNeutral && Math.abs(neutralHeight - pose.z) > 0.5f) || Float.isNaN(neutralHeight)
+                || neutralRest != restNeutral) {
             for (int k = 0; k < legCount; k++) {
                 computeNeutralPoint(k, neutral[k]);
             }
             neutralHeight = pose.z;
+            neutralRest = restNeutral;
         }
         out[0] = neutral[i][0];
         out[1] = neutral[i][1];
@@ -851,13 +1064,15 @@ public class GaitPlanner {
     }
 
     /**
-     * Middle of the reachable distance along the coxa center direction, on the ground (body frame)
+     * Middle of the reachable distance along the coxa center direction (rest: straight out sideways, along
+     * the leg frame X), on the ground (body frame)
      */
     private void computeNeutralPoint(int i, float[] out) {
         LegMount mount = legs[i];
-        float z = -pose.z;
-        float cos = (float) Math.cos(mount.coxaCenter);
-        float sin = (float) Math.sin(mount.coxaCenter);
+        float z = restNeutral ? -restHeight : -pose.z;
+        float heading = restNeutral ? 0 : mount.coxaCenter;
+        float cos = (float) Math.cos(heading);
+        float sin = (float) Math.sin(heading);
         // First and last reachable distance on a 0.5 mm grid, scanned from both ends (multiples of 0.5
         // are exact floats - same values as one scan over the whole grid, fewer IK calls)
         int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
@@ -1060,6 +1275,20 @@ public class GaitPlanner {
 
     public float getMinStabilityMargin() {
         return minStabilityMargin;
+    }
+
+    public GaitPlanner setMaxAcceleration(float maxAcceleration) {
+        this.maxAcceleration = maxAcceleration;
+        return this;
+    }
+
+    public GaitPlanner setRestHeight(float restHeight) {
+        this.restHeight = restHeight;
+        return this;
+    }
+
+    public float getRestHeight() {
+        return restHeight;
     }
 
     public GaitPlanner setSwingDuration(float swingDuration) {

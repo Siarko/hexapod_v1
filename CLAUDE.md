@@ -24,7 +24,7 @@ cd sim && mvn test                     # 73 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 65 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 65 tests; sim 78)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -82,6 +82,8 @@ Next (agreed order):
    NVS: calibration save said SAVED but the entry was erased later - NVS nearly full of Wi-Fi entries;
    fixed with WiFi.persistent(false) + read-back check (docs/firmware.md). Values are in hardware.h.
 5. ~~Return to the neutral pose when idle~~ - `settleLegs` (Java + C++, trace regenerated).
+   ~~Smooth acceleration, rest pose / stand up / lie down~~ (web STAND UP / LIE DOWN). Walk mode starts
+   lying down. `BODY_REST_HEIGHT` (20 mm) still to be measured on the robot.
 6. Later: IMU (tilt/COM correction), Steam Deck app shows robot state + sends control only,
    gait tuning ("movements look unusual but sensible" - user).
 

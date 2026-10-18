@@ -35,6 +35,16 @@ public class FreeGait implements IGait {
         planner.reset(BODY_HEIGHT);
     }
 
+    /** Lie down on the floor / stand up again (key R in the simulator, the ON/OFF button on the robot) */
+    public void toggleRest() {
+        GaitPlanner.Posture posture = planner.getPosture();
+        if (posture == GaitPlanner.Posture.STANDING || posture == GaitPlanner.Posture.STANDING_UP) {
+            planner.lieDown();
+        } else {
+            planner.standUp(BODY_HEIGHT);
+        }
+    }
+
     @Override
     public GaitController.GAIT_ID getId() {
         return GaitController.GAIT_ID.FREE;
