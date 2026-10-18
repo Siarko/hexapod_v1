@@ -180,14 +180,16 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
 - **On-board joystick (JS1, ALPS SKQUCAA010)**: COM to +3V3, A/B/C/D/Center straight to IO39, IO34, IO36,
   IO35, IO32 - **no pull-down resistors** (confirmed): UP 36, LEFT 39, RIGHT 35, PRESS 34 float when not
   pressed (GPIO 34-39 have no internal pulls); DOWN 32 has a working internal pull-down.
-- USB: CP2102N, auto-reset/boot via two BC817 (DTR/RTS). USB VBUS feeds the +6V rail through D2 (SS14,
-  anode at VBUS) - the board runs from USB alone (~4.6 V on +6V); with the battery the diode blocks.
-  +6V feeds the 3.3 V regulator (NCP1117) **and the servos** (through the PDB, user 2026-10-18).
-  **USB without the battery powers the servos through D2 (SS14, 1 A) from the computer's port** - moving
-  servos overload it (likely cause of the USB disconnects seen at boot). Servo work only with the battery
-  on; uploading over USB alone is fine (no servo signal until a menu mode is picked).
-  The battery sense (IO33) measures the battery, not the +6V servo rail after the PDB regulator - a
-  current-limited regulator would sag the servos while the battery looks fine.
+- **Power**: battery 2S -> UBEC 6 V -> PDB (traces only) -> servos, and -> H1 pin 1 -> D5 (SS14) -> board
+  +6V. USB VBUS -> D2 (SS14) -> board +6V. The two diodes OR the supplies: USB powers the board only,
+  **never the servos** (D5 blocks) - on USB alone the servos get nothing (seen by the user). +6V feeds the
+  3.3 V regulator (NCP1117). CP2102N with auto-reset/boot via two BC817 (DTR/RTS).
+- **H1** (Molex 22-28-4063, to the PDB): 1 +6V in, 2 ESP_PWM_0, 3 ESP_PWM_1, 4 PCA_0, 5 GND, 6 VBAT.
+  The PDB has no VBAT trace - the battery sense needs a wire from the battery + (before the UBEC) to H1
+  pin 6, with ~1 k in series at the battery end (pin 6 is next to GND; a chafed thin wire must not short
+  the 2S pack). It draws ~40 uA at 8.4 V, nothing below ~6.8 V.
+- The battery sense measures the battery, not the 6 V servo rail after the UBEC - a current-limited UBEC
+  would sag the servos while the battery looks fine.
 
 ## Known issues / to do
 
