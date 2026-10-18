@@ -167,6 +167,23 @@ the planner's order, `^` = in the air) and `loop <max work ms> over <overruns>` 
 - Start (every time Walk is picked in the menu): legs go one after another (0.3 s apart) to the neutral
   pose for a 30 mm body height, then the planner runs. Raise the body with the right stick.
 
+## Board hardware (from `hardware/Schematic.pdf`, CircuitMaker export)
+- **Battery voltage sense on IO33 (ADC1_CH5)**: `VBAT -> D1 zener MMSZ4692T1G (6.8 V, low current type,
+  specified at 50 uA) -> R61 30.9k -> IO33 -> R62 9.53k -> GND`.
+  `V_adc = (VBAT - Vz) * 9.53 / (30.9 + 9.53) = (VBAT - Vz) * 0.236`. An offset ("expanded scale")
+  voltmeter: the zener removes ~6.8 V, the divider scales the rest - 2S 8.4 V -> ~0.38 V, 7.4 V -> ~0.14 V,
+  below ~7 V it reads ~0 (zener knee; ~40 uA at 8.4 V, softer knee at lower currents).
+  Safe if the zener fails short: the divider alone gives 8.4 * 0.236 = 2.0 V < 3.3 V. Only an open R62
+  would put the battery on the pin, and then through 30.9k (~0.15 mA into the clamp diode).
+  Firmware notes: 0 dB attenuation (range up to ~1 V), the ESP32 ADC is inaccurate below ~100 mV, Vz has
+  +-5 % tolerance -> calibrate against a multimeter (at least two battery voltages). Not used yet.
+- **On-board joystick (JS1, ALPS SKQUCAA010)**: COM to +3V3, A/B/C/D/Center straight to IO39, IO34, IO36,
+  IO35, IO32 - **no pull-down resistors** (confirmed): UP 36, LEFT 39, RIGHT 35, PRESS 34 float when not
+  pressed (GPIO 34-39 have no internal pulls); DOWN 32 has a working internal pull-down.
+- USB: CP2102N, auto-reset/boot via two BC817 (DTR/RTS). USB VBUS feeds the +6V rail through D2 (SS14,
+  anode at VBUS) - the board runs from USB alone (~4.6 V on +6V); with the battery the diode blocks.
+  +6V feeds the 3.3 V regulator (NCP1117).
+
 ## Known issues / to do
 
 - The old `Leg` class / `math/kinematics/IK` (0.1 mm units, `*_LENGTH_DMM` in `hardware.h`) is no longer
