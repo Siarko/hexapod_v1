@@ -20,6 +20,7 @@ class GaitPlannerTest {
     private float[][] lastStanceFoot;
     private float minMargin;
     private int lifts;
+    private int[] legLifts;
     private int movingTicks;
     private int blockedTicks;
 
@@ -30,6 +31,7 @@ class GaitPlannerTest {
         lastStanceFoot = new float[planner.getLegCount()][];
         minMargin = Float.POSITIVE_INFINITY;
         lifts = 0;
+        legLifts = new int[planner.getLegCount()];
         movingTicks = 0;
         blockedTicks = 0;
     }
@@ -59,6 +61,7 @@ class GaitPlannerTest {
             } else {
                 if (before[i] == GaitPlanner.Phase.STANCE) {
                     lifts++;
+                    legLifts[i]++;
                 }
                 lastStanceFoot[i] = null;
             }
@@ -247,11 +250,15 @@ class GaitPlannerTest {
 
         run(3, SPEED, -SPEED * 0.5f, 0, 0.3f);
         int liftsBefore = lifts;
+        int[] legLiftsBefore = legLifts.clone();
         planner.lieDown();
         float down = runUntil(GaitPlanner.Posture.RESTING, 20);
         assertResting();
         System.out.println("lie down from walking: " + down + " s, " + (lifts - liftsBefore) + " steps");
-        assertTrue(lifts - liftsBefore >= 2 * planner.getLegCount(), (lifts - liftsBefore) + " steps");
+        // a foot already at a stage's foothold need not step, but every foot steps out to the rest point
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            assertTrue(legLifts[i] > legLiftsBefore[i], "leg " + i + " never stepped");
+        }
     }
 
     @Test

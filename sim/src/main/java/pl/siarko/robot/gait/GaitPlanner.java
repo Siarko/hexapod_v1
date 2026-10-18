@@ -89,6 +89,8 @@ public class GaitPlanner {
     private static final float BODY_SHIFT_SPEED = 20;
     /** A swing leg held this many ticks by a neighbour in its way picks a new foothold */
     private static final int SWING_HOLD_REPLAN_TICKS = 3;
+    /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
+    private static final float ARC_MIN_TURN = 1e-4f;
 
     // --- tuning ---
     /** How long a leg is in the air, s */
@@ -213,6 +215,8 @@ public class GaitPlanner {
     private final float[] point2 = new float[3];
     private final float[] urgency;
     private final boolean[] considered;
+    /** liftLegs: urgent legs that wait for a neighbour to land - their other neighbours let them go first */
+    private final boolean[] waiting;
     private final SupportPolygon polygon;
     private final LegClearance clearance;
     private final float[][] candidateFoot;
@@ -246,6 +250,7 @@ public class GaitPlanner {
         this.neutral = new float[legCount][3];
         this.urgency = new float[legCount];
         this.considered = new boolean[legCount];
+        this.waiting = new boolean[legCount];
         this.polygon = new SupportPolygon(legCount);
         this.clearance = new LegClearance(kinematics, RobotGeometry.COXA_LENGTH, RobotGeometry.FEMUR_LENGTH);
         this.candidateFoot = new float[legCount][3];
@@ -633,11 +638,22 @@ public class GaitPlanner {
         float sin = (float) Math.sin(pose.yaw);
         float dx = commandVx * scale * dt;
         float dy = commandVy * scale * dt;
+        float turn = commandYawRate * scale * dt;
+        if (Math.abs(turn) > ARC_MIN_TURN) {
+            // constant velocity in the body frame while it turns: an arc (the look-ahead of timeToLimit
+            // goes up to a second - a straight line would miss the end point by centimetres)
+            float sinTurn = (float) Math.sin(turn) / turn;
+            float versTurn = (1 - (float) Math.cos(turn)) / turn;
+            float ax = dx * sinTurn - dy * versTurn;
+            float ay = dx * versTurn + dy * sinTurn;
+            dx = ax;
+            dy = ay;
+        }
         return candidate.set(
                 pose.x + dx * cos - dy * sin,
                 pose.y + dx * sin + dy * cos,
                 pose.z,
-                pose.yaw + commandYawRate * scale * dt);
+                pose.yaw + turn);
     }
 
     /**
@@ -735,7 +751,8 @@ public class GaitPlanner {
      * never end - start a new swing from where the foot is now, to a foothold clear of the neighbours
      */
     private void replanSwing(int i) {
-        if (!chooseFoothold(i, nextSwing)) {
+        // not predicting the neighbours: they are stuck too (the body waits for this leg to land)
+        if (!chooseFoothold(i, nextSwing, false)) {
             return;
         }
         swingStart[i][0] = footBody[i][0];
@@ -850,6 +867,7 @@ public class GaitPlanner {
         int stanceCount = 0;
         for (int i = 0; i < legCount; i++) {
             considered[i] = phase[i] != Phase.STANCE;
+            waiting[i] = false;
             if (phase[i] == Phase.STANCE) {
                 stanceCount++;
                 urgency[i] = timeToLimit(i);
@@ -868,6 +886,13 @@ public class GaitPlanner {
             }
             considered[best] = true;
             if (hasSwingingNeighbour(best)) {
+                waiting[best] = true;
+                continue;
+            }
+            // A less urgent leg must not take the turn of a waiting neighbour: when the step is shorter
+            // than liftAheadTime (fast walking) a leg is due again as soon as it lands, and lifting it
+            // again would keep its neighbour waiting forever (seen: one tripod stepping on the spot)
+            if (hasWaitingNeighbour(best)) {
                 continue;
             }
             if (!isStableWithout(best)) {
@@ -936,6 +961,10 @@ public class GaitPlanner {
      */
     private boolean hasSwingingNeighbour(int i) {
         return phase[(i + 1) % legCount] == Phase.SWING || phase[(i + legCount - 1) % legCount] == Phase.SWING;
+    }
+
+    private boolean hasWaitingNeighbour(int i) {
+        return waiting[(i + 1) % legCount] || waiting[(i + legCount - 1) % legCount];
     }
 
     private boolean lift(int i) {
@@ -1015,6 +1044,11 @@ public class GaitPlanner {
      * during stance, most of the way to the edge of reach - so the next stance is as long as possible.
      */
     private boolean chooseFoothold(int i, float[] out) {
+        return chooseFoothold(i, out, true);
+    }
+
+    /** @param predict also keep clear of where the neighbours will be when the foot lands */
+    private boolean chooseFoothold(int i, float[] out, boolean predict) {
         neutralPoint(i, point2);
         float ux = footVelocityX(point2[0], point2[1]);
         float uy = footVelocityY(point2[0], point2[1]);
@@ -1033,7 +1067,7 @@ public class GaitPlanner {
             out[0] = point2[0] + dx * reach * Math.max(0, fraction);
             out[1] = point2[1] + dy * reach * Math.max(0, fraction);
             out[2] = point2[2];
-            if (isFootholdClear(i, out)) {
+            if (isFootholdClear(i, out, predict)) {
                 return true;
             }
         }
@@ -1045,6 +1079,10 @@ public class GaitPlanner {
      * middle of the swing must be clear of the neighbours now
      */
     private boolean isFootholdClear(int i, float[] target) {
+        return isFootholdClear(i, target, true);
+    }
+
+    private boolean isFootholdClear(int i, float[] target, boolean predict) {
         if (!isFootAllowed(i, target[0], target[1], target[2])) {
             return false;
         }
@@ -1064,6 +1102,9 @@ public class GaitPlanner {
             int j = (i + k + legCount) % legCount;
             if (!isClearOf(i, mx, my, mz, j, footBody[j])) {
                 return false;
+            }
+            if (!predict) {
+                continue;
             }
             float[] f = footBody[j];
             point[0] = f[0] + footVelocityX(f[0], f[1]) * swingDuration;

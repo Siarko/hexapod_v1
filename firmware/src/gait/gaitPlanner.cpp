@@ -37,6 +37,8 @@ namespace Gait {
     static const float BODY_SHIFT_SPEED = 20;
     /** A swing leg held this many ticks by a neighbour in its way picks a new foothold */
     static const int SWING_HOLD_REPLAN_TICKS = 3;
+    /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
+    static const float ARC_MIN_TURN = 1e-4f;
 
     static void copy3(const float* from, float* to){
         to[0] = from[0];
@@ -423,11 +425,21 @@ namespace Gait {
         pose.toWorldTrig(c, s);
         float dx = commandVx * scale * dt;
         float dy = commandVy * scale * dt;
+        float turn = commandYawRate * scale * dt;
+        if(fabsf(turn) > ARC_MIN_TURN){
+            // constant velocity in the body frame while it turns: an arc
+            float sinTurn = (float)GaitMath::sin(turn) / turn;
+            float versTurn = (1 - (float)GaitMath::cos(turn)) / turn;
+            float ax = dx * sinTurn - dy * versTurn;
+            float ay = dx * versTurn + dy * sinTurn;
+            dx = ax;
+            dy = ay;
+        }
         return candidate.set(
             pose.x + dx * c - dy * s,
             pose.y + dx * s + dy * c,
             pose.z,
-            pose.yaw + commandYawRate * scale * dt);
+            pose.yaw + turn);
     }
 
     /**
@@ -520,7 +532,8 @@ namespace Gait {
      * never end - start a new swing from where the foot is now, to a foothold clear of the neighbours
      */
     void GaitPlanner::replanSwing(int i){
-        if(!chooseFoothold(i, nextSwing)){
+        // not predicting the neighbours: they are stuck too (the body waits for this leg to land)
+        if(!chooseFoothold(i, nextSwing, false)){
             return;
         }
         copy3(footBody[i], swingStart[i]);
@@ -625,6 +638,7 @@ namespace Gait {
         int stanceCount = 0;
         for(int i = 0; i < legCount; i++){
             considered[i] = phase[i] != STANCE;
+            waiting[i] = false;
             if(phase[i] == STANCE){
                 stanceCount++;
                 urgency[i] = timeToLimit(i);
@@ -643,6 +657,12 @@ namespace Gait {
             }
             considered[best] = true;
             if(hasSwingingNeighbour(best)){
+                waiting[best] = true;
+                continue;
+            }
+            // a less urgent leg must not take the turn of a waiting neighbour (fast walking: a leg is due
+            // again as soon as it lands - lifting it again would keep the neighbour waiting forever)
+            if(hasWaitingNeighbour(best)){
                 continue;
             }
             if(!isStableWithout(best)){
@@ -658,6 +678,10 @@ namespace Gait {
         if(blockedByStability >= 0 && phase[blockedByStability] == STANCE){
             shiftBodyTowardsSupportWithout(blockedByStability, dt);
         }
+    }
+
+    bool GaitPlanner::hasWaitingNeighbour(int i) const {
+        return waiting[(i + 1) % legCount] || waiting[(i + legCount - 1) % legCount];
     }
 
     /** Move the body towards the centre of the feet that would remain on the ground, so `lifted` can be lifted */
@@ -779,7 +803,7 @@ namespace Gait {
      * New foothold (body frame): from the neutral point, against the direction the foot will travel
      * during stance, most of the way to the edge of reach - so the next stance is as long as possible.
      */
-    bool GaitPlanner::chooseFoothold(int i, float* out){
+    bool GaitPlanner::chooseFoothold(int i, float* out, bool predict){
         neutralPoint(i, point2);
         float ux = footVelocityX(point2[0], point2[1]);
         float uy = footVelocityY(point2[0], point2[1]);
@@ -796,7 +820,7 @@ namespace Gait {
             out[0] = point2[0] + dx * reach * GaitMath::maxf(0, fraction);
             out[1] = point2[1] + dy * reach * GaitMath::maxf(0, fraction);
             out[2] = point2[2];
-            if(isFootholdClear(i, out)){
+            if(isFootholdClear(i, out, predict)){
                 return true;
             }
         }
@@ -807,7 +831,7 @@ namespace Gait {
      * Foothold must be allowed now, clear of where the neighbours will be when it lands, and the
      * middle of the swing must be clear of the neighbours now
      */
-    bool GaitPlanner::isFootholdClear(int i, const float* target){
+    bool GaitPlanner::isFootholdClear(int i, const float* target, bool predict){
         if(!isFootAllowed(i, target[0], target[1], target[2])){
             return false;
         }
@@ -827,6 +851,9 @@ namespace Gait {
             int j = (i + k + legCount) % legCount;
             if(!isClearOf(i, mx, my, mz, j, footBody[j])){
                 return false;
+            }
+            if(!predict){
+                continue;
             }
             const float* f = footBody[j];
             point[0] = f[0] + footVelocityX(f[0], f[1]) * swingDuration;

@@ -186,6 +186,8 @@ namespace Gait {
         float point2[3];
         float urgency[MAX_LEGS];
         bool considered[MAX_LEGS];
+        /** liftLegs: urgent legs waiting for a neighbour to land - their other neighbours let them go first */
+        bool waiting[MAX_LEGS];
         SupportPolygon polygon;
         LegClearance clearance;
         float candidateFoot[MAX_LEGS][3];
@@ -231,12 +233,14 @@ namespace Gait {
         void liftLegs(float dt);
         void shiftBodyTowardsSupportWithout(int lifted, float dt);
         bool hasSwingingNeighbour(int i) const;
+        bool hasWaitingNeighbour(int i) const;
         bool lift(int i);
         void startSwing(int i, float duration, float height);
         void settleLegs();
         float neutralOffset(int i);
-        bool chooseFoothold(int i, float* out);
-        bool isFootholdClear(int i, const float* target);
+        /** @param predict also keep clear of where the neighbours will be when the foot lands */
+        bool chooseFoothold(int i, float* out, bool predict = true);
+        bool isFootholdClear(int i, const float* target, bool predict = true);
         float timeToLimit(int i);
         bool isLegFeasibleAt(int i, const BodyPose& at);
         void footAt(int i, const BodyPose& at, float* out);
