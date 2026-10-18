@@ -22,6 +22,10 @@
 #include "hardware/imu/imu.h"
 #include "web/websocket.h"
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
+#ifdef SERVO_TEST_MODE
+#include "diagnostics/servoTest.h"
+ServoTestMode servoTest;
+#endif
 
 #define RXD2 16
 #define TXD2 17
@@ -149,7 +153,10 @@ void setup() {
   Servo::setInternalPWMFreq(SERVO_FREQ);
   Servo::addInternalPwm(16, 25);
   Servo::addInternalPwm(17, 26);
-  
+
+#ifdef SERVO_TEST_MODE
+  servoTest.begin();
+#endif
 
   Serial.println("==== MAIN SETUP COMPLETE ====");
 
@@ -176,6 +183,12 @@ void updateControls(AbstractDataPacket* p){
 }
 
 void loop() {
+
+#ifdef SERVO_TEST_MODE
+  // test mode drives the servos itself - never send the leg poses below
+  servoTest.update(display);
+  return;
+#endif
 
   //delay(20);
 
