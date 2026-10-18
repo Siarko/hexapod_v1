@@ -121,6 +121,18 @@ public class GaitPlanner {
      */
     private float legClearance = 25f;
     /**
+     * Feet stay at least this far from the coxa axis (top view), mm. High up the servos could put a foot
+     * under the coxa, even behind it: the coxa angle swings wildly near its axis, the knee then points at a
+     * neighbour, and a second, inner part of the reach appears around 60-70 mm body height that made the
+     * neutral points jump. Coxa + 20 mm: the tibia can still lean inwards (standing on the tips).
+     */
+    private float minFootRadius = RobotGeometry.COXA_LENGTH + 20;
+    /**
+     * Highest body height when walking, mm. Above it the reach left for stepping is a few centimetres
+     * (the legs are almost straight) and the planner stalls when walking fast or turning.
+     */
+    private float maxBodyHeight = 110f;
+    /**
      * With no motion commanded for this long the feet step back to their neutral points, s - long enough
      * that a short pause between joystick moves does not start it
      */
@@ -293,7 +305,7 @@ public class GaitPlanner {
 
     /** Get up from RESTING (or stop lying down) to the given body height, mm */
     public void standUp(float bodyHeight) {
-        standHeight = bodyHeight;
+        standHeight = Math.min(bodyHeight, maxBodyHeight);
         if (posture == Posture.RESTING || posture == Posture.LYING_DOWN) {
             posture = Posture.STANDING_UP;
             setStep(0);
@@ -608,6 +620,9 @@ public class GaitPlanner {
     }
 
     private void moveHeight(float dz) {
+        if (dz > 0 && pose.z + dz > maxBodyHeight) {
+            dz = Math.max(0, maxBodyHeight - pose.z);
+        }
         currentStabilityMargin(); // builds the support polygon used by isFeasible
         float lo = 0, hi = 1;
         candidate.set(pose);
@@ -669,7 +684,7 @@ public class GaitPlanner {
                 candidateFoot[i][2] = footBody[i][2];
                 // The landing point is on the floor - a height change moves it in the body frame
                 Frames.bodyToLeg(legs[i], swingTarget[i][0], swingTarget[i][1], -candidatePose.z, point);
-                if (!kinematics.isReachable(legs[i], point[0], point[1], point[2], angles, SERVO_MARGIN)) {
+                if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                     return false;
                 }
                 continue;
@@ -677,7 +692,7 @@ public class GaitPlanner {
             float[] foot = footWorld[i];
             Frames.worldToBody(candidatePose, foot[0], foot[1], foot[2], candidateFoot[i]);
             Frames.bodyToLeg(legs[i], candidateFoot[i][0], candidateFoot[i][1], candidateFoot[i][2], point);
-            if (!kinematics.isReachable(legs[i], point[0], point[1], point[2], angles, SERVO_MARGIN)) {
+            if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                 return false;
             }
         }
@@ -805,11 +820,11 @@ public class GaitPlanner {
         float base = startZ + (ground - startZ) * s;
 
         float lift = swingLift[i] * 4 * t * (1 - t);
-        if (lift > 0 && !kinematics.isReachable(mount, x, y, base + lift, angles, SERVO_MARGIN)) {
+        if (lift > 0 && !isReachableInLeg(i, x, y, base + lift)) {
             float lo = 0, hi = lift;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                if (kinematics.isReachable(mount, x, y, base + mid, angles, SERVO_MARGIN)) {
+                if (isReachableInLeg(i, x, y, base + mid)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -817,7 +832,7 @@ public class GaitPlanner {
             }
             lift = lo;
         }
-        if (!kinematics.isReachable(mount, x, y, base + lift, angles, SERVO_MARGIN)) {
+        if (!isReachableInLeg(i, x, y, base + lift)) {
             // Close to the body the reachable area is curved and even the arc can leave it.
             // Servo limits are a box in joint space, so interpolating joint angles always stays
             // within them - follow that path, as close to the desired point as reachable.
@@ -828,10 +843,9 @@ public class GaitPlanner {
             float lo = 0, hi = 1;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                if (kinematics.isReachable(mount,
-                        point[0] + (desired[0] - point[0]) * mid,
+                if (isReachableInLeg(i, point[0] + (desired[0] - point[0]) * mid,
                         point[1] + (desired[1] - point[1]) * mid,
-                        point[2] + (desired[2] - point[2]) * mid, angles, SERVO_MARGIN)) {
+                        point[2] + (desired[2] - point[2]) * mid)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -1165,7 +1179,7 @@ public class GaitPlanner {
             return false;
         }
         Frames.bodyToLeg(legs[i], footI[0], footI[1], footI[2], point);
-        if (!kinematics.isReachable(legs[i], point[0], point[1], point[2], angles, SERVO_MARGIN)) {
+        if (!isReachableInLeg(i, point[0], point[1], point[2])) {
             return false;
         }
         for (int k = -1; k <= 1; k += 2) {
@@ -1223,7 +1237,13 @@ public class GaitPlanner {
 
     private boolean isReachableInBody(int i, float x, float y, float z) {
         Frames.bodyToLeg(legs[i], x, y, z, point);
-        return kinematics.isReachable(legs[i], point[0], point[1], point[2], angles, SERVO_MARGIN);
+        return isReachableInLeg(i, point[0], point[1], point[2]);
+    }
+
+    /** Foot (leg frame) within the servo limits and at least minFootRadius from the coxa axis */
+    private boolean isReachableInLeg(int i, float x, float y, float z) {
+        return x * x + y * y >= minFootRadius * minFootRadius
+                && kinematics.isReachable(legs[i], x, y, z, angles, SERVO_MARGIN);
     }
 
     /**
@@ -1295,23 +1315,23 @@ public class GaitPlanner {
     /**
      * First and last reachable distance along (cos, sin) in leg i's frame at that body height, on a 0.5 mm
      * grid scanned from both ends (multiples of 0.5 are exact floats - same values as one scan over the
-     * whole grid, fewer IK calls), written to out[0..1]. False if nothing is reachable.
+     * whole grid, fewer IK calls), written to out[0..1]. False if nothing is reachable. The reach along a
+     * ray is one interval - minFootRadius cuts off the inner part that appears high up.
      */
     private boolean reachRange(int i, float bodyHeight, float cos, float sin, float[] out) {
-        LegMount mount = legs[i];
         float z = -bodyHeight;
         int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
         float first = -1, last = -1;
         for (int k = 0; k < samples; k++) {
             float d = k * 0.5f;
-            if (kinematics.isReachable(mount, d * cos, d * sin, z, angles, SERVO_MARGIN)) {
+            if (isReachableInLeg(i, d * cos, d * sin, z)) {
                 first = d;
                 break;
             }
         }
         for (int k = samples - 1; k >= 0 && first >= 0; k--) {
             float d = k * 0.5f;
-            if (kinematics.isReachable(mount, d * cos, d * sin, z, angles, SERVO_MARGIN)) {
+            if (isReachableInLeg(i, d * cos, d * sin, z)) {
                 last = d;
                 break;
             }
@@ -1455,7 +1475,7 @@ public class GaitPlanner {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] != Phase.STANCE) {
                 Frames.bodyToLeg(legs[i], swingTarget[i][0], swingTarget[i][1], -next.z, point);
-                if (!kinematics.isReachable(legs[i], point[0], point[1], point[2], angles, SERVO_MARGIN)) {
+                if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                     return "landing point of leg " + i + " out of reach";
                 }
                 candidateFoot[i][0] = footBody[i][0];
@@ -1465,7 +1485,7 @@ public class GaitPlanner {
             }
             Frames.worldToBody(next, footWorld[i][0], footWorld[i][1], footWorld[i][2], candidateFoot[i]);
             Frames.bodyToLeg(legs[i], candidateFoot[i][0], candidateFoot[i][1], candidateFoot[i][2], point);
-            if (!kinematics.isReachable(legs[i], point[0], point[1], point[2], angles, SERVO_MARGIN)) {
+            if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                 return "leg " + i + " out of reach (" + angles + ")";
             }
         }
@@ -1512,6 +1532,20 @@ public class GaitPlanner {
 
     public float getRestHeight() {
         return restHeight;
+    }
+
+    public GaitPlanner setMaxBodyHeight(float maxBodyHeight) {
+        this.maxBodyHeight = maxBodyHeight;
+        return this;
+    }
+
+    public float getMaxBodyHeight() {
+        return maxBodyHeight;
+    }
+
+    public GaitPlanner setMinFootRadius(float minFootRadius) {
+        this.minFootRadius = minFootRadius;
+        return this;
     }
 
     public GaitPlanner setSwingDuration(float swingDuration) {

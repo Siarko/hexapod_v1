@@ -13,6 +13,8 @@ class GaitPlannerTest {
     private static final float HEIGHT = 50;
     private static final float DT = 0.02f;
     private static final float SPEED = 40;
+    /** GaitPlanner.minFootRadius */
+    private static final float MIN_FOOT_RADIUS = RobotGeometry.COXA_LENGTH + 20;
     private static final float LEG_WIDTH = 20;
 
     private GaitPlanner planner;
@@ -50,6 +52,9 @@ class GaitPlannerTest {
             float[] f = planner.getFootInLegFrame(i);
             assertTrue(LegKinematics.DEFAULT.isReachable(RobotGeometry.LEGS[i], f[0], f[1], f[2], angles),
                     "leg " + i + " (" + planner.getPhase(i) + ") unreachable at " + f[0] + "," + f[1] + "," + f[2]);
+            // never under the coxa (high up the servos would allow it)
+            assertTrue(f[0] * f[0] + f[1] * f[1] >= MIN_FOOT_RADIUS * MIN_FOOT_RADIUS - 1e-3f,
+                    "leg " + i + " foot " + Math.hypot(f[0], f[1]) + " mm from the coxa axis");
             if (planner.getPhase(i) == GaitPlanner.Phase.STANCE) {
                 stance++;
                 float[] w = planner.getFootWorld(i);
@@ -377,9 +382,19 @@ class GaitPlannerTest {
         // far beyond what the legs can do - stops at the limit instead of breaking it
         run(20, 0, 0, 20, 0);
         float top = planner.getPose().z;
-        assertTrue(top > HEIGHT + 20 && top < RobotGeometry.FEMUR_LENGTH + RobotGeometry.TIBIA_LENGTH, "height " + top);
+        assertTrue(top > HEIGHT + 20 && top <= planner.getMaxBodyHeight(), "height " + top);
         run(20, 0, 0, -20, 0);
         assertTrue(planner.getPose().z < HEIGHT, "height " + planner.getPose().z);
+    }
+
+    @Test
+    void walksAtTheMaximumHeight() {
+        run(30, 0, 0, 20, 0);
+        assertEquals(planner.getMaxBodyHeight(), planner.getPose().z, 1e-3f);
+        run(5, SPEED, 0, 0, 0);
+        assertTrue(planner.getPose().x > 0.6f * SPEED * 5, "walked only " + planner.getPose().x + " mm");
+        run(5, 0, SPEED, 0, 0.3f);
+        assertTrue(blockedTicks < 25, "blocked for " + blockedTicks + " ticks");
     }
 
     @Test

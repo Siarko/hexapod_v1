@@ -109,7 +109,7 @@ namespace Gait {
     }
 
     void GaitPlanner::standUp(float bodyHeight){
-        standHeight = bodyHeight;
+        standHeight = GaitMath::minf(bodyHeight, maxBodyHeight);
         if(posture == RESTING || posture == LYING_DOWN){
             posture = STANDING_UP;
             setStep(0);
@@ -397,6 +397,9 @@ namespace Gait {
     }
 
     void GaitPlanner::moveHeight(float dz){
+        if(dz > 0 && pose.z + dz > maxBodyHeight){
+            dz = GaitMath::maxf(0, maxBodyHeight - pose.z);
+        }
         currentStabilityMargin();   // builds the support polygon used by isFeasible
         float lo = 0, hi = 1;
         candidate = pose;
@@ -971,8 +974,10 @@ namespace Gait {
         return isReachableInLeg(i, point[0], point[1], point[2]);
     }
 
+    /** Foot (leg frame) within the servo limits and at least minFootRadius from the coxa axis */
     bool GaitPlanner::isReachableInLeg(int i, float x, float y, float z){
-        return kinematics.isReachable(limits[i], x, y, z, angles, SERVO_MARGIN);
+        return x * x + y * y >= minFootRadius * minFootRadius
+            && kinematics.isReachable(limits[i], x, y, z, angles, SERVO_MARGIN);
     }
 
     /** Neutral foot point of leg i on the ground (body frame), cached per body height */

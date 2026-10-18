@@ -92,6 +92,9 @@ namespace Gait {
         GaitPlanner& setLiftAheadTime(float value){ liftAheadTime = value; return *this; }
         GaitPlanner& setFootholdFraction(float value){ footholdFraction = value; return *this; }
         GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }
+        GaitPlanner& setMinFootRadius(float value){ minFootRadius = value; return *this; }
+        GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
+        float getMaxBodyHeight() const { return maxBodyHeight; }
         GaitPlanner& setMaxAcceleration(float value){ maxAcceleration = value; return *this; }
         /** Body (coxa plane) height when lying on the belly, mm */
         GaitPlanner& setRestHeight(float value){ restHeight = value; return *this; }
@@ -107,6 +110,10 @@ namespace Gait {
         float maxStepOffset = 35.0f;
         float comfortRadius = 60.0f;
         float legClearance = 25.0f;
+        /** Feet stay this far from the coxa axis (high up the servos could put them under it), mm */
+        float minFootRadius = RobotGeometry::COXA_LENGTH + 20;
+        /** Highest body height when walking, mm - above it there is almost no reach left for stepping */
+        float maxBodyHeight = 110.0f;
         /** Idle this long -> feet step back to their neutral points, s */
         float settleDelay = 1.0f;
         /** Closer than this a settling step would be a barely visible shuffle, mm */

@@ -37,7 +37,8 @@ to put it down.
 5. **Output**: foot positions in each leg's frame (`getFootInLegFrame`) -> IK.
 
 ### Feasibility (`isFeasible`) - checked for every candidate body pose
-- every stance foot reachable (IK + servo limits, planned **1 deg inside** the hard limits),
+- every stance foot reachable (IK + servo limits, planned **1 deg inside** the hard limits, and at least
+  `minFootRadius` from the coxa axis - see "Body height" below),
 - landing point of every swing leg still reachable (height changes move it in the body frame),
 - neighbouring legs keep `legClearance` (25 mm) - or at least don't get closer if already closer,
 - stability margin does not drop below `minStabilityMargin / 2` - or at least doesn't get worse.
@@ -45,11 +46,15 @@ to put it down.
 ### Lift-off conditions
 - urgency (`timeToLimit`) below `liftAheadTime`,
 - at least 3 other feet stay on the ground, no neighbour (i-1, i+1) in the air,
+- no neighbour is waiting for its turn: legs are tried most urgent first, and one that can't go because
+  a neighbour is in the air reserves its turn - its other neighbour (less urgent) stays down. Without it,
+  when a whole step takes less than `liftAheadTime` (>= ~120 mm/s), a leg was due again right after
+  landing and one tripod stepped on the spot while the other waited forever.
 - remaining support polygon keeps the centre of mass `minStabilityMargin` inside - now and where the
   body will be when the leg lands,
 - a clear foothold exists.
 
-**Urgency** is computed by simulating the body ahead in 0.1 s steps (`URGENCY_STEP`) up to 1.5 s, then
+**Urgency** is computed by simulating the body ahead (along an arc when turning) in 0.1 s steps (`URGENCY_STEP`) up to 1.5 s, then
 refining with bisection. A leg is "out of room" when it is out of reach, closer than `legClearance` to a
 neighbour (neighbours move too - differently when rotating), or further than `comfortRadius` from its
 neutral point.
@@ -69,7 +74,19 @@ interpolation between two valid poses is always valid), as close to the desired 
 lift is reduced where the servos don't allow it.
 
 If a neighbour moves into the path (command changed mid-swing) the swing waits; after 3 ticks it replans
-from the current position.
+from the current position - without predicting the neighbours' motion (they are stuck too: the body waits
+for this leg; with the prediction every foothold failed and the two legs waited for each other forever).
+
+### Body height
+`maxBodyHeight` (110 mm) caps the height when walking (`vz`) and `standUp`. The robot could go up to
+~130 mm (legs almost straight down), but above ~110 there are only 2-4 cm of reach left for stepping and
+the planner stalls (sweep: 4 stuck cases at 105 mm, 8 at 110, 20 at 115, 44 at 120 - out of 160).
+
+`minFootRadius` (coxa + 20 = 47 mm from the coxa axis, top view): above ~65 mm the servos can put a foot
+under the coxa, even behind its axis. There the coxa angle swings wildly for a small foot move, the knee
+of a tucked leg points at a neighbour (stalls at 70-100 mm), and the reach along a ray split into two
+parts around 60-70 mm (an inner island near the axis), so the neutral points (middle of the reach) jumped
+by ~20 mm with the height. 47 mm still lets the tibia lean inwards - walking on the tips stays.
 
 ### Body shift
 If the most urgent leg can only be lifted after the centre of mass moves, the body shifts towards the
@@ -126,6 +143,8 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `comfortRadius` | 60 mm | |
 | `minStabilityMargin` | 10 mm | body never goes below half of it |
 | `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
+| `minFootRadius` | 47 mm | coxa + 20 mm; feet never under the coxa |
+| `maxBodyHeight` | 110 mm | walking / standing up; physically ~130 |
 | `settleDelay` | 1 s | idle time before the feet return to the neutral points |
 | `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling steps |
 | `settleTolerance` | 6 mm | 8 mm while the body goes up or down; smaller steps are not worth it |
@@ -157,6 +176,9 @@ CoM inside the support polygon, no leg collision).
 | Urgency missed short excursions out of reach at low heights (bisection assumes monotonic) | march in 0.1 s steps, then bisect |
 | Swing stuck forever behind a stance neighbour | replan after 3 held ticks |
 | Dead-end poses: feet spread to max reach at low heights, a leg can neither stay nor lift | step cap 35 mm + comfort radius 60 mm + body shift |
+| Fast walking: one tripod re-stepping on the spot, the other never lifted | waiting legs reserve their turn |
+| Swing held in the air by a stuck neighbour, both waiting forever | replan without neighbour prediction |
+| High up: feet tucked under the coxa, knee towards a neighbour; neutral points jumping at 60-70 mm | `minFootRadius`, `maxBodyHeight` |
 
 Stress test after all fixes: 0 failures, blocked 1.1 % of driving time (was 9.5 %), 99 % of commanded
 speed, min stability margin 10.1 mm, min neighbour distance 24.3 mm.
@@ -168,30 +190,28 @@ speed, min stability margin 10.1 mm, min neighbour distance 24.3 mm.
 Cost: ~34 us per tick on a desktop JIT; rough estimate 2-3 ms on the ESP32 (budget 20 ms at 50 Hz).
 
 ## Known limitations
-- Robot stops in whatever pose it is in; no return to a neutral stance when idle.
 - CoM = geometric body centre; leg masses ignored. IMU will replace this (project CoM along gravity,
   level the body).
 - Leg collision check is top view only (conservative: a leg passing above another counts as a collision).
 - Old gaits (`TripodGait`, `QuadGait`, `MovementService`) are unfinished leftovers.
 
-## Known limit: stalls when walking fast and turning (2026-10-18)
-Measured with the C++ port and the robot's calibration (`limitsFromCalibration`): constant command for
-10 s after 2 s settling, 16 directions x heights 20..90 mm x both turn directions = 256 cases; "stuck" =
-body blocked (speed scale < 0.05) for over 1 s.
+## Stalls when walking fast and turning
+Sweep: `firmware/tools/gait_sweep.cpp` (how to build in the file, ~30 s). C++ port with the robot's
+calibration, constant command for 10 s after 2 s warm-up, 16 directions x heights 20..110 mm (10 mm
+steps) x both turn directions = 320 cases per cell; "stuck" = body blocked (speed scale < 0.05) for over
+1 s. Second number: mean speed scale (1 = the commanded speed).
 
 | speed | no turn | 0.15 rad/s | 0.3 rad/s | 0.6 rad/s |
 |---|---|---|---|---|
-| 40 mm/s | 0 | 0 | 0 | 0 |
-| 60 mm/s | 0 | 0 | 6 | 15 |
-| 80 mm/s | 0 | 2 | 30 | 33 |
-| 120 mm/s | 0 | 0 | 51 | 51 |
-| 160 mm/s | 4 | 8 | 8 | 72 |
+| 40 mm/s | 0 1.00 | 0 1.00 | 0 1.00 | 0 1.00 |
+| 60 mm/s | 0 0.99 | 0 0.99 | 0 1.00 | 0 0.99 |
+| 80 mm/s | 0 0.98 | 0 0.97 | 0 0.98 | 2 0.97 |
+| 120 mm/s | 0 0.91 | 0 0.90 | 0 0.96 | 4 0.93 |
+| 160 mm/s | 0 0.81 | 0 0.83 | 0 0.83 | 8 0.86 |
 
-Straight walking keeps up to ~160 mm/s at 50-70 mm body height (theory: stroke ~95 mm per 0.3 s stance =
-~300 mm/s), at 30 mm it saturates at ~120. Above ~200 mm/s every case stalls.
-The stall is a livelock, not a fall (stability margin stays large): one mechanism found - a leg lands too
-close to a neighbour stuck at the edge of reach, is due again at once (urgency 0 beats the neighbour's
-0.02 s) and is lifted again in the same tick; the neighbour always has a leg in the air beside it and is
-never lifted. Letting a leg yield to a neighbour that has waited longer only helped a little (80 mm/s:
-33 -> 22 stuck) and added a case at 40 mm/s - there are other mechanisms. Releasing the stick ends it.
-To do: fix in the planner (Java and C++ together), with this sweep as the test.
+(2026-10-19; before the fixes, heights 20..90 only: 461 stuck, e.g. 80 mm/s at 0.6 rad/s: 30, 160 mm/s
+straight: 18.) Simulator limits: 16 stuck. The rest (14) all turn at 0.6 rad/s; there legs drift far
+past `comfortRadius` (up to 140 mm from the neutral point) while they can't lift and then find no clear
+foothold. Tried without effect: a hard cap on the stance offset from the neutral point in
+`isFeasible`. Straight walking is limited by the stroke (~95 mm: `maxStepOffset` + `comfortRadius`) -
+81 % of 160 mm/s. Releasing the stick ends a stall.

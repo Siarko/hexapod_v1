@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 73 tests incl. randomized gait stress test
+cd sim && mvn test                     # 81 tests incl. randomized gait stress test
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 66 tests; sim 80)
+cd firmware && pio test -e native               # host unit tests (no board, 66 tests; sim 81)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -64,8 +64,9 @@ Done (details in `docs/`):
 - Board schematic in `hardware/Schematic.pdf`; power path, UBEC (Pololu D24V150F6) documented.
 
 Open (2026-10-18):
-1. Planner stalls (livelock) when walking >= 60 mm/s while turning - `docs/gait.md` "Known limit"; on the
-   robot none permanent so far. Fix in Java + C++ together, the sweep table is the test.
+1. Planner stalls: fixed 2026-10-19 except fast turning (14 of 6400 sweep cases, all 0.6 rad/s at
+   >= 80 mm/s) - `docs/gait.md` "Stalls"; sweep: `firmware/tools/gait_sweep.cpp`. Body height capped at
+   110 mm (`maxBodyHeight`), feet >= 47 mm from the coxa axis (`minFootRadius`). To test on the robot.
 2. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
    check with the battery minimum on the OLED; plan: 3S battery (user).
 3. `BODY_REST_HEIGHT` (20 mm) - user: rest height looks right; measure only if needed.
