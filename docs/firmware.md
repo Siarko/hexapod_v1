@@ -24,7 +24,8 @@ First build downloads the toolchain (~1.5 GB into `~/.platformio`, ~10 min).
 | `hexapod` (default) | `esp32dev` | `partitions_4mb_no_OTA.csv` - 3 MB app |
 | `hexapod-16mb` | `esp32dev`, `flash_size = 16MB` | `partitions_16mb.csv` - 14 MB app |
 | `servo-test` | as `hexapod` + `-D SERVO_TEST_MODE` | |
-| `native` | host gcc + Unity | builds only `src/math/`; tests include headers directly |
+| `gait-bench` | as `hexapod` + `-D GAIT_BENCH` | gait planner timing on the ESP32, no servos |
+| `native` | host gcc + Unity | builds `src/math/` and `src/gait/` (double math); tests include headers directly |
 
 Default partition tables keep two ~1.25 MB OTA app slots - that was the "flash locked at ~1 MB" the
 user remembered; the custom tables drop OTA. Firmware is ~0.95 MB.
@@ -166,7 +167,35 @@ The status screen shows the network, the command in effect and `loop <max work m
 - `lib_deps` dropped `rene-mt/SH1106` and Adafruit MPU6050 (unused; display uses U8g2, IMU uses
   electroniccats/MPU6050).
 
-## Porting the gait (plan)
-Fixed-rate task -> `GaitPlanner::tick(dt, vx, vy, vz, yaw)` -> `Leg::move(foot in firmware leg frame)`.
-Port `pl.siarko.robot` (geometry, frames, kinematics, `SupportPolygon`, `LegClearance`, `GaitPlanner`) to C++,
-host-test it in the `native` env against values recorded from the Java implementation.
+## Gait planner port (`src/gait/`)
+1:1 port of `sim/src/main/java/pl/siarko/robot` (`RobotGeometry`, `Frames`, `LegKinematics`, `SupportPolygon`,
+`LegClearance`, `GaitPlanner`) - **keep both in sync**. Units mm/rad/s like the simulator. Differences:
+- Servo travel is a parameter per leg (`JointLimits`: centre +- half of each joint in geometric angles).
+  `simulatorLimits()` = the simulator's symmetric model (tests); on the robot it must come from the
+  calibration - the real ranges differ (tibia about -14..131 deg instead of 0..145).
+- `reset()` returns false instead of throwing; an unreachable neutral point at some height keeps the old
+  points (`hasNeutralError()`).
+- Pure caches (cos/sin of mount angles and of the last yaw, one IK shared by the reach and clearance
+  checks in `isLegFeasibleAt`) - same results.
+
+**Verification**: `GaitTraceExport` (sim test, run on request) records commands + full output per tick to
+`test/test_gait/trace.csv`; `test_gait` replays it. The native env uses double math functions like Java
+(`GAIT_DOUBLE_MATH`, `-ffp-contract=off`) -> **bit-identical**, 2639 ticks. Regenerate the trace whenever the
+planner changes:
+```sh
+cd sim && mvn test -Dtest=GaitTraceExport -Dgait.trace=../firmware/test/test_gait/trace.csv
+```
+On the robot the float functions are used (`sinf`...; `::sin(float)` would silently use double).
+
+**ESP32 timing** (`gait-bench` env: replays the trace from the SD card, never drives servos):
+mean 2.1 ms, worst 11.4 ms per tick (budget 20 ms); float vs Java: no phase differences, feet within
+0.002 mm. Before the optimisations: mean 5 ms, worst 24 ms. The worst ticks are the neutral point
+recomputation (every 0.5 mm of height change, ~1300 IK); `timeToLimit` stops at `liftAheadTime`.
+```sh
+tools/sd.py put test/test_gait/trace.csv /gait/trace.csv
+pio run -e gait-bench -t upload && pio device monitor
+```
+
+Still to do: hook it into `controlTick` - sim leg index <-> firmware leg 1-6, `JointLimits` from the
+calibration (coxa: firmware leg frame has the servo centre at 0, the planner's at `coxaCenter`), foot
+-> IK -> `LegMath::toServoAngles`, joystick -> (vx, vy, vz, yaw), start-up into the neutral pose.

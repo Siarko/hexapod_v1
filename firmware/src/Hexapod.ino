@@ -25,6 +25,7 @@
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
+#include "diagnostics/gaitBench.h"
 #include "control/command.h"
 #include "control/commandMailbox.h"
 #include "control/controlLoop.h"
@@ -165,6 +166,10 @@ void setup() {
 
   boardUi.begin();
 
+#ifdef GAIT_BENCH
+  GaitBench::run();
+#endif
+
   Serial.println("==== MAIN SETUP COMPLETE ====");
 
   digitalWrite(LED_YELLOW, HIGH);
@@ -233,6 +238,11 @@ bool diagnosticsActive = false;
 
 /** Fixed 50 Hz: input -> servos, then one row of the display */
 void loop() {
+#ifdef GAIT_BENCH
+  // benchmark build: never drive the servos
+  delay(1000);
+  return;
+#endif
   controlLoop.waitForNextTick();
   uint32_t now = millis();
 

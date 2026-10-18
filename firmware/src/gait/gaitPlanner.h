@@ -126,6 +126,7 @@ namespace Gait {
         float nextSwing[3];
         float footI[3];
         float footNeighbour[3];
+        float segmentEndI[2];
 
         bool isMovingCommanded() const;
         void moveBody(float dt);

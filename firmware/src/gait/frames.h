@@ -18,16 +18,16 @@ namespace Gait {
         inline void worldToBody(const BodyPose& pose, float x, float y, float z, float* out){
             float dx = x - pose.x;
             float dy = y - pose.y;
-            float c = (float)GaitMath::cos(-pose.yaw);
-            float s = (float)GaitMath::sin(-pose.yaw);
+            float c, s;
+            pose.toBodyTrig(c, s);
             out[0] = dx * c - dy * s;
             out[1] = dx * s + dy * c;
             out[2] = z - pose.z;
         }
 
         inline void bodyToWorld(const BodyPose& pose, float x, float y, float z, float* out){
-            float c = (float)GaitMath::cos(pose.yaw);
-            float s = (float)GaitMath::sin(pose.yaw);
+            float c, s;
+            pose.toWorldTrig(c, s);
             out[0] = x * c - y * s + pose.x;
             out[1] = x * s + y * c + pose.y;
             out[2] = z + pose.z;
@@ -36,16 +36,16 @@ namespace Gait {
         inline void bodyToLeg(const LegMount& mount, float x, float y, float z, float* out){
             float dx = x - mount.x;
             float dy = y - mount.y;
-            float c = (float)GaitMath::cos(-mount.frameAngle);
-            float s = (float)GaitMath::sin(-mount.frameAngle);
+            float c = mount.toLegCos;
+            float s = mount.toLegSin;
             out[0] = dx * c - dy * s;
             out[1] = dx * s + dy * c;
             out[2] = z - mount.z;
         }
 
         inline void legToBody(const LegMount& mount, float x, float y, float z, float* out){
-            float c = (float)GaitMath::cos(mount.frameAngle);
-            float s = (float)GaitMath::sin(mount.frameAngle);
+            float c = mount.toBodyCos;
+            float s = mount.toBodySin;
             out[0] = x * c - y * s + mount.x;
             out[1] = x * s + y * c + mount.y;
             out[2] = z + mount.z;

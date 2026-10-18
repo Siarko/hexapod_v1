@@ -2,6 +2,7 @@
 #define ROBOT_GEOMETRY_H2S_H
 
 #include <math.h>
+#include "gaitMath.h"
 
 /*
  * Port of the simulator's pl.siarko.robot core (RobotGeometry, LegMount, JointAngles, BodyPose).
@@ -17,6 +18,13 @@ namespace Gait {
         float frameAngle;
         /** Angle in the leg frame around which the coxa servo range is centred */
         float coxaCenter;
+        /** cos/sin of -frameAngle and frameAngle, computed once (Frames would otherwise on every call) */
+        float toLegCos, toLegSin, toBodyCos, toBodySin;
+
+        LegMount(float x, float y, float z, float frameAngle, float coxaCenter)
+            : x(x), y(y), z(z), frameAngle(frameAngle), coxaCenter(coxaCenter),
+              toLegCos((float)GaitMath::cos(-frameAngle)), toLegSin((float)GaitMath::sin(-frameAngle)),
+              toBodyCos((float)GaitMath::cos(frameAngle)), toBodySin((float)GaitMath::sin(frameAngle)){}
 
         /** Direction the leg points to when the coxa servo is centred, in the body frame */
         float neutralHeading() const { return frameAngle + coxaCenter; }
@@ -42,6 +50,26 @@ namespace Gait {
     struct BodyPose{
         float x = 0, y = 0, z = 0, yaw = 0;
 
+        /** cos/sin of -yaw (world -> body) and yaw (body -> world), cached for the last yaw seen */
+        void toBodyTrig(float& c, float& s) const {
+            if(!(toBodyYaw == yaw)){
+                toBodyYaw = yaw;
+                toBodyCos = (float)GaitMath::cos(-yaw);
+                toBodySin = (float)GaitMath::sin(-yaw);
+            }
+            c = toBodyCos;
+            s = toBodySin;
+        }
+        void toWorldTrig(float& c, float& s) const {
+            if(!(toWorldYaw == yaw)){
+                toWorldYaw = yaw;
+                toWorldCos = (float)GaitMath::cos(yaw);
+                toWorldSin = (float)GaitMath::sin(yaw);
+            }
+            c = toWorldCos;
+            s = toWorldSin;
+        }
+
         BodyPose& set(float nx, float ny, float nz, float nyaw){
             x = nx;
             y = ny;
@@ -49,6 +77,10 @@ namespace Gait {
             yaw = nyaw;
             return *this;
         }
+
+    private:
+        mutable float toBodyYaw = NAN, toBodyCos = 1, toBodySin = 0;
+        mutable float toWorldYaw = NAN, toWorldCos = 1, toWorldSin = 0;
     };
 
     namespace RobotGeometry {

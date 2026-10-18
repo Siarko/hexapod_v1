@@ -650,6 +650,8 @@ public class GaitPlanner {
      * How long until stance leg i runs out of room at the commanded velocity, s: out of reach, or too
      * close to a neighbour. Simulates the body moving ahead - neighbours move too, differently when
      * the body rotates, so their clearance can't be judged from the current positions alone.
+     * Any time beyond liftAheadTime means the same to liftLegs (not lifted now) - infinity is returned
+     * as soon as that is certain, the rest of the look-ahead would only cost time (on the ESP32).
      */
     private float timeToLimit(int i) {
         if (!isLegFeasibleAt(i, pose)) {
@@ -662,6 +664,9 @@ public class GaitPlanner {
                 break;
             }
             lo = t;
+            if (lo > liftAheadTime) {
+                return Float.POSITIVE_INFINITY; // the result would be >= lo
+            }
         }
         if (hi < 0) {
             return Float.POSITIVE_INFINITY;
@@ -773,13 +778,22 @@ public class GaitPlanner {
         float z = -pose.z;
         float cos = (float) Math.cos(mount.coxaCenter);
         float sin = (float) Math.sin(mount.coxaCenter);
+        // First and last reachable distance on a 0.5 mm grid, scanned from both ends (multiples of 0.5
+        // are exact floats - same values as one scan over the whole grid, fewer IK calls)
+        int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
         float first = -1, last = -1;
-        for (float d = 0; d <= RobotGeometry.MAX_LEG_LENGTH; d += 0.5f) {
+        for (int k = 0; k < samples; k++) {
+            float d = k * 0.5f;
             if (kinematics.isReachable(mount, d * cos, d * sin, z, angles, SERVO_MARGIN)) {
-                if (first < 0) {
-                    first = d;
-                }
+                first = d;
+                break;
+            }
+        }
+        for (int k = samples - 1; k >= 0 && first >= 0; k--) {
+            float d = k * 0.5f;
+            if (kinematics.isReachable(mount, d * cos, d * sin, z, angles, SERVO_MARGIN)) {
                 last = d;
+                break;
             }
         }
         if (first < 0) {

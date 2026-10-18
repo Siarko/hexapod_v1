@@ -133,8 +133,8 @@ namespace Gait {
 
     /** Pose after moving for dt with the commanded velocity scaled by scale, written to the shared candidate */
     const BodyPose& GaitPlanner::stepPose(float dt, float scale){
-        float c = (float)GaitMath::cos(pose.yaw);
-        float s = (float)GaitMath::sin(pose.yaw);
+        float c, s;
+        pose.toWorldTrig(c, s);
         float dx = commandVx * scale * dt;
         float dy = commandVy * scale * dt;
         return candidate.set(
@@ -500,6 +500,8 @@ namespace Gait {
     /**
      * How long until stance leg i runs out of room at the commanded velocity, s: out of reach, or too
      * close to a neighbour. Simulates the body moving ahead.
+     * Any time beyond liftAheadTime means the same to liftLegs (not lifted now) - INFINITY is returned
+     * as soon as that is certain, the rest of the look-ahead would only cost time.
      */
     float GaitPlanner::timeToLimit(int i){
         if(!isLegFeasibleAt(i, pose)){
@@ -512,6 +514,9 @@ namespace Gait {
                 break;
             }
             lo = t;
+            if(lo > liftAheadTime){
+                return INFINITY;   // the result would be >= lo
+            }
         }
         if(hi < 0){
             return INFINITY;
@@ -539,10 +544,12 @@ namespace Gait {
         if(!isReachableInLeg(i, point[0], point[1], point[2])){
             return false;
         }
+        // leg i's top view segment from the IK just done (= legDistance(i, footI, ...), one IK instead of three)
+        clearance.segmentEndAt(legs[i], footI[0], footI[1], point, &angles, segmentEndI);
         for(int k = -1; k <= 1; k += 2){
             int j = (i + k + legCount) % legCount;
             footAt(j, at, footNeighbour);
-            if(legDistance(i, footI, j, footNeighbour) < legClearance){
+            if(clearance.distanceFromEnd(legs[i], segmentEndI, legs[j], footNeighbour[0], footNeighbour[1], footNeighbour[2]) < legClearance){
                 return false;
             }
         }
@@ -632,17 +639,26 @@ namespace Gait {
         float z = -bodyHeight;
         float c = (float)GaitMath::cos(mount.coxaCenter);
         float s = (float)GaitMath::sin(mount.coxaCenter);
+        // first and last reachable distance on a 0.5 mm grid: scanned from both ends (multiples of 0.5
+        // are exact floats, so this finds the same values as one scan over the whole grid)
+        const int samples = (int)(RobotGeometry::MAX_LEG_LENGTH / 0.5f) + 1;
         float first = -1, last = -1;
-        for(float d = 0; d <= RobotGeometry::MAX_LEG_LENGTH; d += 0.5f){
+        for(int k = 0; k < samples; k++){
+            float d = k * 0.5f;
             if(isReachableInLeg(i, d * c, d * s, z)){
-                if(first < 0){
-                    first = d;
-                }
-                last = d;
+                first = d;
+                break;
             }
         }
         if(first < 0){
             return false;
+        }
+        for(int k = samples - 1; k >= 0; k--){
+            float d = k * 0.5f;
+            if(isReachableInLeg(i, d * c, d * s, z)){
+                last = d;
+                break;
+            }
         }
         float d = (first + last) / 2;
         Frames::legToBody(mount, d * c, d * s, z, out);
@@ -663,8 +679,8 @@ namespace Gait {
             return false;
         }
         // Where the centre of mass will be when the leg lands
-        float c = (float)GaitMath::cos(pose.yaw);
-        float s = (float)GaitMath::sin(pose.yaw);
+        float c, s;
+        pose.toWorldTrig(c, s);
         float dx = commandVx * swingDuration;
         float dy = commandVy * swingDuration;
         return polygon.margin(pose.x + dx * c - dy * s, pose.y + dx * s + dy * c) >= minStabilityMargin;

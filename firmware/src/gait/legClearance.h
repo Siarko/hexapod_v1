@@ -25,6 +25,37 @@ namespace Gait {
             return segmentDistance(a.x, a.y, endA[0], endA[1], b.x, b.y, endB[0], endB[1]);
         }
 
+        /**
+         * distance() when leg a's segment end is already known (segmentEndAt) - saves its IK
+         */
+        float distanceFromEnd(const LegMount& a, const float* endOfA, const LegMount& b, float bx, float by, float bz){
+            segmentEnd(b, bx, by, bz, endB);
+            return segmentDistance(a.x, a.y, endOfA[0], endOfA[1], b.x, b.y, endB[0], endB[1]);
+        }
+
+        /**
+         * Outer end of the leg's top view segment for a foot at (x, y) in the body frame, legPoint in the
+         * leg frame, with its IK angles if reachable (nullptr if not)
+         */
+        void segmentEndAt(const LegMount& mount, float x, float y, const float* legPoint, const JointAngles* footAngles, float* out) const {
+            float footRadial = (float)GaitMath::sqrt(legPoint[0] * legPoint[0] + legPoint[1] * legPoint[1]);
+            float extent = footRadial;
+            if(footAngles != nullptr){
+                extent = GaitMath::maxf(footRadial, kinematics.getCoxa() + kinematics.getFemur() * (float)GaitMath::cos(footAngles->femur));
+            }
+            if(footRadial < 1e-6f){
+                out[0] = mount.x;
+                out[1] = mount.y;
+                return;
+            }
+            // direction from the coxa axis towards the foot, in the body frame
+            float dx = x - mount.x;
+            float dy = y - mount.y;
+            float length = (float)GaitMath::sqrt(dx * dx + dy * dy);
+            out[0] = mount.x + dx / length * extent;
+            out[1] = mount.y + dy / length * extent;
+        }
+
         static float segmentDistance(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy){
             if(segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)){
                 return 0;
@@ -44,22 +75,8 @@ namespace Gait {
         /** Outer end of the leg's top view segment, body frame */
         void segmentEnd(const LegMount& mount, float x, float y, float z, float* out){
             Frames::bodyToLeg(mount, x, y, z, point);
-            float footRadial = (float)GaitMath::sqrt(point[0] * point[0] + point[1] * point[1]);
-            float extent = footRadial;
-            if(kinematics.inverse(point[0], point[1], point[2], angles)){
-                extent = GaitMath::maxf(footRadial, kinematics.getCoxa() + kinematics.getFemur() * (float)GaitMath::cos(angles.femur));
-            }
-            if(footRadial < 1e-6f){
-                out[0] = mount.x;
-                out[1] = mount.y;
-                return;
-            }
-            // direction from the coxa axis towards the foot, in the body frame
-            float dx = x - mount.x;
-            float dy = y - mount.y;
-            float length = (float)GaitMath::sqrt(dx * dx + dy * dy);
-            out[0] = mount.x + dx / length * extent;
-            out[1] = mount.y + dy / length * extent;
+            bool reachable = kinematics.inverse(point[0], point[1], point[2], angles);
+            segmentEndAt(mount, x, y, point, reachable ? &angles : nullptr, out);
         }
 
         static float pointSegmentDistance(float px, float py, float ax, float ay, float bx, float by){
