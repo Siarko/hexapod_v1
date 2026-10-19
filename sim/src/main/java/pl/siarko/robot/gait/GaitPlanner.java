@@ -7,6 +7,8 @@ import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
 
+import java.util.Arrays;
+
 /**
  * Free gait planner.
  *
@@ -91,6 +93,8 @@ public class GaitPlanner {
     private static final int SWING_HOLD_REPLAN_TICKS = 3;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     private static final float ARC_MIN_TURN = 1e-4f;
+    /** reachRange: coarse scan step when looking for a reachable sample, samples (4 mm) */
+    private static final int REACH_COARSE_STEP = 8;
 
     // --- tuning ---
     /** How long a leg is in the air, s */
@@ -184,6 +188,8 @@ public class GaitPlanner {
     private final float[][] neutral;
     private float neutralHeight = Float.NaN;
     private final int[] swingHeldTicks;
+    /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
+    private final int[] reachHint;
 
     /** Velocity the body moves with: the command, limited in acceleration */
     private float commandVx, commandVy, commandYawRate;
@@ -259,6 +265,8 @@ public class GaitPlanner {
         this.swingLift = new float[legCount];
         this.swingTime = new float[legCount];
         this.swingHeldTicks = new int[legCount];
+        this.reachHint = new int[legCount];
+        Arrays.fill(reachHint, -1);
         this.neutral = new float[legCount][3];
         this.urgency = new float[legCount];
         this.considered = new boolean[legCount];
@@ -1314,31 +1322,73 @@ public class GaitPlanner {
 
     /**
      * First and last reachable distance along (cos, sin) in leg i's frame at that body height, on a 0.5 mm
-     * grid scanned from both ends (multiples of 0.5 are exact floats - same values as one scan over the
-     * whole grid, fewer IK calls), written to out[0..1]. False if nothing is reachable. The reach along a
-     * ray is one interval - minFootRadius cuts off the inner part that appears high up.
+     * grid (multiples of 0.5 are exact floats), written to out[0..1]. False if nothing is reachable. The reach
+     * along a ray is one interval (minFootRadius cuts off the inner part that appears high up; checked for
+     * every height and both limit sets), so its edges are searched instead of scanning every sample: from a
+     * reachable sample - the middle of this leg's previous range first (the edges move little between
+     * calls), then a coarse scan, then every sample - outwards in growing steps, then bisection. Same result
+     * as a full scan, ~20 IK calls instead of ~200 (the neutral points are recomputed every 0.5 mm of height).
      */
     private boolean reachRange(int i, float bodyHeight, float cos, float sin, float[] out) {
         float z = -bodyHeight;
         int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
-        float first = -1, last = -1;
-        for (int k = 0; k < samples; k++) {
-            float d = k * 0.5f;
-            if (isReachableInLeg(i, d * cos, d * sin, z)) {
-                first = d;
-                break;
+        out[0] = -1;
+        out[1] = -1;
+        int inside = -1;
+        int hint = reachHint[i];
+        if (hint >= 0 && hint < samples && isReachableAtSample(i, hint, cos, sin, z)) {
+            inside = hint;
+        }
+        for (int k = 0; inside < 0 && k < samples; k += REACH_COARSE_STEP) {
+            if (isReachableAtSample(i, k, cos, sin, z)) {
+                inside = k;
             }
         }
-        for (int k = samples - 1; k >= 0 && first >= 0; k--) {
-            float d = k * 0.5f;
-            if (isReachableInLeg(i, d * cos, d * sin, z)) {
-                last = d;
-                break;
+        for (int k = 0; inside < 0 && k < samples; k++) {
+            if (isReachableAtSample(i, k, cos, sin, z)) {
+                inside = k;
             }
         }
-        out[0] = first;
-        out[1] = last;
-        return first >= 0;
+        if (inside < 0) {
+            return false;
+        }
+        int lowest = reachEdge(i, inside, -1, samples, cos, sin, z);
+        int highest = reachEdge(i, inside, 1, samples, cos, sin, z);
+        reachHint[i] = (lowest + highest) / 2;
+        out[0] = lowest * 0.5f;
+        out[1] = highest * 0.5f;
+        return true;
+    }
+
+    /** The last reachable sample from the reachable sample `inside` in `direction` (-1 / 1) */
+    private int reachEdge(int i, int inside, int direction, int samples, float cos, float sin, float z) {
+        // reachable at `in`, not at `out` (or out of the grid)
+        int in = inside, out;
+        for (int step = 1; ; step *= 2) {
+            out = in + direction * step;
+            if (out < 0 || out >= samples) {
+                out = direction < 0 ? -1 : samples;
+                break;
+            }
+            if (!isReachableAtSample(i, out, cos, sin, z)) {
+                break;
+            }
+            in = out;
+        }
+        while (Math.abs(out - in) > 1) {
+            int mid = (in + out) / 2;
+            if (isReachableAtSample(i, mid, cos, sin, z)) {
+                in = mid;
+            } else {
+                out = mid;
+            }
+        }
+        return in;
+    }
+
+    private boolean isReachableAtSample(int i, int k, float cos, float sin, float z) {
+        float d = k * 0.5f;
+        return isReachableInLeg(i, d * cos, d * sin, z);
     }
 
     // ---------------------------------------------------------------- stability

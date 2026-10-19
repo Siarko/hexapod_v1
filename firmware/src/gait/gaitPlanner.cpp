@@ -37,6 +37,8 @@ namespace Gait {
     static const float BODY_SHIFT_SPEED = 20;
     /** A swing leg held this many ticks by a neighbour in its way picks a new foothold */
     static const int SWING_HOLD_REPLAN_TICKS = 3;
+    /** reachRange: coarse scan step when looking for a reachable sample, samples (4 mm) */
+    static const int REACH_COARSE_STEP = 8;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     static const float ARC_MIN_TURN = 1e-4f;
 
@@ -55,6 +57,7 @@ namespace Gait {
             swingLift[i] = 0;
             swingTime[i] = swingDuration;
             swingHeldTicks[i] = 0;
+            reachHint[i] = -1;
             for(int k = 0; k < 3; k++){
                 footWorld[i][k] = footBody[i][k] = footLeg[i][k] = 0;
                 swingStart[i][k] = swingTarget[i][k] = neutral[i][k] = 0;
@@ -1066,31 +1069,72 @@ namespace Gait {
 
     /**
      * First and last reachable distance along (c, s) in leg i's frame at that body height, on a 0.5 mm grid
-     * scanned from both ends (multiples of 0.5 are exact floats: same values as one scan over the grid)
+     * (multiples of 0.5 are exact floats). The reach along a ray is one interval (minFootRadius cuts off the
+     * inner part that appears high up; checked for every height and both limit sets), so its edges are
+     * searched instead of scanning every sample: from a reachable sample - the middle of this leg's previous
+     * range first (the edges move little between calls), then a coarse scan, then every sample - outwards in
+     * growing steps, then bisection. Same result as a full scan, ~20 IK calls instead of ~200.
      */
     bool GaitPlanner::reachRange(int i, float bodyHeight, float c, float s, float& first, float& last){
         float z = -bodyHeight;
         const int samples = (int)(RobotGeometry::MAX_LEG_LENGTH / 0.5f) + 1;
         first = -1;
         last = -1;
-        for(int k = 0; k < samples; k++){
-            float d = k * 0.5f;
-            if(isReachableInLeg(i, d * c, d * s, z)){
-                first = d;
-                break;
+        int inside = -1;
+        int hint = reachHint[i];
+        if(hint >= 0 && hint < samples && isReachableAtSample(i, hint, c, s, z)){
+            inside = hint;
+        }
+        for(int k = 0; inside < 0 && k < samples; k += REACH_COARSE_STEP){
+            if(isReachableAtSample(i, k, c, s, z)){
+                inside = k;
             }
         }
-        if(first < 0){
+        for(int k = 0; inside < 0 && k < samples; k++){
+            if(isReachableAtSample(i, k, c, s, z)){
+                inside = k;
+            }
+        }
+        if(inside < 0){
             return false;
         }
-        for(int k = samples - 1; k >= 0; k--){
-            float d = k * 0.5f;
-            if(isReachableInLeg(i, d * c, d * s, z)){
-                last = d;
+        int lowest = reachEdge(i, inside, -1, samples, c, s, z);
+        int highest = reachEdge(i, inside, 1, samples, c, s, z);
+        reachHint[i] = (lowest + highest) / 2;
+        first = lowest * 0.5f;
+        last = highest * 0.5f;
+        return true;
+    }
+
+    /** The last reachable sample from the reachable sample `inside` in `direction` (-1 / 1) */
+    int GaitPlanner::reachEdge(int i, int inside, int direction, int samples, float c, float s, float z){
+        // reachable at `in`, not at `out` (or out of the grid)
+        int in = inside, out = inside;
+        for(int step = 1; ; step *= 2){
+            out = in + direction * step;
+            if(out < 0 || out >= samples){
+                out = direction < 0 ? -1 : samples;
                 break;
             }
+            if(!isReachableAtSample(i, out, c, s, z)){
+                break;
+            }
+            in = out;
         }
-        return true;
+        while(out - in > 1 || in - out > 1){
+            int mid = (in + out) / 2;
+            if(isReachableAtSample(i, mid, c, s, z)){
+                in = mid;
+            }else{
+                out = mid;
+            }
+        }
+        return in;
+    }
+
+    bool GaitPlanner::isReachableAtSample(int i, int k, float c, float s, float z){
+        float d = k * 0.5f;
+        return isReachableInLeg(i, d * c, d * s, z);
     }
 
     // ---------------------------------------------------------------- stability

@@ -153,6 +153,8 @@ namespace Gait {
         float neutralHeight = NAN;
         bool neutralError = false;
         int swingHeldTicks[MAX_LEGS];
+        /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
+        int reachHint[MAX_LEGS];
 
         float commandVx = 0, commandVy = 0, commandYawRate = 0;
         /** How long no motion has been commanded, s */
@@ -259,6 +261,8 @@ namespace Gait {
         void neutralPoint(int i, float* out);
         bool computeNeutralPoint(int i, float bodyHeight, float* out);
         bool reachRange(int i, float bodyHeight, float c, float s, float& first, float& last);
+        int reachEdge(int i, int inside, int direction, int samples, float c, float s, float z);
+        bool isReachableAtSample(int i, int k, float c, float s, float z);
         bool updateNeutralPoints(float bodyHeight);
         bool isStableWithout(int lifted);
         float currentStabilityMargin();
