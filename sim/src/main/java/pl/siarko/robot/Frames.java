@@ -5,7 +5,8 @@ package pl.siarko.robot;
  * so they don't allocate.
  *
  * world - fixed to the ground, z = 0 is the floor
- * body  - origin at the body center (coxa plane), rotated by pose.yaw
+ * body  - origin at the body center (coxa plane), rotated by pose.roll, then pose.pitch, then pose.yaw (a level
+ *         body - roll = pitch = 0 - takes the same arithmetic as before the tilt existed)
  * leg   - origin at the coxa axis, rotated by mount.frameAngle (see LegKinematics)
  */
 public final class Frames {
@@ -18,12 +19,38 @@ public final class Frames {
         float dy = y - pose.y;
         float cos = (float) Math.cos(-pose.yaw);
         float sin = (float) Math.sin(-pose.yaw);
-        out[0] = dx * cos - dy * sin;
-        out[1] = dx * sin + dy * cos;
-        out[2] = z - pose.z;
+        float bx = dx * cos - dy * sin;
+        float by = dx * sin + dy * cos;
+        float bz = z - pose.z;
+        if (pose.isLevel()) {
+            out[0] = bx;
+            out[1] = by;
+            out[2] = bz;
+            return;
+        }
+        // undo the pitch (about x), then the roll (about y)
+        float cp = (float) Math.cos(pose.pitch), sp = (float) Math.sin(pose.pitch);
+        float py = by * cp + bz * sp;
+        float pz = -by * sp + bz * cp;
+        float cr = (float) Math.cos(pose.roll), sr = (float) Math.sin(pose.roll);
+        out[0] = bx * cr - pz * sr;
+        out[1] = py;
+        out[2] = bx * sr + pz * cr;
     }
 
     public static void bodyToWorld(BodyPose pose, float x, float y, float z, float[] out) {
+        if (!pose.isLevel()) {
+            // roll (about y), then pitch (about x)
+            float cr = (float) Math.cos(pose.roll), sr = (float) Math.sin(pose.roll);
+            float rx = x * cr + z * sr;
+            float rz = -x * sr + z * cr;
+            float cp = (float) Math.cos(pose.pitch), sp = (float) Math.sin(pose.pitch);
+            float py = y * cp - rz * sp;
+            float pz = y * sp + rz * cp;
+            x = rx;
+            y = py;
+            z = pz;
+        }
         float cos = (float) Math.cos(pose.yaw);
         float sin = (float) Math.sin(pose.yaw);
         out[0] = x * cos - y * sin + pose.x;

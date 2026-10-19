@@ -26,6 +26,29 @@ class FramesTest {
     }
 
     @Test
+    void rollPutsTheRightSideDownAndPitchTheFrontUp() {
+        float tilt = (float) Math.toRadians(10);
+        BodyPose rolled = new BodyPose().set(0, 0, 60, 0, tilt, 0);
+        Frames.bodyToWorld(rolled, 50, 0, 0, out);   // a point on the right
+        assertTrue(out[2] < 60, "right side down: " + out[2]);
+        assertEquals(60 - 50 * Math.sin(tilt), out[2], EPS);
+        BodyPose pitched = new BodyPose().set(0, 0, 60, 0, 0, tilt);
+        Frames.bodyToWorld(pitched, 0, 50, 0, out);  // a point in front
+        assertEquals(60 + 50 * Math.sin(tilt), out[2], EPS);
+    }
+
+    @Test
+    void tiltedRoundTrip() {
+        BodyPose pose = new BodyPose().set(30, -20, 70, 0.7f, 0.2f, -0.15f);
+        Frames.bodyToWorld(pose, 40, -25, -60, out);
+        Frames.worldToBody(pose, out[0], out[1], out[2], out);
+        assertPoint(40, -25, -60);
+        // the body's own z axis tilts but a point keeps its distance from the body centre
+        Frames.bodyToWorld(pose, 0, 0, -60, out);
+        assertEquals(60, Math.sqrt(Math.pow(out[0] - 30, 2) + Math.pow(out[1] + 20, 2) + Math.pow(out[2] - 70, 2)), EPS);
+    }
+
+    @Test
     void floorIsBelowBodyByItsHeight() {
         BodyPose pose = new BodyPose().set(0, 0, 60, 0);
         Frames.worldToBody(pose, 0, 0, 0, out);

@@ -46,9 +46,16 @@ namespace Gait {
         }
     };
 
-    /** Body in the world: x/y on the ground, z = body (coxa plane) height above the ground, yaw */
+    /**
+     * Body in the world: x/y on the ground, z = body (coxa plane) height above the ground, yaw; tilt (body ->
+     * world = roll, then pitch, then yaw): roll about the body's forward axis (y, > 0 = the right side down),
+     * pitch about its sideways axis (x, > 0 = the front up)
+     */
     struct BodyPose{
         float x = 0, y = 0, z = 0, yaw = 0;
+        float roll = 0, pitch = 0;
+
+        bool isLevel() const { return roll == 0 && pitch == 0; }
 
         /** cos/sin of -yaw (world -> body) and yaw (body -> world), cached for the last yaw seen */
         void toBodyTrig(float& c, float& s) const {
@@ -70,11 +77,18 @@ namespace Gait {
             s = toWorldSin;
         }
 
+        /** A level body (no roll / pitch) */
         BodyPose& set(float nx, float ny, float nz, float nyaw){
+            return set(nx, ny, nz, nyaw, 0, 0);
+        }
+
+        BodyPose& set(float nx, float ny, float nz, float nyaw, float nroll, float npitch){
             x = nx;
             y = ny;
             z = nz;
             yaw = nyaw;
+            roll = nroll;
+            pitch = npitch;
             return *this;
         }
 
