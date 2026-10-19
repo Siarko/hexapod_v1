@@ -104,6 +104,10 @@ public class GaitPlanner {
     private static final float SETTLE_STEP_LOWER = 5;
     /** maxStepHeight searches up to this, mm */
     private static final float MAX_STEP_SEARCH = 60;
+    /** Peak / average speed of the swing's horizontal move (smoothstep) */
+    private static final float SWING_MOVE_PEAK = 1.5f;
+    /** Peak / average speed of the lift right after lift-off: d/dt of LIFT_SHAPE t (1 - t) (2 - t) at 0 */
+    private static final float SWING_LIFT_PEAK = 2 * LIFT_SHAPE;
 
     // --- tuning ---
     /** How long a leg is in the air, s */
@@ -145,6 +149,13 @@ public class GaitPlanner {
      * (the legs are almost straight) and the planner stalls when walking fast or turning.
      */
     private float maxBodyHeight = 110f;
+    /**
+     * Fastest a joint may turn, rad/s (0 = no limit). The servos (Power HD 1810MG) do 60 deg in 0.13 s at
+     * 6 V without load (460 deg/s); with the fixed 0.3 s swing the plans asked for 450-700 deg/s, the servos
+     * lagged and the steps came out lower than planned. 300 deg/s leaves room for the load. Swings take as
+     * long as their joint moves need (at least swingDuration), the body slows down for its stance legs.
+     */
+    private float maxJointSpeed = (float) Math.toRadians(300);
     /**
      * With no motion commanded for this long the feet step back to their neutral points, s - long enough
      * that a short pause between joystick moves does not start it
@@ -193,6 +204,14 @@ public class GaitPlanner {
     private final float[] swingLift;
     /** Duration of the current swing of each leg, s */
     private final float[] swingTime;
+    /** The shortest it was allowed to take (swingDuration or settleSwingDuration) - for a replan */
+    private final float[] swingMinTime;
+    /** Duration of each leg's last walking swing, s (0 = none yet) */
+    private final float[] walkSwingTime;
+    /** The swing puts the foot straight down where it was held (putDown) */
+    private final boolean[] swingDown;
+    /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
+    private final float[][] jointNow;
     /** Neutral foot points (body frame) for the body height they were computed at */
     private final float[][] neutral;
     private float neutralHeight = Float.NaN;
@@ -249,6 +268,8 @@ public class GaitPlanner {
     private final float[][] candidateFoot;
     private final JointAngles startAngles = new JointAngles();
     private final JointAngles targetAngles = new JointAngles();
+    private final JointAngles fromAngles = new JointAngles();
+    private final JointAngles toAngles = new JointAngles();
     private final float[] desired = new float[3];
     private final float[] nextSwing = new float[3];
     private final float[] footI = new float[3];
@@ -273,6 +294,10 @@ public class GaitPlanner {
         this.swingProgress = new float[legCount];
         this.swingLift = new float[legCount];
         this.swingTime = new float[legCount];
+        this.swingMinTime = new float[legCount];
+        this.walkSwingTime = new float[legCount];
+        this.swingDown = new boolean[legCount];
+        this.jointNow = new float[legCount][3];
         this.swingHeldTicks = new int[legCount];
         this.reachHint = new int[legCount];
         Arrays.fill(reachHint, -1);
@@ -712,6 +737,14 @@ public class GaitPlanner {
             if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                 return false;
             }
+            // the joints of a stance leg follow the body - no faster than the servos can (angles: from the IK above)
+            if (maxJointSpeed > 0 && lastDt > 0) {
+                float step = maxJointSpeed * lastDt;
+                if (Math.abs(angles.coxa - jointNow[i][0]) > step || Math.abs(angles.femur - jointNow[i][1]) > step
+                        || Math.abs(angles.tibia - jointNow[i][2]) > step) {
+                    return false;
+                }
+            }
         }
         for (int i = 0; i < legCount; i++) {
             int j = (i + 1) % legCount;
@@ -762,7 +795,7 @@ public class GaitPlanner {
             // A neighbour may have moved into the path (the command changed since lift-off):
             // wait in the air rather than hit it
             swingPosition(i, nextSwing);
-            if (wouldGetCloser(i, nextSwing)) {
+            if (!swingDown[i] && wouldGetCloser(i, nextSwing)) {
                 swingProgress[i] = previous;
                 if (++swingHeldTicks[i] >= SWING_HOLD_REPLAN_TICKS) {
                     replanSwing(i);
@@ -785,8 +818,10 @@ public class GaitPlanner {
     private void replanSwing(int i) {
         // not predicting the neighbours: they are stuck too (the body waits for this leg to land)
         if (!chooseFoothold(i, nextSwing, false)) {
+            putDown(i);
             return;
         }
+        swingDown[i] = false;
         swingStart[i][0] = footBody[i][0];
         swingStart[i][1] = footBody[i][1];
         swingStart[i][2] = footBody[i][2];
@@ -794,7 +829,30 @@ public class GaitPlanner {
         swingTarget[i][1] = nextSwing[1];
         swingTarget[i][2] = nextSwing[2];
         swingProgress[i] = 0;
+        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
         swingHeldTicks[i] = 0;
+    }
+
+    /**
+     * No clear foothold for a held swing: put the foot straight down where it is - seen from above it does not
+     * move, so it gets no closer to the neighbour (the knee may shift a little: not checked). Otherwise the leg
+     * could hang in the air for good while the others wait for it (seen with slower, joint speed limited swings).
+     */
+    private void putDown(int i) {
+        if (!isReachableInBody(i, footBody[i][0], footBody[i][1], -pose.z)) {
+            return;
+        }
+        swingStart[i][0] = footBody[i][0];
+        swingStart[i][1] = footBody[i][1];
+        swingStart[i][2] = footBody[i][2];
+        swingTarget[i][0] = footBody[i][0];
+        swingTarget[i][1] = footBody[i][1];
+        swingTarget[i][2] = -pose.z;
+        swingLift[i] = 0;
+        swingProgress[i] = 0;
+        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
+        swingHeldTicks[i] = 0;
+        swingDown[i] = true;
     }
 
     private boolean wouldGetCloser(int i, float[] next) {
@@ -912,10 +970,13 @@ public class GaitPlanner {
                     best = i;
                 }
             }
-            if (best < 0 || urgency[best] > liftAheadTime) {
+            if (best < 0) {
                 break;
             }
             considered[best] = true;
+            if (urgency[best] > liftAheadFor(best)) {
+                continue; // a less urgent leg with slower steps may still be due
+            }
             if (hasSwingingNeighbour(best)) {
                 waiting[best] = true;
                 continue;
@@ -1003,19 +1064,61 @@ public class GaitPlanner {
             return false;
         }
         startSwing(i, swingDuration, stepHeight);
+        walkSwingTime[i] = swingTime[i];
         return true;
+    }
+
+    /**
+     * liftAheadTime is for swingDuration steps: a leg may wait for a neighbour's whole swing, then needs its
+     * own. Legs whose steps take longer (the joint speed limit: high steps, a high body) look ahead as much
+     * longer - from their last walking step.
+     */
+    private float liftAheadFor(int i) {
+        return liftAheadTime * Math.max(1, walkSwingTime[i] / swingDuration);
     }
 
     /** Leg i into the air towards swingTarget[i] */
     private void startSwing(int i, float duration, float height) {
+        swingDown[i] = false;
         swingStart[i][0] = footBody[i][0];
         swingStart[i][1] = footBody[i][1];
         swingStart[i][2] = footBody[i][2];
         swingProgress[i] = 0;
-        swingTime[i] = duration;
         swingLift[i] = height;
+        swingMinTime[i] = duration;
+        swingTime[i] = swingTimeFor(i, duration);
         swingHeldTicks[i] = 0;
         phase[i] = Phase.SWING;
+    }
+
+    /**
+     * How long the swing of leg i (swingStart -> swingTarget, lift swingLift) must take so that no joint
+     * turns faster than maxJointSpeed, at least minTime. From the joint moves of the whole step and of the
+     * lift alone, times the peak / average speed of their profiles (the lift is fastest right after
+     * lift-off, the move in the middle) - 3 IK calls instead of sampling the path.
+     */
+    private float swingTimeFor(int i, float minTime) {
+        if (maxJointSpeed <= 0) {
+            return minTime;
+        }
+        LegMount mount = legs[i];
+        Frames.bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], point);
+        if (!kinematics.inverse(point[0], point[1], point[2], fromAngles)) {
+            return minTime;
+        }
+        float needed = 0;
+        Frames.bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, point2);
+        if (kinematics.inverse(point2[0], point2[1], point2[2], toAngles)) {
+            needed = SWING_MOVE_PEAK * largestJointChange(fromAngles, toAngles);
+        }
+        if (swingLift[i] > 0 && kinematics.inverse(point[0], point[1], point[2] + swingLift[i], toAngles)) {
+            needed = Math.max(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
+        }
+        return Math.max(minTime, needed / maxJointSpeed);
+    }
+
+    private static float largestJointChange(JointAngles a, JointAngles b) {
+        return Math.max(Math.abs(b.coxa - a.coxa), Math.max(Math.abs(b.femur - a.femur), Math.abs(b.tibia - a.tibia)));
     }
 
     /**
@@ -1159,14 +1262,16 @@ public class GaitPlanner {
         if (!isLegFeasibleAt(i, pose)) {
             return 0;
         }
+        float liftAhead = liftAheadFor(i);
+        float horizon = Math.max(URGENCY_HORIZON, liftAhead + URGENCY_STEP);
         float lo = 0, hi = -1;
-        for (float t = URGENCY_STEP; t <= URGENCY_HORIZON + EPSILON; t += URGENCY_STEP) {
+        for (float t = URGENCY_STEP; t <= horizon + EPSILON; t += URGENCY_STEP) {
             if (!isLegFeasibleAt(i, stepPose(t, 1))) {
                 hi = t;
                 break;
             }
             lo = t;
-            if (lo > liftAheadTime) {
+            if (lo > liftAhead) {
                 return Float.POSITIVE_INFINITY; // the result would be >= lo
             }
         }
@@ -1257,10 +1362,16 @@ public class GaitPlanner {
         return isReachableInLeg(i, point[0], point[1], point[2]);
     }
 
-    /** Foot (leg frame) within the servo limits and at least minFootRadius from the coxa axis */
+    /**
+     * Foot (leg frame) within the servo limits, at least minFootRadius from the coxa axis and with the knee
+     * bent by SERVO_MARGIN at least: a straight leg is the edge of the geometry, not of a servo - the robot's
+     * tibia servo goes past it (-8 deg), a stance foot stopped exactly there and rounding made the next IK fail
+     * (and a straight leg is singular: tiny foot moves, huge joint moves)
+     */
     private boolean isReachableInLeg(int i, float x, float y, float z) {
         return x * x + y * y >= minFootRadius * minFootRadius
-                && kinematics.isReachable(legs[i], x, y, z, angles, SERVO_MARGIN);
+                && kinematics.isReachable(legs[i], x, y, z, angles, SERVO_MARGIN)
+                && angles.tibia > SERVO_MARGIN;
     }
 
     /**
@@ -1443,6 +1554,11 @@ public class GaitPlanner {
                 swingPosition(i, footBody[i]);
             }
             Frames.bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
+            if (kinematics.inverse(footLeg[i][0], footLeg[i][1], footLeg[i][2], angles)) {
+                jointNow[i][0] = angles.coxa;
+                jointNow[i][1] = angles.femur;
+                jointNow[i][2] = angles.tibia;
+            }
         }
     }
 
@@ -1630,6 +1746,12 @@ public class GaitPlanner {
 
     public float getMaxBodyHeight() {
         return maxBodyHeight;
+    }
+
+    /** @param maxJointSpeed rad/s, 0 = no limit */
+    public GaitPlanner setMaxJointSpeed(float maxJointSpeed) {
+        this.maxJointSpeed = maxJointSpeed;
+        return this;
     }
 
     public GaitPlanner setMinFootRadius(float minFootRadius) {

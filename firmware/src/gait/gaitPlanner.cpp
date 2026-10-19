@@ -45,6 +45,10 @@ namespace Gait {
     static const float SETTLE_STEP_LOWER = 5;
     /** maxStepHeight searches up to this, mm */
     static const float MAX_STEP_SEARCH = 60;
+    /** Peak / average speed of the swing's horizontal move (smoothstep) */
+    static const float SWING_MOVE_PEAK = 1.5f;
+    /** Peak / average speed of the lift right after lift-off: d/dt of LIFT_SHAPE t (1 - t) (2 - t) at 0 */
+    static const float SWING_LIFT_PEAK = 2 * LIFT_SHAPE;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     static const float ARC_MIN_TURN = 1e-4f;
 
@@ -64,6 +68,10 @@ namespace Gait {
             swingTime[i] = swingDuration;
             swingHeldTicks[i] = 0;
             reachHint[i] = -1;
+            swingMinTime[i] = swingDuration;
+            walkSwingTime[i] = 0;
+            swingDown[i] = false;
+            jointNow[i][0] = jointNow[i][1] = jointNow[i][2] = 0;
             for(int k = 0; k < 3; k++){
                 footWorld[i][k] = footBody[i][k] = footLeg[i][k] = 0;
                 swingStart[i][k] = swingTarget[i][k] = neutral[i][k] = 0;
@@ -476,6 +484,14 @@ namespace Gait {
             if(!isReachableInLeg(i, point[0], point[1], point[2])){
                 return false;
             }
+            // the joints of a stance leg follow the body - no faster than the servos can (angles: from the IK above)
+            if(maxJointSpeed > 0 && lastDt > 0){
+                float step = maxJointSpeed * lastDt;
+                if(fabsf(angles.coxa - jointNow[i][0]) > step || fabsf(angles.femur - jointNow[i][1]) > step
+                        || fabsf(angles.tibia - jointNow[i][2]) > step){
+                    return false;
+                }
+            }
         }
         for(int i = 0; i < legCount; i++){
             int j = (i + 1) % legCount;
@@ -523,7 +539,7 @@ namespace Gait {
             // A neighbour may have moved into the path (the command changed since lift-off):
             // wait in the air rather than hit it
             swingPosition(i, nextSwing);
-            if(wouldGetCloser(i, nextSwing)){
+            if(!swingDown[i] && wouldGetCloser(i, nextSwing)){
                 swingProgress[i] = previous;
                 if(++swingHeldTicks[i] >= SWING_HOLD_REPLAN_TICKS){
                     replanSwing(i);
@@ -546,11 +562,14 @@ namespace Gait {
     void GaitPlanner::replanSwing(int i){
         // not predicting the neighbours: they are stuck too (the body waits for this leg to land)
         if(!chooseFoothold(i, nextSwing, false)){
+            putDown(i);
             return;
         }
+        swingDown[i] = false;
         copy3(footBody[i], swingStart[i]);
         copy3(nextSwing, swingTarget[i]);
         swingProgress[i] = 0;
+        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
         swingHeldTicks[i] = 0;
     }
 
@@ -664,10 +683,13 @@ namespace Gait {
                     best = i;
                 }
             }
-            if(best < 0 || urgency[best] > liftAheadTime){
+            if(best < 0){
                 break;
             }
             considered[best] = true;
+            if(urgency[best] > liftAheadFor(best)){
+                continue;   // a less urgent leg with slower steps may still be due
+            }
             if(hasSwingingNeighbour(best)){
                 waiting[best] = true;
                 continue;
@@ -748,17 +770,72 @@ namespace Gait {
             return false;
         }
         startSwing(i, swingDuration, stepHeight);
+        walkSwingTime[i] = swingTime[i];
         return true;
     }
 
     /** Leg i into the air towards swingTarget[i] */
+    /**
+     * No clear foothold for a held swing: the foot goes straight down where it is - seen from above it does
+     * not move, so it gets no closer to the neighbour. Otherwise the leg could hang in the air for good.
+     */
+    void GaitPlanner::putDown(int i){
+        if(!isReachableInBody(i, footBody[i][0], footBody[i][1], -pose.z)){
+            return;
+        }
+        copy3(footBody[i], swingStart[i]);
+        swingTarget[i][0] = footBody[i][0];
+        swingTarget[i][1] = footBody[i][1];
+        swingTarget[i][2] = -pose.z;
+        swingLift[i] = 0;
+        swingProgress[i] = 0;
+        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
+        swingHeldTicks[i] = 0;
+        swingDown[i] = true;
+    }
+
     void GaitPlanner::startSwing(int i, float duration, float height){
+        swingDown[i] = false;
         copy3(footBody[i], swingStart[i]);
         swingProgress[i] = 0;
-        swingTime[i] = duration;
         swingLift[i] = height;
+        swingMinTime[i] = duration;
+        swingTime[i] = swingTimeFor(i, duration);
         swingHeldTicks[i] = 0;
         phase[i] = SWING;
+    }
+
+    /**
+     * How long the swing of leg i must take so that no joint turns faster than maxJointSpeed, at least
+     * minTime: the joint moves of the whole step and of the lift alone, times the peak / average speed of
+     * their profiles (lift fastest right after lift-off, the move in the middle) - 3 IK calls
+     */
+    float GaitPlanner::swingTimeFor(int i, float minTime){
+        if(maxJointSpeed <= 0){
+            return minTime;
+        }
+        const LegMount& mount = legs[i];
+        Frames::bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], point);
+        if(!kinematics.inverse(point[0], point[1], point[2], fromAngles)){
+            return minTime;
+        }
+        float needed = 0;
+        Frames::bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, point2);
+        if(kinematics.inverse(point2[0], point2[1], point2[2], toAngles)){
+            needed = SWING_MOVE_PEAK * largestJointChange(fromAngles, toAngles);
+        }
+        if(swingLift[i] > 0 && kinematics.inverse(point[0], point[1], point[2] + swingLift[i], toAngles)){
+            needed = GaitMath::maxf(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
+        }
+        return GaitMath::maxf(minTime, needed / maxJointSpeed);
+    }
+
+    float GaitPlanner::largestJointChange(const JointAngles& a, const JointAngles& b){
+        return GaitMath::maxf(fabsf(b.coxa - a.coxa), GaitMath::maxf(fabsf(b.femur - a.femur), fabsf(b.tibia - a.tibia)));
+    }
+
+    float GaitPlanner::liftAheadFor(int i) const {
+        return liftAheadTime * GaitMath::maxf(1, walkSwingTime[i] / swingDuration);
     }
 
     /**
@@ -888,14 +965,16 @@ namespace Gait {
         if(!isLegFeasibleAt(i, pose)){
             return 0;
         }
+        float liftAhead = liftAheadFor(i);
+        float horizon = GaitMath::maxf(URGENCY_HORIZON, liftAhead + URGENCY_STEP);
         float lo = 0, hi = -1;
-        for(float t = URGENCY_STEP; t <= URGENCY_HORIZON + EPSILON; t += URGENCY_STEP){
+        for(float t = URGENCY_STEP; t <= horizon + EPSILON; t += URGENCY_STEP){
             if(!isLegFeasibleAt(i, stepPose(t, 1))){
                 hi = t;
                 break;
             }
             lo = t;
-            if(lo > liftAheadTime){
+            if(lo > liftAhead){
                 return INFINITY;   // the result would be >= lo
             }
         }
@@ -983,10 +1062,15 @@ namespace Gait {
         return isReachableInLeg(i, point[0], point[1], point[2]);
     }
 
-    /** Foot (leg frame) within the servo limits and at least minFootRadius from the coxa axis */
+    /**
+     * Foot (leg frame) within the servo limits, at least minFootRadius from the coxa axis and with the knee
+     * bent by SERVO_MARGIN at least: a straight leg is the edge of the geometry, not of a servo (the robot's
+     * tibia servo goes past it) - a stance foot stopped exactly there and rounding made the next IK fail
+     */
     bool GaitPlanner::isReachableInLeg(int i, float x, float y, float z){
         return x * x + y * y >= minFootRadius * minFootRadius
-            && kinematics.isReachable(limits[i], x, y, z, angles, SERVO_MARGIN);
+            && kinematics.isReachable(limits[i], x, y, z, angles, SERVO_MARGIN)
+            && angles.tibia > SERVO_MARGIN;
     }
 
     /** Neutral foot point of leg i on the ground (body frame), cached per body height */
@@ -1208,6 +1292,11 @@ namespace Gait {
                 swingPosition(i, footBody[i]);
             }
             Frames::bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
+            if(kinematics.inverse(footLeg[i][0], footLeg[i][1], footLeg[i][2], angles)){
+                jointNow[i][0] = angles.coxa;
+                jointNow[i][1] = angles.femur;
+                jointNow[i][2] = angles.tibia;
+            }
         }
     }
 }

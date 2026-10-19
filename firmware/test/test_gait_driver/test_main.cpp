@@ -149,10 +149,12 @@ static void walksTurnsAndChangesHeight(const int* map){
     float height = driver.getPlanner().getPose().z;
     TEST_ASSERT_TRUE(height > STAND + 15);
     drive(driver, now, 10, command(0, 100, 0, 0));          // forward
-    TEST_ASSERT_TRUE(driver.getPlanner().getPose().y > 0.6f * MAX_SPEED * 10);
+    // high up the joints turn a lot per mm and the servos limit the speed (91 mm/s at 90 mm, 2026-10-19)
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().y > 0.5f * MAX_SPEED * 10);
     float x = driver.getPlanner().getPose().x;
     drive(driver, now, 5, command(0, 0, 100, 0));           // right (crab)
-    TEST_ASSERT_TRUE(driver.getPlanner().getPose().x > x + 0.5f * MAX_SPEED * 5);
+    // 65-77 mm/s at 90 mm (joint speed limit), incl. ~1 s turning the velocity from full forward
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().x > x + 0.35f * MAX_SPEED * 5);
     drive(driver, now, 5, command(100, 0, 0, 0));           // turn right = clockwise
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().yaw < -0.6f * MAX_YAW_RATE * 5);
     drive(driver, now, 5, command(-50, -70, -70, -100));    // back left, turning, going down

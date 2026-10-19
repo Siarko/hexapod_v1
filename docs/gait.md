@@ -79,6 +79,31 @@ If a neighbour moves into the path (command changed mid-swing) the swing waits; 
 from the current position - without predicting the neighbours' motion (they are stuck too: the body waits
 for this leg; with the prediction every foothold failed and the two legs waited for each other forever).
 
+### Joint speed limit (2026-10-19)
+The servos (Power HD 1810MG: 0.13 s / 60 deg at 6 V without load = 460 deg/s, 3.9 kg cm) could not follow the
+plans: with the fixed 0.3 s swing the joints had to turn at 450 deg/s (default 15 mm steps, 80 mm/s) up to
+700-1000 deg/s (30-40 mm steps, 160 mm/s) - the servos lagged and the steps came out lower than planned.
+`maxJointSpeed` (300 deg/s, ~65 % of the no-load speed) now limits:
+- **swings**: each takes as long as its joint moves need (`swingTimeFor`, 3 IK calls: the joint change of
+  the whole move x 1.5 - peak of smoothstep - and of the lift alone x 5.2 - peak of the lift shape right
+  after lift-off), at least `swingDuration` / `settleSwingDuration`;
+- **the body**: a stance joint may not turn further than the limit x dt in one tick (`isFeasible`, so the
+  body slows down by itself - moving, raising, shifting);
+- **look-ahead**: a leg whose last walking step took longer looks ahead as much longer (`liftAheadFor`:
+  `liftAheadTime` x last swing / `swingDuration`) - it may have to wait for a neighbour's slower swing.
+
+Also found while doing it:
+- a swing held by a neighbour whose replan finds no foothold now **puts the foot straight down** where it
+  is (`putDown`: no move seen from above, no closer to the neighbour) - it could hang in the air for good;
+- the planner keeps the **knee bent by 1 deg** at least: a straight leg is the edge of the geometry, not of a
+  servo (the robot's tibia servo goes to -8 deg), a stance foot stopped exactly there and rounding made the
+  next IK fail (a leg went undriven in a driver test).
+
+Cost: the plans are now what the servos can do, so the top speed went down - 160 mm/s straight gives
+~100 mm/s (64 %), at 90 mm body height forward 91 mm/s; the sweep below. The same sweep without the limit
+(`JOINT_SPEED=0`): 6 stuck (the put-down fallback took the old 14 to 6). Real feedback from the servos
+(encoders on the next robot) or a model of them is the next step (`CLAUDE.md`).
+
 ### Body height
 `maxBodyHeight` (110 mm) caps the height when walking (`vz`) and `standUp`. The robot could go up to
 ~130 mm (legs almost straight down), but above ~110 there are only 2-4 cm of reach left for stepping and
@@ -146,6 +171,7 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `minStabilityMargin` | 10 mm | body never goes below half of it |
 | `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
 | `minFootRadius` | 47 mm | coxa + 20 mm; feet never under the coxa |
+| `maxJointSpeed` | 300 deg/s | servos: 460 deg/s at 6 V without load; 0 = no limit |
 | `maxBodyHeight` | 110 mm | walking / standing up; physically ~130 |
 | `settleDelay` | 1 s | idle time before the feet return to the neutral points |
 | `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling and posture steps; their lift is `stepHeight` - 5 mm, at least 10 |
@@ -202,18 +228,30 @@ of ~200 IK calls with the same result.
 - Old gaits (`TripodGait`, `QuadGait`, `MovementService`) are unfinished leftovers.
 
 ## Stalls when walking fast and turning
-Sweep: `firmware/tools/gait_sweep.cpp` (how to build in the file, ~30 s). C++ port with the robot's
-calibration, constant command for 10 s after 2 s warm-up, 16 directions x heights 20..110 mm (10 mm
-steps) x both turn directions = 320 cases per cell; "stuck" = body blocked (speed scale < 0.05) for over
-1 s. Second number: mean speed scale (1 = the commanded speed).
+Sweep: `firmware/tools/gait_sweep.cpp` (how to build in the file, ~30 s; `JOINT_SPEED=deg/s` to compare).
+C++ port with the robot's calibration, constant command for 10 s after 2 s warm-up, 16 directions x heights
+20..110 mm (10 mm steps) x both turn directions = 320 cases per cell; "stuck" = body blocked (speed scale
+< 0.05) for over 1 s. Second number: mean speed scale (1 = the commanded speed).
+
+With the joint speed limit (300 deg/s, 2026-10-19):
 
 | speed | no turn | 0.15 rad/s | 0.3 rad/s | 0.6 rad/s |
 |---|---|---|---|---|
-| 40 mm/s | 0 1.00 | 0 1.00 | 0 1.00 | 0 1.00 |
-| 60 mm/s | 0 0.99 | 0 0.99 | 0 1.00 | 0 0.99 |
+| 40 mm/s | 0 1.00 | 0 1.00 | 0 1.00 | 0 0.98 |
+| 60 mm/s | 0 0.97 | 0 0.98 | 0 0.98 | 0 0.94 |
+| 80 mm/s | 0 0.94 | 0 0.95 | 4 0.93 | 6 0.89 |
+| 120 mm/s | 0 0.80 | 10 0.79 | 9 0.79 | 14 0.70 |
+| 160 mm/s | 8 0.64 | 12 0.66 | 16 0.61 | 27 0.51 |
+
+106 stuck, mostly with a high body (90-110 mm: the joints turn a lot per mm there). These are commands
+beyond what the servos can sustain - the planner should slow down instead of stalling (to do: a speed
+governor from the actual swing times). Without the limit (the plans the servos could not follow):
+
+| speed | no turn | 0.15 rad/s | 0.3 rad/s | 0.6 rad/s |
+|---|---|---|---|---|
 | 80 mm/s | 0 0.98 | 0 0.97 | 0 0.98 | 2 0.97 |
-| 120 mm/s | 0 0.91 | 0 0.90 | 0 0.96 | 4 0.93 |
-| 160 mm/s | 0 0.81 | 0 0.83 | 0 0.83 | 8 0.86 |
+| 120 mm/s | 0 0.91 | 0 0.90 | 0 0.96 | 0 0.94 |
+| 160 mm/s | 0 0.81 | 0 0.83 | 0 0.83 | 4 0.87 |
 
 (2026-10-19; before the fixes, heights 20..90 only: 461 stuck, e.g. 80 mm/s at 0.6 rad/s: 30, 160 mm/s
 straight: 18.) Simulator limits: 16 stuck. The rest (14) all turn at 0.6 rad/s; there legs drift far

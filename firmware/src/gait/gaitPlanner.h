@@ -100,6 +100,8 @@ namespace Gait {
         GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }
         GaitPlanner& setMinFootRadius(float value){ minFootRadius = value; return *this; }
         GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
+        /** @param value rad/s, 0 = no limit */
+        GaitPlanner& setMaxJointSpeed(float value){ maxJointSpeed = value; return *this; }
         float getMaxBodyHeight() const { return maxBodyHeight; }
         GaitPlanner& setMaxAcceleration(float value){ maxAcceleration = value; return *this; }
         /** Body (coxa plane) height when lying on the belly, mm */
@@ -120,6 +122,12 @@ namespace Gait {
         float minFootRadius = RobotGeometry::COXA_LENGTH + 20;
         /** Highest body height when walking, mm - above it there is almost no reach left for stepping */
         float maxBodyHeight = 110.0f;
+        /**
+         * Fastest a joint may turn, rad/s (0 = no limit) - 300 deg/s, the servos do 460 without load. Swings
+         * take as long as their joint moves need (at least swingDuration), the body slows down for its stance
+         * legs. See GaitPlanner.java.
+         */
+        float maxJointSpeed = (float)(300 * (M_PI / 180.0));
         /** Idle this long -> feet step back to their neutral points, s */
         float settleDelay = 1.0f;
         /** Closer than this a settling step would be a barely visible shuffle, mm */
@@ -155,6 +163,14 @@ namespace Gait {
         float swingLift[MAX_LEGS];
         /** Duration of the current swing of each leg, s */
         float swingTime[MAX_LEGS];
+        /** The shortest the current swing was allowed to take (for a replan) */
+        float swingMinTime[MAX_LEGS];
+        /** Duration of each leg's last walking swing, s (0 = none yet) */
+        float walkSwingTime[MAX_LEGS];
+        /** The swing puts the foot straight down where it was held (putDown) */
+        bool swingDown[MAX_LEGS];
+        /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
+        float jointNow[MAX_LEGS][3];
         float neutral[MAX_LEGS][3];
         float neutralHeight = NAN;
         bool neutralError = false;
@@ -208,6 +224,8 @@ namespace Gait {
         float candidateFoot[MAX_LEGS][3];
         JointAngles startAngles;
         JointAngles targetAngles;
+        JointAngles fromAngles;
+        JointAngles toAngles;
         float desired[3];
         float nextSwing[3];
         float footI[3];
@@ -251,6 +269,10 @@ namespace Gait {
         bool hasWaitingNeighbour(int i) const;
         bool lift(int i);
         void startSwing(int i, float duration, float height);
+        void putDown(int i);
+        float swingTimeFor(int i, float minTime);
+        static float largestJointChange(const JointAngles& a, const JointAngles& b);
+        float liftAheadFor(int i) const;
         void settleLegs();
         float neutralOffset(int i);
         /** @param predict also keep clear of where the neighbours will be when the foot lands */
