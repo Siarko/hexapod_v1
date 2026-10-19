@@ -187,7 +187,11 @@ speed, min stability margin 10.1 mm, min neighbour distance 24.3 mm.
 `describeLegs()` - per leg: phase, time to limit, why it can't lift (`neighbourInAir`, `unstableWithout`,
 `noFoothold`). `describeBlock(dt)` - which constraint stops the body. Both allocate; not for the robot.
 
-Cost: ~34 us per tick on a desktop JIT; rough estimate 2-3 ms on the ESP32 (budget 20 ms at 50 Hz).
+Cost: ~34 us per tick on a desktop JIT. On the ESP32 (2026-10-19, measured on the robot): 4.5 ms median /
+6.9 ms max walking (budget 20 ms at 50 Hz, shared with the servo and display I2C). The expensive part was
+the neutral points - each leg's reach along a ray, recomputed every 0.5 mm of height: `reachRange` searches
+the two edges of the reach (one interval, see "Body height") instead of scanning a 0.5 mm grid, ~20 instead
+of ~200 IK calls with the same result.
 
 ## Known limitations
 - CoM = geometric body centre; leg masses ignored. IMU will replace this (project CoM along gravity,

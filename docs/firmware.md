@@ -187,8 +187,15 @@ characterises it on every call: 0.7-2.2 ms -> ~0.5 ms) and the display changes a
   (`CONFIG_ASYNC_TCP_RUNNING_CORE=0` in `platformio.ini`), `loop()` at priority 12
   (`CONTROL_LOOP_PRIORITY`); the `JSON:` echo of received packets on the serial port at most every 500 ms
   and a 2 KB serial TX buffer (a log line no longer waits ~9 ms for the UART);
-- left: the gait planner while walking, 16 ms median / 26 ms max of the 8-tick maxima, up to 46 ms in
-  single ticks of the posture transitions (neutral points recomputed) - next to optimise.
+- the gait planner while walking, 16 ms median / 26 ms max of the frame maxima, up to 46 ms in single
+  ticks of the posture transitions: the neutral points (recomputed every 0.5 mm of height, at every
+  posture stage) scanned each leg's reach on a 0.5 mm grid -> edge search, same results
+  (`docs/gait.md`): planner 4.5 ms median / 6.9 ms max walking, 4.8 ms max standing up / lying down.
+
+Result (walk mode, phone, fast walking + turning + raising the body to 95 mm + posture changes, 90 s):
+loop 9 ms median, **13 ms max, 0 overruns** (before: 47 ms max, 103 overruns). Per part, median / max:
+battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick), display send
+2.3 / 2.7 ms.
 
 ### Walking (`GaitDriver`)
 - Joysticks as in the simulator: left = walk (x right, y forward, up to 160 mm/s - the speed vector is

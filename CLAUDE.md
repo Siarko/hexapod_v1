@@ -51,7 +51,7 @@ Done (details in `docs/`):
 - Cleanup: monorepo, Maven, Processing 4.5.7 from Maven Central, assets on classpath, error handling,
   DebugOverlay leak, single geometry definition in mm (`RobotGeometry`).
 - Free gait (Java, simulator default "Free") ported 1:1 to C++ (`firmware/src/gait`, bit-identical to Java
-  traces, 2.1/11.4 ms per tick on the ESP32). **Keep Java and C++ in sync**, regenerate
+  traces, 4.5/6.9 ms median/max per tick on the ESP32 while walking). **Keep Java and C++ in sync**, regenerate
   `test/test_gait/trace.csv` after planner changes. Smooth acceleration, feet return to neutral when idle,
   rest pose + standing up / lying down in stages (the feet never slide; user: "looks just right").
 - Firmware: Linux build, servo safety layer, fixed 50 Hz loop, WebSocket commands via a 1-slot queue with
@@ -79,7 +79,7 @@ Open (2026-10-19, in the proposed order):
    changes, stalls (speed scale ~0 > 1 s), loop overruns, battery minimum, command timeouts. Plus a host
    decoder (`tools/`, CSV / plots); maybe replay through the planner like the native trace test.
 4. Test fast walking on the robot after the stall fixes (2026-10-19): fast turning, raising the body to
-   the cap (110 mm), loop timing (`loop ... over ...`) on the OLED (the arc look-ahead adds sin/cos).
+   the cap (110 mm). Loop timing done 2026-10-19: 13 ms max, 0 overruns (`docs/firmware.md` Control loop).
 5. Planner stalls: fixed 2026-10-19 except fast turning (14 of 6400 sweep cases, all 0.6 rad/s at
    >= 80 mm/s) - `docs/gait.md` "Stalls"; sweep: `firmware/tools/gait_sweep.cpp`. Body height capped at
    110 mm (`maxBodyHeight`), feet >= 47 mm from the coxa axis (`minFootRadius`). Only if seen on the robot.
