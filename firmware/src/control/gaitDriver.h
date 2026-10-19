@@ -30,6 +30,11 @@ namespace GaitDriver {
     /** Lowest speed limit the remote can set, mm/s */
     const float MIN_SPEED_LIMIT = 20.0f;
     const float MAX_YAW_RATE = 0.6f;       // rad/s
+    /** Foot lift the remote can set, mm (the planner lowers it where the servos don't allow it) */
+    const float MIN_STEP_HEIGHT = 10.0f;
+    const float MAX_STEP_HEIGHT = 40.0f;
+    /** How often the highest possible lift is recomputed, ticks (~80 IK calls) */
+    const int MAX_STEP_HEIGHT_PERIOD = 10;
     const float MAX_HEIGHT_RATE = 20.0f;   // mm/s
     /** Joystick values within +-DEADZONE count as 0 - a released web joystick may not return exactly 0 */
     const int DEADZONE = 5;
@@ -56,6 +61,15 @@ namespace GaitDriver {
         }
         float limit = (float)command.maxSpeed;
         return limit < MIN_SPEED_LIMIT ? MIN_SPEED_LIMIT : limit > MAX_SPEED ? MAX_SPEED : limit;
+    }
+
+    /** The remote's foot lift within MIN_STEP_HEIGHT..MAX_STEP_HEIGHT; 0 = not given */
+    inline float stepHeight(const Control::Command& command){
+        if(command.stepHeight <= 0){
+            return 0;
+        }
+        float height = (float)command.stepHeight;
+        return height < MIN_STEP_HEIGHT ? MIN_STEP_HEIGHT : height > MAX_STEP_HEIGHT ? MAX_STEP_HEIGHT : height;
     }
 
     inline Velocity fromCommand(const Control::Command& command){
@@ -121,6 +135,9 @@ namespace GaitDriver {
             if(posedLegs >= LEG_COUNT){
                 posedLegs = LEG_COUNT;
                 if(fresh){
+                    if(stepHeight(command) > 0){
+                        planner.setStepHeight(stepHeight(command));
+                    }
                     if(command.active){
                         planner.standUp(standHeight);
                     }else{
@@ -129,6 +146,11 @@ namespace GaitDriver {
                 }
                 Velocity v = fromCommand(command);
                 planner.tick(dt, v.vx, v.vy, v.vz, v.yawRate);
+                if(++ticksSinceMaxStep >= MAX_STEP_HEIGHT_PERIOD && planner.getPosture() == Gait::GaitPlanner::STANDING){
+                    ticksSinceMaxStep = 0;
+                    float highest = planner.maxStepHeight();
+                    maxStepHeight = highest < MAX_STEP_HEIGHT ? highest : MAX_STEP_HEIGHT;
+                }
             }
             invalidLegs = 0;
             int count = 0;
@@ -164,6 +186,11 @@ namespace GaitDriver {
         bool isStarted() const { return started; }
         /** All legs in the start pose, the planner follows the commands */
         bool isRunning() const { return started && posedLegs >= LEG_COUNT; }
+        /**
+         * Highest foot lift for the remote's slider, mm: what the servos allow at the neutral points at the
+         * current height (updated while standing), at most MAX_STEP_HEIGHT
+         */
+        float getMaxStepHeight() const { return maxStepHeight; }
         /** Bit i set = planner leg i was not driven in the last tick */
         int getInvalidLegs() const { return invalidLegs; }
 
@@ -178,6 +205,8 @@ namespace GaitDriver {
         bool started = false;
         uint32_t startMs = 0;
         int posedLegs = 0;
+        int ticksSinceMaxStep = 0;
+        float maxStepHeight = MAX_STEP_HEIGHT;
         int invalidLegs = 0;
     };
 }

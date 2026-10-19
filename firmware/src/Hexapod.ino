@@ -201,7 +201,7 @@ void updateControls(AbstractDataPacket* p){
     ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
                                             packet->getRightX(), packet->getRightY(), millis(),
-                                            packet->getMaxSpeed(), packet->isActive()));
+                                            packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight()));
 }
 
 /**
@@ -281,6 +281,8 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.posture = planner.getPosture();
   state.bodyHeight = planner.getPose().z;
   state.speedScale = planner.getSpeedScale();
+  state.stepHeight = planner.getStepHeight();
+  state.maxStepHeight = gaitDriver.getMaxStepHeight();
   state.controlFresh = fresh;
   const Battery::Monitor& battery = BatterySense::monitor();
   state.batteryValid = battery.hasReading() && !battery.isBelowRange();

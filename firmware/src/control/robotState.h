@@ -26,6 +26,9 @@ namespace Control {
         bool gaitStarted = false;
         Gait::GaitPlanner::Posture posture = Gait::GaitPlanner::RESTING;
         float bodyHeight = 0;
+        /** Foot lift of the steps now and the highest one possible at this height, mm */
+        float stepHeight = 0;
+        float maxStepHeight = 0;
         /** 1 = walking at the commanded speed, 0 = blocked */
         float speedScale = 1;
         /** A fresh command from a remote arrived (within Control::TIMEOUT_MS) */

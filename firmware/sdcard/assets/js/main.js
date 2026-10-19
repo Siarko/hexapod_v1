@@ -3,6 +3,10 @@ let joyleft = new JoyStick('joystickLeft', {title: 'canvasLeft'});
 let joyRight = new JoyStick('joystickRight', {title: 'canvasRight'});
 const MODE = 'prod'; //dev/prod
 const SPEED_KEY = 'hexapod.maxSpeed';
+const STEP_KEY = 'hexapod.stepHeight';
+/** Step height slider range, mm (firmware GaitDriver MIN/MAX_STEP_HEIGHT) - the robot may allow less */
+const STEP_MIN = 10;
+const STEP_MAX = 40;
 
 var gateway = `ws://${window.location.hostname}/ws`;
 var websocket;
@@ -10,6 +14,8 @@ var websocket;
 let enableButton;
 let speedSlider;
 let speedValue;
+let stepSlider;
+let stepValue;
 /**
  * STAND UP / LIE DOWN: true = the robot stands up and follows the joysticks, false = it lies down on the
  * floor (and gets centred joysticks)
@@ -63,6 +69,7 @@ function onMessage(event) {
         robotState = message.data;
         stateTime = Date.now();
         updateLock();
+        showStep();
     }
 }
 
@@ -146,12 +153,33 @@ function showSpeed() {
     speedValue.textContent = speedSlider.value;
 }
 
+/**
+ * Step height to send, mm: the slider, but not above what the robot can lift at its current height
+ * (robotState.maxStepHeight). The slider keeps the wish - it applies again when the body goes lower.
+ */
+function stepHeight() {
+    let wanted = Number(stepSlider.value);
+    if (robotState !== null && robotState.maxStepHeight !== undefined) {
+        return Math.max(STEP_MIN, Math.min(wanted, Math.floor(robotState.maxStepHeight)));
+    }
+    return wanted;
+}
+
+function showStep() {
+    let sent = stepHeight();
+    let wanted = Number(stepSlider.value);
+    stepValue.textContent = sent;
+    document.getElementById('stepNote').textContent = sent < wanted ? "max at this height (set " + wanted + ")" : "";
+}
+
 window.addEventListener('load', onLoad);
 
 function onLoad(event) {
     enableButton = document.getElementById("enableButton");
     speedSlider = document.getElementById("speedSlider");
     speedValue = document.getElementById("speedValue");
+    stepSlider = document.getElementById("stepSlider");
+    stepValue = document.getElementById("stepValue");
 
     enableButton.addEventListener('click', function(){
         setControlEnabled(!controlEnabled);
@@ -168,6 +196,18 @@ function onLoad(event) {
     speedSlider.addEventListener('input', function(){
         showSpeed();
         try { localStorage.setItem(SPEED_KEY, speedSlider.value); } catch (e) {}
+    });
+
+    stepSlider.min = STEP_MIN;
+    stepSlider.max = STEP_MAX;
+    try {
+        let saved = localStorage.getItem(STEP_KEY);
+        if (saved !== null) { stepSlider.value = saved; }
+    } catch (e) { /* storage blocked - keep the default */ }
+    showStep();
+    stepSlider.addEventListener('input', function(){
+        showStep();
+        try { localStorage.setItem(STEP_KEY, stepSlider.value); } catch (e) {}
     });
 
     initWebSocket();
@@ -188,6 +228,8 @@ function onLoad(event) {
                 joyRight: {x: enabled ? Number(joyRight.GetX()) : 0, y: enabled ? Number(joyRight.GetY()) : 0},
                 // walking speed at full stick, mm/s (the robot clamps it to 20..160)
                 maxSpeed: Number(speedSlider.value),
+                // foot lift of the steps, mm (the robot clamps it to 10..40 and lowers it where it can't lift)
+                stepHeight: stepHeight(),
                 // stand up and walk / lie down
                 active: enabled,
                 time: Date.now()

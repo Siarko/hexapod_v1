@@ -225,6 +225,40 @@ void test_postures_with_the_real_calibration_at_every_height(void){
     }
 }
 
+void test_step_height_slider_is_clamped(void){
+    TEST_ASSERT_EQUAL_FLOAT(0, stepHeight(command(0, 0, 0, 0)));   // not sent: the planner keeps its own
+    TEST_ASSERT_EQUAL_FLOAT(MIN_STEP_HEIGHT, stepHeight(Control::fromPacket(0, 0, 0, 0, 0, 0, true, 3)));
+    TEST_ASSERT_EQUAL_FLOAT(25, stepHeight(Control::fromPacket(0, 0, 0, 0, 0, 0, true, 25)));
+    TEST_ASSERT_EQUAL_FLOAT(MAX_STEP_HEIGHT, stepHeight(Control::fromPacket(0, 0, 0, 0, 0, 0, true, 90)));
+    TEST_ASSERT_EQUAL_FLOAT(0, stepHeight(Control::fromPacket(0, 0, 0, 0, 0, 0, true, -5)));
+}
+
+/**
+ * The slider's value reaches the planner; the highest possible lift follows the height (with this
+ * calibration: least around 50 mm, ~21 mm; more lower and higher - 53 mm at 110)
+ */
+void test_step_height_reaches_the_planner_and_its_maximum_follows_the_height(void){
+    static Driver driver(IDS, CAL, ROBOT_MAP, REST, STAND);
+    uint32_t now = 1000;
+    TEST_ASSERT_TRUE(driver.begin(now));
+    Control::Command up = Control::fromPacket(0, 0, 0, 0, 0, 0, true, 30);
+    drive(driver, now, LEG_COUNT * START_STAGGER_MS / 1000.0f + 15, up);
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
+    TEST_ASSERT_EQUAL_FLOAT(30, driver.getPlanner().getStepHeight());
+    float atStand = driver.getMaxStepHeight();
+    printf("highest step at %.0f mm: %.1f mm\n", driver.getPlanner().getPose().z, atStand);
+    TEST_ASSERT_TRUE(atStand >= 15 && atStand <= MAX_STEP_HEIGHT);
+    // walking with 30 mm steps: every servo command valid (drive checks)
+    drive(driver, now, 4, Control::fromPacket(0, 100, 0, 0, 0, 120, true, 30));
+    // body up to the cap: the legs point down, the feet can lift higher
+    Control::Command raise = Control::fromPacket(0, 0, 0, 100, 0, 0, true, 30);
+    drive(driver, now, 6, raise);
+    drive(driver, now, 3, up);
+    float high = driver.getMaxStepHeight();
+    printf("highest step at %.0f mm: %.1f mm\n", driver.getPlanner().getPose().z, high);
+    TEST_ASSERT_TRUE(high > atStand + 10);
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_joysticks_map_to_velocities);
@@ -236,5 +270,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
     RUN_TEST(test_same_with_the_robot_leg_map);
     RUN_TEST(test_postures_with_the_real_calibration_at_every_height);
+    RUN_TEST(test_step_height_slider_is_clamped);
+    RUN_TEST(test_step_height_reaches_the_planner_and_its_maximum_follows_the_height);
     return UNITY_END();
 }

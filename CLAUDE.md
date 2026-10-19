@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 81 tests incl. randomized gait stress test
+cd sim && mvn test                     # 83 tests incl. randomized gait stress test
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 68 tests; sim 81)
+cd firmware && pio test -e native               # host unit tests (no board, 70 tests; sim 83)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -60,7 +60,8 @@ Done (details in `docs/`):
   (recalibrated 2026-10-18 after an accident; NVS lost-save bug fixed: WiFi.persistent(false)),
   battery voltage on IO33 (calibrated +-0.03 V, OLED shows the minimum of the last second).
 - Walking on the robot works (legs 1-6 clockwise from the right front): web app on the SD card with two
-  joysticks, STAND UP / LIE DOWN, speed slider 20..160 mm/s; SD card managed over Wi-Fi (`tools/sd.py`).
+  joysticks, STAND UP / LIE DOWN, speed slider 20..160 mm/s, step height slider 10..40 mm (2026-10-19);
+  SD card managed over Wi-Fi (`tools/sd.py`).
 - Board schematic in `hardware/Schematic.pdf`; power path, UBEC (Pololu D24V150F6) documented.
 
 Open (2026-10-19, in the proposed order):
@@ -93,6 +94,13 @@ Open (2026-10-19, in the proposed order):
 10. Cleanup: fewer `JSON:` serial logs while driving (20 lines/s); dead code: old `Leg` class + `math/kinematics/IK`,
    `util/GString.h` (GPL, unused), interrupt `Joystick` class, Maestro `RXD2/TXD2`.
 11. `BODY_REST_HEIGHT` (20 mm) - user: rest height looks right; measure only if needed.
+12. Servo limit calibration (user, 2026-10-19 - to discuss first): today only the zero of each joint is
+   calibrated; the planner's only limit is the servo's travel. Calibrating each joint's safe mechanical
+   min/max (stored in NVS, intersected with the travel in `limitsFromCalibration`) would keep the planner
+   out of poses where parts hit each other. Problem (user): neighbouring legs, especially the middle ones,
+   can hit each other by design - even while calibrating, so how to move a joint to its limits safely needs
+   thought (e.g. other legs parked away first, per-leg limits that depend on the neighbours?). Gain (two
+   reference angles with a template) only if the kinematics turn out inaccurate.
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
 in `Hexapod.ino`); the client mode config on the SD card (`GALAKTYKA_KURVIX`) is ignored. Client mode, if

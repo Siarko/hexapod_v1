@@ -60,18 +60,22 @@ because the new library has ambiguous overloads (still derived from the file ext
 ### Protocol (WebSocket, JSON `{type, data}`)
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time}` (axes -100..100, clamped on arrival;
   `active` = stand up / lie down, missing = lie down;
-  `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160).
+  `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160;
+  `stepHeight` = foot lift in mm, clamped to 10..40, missing = the planner keeps its value).
   The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
   centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
 - `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):
   `{mode, accepts, startsInMs?, gaitStarted?, posture?, height?, speedScale?, control?, battery,
   batteryMin?, batteryLow?, loopMs, overruns}`. mode: `menu` / `walkStarting` / `walk` / `calibration` /
   `servoTest`; `accepts` = the remote's sticks and STAND UP / LIE DOWN do something (walk mode, gait
-  started); posture: `resting` / `standingUp` / `standing` / `lyingDown` (walk mode only); battery `null`
+  started); posture: `resting` / `standingUp` / `standing` / `lyingDown` (walk mode only); `stepHeight` /
+  `maxStepHeight`: foot lift now and the highest the servos allow at this body height (walk mode, updated
+  every 10 ticks while standing); battery `null`
   if unknown. The control loop posts a plain struct every tick (1-slot queue, `control/mailbox.h`); the web
   task formats and sends it - no JSON or allocation in the control loop.
 - Web app: two joysticks, STAND UP / LIE DOWN (`active`), max speed slider 20..160 mm/s (default 80,
-  remembered), status line (posture, height, battery; LOW in red). **Locked** (overlay with the reason,
+  remembered), step height slider 10..40 mm (default 15, remembered; sends at most `maxStepHeight` and says
+  so - the slider keeps the wish for a lower or higher body), compact layout for phones in landscape, status line (posture, height, battery; LOW in red). **Locked** (overlay with the reason,
   sticks and button blocked, nothing sent) while not connected, no `robotState` for 1 s, or the robot is
   not in walk mode ("pick Walk in the robot's menu", calibration running, ...). While locked the button
   goes to off; on unlocking it shows the robot's real posture - so a page opened or reloaded while the
