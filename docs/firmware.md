@@ -94,7 +94,9 @@ because the new library has ambiguous overloads (still derived from the file ext
 - `setMode` (2026-10-19, controlling client only): `{mode:"walk"|"manual"}` - from the menu with the 1 s start
   delay, between walk and manual at once; refused in the calibration / servo test (`BoardMode::requestMode`).
 - `manualPose` (controlling client only, manual mode): `{joints:[j0..j17]}` - geometric joint angles of the
-  planner legs in 0.1 deg, like the telemetry. See "Manual mode" below.
+  planner legs in 0.1 deg, like the telemetry. See "Manual mode" below. `robotState` in manual mode:
+  `holding` (the legs are posed, poses are taken - false while the gait still poses them from the menu),
+  `control` (a fresh pose arrived).
 - `tokenInfo`: only one client controls the robot (its `controlUpdate` count, the others' are ignored); the
   first client to connect or to send gets the token, `tokenFree` (holder or admin) releases it.
   `{type:"takeControl"}` (2026-10-19, the simulator's "Control robot") gives it to the sender, anyone may.

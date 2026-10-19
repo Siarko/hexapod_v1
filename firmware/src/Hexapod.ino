@@ -408,6 +408,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.stepHeight = planner.getStepHeight();
   state.maxStepHeight = gaitDriver.getMaxStepHeight();
   state.controlFresh = fresh;
+  state.manualHolding = manualDriver.isActive() && !manualDriver.isReturning() && !manualDriver.isReturned();
   const Battery::Monitor& battery = BatterySense::monitor();
   state.batteryValid = battery.hasReading() && !battery.isBelowRange();
   state.batteryLow = battery.isLow();

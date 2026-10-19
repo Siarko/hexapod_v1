@@ -31,6 +31,8 @@ namespace Control {
         float maxStepHeight = 0;
         /** 1 = walking at the commanded speed, 0 = blocked */
         float speedScale = 1;
+        /** MANUAL: the legs are posed, the robot holds them and takes the remote's poses */
+        bool manualHolding = false;
         /** A fresh command from a remote arrived (within Control::TIMEOUT_MS; in MANUAL: a fresh pose) */
         bool controlFresh = false;
         bool batteryValid = false;

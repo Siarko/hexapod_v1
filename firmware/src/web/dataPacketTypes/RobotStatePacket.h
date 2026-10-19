@@ -55,6 +55,7 @@ class RobotStatePacket : public AbstractDataPacket{
             object["control"] = state.controlFresh;
         }
         if(state.mode == BoardMode::MANUAL){
+            object["holding"] = state.manualHolding;  // false while the legs are still being posed
             object["control"] = state.controlFresh;   // the remote's pose is fresh
         }
         if(state.batteryValid){
