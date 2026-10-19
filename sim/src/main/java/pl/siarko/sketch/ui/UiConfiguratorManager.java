@@ -5,6 +5,7 @@ import pl.siarko.sketch.ui.configurators.AbstractUiConfigurator;
 import pl.siarko.sketch.ui.configurators.ConnectionControls;
 import pl.siarko.sketch.ui.configurators.GaitControls;
 import pl.siarko.sketch.ui.configurators.MovementControls;
+import pl.siarko.sketch.ui.configurators.ReplayControls;
 
 import java.util.ArrayDeque;
 
@@ -16,6 +17,7 @@ public class UiConfiguratorManager {
         this.uiConfigurators.add(objectManager.get(GaitControls.class));
         this.uiConfigurators.add(objectManager.get(ConnectionControls.class));
         this.uiConfigurators.add(objectManager.get(MovementControls.class));
+        this.uiConfigurators.add(objectManager.get(ReplayControls.class));
     }
 
     public void configure() {

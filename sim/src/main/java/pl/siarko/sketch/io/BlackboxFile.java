@@ -1,0 +1,236 @@
+package pl.siarko.sketch.io;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A black box recording of the robot (firmware/src/blackbox/record.h, version 1; the Python decoder:
+ * firmware/tools/blackbox.py): a 512 B header, then 80 B tick / event records, little endian.
+ */
+public class BlackboxFile {
+
+    public static final int HEADER_SIZE = 512;
+    public static final int RECORD_SIZE = 80;
+    public static final int LEGS = 6;
+    private static final byte[] MAGIC = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
+
+    public static final String[] MODES = {"menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"};
+    public static final String[] POSTURES = {"resting", "standingUp", "standing", "lyingDown"};
+    public static final String[] RESET_REASONS = {"unknown", "power on", "external pin", "software", "panic",
+            "interrupt watchdog", "task watchdog", "other watchdog", "deep sleep", "BROWNOUT", "SDIO"};
+
+    /** Event codes (record.h EventCode) */
+    public static final int EV_SESSION = 1, EV_MODE_REQUEST = 2, EV_GAIT_START = 3, EV_MANUAL_RETURN = 4,
+            EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9;
+    /** Tick flags */
+    public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
+            FLAG_BATTERY_LOW = 16;
+
+    public static final class Tick {
+        public int mode, posture, swinging, driven, flags, maxSpeed, stepHeight, workUs, dropped;
+        public long ms;
+        public final int[] sticks = new int[4];
+        public float speedScale, margin, batteryV, batteryMinV;
+        /** Body pose in the world: x, y, z mm, yaw rad */
+        public final float[] pose = new float[4];
+        /** Geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
+        public final float[] joints = new float[LEGS * 3];
+
+        public String modeName() {
+            return name(MODES, mode);
+        }
+
+        public String postureName() {
+            return name(POSTURES, posture);
+        }
+    }
+
+    public static final class Event {
+        public int code, a, b;
+        public long ms;
+        public String text;
+
+        /** What happened, readable */
+        public String describe() {
+            return switch (code) {
+                case EV_SESSION -> "boot (" + name(RESET_REASONS, a) + ")";
+                case EV_MODE_REQUEST -> "mode " + name(MODES, a) + (b != 0 ? "" : " REFUSED");
+                case EV_GAIT_START -> a != 0 ? "gait started" : "gait: NO START POSE";
+                case EV_MANUAL_RETURN -> "back from manual";
+                case EV_CLOCK -> "remote clock";
+                case EV_MARK -> "MARK #" + a + " " + text;
+                case EV_INVALID_LEGS -> a == 0 ? "all legs driven again" : "legs not driven: " + Integer.toBinaryString(a);
+                case EV_RESET -> "RESET (" + name(RESET_REASONS, a) + ")";
+                default -> text;
+            };
+        }
+    }
+
+    private final Path path;
+    private final int session;
+    private final String build;
+    private final List<Tick> ticks = new ArrayList<>();
+    private final List<Event> events = new ArrayList<>();
+    /** Robot ms -> Unix ms (the remote's clock event), null if none */
+    private final Long clockOffset;
+
+    public BlackboxFile(Path path) throws IOException {
+        this.path = path;
+        ByteBuffer data = ByteBuffer.wrap(Files.readAllBytes(path)).order(ByteOrder.LITTLE_ENDIAN);
+        byte[] magic = new byte[8];
+        if (data.limit() < HEADER_SIZE) {
+            throw new IOException(path + ": too short for a black box file");
+        }
+        data.get(0, magic);
+        if (!java.util.Arrays.equals(magic, MAGIC)) {
+            throw new IOException(path + ": not a black box file");
+        }
+        int version = data.getShort(8) & 0xFFFF;
+        int recordSize = data.getShort(12) & 0xFFFF;
+        if (version != 1 || recordSize != RECORD_SIZE) {
+            throw new IOException(path + ": format version " + version + " - this simulator reads version 1");
+        }
+        session = data.getInt(16);
+        build = cString(data, 24, 32);
+        Long clock = null;
+        int end = data.limit() - (data.limit() - HEADER_SIZE) % RECORD_SIZE;
+        for (int offset = HEADER_SIZE; offset < end; offset += RECORD_SIZE) {
+            int type = data.get(offset) & 0xFF;
+            if (type == 1) {
+                ticks.add(tick(data, offset));
+            } else if (type == 2) {
+                Event e = event(data, offset);
+                events.add(e);
+                if (e.code == EV_CLOCK && clock == null) {
+                    clock = (((long) e.a << 32) | (e.b & 0xFFFFFFFFL)) - e.ms;
+                }
+            }
+            // 0: padding where a reset cut a record
+        }
+        clockOffset = clock;
+    }
+
+    private static Tick tick(ByteBuffer d, int o) {
+        Tick t = new Tick();
+        t.mode = d.get(o + 1) & 0xFF;
+        t.posture = d.get(o + 2) & 0xFF;
+        t.swinging = d.get(o + 3) & 0xFF;
+        t.ms = d.getInt(o + 4) & 0xFFFFFFFFL;
+        t.driven = d.get(o + 8) & 0xFF;
+        t.flags = d.get(o + 9) & 0xFF;
+        for (int i = 0; i < 4; i++) {
+            t.sticks[i] = d.get(o + 10 + i);
+        }
+        t.maxSpeed = d.get(o + 14) & 0xFF;
+        t.stepHeight = d.get(o + 15) & 0xFF;
+        t.speedScale = (d.getShort(o + 16) & 0xFFFF) / 1000f;
+        t.margin = d.getShort(o + 18) / 10f;
+        for (int i = 0; i < 4; i++) {
+            t.pose[i] = d.getFloat(o + 20 + i * 4);
+        }
+        for (int j = 0; j < LEGS * 3; j++) {
+            t.joints[j] = (float) Math.toRadians(d.getShort(o + 36 + j * 2) / 10.0);
+        }
+        t.batteryV = (d.getShort(o + 72) & 0xFFFF) / 1000f;
+        t.batteryMinV = (d.getShort(o + 74) & 0xFFFF) / 1000f;
+        t.workUs = d.getShort(o + 76) & 0xFFFF;
+        t.dropped = d.getShort(o + 78) & 0xFFFF;
+        return t;
+    }
+
+    private static Event event(ByteBuffer d, int o) {
+        Event e = new Event();
+        e.code = d.get(o + 1) & 0xFF;
+        e.ms = d.getInt(o + 4) & 0xFFFFFFFFL;
+        e.a = d.getInt(o + 8);
+        e.b = d.getInt(o + 12);
+        e.text = cString(d, o + 16, 64);
+        return e;
+    }
+
+    private static String cString(ByteBuffer d, int offset, int max) {
+        int n = 0;
+        while (n < max && d.get(offset + n) != 0) {
+            n++;
+        }
+        byte[] bytes = new byte[n];
+        d.get(offset, bytes);
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    static String name(String[] names, int value) {
+        return value >= 0 && value < names.length ? names[value] : String.valueOf(value);
+    }
+
+    /** The newest .hbb file in a directory (the highest number), null if none */
+    public static Path newestIn(Path directory) throws IOException {
+        if (!Files.isDirectory(directory)) {
+            return null;
+        }
+        try (var files = Files.list(directory)) {
+            return files.filter(p -> p.getFileName().toString().matches("\\d{5}\\.hbb"))
+                    .max(java.util.Comparator.comparing(p -> p.getFileName().toString()))
+                    .orElse(null);
+        }
+    }
+
+    public Path getPath() {
+        return path;
+    }
+
+    public int getSession() {
+        return session;
+    }
+
+    public String getBuild() {
+        return build;
+    }
+
+    public List<Tick> getTicks() {
+        return ticks;
+    }
+
+    public List<Event> getEvents() {
+        return events;
+    }
+
+    public long getStartMs() {
+        return ticks.isEmpty() ? 0 : ticks.get(0).ms;
+    }
+
+    public long getEndMs() {
+        return ticks.isEmpty() ? 0 : ticks.get(ticks.size() - 1).ms;
+    }
+
+    /** "20:49:01" from the remote's clock, "" without it */
+    public String wallClock(long ms) {
+        if (clockOffset == null) {
+            return "";
+        }
+        return DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
+                .format(Instant.ofEpochMilli(ms + clockOffset));
+    }
+
+    /** Index of the last tick at or before ms (0 if none) */
+    public int tickIndexAt(long ms) {
+        int lo = 0, hi = ticks.size() - 1;
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            if (ticks.get(mid).ms <= ms) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return Math.max(0, lo);
+    }
+}

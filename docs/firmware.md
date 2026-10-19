@@ -146,8 +146,12 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   like the sweep - ticks over 20 ms, the remote going quiet, lost records, the lowest battery and when),
   `csv <file>`. `test_blackbox` checks the record layout the decoder reads and writes a sample
   (`.pio/blackbox_sample.hbb`).
-- Later: the last ~1.5 s before a reset kept in RTC memory (survives a brownout reset), playback of a
-  recording in the simulator (slow motion, servo model), replay through the planner.
+- **The last ~1.3 s before a reset** (`tail.h`, 2026-10-19): every record also goes into a 64-record ring in RTC
+  slow memory (5 KB; kept over a reset - brownout, watchdog, panic - not over a power loss: then its check
+  fails). After the next boot the writer appends what the previous session's file misses (after its last
+  record; a record cut by the reset is padded with a type 0 record) and an `EV_RESET` event with the new
+  boot's reset reason. `{type:"testReset"}` restarts the board to test it - only in the menu (no servo driven).
+- Playback in the simulator: gait Replay (`docs/simulator.md`). Later maybe: replay through the planner.
 
 ## Manual mode (2026-10-19, `control/manualDriver.h`)
 Menu item **Manual (simulator)** right below Walk, or `setMode` from the simulator (its gait list: Free =

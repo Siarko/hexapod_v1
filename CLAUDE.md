@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 90 tests incl. randomized gait stress test
+cd sim && mvn test                     # 92 tests incl. randomized gait stress test
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 74 tests; sim 90)
+cd firmware && pio test -e native               # host unit tests (no board, 91 tests; sim 92)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -75,8 +75,9 @@ Open (2026-10-19, in the proposed order):
    the model against a slow motion video. Manual mode (2026-10-19): menu item + the simulator's Manual gait set
    every leg by hand (puppet) - tested on the robot 2026-10-19; then the calibration check (user: set the legs, see if
    the robot matches). The old Java plumbing: serial + WebSocket client, sends only token messages.
-3. Black box on the SD card: phase 1 done 2026-10-19 (`docs/firmware.md` Black box; `tools/blackbox.py`) - to try
-   on the robot; phase 2: RTC memory for the last seconds before a reset, playback in the simulator.
+3. Black box on the SD card: done 2026-10-19 (`docs/firmware.md` Black box; `tools/blackbox.py`; simulator gait
+   Replay) - recording tested on the robot (it found the one-tick stale command bug); the RTC tail after a
+   reset still to test on the robot (walk once, back to the menu, `{type:"testReset"}`).
    The plan (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
    text logs). Must not load the control loop: fixed-size binary records copied into a RAM ring buffer in
    `loop()` (a memcpy, never blocks), written to the SD by a low-priority task in 512 B-aligned blocks (SD

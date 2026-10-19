@@ -11,3 +11,6 @@ target/
 # robot SD card mirror (firmware/tools/sd.py pull): Wi-Fi config with passwords, Windows metadata
 firmware/sdcard/config.cf
 firmware/sdcard/System Volume Information/
+
+# black box recordings (firmware/tools/blackbox.py pull)
+firmware/blackbox/

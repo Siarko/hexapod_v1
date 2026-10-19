@@ -23,6 +23,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
     RobotLink robotLink;
     @AutoDependency
     private GaitController gaitController;
+    @AutoDependency
+    private GaitControls gaitControls;
     private Label robotStatus;
     /** Control robot and the status line: only while connected */
     private Element robotControlRow;
@@ -51,8 +53,9 @@ public class ConnectionControls extends AbstractUiConfigurator{
             markButton.setActive(connected);
         }
         // the posture button acts on the local gait, or on the robot when controlling it - connected without
-        // control it would do nothing
-        boolean postureShown = !connected || robotLink.isControlling();
+        // control, or replaying a recording, it would do nothing
+        boolean postureShown = (!connected && gaitControls.getSelectedGait() != GaitController.GAIT_ID.REPLAY)
+                || robotLink.isControlling();
         if (postureShown != postureButtonShown) {
             postureButtonShown = postureShown;
             postureButton.setActive(postureShown);

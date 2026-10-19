@@ -15,6 +15,7 @@ import pl.siarko.sketch.ui.UiConfiguratorManager;
 import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.ui.configurators.ConnectionControls;
 import pl.siarko.sketch.ui.configurators.GaitControls;
+import pl.siarko.sketch.ui.configurators.ReplayControls;
 import pl.siarko.sketch.ui.configurators.MovementControls;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
 import pl.siarko.sketch.uiLib.GUI;
@@ -76,6 +77,8 @@ public class Hex extends PApplet {
     @AutoDependency
     ConnectionControls uiConnectionControls;
     @AutoDependency
+    ReplayControls uiReplayControls;
+    @AutoDependency
     RobotLink robotLink;
 
     GUI gui;
@@ -96,6 +99,7 @@ public class Hex extends PApplet {
         gaitController.registerGait(ManualControlGait.class);
         gaitController.registerGait(FreeGait.class);
         gaitController.registerGait(RobotGait.class);
+        gaitController.registerGait(ReplayGait.class);
         gaitController.setActiveGait(GaitController.GAIT_ID.FREE);
 
         serialConnection.setJsonDataPrefix(Config.JSON_DATA_PREFIX);
@@ -179,6 +183,7 @@ public class Hex extends PApplet {
         this.renderQueue.dispatch();
         uiGaitControls.update();
         uiConnectionControls.update();
+        uiReplayControls.update();
         gui.draw();
     }
 

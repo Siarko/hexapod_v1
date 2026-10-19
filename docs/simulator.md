@@ -82,7 +82,19 @@ already in walk or manual, never from its menu). In manual the simulator first t
 always; white lines = where the simulator wants the legs (the robot follows at 120 deg/s). Back to Free: the
 robot steps its legs back to the frozen gait's pose, one at a time, and walks on (`docs/firmware.md`).
 
-## Servo model (2026-10-19)
+## Replay (2026-10-19)
+Gait **Replay** (not connected): a black box recording of the robot (`docs/firmware.md` Black box) played back
+through the servo model, in the recording's own time - slow motion shows what the legs did before a stall
+or a voltage dip. The panel at the bottom of the window: the path (a `.hbb` file or a directory: its newest
+recording; default `firmware/blackbox`, where `tools/blackbox.py pull` run from `firmware/` puts them),
+Newest, Load, Play / Pause, speed (0.1x-2x), jumps to the previous / next event; a status line (time, wall
+clock from the remote, mode, posture, height, body speed over 0.5 s, speed scale, battery, tick time, the
+last event); the time line - mode changes (blue), marks (yellow, M#), resets (red), gait start / legs not
+driven (orange); click or drag to seek (the servo model replays the second before the target). Reader:
+`BlackboxFile` (`sketch.io`), test on the firmware's own sample (`src/test/resources/blackbox/sample.hbb`);
+the time line is a new uiLib element (`Timeline`).
+
+
 The free gait runs the planner in fixed 20 ms ticks like the robot and sends each tick's joint angles to
 `ServoModel` (portable core, to be ported to the firmware): per joint a latency, a proportional drive up
 to the datasheet speed (Power HD 1810MG at 6 V: 460 deg/s) and an acceleration limit - not the servo's PID,
@@ -99,7 +111,7 @@ behind the plan (the most right after lift-off), but the steps lose only 0-2 mm 
 deg/s: the peaks are short and the servo catches up before landing.
 
 ## Tests
-`mvn test` - 88 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 92 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes
