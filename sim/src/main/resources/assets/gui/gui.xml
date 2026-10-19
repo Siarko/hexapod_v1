@@ -52,6 +52,7 @@
                     </child>
                     <child size="25">
                         <container type="FlatContainer">
+                            <id>robotControlRow</id>
                             <direction>horizontal</direction>
                             <styles>
                                 <Margin up="5"/>

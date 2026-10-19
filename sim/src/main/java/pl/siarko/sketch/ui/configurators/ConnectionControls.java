@@ -24,6 +24,10 @@ public class ConnectionControls extends AbstractUiConfigurator{
     @AutoDependency
     private GaitController gaitController;
     private Label robotStatus;
+    /** Control robot and the status line: only while connected */
+    private Element robotControlRow;
+    private boolean robotRowsShown = true;
+    private boolean postureButtonShown = true;
     private Button postureButton;
     private int framesToStatus = 0;
 
@@ -35,7 +39,23 @@ public class ConnectionControls extends AbstractUiConfigurator{
 
     /** Every frame: the robot status line (refreshed a few times a second) */
     public void update() {
-        if (--framesToStatus > 0 || robotStatus == null) {
+        if (robotStatus == null) {
+            return;
+        }
+        boolean connected = robotLink.isConnected();
+        if (connected != robotRowsShown) {
+            robotRowsShown = connected;
+            robotControlRow.setActive(connected);
+            robotStatus.setActive(connected);
+        }
+        // the posture button acts on the local gait, or on the robot when controlling it - connected without
+        // control it would do nothing
+        boolean postureShown = !connected || robotLink.isControlling();
+        if (postureShown != postureButtonShown) {
+            postureButtonShown = postureShown;
+            postureButton.setActive(postureShown);
+        }
+        if (--framesToStatus > 0) {
             return;
         }
         framesToStatus = 15;
@@ -80,6 +100,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
         Button connect = (Button) gui.getById("connectBtn");
         Input ipInput = (Input) gui.getById("ipInput");
         robotStatus = gui.getById(Label.class, "robotStatus");
+        robotControlRow = gui.getById("robotControlRow");
         postureButton = gui.getById(Button.class, "postureBtn");
         postureButton.setOnClick(event -> togglePosture());
         Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");
