@@ -102,6 +102,15 @@ void Websocket::send(AsyncWebSocketClient *client, AbstractDataPacket* packet){
 void Websocket::send(AbstractDataPacket* packet){
     Websocket::getServer()->textAll(packet->createJson());
 }
+void Websocket::sendTokenInfoToAll(){
+    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
+    for(AsyncWebSocketClient& client : Websocket::getServer()->getClients()){
+        if(client.status() == WS_CONNECTED){
+            tokenPacket->setRequestingClient(client.id());
+            Websocket::send(&client, tokenPacket);
+        }
+    }
+}
 void Websocket::passPacketToAdmin(AbstractDataPacket* dataPacket){
     AdminRetransmissionPacket* retransmissionPacket = (AdminRetransmissionPacket*)Websocket::getPacketById(AdminRetransmissionPacket::ID);
     retransmissionPacket->encapsulate(dataPacket);
@@ -184,6 +193,14 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
         return;
     }
     TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
+    // the sender becomes the controller (the simulator's "Control robot"): the other remotes' commands are
+    // ignored from now on; it gives the token back with tokenFree, then the next remote to send takes it
+    if(doc["type"] == "takeControl"){
+        tokenPacket->setToken(client->id());
+        Websocket::sendTokenInfoToAll();
+        Serial.printf("WEB -> control token taken by %s\n", client->remoteIP().toString().c_str());
+        return;
+    }
     tokenPacket->setRequestingClient(client->id());
     bool isAdmin = Websocket::getClientType(client->id());
     //no one is authorized - grant perms to first user that sends packets 

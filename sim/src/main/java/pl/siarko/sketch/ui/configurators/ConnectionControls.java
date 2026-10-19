@@ -36,8 +36,14 @@ public class ConnectionControls extends AbstractUiConfigurator{
         }
         framesToStatus = 15;
         String line = robotLink.describe();
-        if (robotLink.isControlling()) {
-            line += robotLink.isActive() ? " | UP" : " | DOWN";
+        if (robotLink.isControlling() && robotLink.isConnected()) {
+            if (!robotLink.hasControl()) {
+                line += " | NO CONTROL";       // another remote holds the token
+            } else if (!robotLink.accepts()) {
+                line += " | not walking";      // menu, calibration, gait not started
+            } else {
+                line += robotLink.isActive() ? " | UP" : " | DOWN";
+            }
         }
         robotStatus.set(line);
     }

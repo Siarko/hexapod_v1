@@ -91,7 +91,11 @@ because the new library has ambiguous overloads (still derived from the file ext
   loop only copies a struct into a queue (`control/fifo.h`, 32 ticks, a full queue drops and counts:
   `dropped` since boot); the web task formats (`control/telemetry.h`, host tested) and sends to each
   subscribed client whose send queue is not full. At most 4 clients.
-- `tokenInfo`: only one client controls the robot; the first one sending gets the token, `tokenFree` releases.
+- `tokenInfo`: only one client controls the robot (its `controlUpdate` count, the others' are ignored); the
+  first client to connect or to send gets the token, `tokenFree` (holder or admin) releases it.
+  `{type:"takeControl"}` (2026-10-19, the simulator's "Control robot") gives it to the sender, anyone may.
+  `tokenInfo` `{token}` per client: 1 = you, 0 = another client, -1 = nobody. The web app ignores the token:
+  while another remote holds it, its commands silently do nothing.
 - `setSelfAdmin`: client receives retransmissions of other clients' packets (`adminRetransmission`).
   Anyone can send it - fine on the robot's own network.
 

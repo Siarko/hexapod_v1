@@ -20,6 +20,8 @@ class Websocket{
     static void send(AsyncWebSocketClient *client, AbstractDataPacket* packet);
     static void send(AbstractDataPacket* packet);
     static void passPacketToAdmin(AbstractDataPacket* packet);
+    /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
+    static void sendTokenInfoToAll();
 
     /** Some client asked for the telemetry ({"type":"telemetry","data":{"on":true}}) */
     static bool hasTelemetryClients();

@@ -45,11 +45,14 @@ Connect. `RobotLink` (`sketch.io`) asks for the `telemetry` (does not take the c
 (status line under the checkbox: mode, posture, height, battery, loop time, lost samples). Gait **Robot**
 (`RobotGait`): the robot's ticks played back 150 ms late in its own time (Wi-Fi bursts; resync after a
 stall or a robot restart) through the servo model - the same drawing and statistics as the free gait.
-**Control robot** checkbox: the simulator sends `controlUpdate` every 50 ms like the web app, only while the
-robot accepts it (walk mode, gait started, fresh state): the on-screen / gamepad sticks in the robot's
+**Control robot** checkbox: takes the control token (`takeControl` - the phone's commands are ignored
+from then on; unchecking frees it, the next remote to send takes it) and sends `controlUpdate` every 50 ms
+like the web app, only while the robot accepts it (walk mode, gait started, fresh state): the on-screen / gamepad sticks in the robot's
 mapping (left = forward/back + turn, right = sideways + height), the speed and step sliders, R = stand up /
 lie down (starts from the robot's posture - taking over a standing robot does not make it lie down). The
-phone holding the token keeps control - the simulator's commands are ignored then (token button).
+status line ends with UP / DOWN (controlling), NO CONTROL (another remote holds the token) or not walking.
+Until 2026-10-19 evening the simulator did not take the token: with the phone connected first its commands
+were silently ignored (user: "the simulated robot moves, the real one doesn't").
 
 ## Servo model (2026-10-19)
 The free gait runs the planner in fixed 20 ms ticks like the robot and sends each tick's joint angles to

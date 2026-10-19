@@ -11,8 +11,10 @@ import java.util.concurrent.TimeUnit;
 /**
  * The robot over the WebSocket (firmware protocol: docs/firmware.md). Always an observer: asks for the
  * telemetry (does not take the control token) and keeps the latest robotState. Optionally the controller:
- * sends controlUpdate every 50 ms like the web app - only while the robot accepts it (walk mode, gait
- * started) and its state is fresh; the robot stops by itself when the commands stop for 500 ms.
+ * takes the control token (the robot ignores the other remotes' commands then - the phone too) and sends
+ * controlUpdate every 50 ms like the web app - only while the robot accepts it (walk mode, gait started)
+ * and its state is fresh; the robot stops by itself when the commands stop for 500 ms. Giving up control
+ * frees the token - the next remote to send takes it.
  * Messages arrive on the WebSocket thread, the sketch reads on its own.
  */
 public class RobotLink {
@@ -43,6 +45,8 @@ public class RobotLink {
     private volatile long samplesReceived;
 
     private volatile boolean controlling = false;
+    /** tokenInfo: 1 = we hold the control token, 0 = another remote, -1 = nobody */
+    private volatile int token = -1;
     private volatile boolean active = false;
     private volatile int leftX, leftY, rightX, rightY;
     private volatile int maxSpeed = 80, stepHeight = 15;
@@ -60,8 +64,12 @@ public class RobotLink {
     /** Just connected: ask for the telemetry */
     public void onConnected() {
         state = null;
+        token = -1;
         samples.clear();
         connection.sendText("{\"type\":\"telemetry\",\"data\":{\"on\":true}}");
+        if (controlling) {
+            connection.sendText("{\"type\":\"takeControl\"}");
+        }
     }
 
     /** A JSON message from the robot */
@@ -71,7 +79,9 @@ public class RobotLink {
         if (data == null) {
             return;
         }
-        if (type.equals("robotState")) {
+        if (type.equals("tokenInfo")) {
+            token = data.getInt("token", -1);
+        } else if (type.equals("robotState")) {
             state = data;
             stateReceivedMs = System.currentTimeMillis();
         } else if (type.equals("telemetry")) {
@@ -132,6 +142,19 @@ public class RobotLink {
         JSONObject s = state;
         active = s != null && isUp(s);
         controlling = on;
+        if (!isConnected()) {
+            return;
+        }
+        if (on) {
+            connection.sendText("{\"type\":\"takeControl\"}");
+        } else if (token == 1) {
+            connection.sendText("{\"type\":\"tokenFree\"}");
+        }
+    }
+
+    /** The robot listens to our commands (we hold the control token) */
+    public boolean hasControl() {
+        return token == 1;
     }
 
     public boolean isControlling() {
