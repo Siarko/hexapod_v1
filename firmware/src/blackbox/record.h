@@ -7,13 +7,14 @@
 
 /*
  * Black box file format (docs/firmware.md "Black box"; decoder: tools/blackbox.py). One file per boot,
- * /blackbox/NNNNN.hbb: a 512 B header, then fixed 80 B records, little endian, packed. Version 2 (2026-10-19:
- * the speed governor's share in the tick, dropped records 1 byte instead of 2; version 1 is still read).
+ * /blackbox/NNNNN.hbb: a 512 B header, then fixed 80 B records, little endian, packed. Version 3 (2026-10-19:
+ * v2 added the speed governor and made dropped 1 byte, v3 the body tilt instead of the battery minimum - the
+ * decoders read 1-3).
  * No Arduino dependencies, unit tested on the host.
  */
 namespace Blackbox {
 
-    const uint16_t FORMAT_VERSION = 2;
+    const uint16_t FORMAT_VERSION = 3;
     const int HEADER_SIZE = 512;
     const int RECORD_SIZE = 80;
     const int LEGS = 6;
@@ -62,7 +63,8 @@ namespace Blackbox {
         float pose[4] = {};         // body x, y, z mm, yaw rad (world)
         int16_t joints[LEGS * 3] = {}; // geometric joint angles, planner legs (LF..RF), coxa / femur / tibia, 0.1 deg
         uint16_t batteryMv = 0;
-        uint16_t batteryMinMv = 0;  // lowest over the last second
+        int8_t roll = 0;            // body tilt, 0.5 deg (v2: uint16 batteryMinMv - follows from batteryMv)
+        int8_t pitch = 0;
         uint16_t workUs = 0;        // this tick's work so far (before the display), us, at most 65535
         uint8_t dropped = 0;        // records lost since boot (the buffer was full), at most 255
         uint8_t governor = 0;       // the speed governor's share of the command x 200 (200 = not limited)
@@ -114,6 +116,12 @@ namespace Blackbox {
 
     inline uint16_t saturate16(uint32_t value){
         return (uint16_t)(value > 65535 ? 65535 : value);
+    }
+
+    /** rad -> 0.5 deg in an int8 (+-63.5 deg) */
+    inline int8_t halfDegrees(float radians){
+        float h = radians * (float)(360 / M_PI);
+        return (int8_t)(h > 127 ? 127 : h < -127 ? -127 : lroundf(h));
     }
 
     inline uint8_t saturate8(uint32_t value){

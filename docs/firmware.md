@@ -58,10 +58,14 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `diagnostics/` | on-board joystick + OLED: servo calibration (every build), servo test (`servo-test` build) |
 
 ### Protocol (WebSocket, JSON `{type, data}`)
-- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time}` (axes -100..100, clamped on arrival;
+- `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time, tilt}` (axes -100..100, clamped on arrival;
   `active` = stand up / lie down, missing = lie down;
   `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160;
-  `stepHeight` = foot lift in mm, clamped to 10..40, missing = the planner keeps its value).
+  `stepHeight` = foot lift in mm, clamped to 10..40, missing = the planner keeps its value; `tilt` = stick
+  mode TILT (2026-10-19): the right stick's deflection is the body's roll (x: right = the right side down) and
+  pitch (y: forward = the front down), full = 20 deg, released = level; the left stick does nothing then; the
+  body tilts only standing still with every foot down, any motion levels it first - `docs/gait.md`).
+  `robotState` (walk mode) has `roll` / `pitch` in degrees.
   The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
   centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
 - `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):
@@ -86,9 +90,10 @@ because the new library has ambiguous overloads (still derived from the file ext
   strings, only on change) which the firmware never understood ("No parser found for request type: webapp").
 - `telemetry` (2026-10-19, for the simulator): a client sends `{type:"telemetry", data:{on:true}}` (false =
   stop; anyone may, it does not take the control token) and gets every 100 ms
-  `{dropped, samples:[[ms, swinging, driven, x, y, z, yaw, j0..j17], ...]}` - every control tick of walk mode:
+  `{dropped, samples:[[ms, swinging, driven, x, y, z, yaw, j0..j17, roll, pitch], ...]}` - every control tick:
   the robot's millis(), bit masks of the planner legs in the air / commanded this tick, the body pose in the
-  world (x, y, z in 0.1 mm, yaw in 0.001 rad) and the planned geometric joint angles (planner legs LF, LM, LB,
+  world (x, y, z in 0.1 mm, yaw / roll / pitch in 0.001 rad; roll and pitch at the end since 2026-10-19) and
+  the planned geometric joint angles (planner legs LF, LM, LB,
   RB, RM, RF; coxa, femur, tibia; 0.1 deg) - before the calibration, so the client needs none. The control
   loop only copies a struct into a queue (`control/fifo.h`, 32 ticks, a full queue drops and counts:
   `dropped` since boot); the web task formats (`control/telemetry.h`, host tested) and sends to each
@@ -126,12 +131,13 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
 - **When**: one file per boot, `/blackbox/NNNNN.hbb`, created when walk or manual mode first begins (just
   powering on writes nothing). Then every control tick (50 Hz) in walk / manual, once a second in the other
   modes (the battery in the menu too).
-- **Format** (`record.h`, version 2 - version 1 until the speed governor, 2026-10-19: dropped records 2 bytes,
-  no governor; the decoders read both): a 512 B header (build time, the calibration of every joint, leg map),
+- **Format** (`record.h`, version 3 - v1: dropped records 2 bytes, no governor; v2: no tilt, a battery minimum
+  instead - all 2026-10-19; the decoders read 1-3): a 512 B header (build time, the calibration of every joint, leg map),
   then fixed 80 B records. Tick: time, mode, posture, the remote's command (sticks, speed, step height,
   up/down, fresh), body pose, speed scale, stability margin, legs in the air / driven, 18 joint angles
-  (0.1 deg, like the telemetry), battery now / minimum, the tick's work time, lost records (at most 255),
-  the speed governor's share (x 200). Event: code, two
+  (0.1 deg, like the telemetry), battery (v1-2 also its minimum over the last second - the decoder works it
+  out from the ticks since v3), body roll / pitch (0.5 deg, v3), the tick's work time, lost records (at
+  most 255), the speed governor's share (x 200). Event: code, two
   numbers, 64 chars - session start (reset reason: BROWNOUT = the power dipped), mode requests, gait start,
   back from manual, legs the servos can't drive, the remote's clock (Unix time from `controlUpdate.time`,
   once - the decoder shows wall clock times), marks. ~4 KB/s, ~14 MB per hour of walking.

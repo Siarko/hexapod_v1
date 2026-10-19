@@ -36,6 +36,8 @@ public class RobotLink {
         public int swinging, driven;
         /** Body pose in the world, mm and rad */
         public float x, y, z, yaw;
+        /** Body tilt, rad (firmware since 2026-10-19 - 0 from older ones) */
+        public float roll, pitch;
         /** Planned geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
         public final float[] joints = new float[LEG_COUNT * 3];
     }
@@ -119,6 +121,10 @@ public class RobotLink {
         s.yaw = a.getInt(6) / 1000f;
         for (int j = 0; j < s.joints.length; j++) {
             s.joints[j] = (float) Math.toRadians(a.getInt(7 + j) / 10.0);
+        }
+        if (a.size() >= 7 + s.joints.length + 2) {
+            s.roll = a.getInt(7 + s.joints.length) / 1000f;
+            s.pitch = a.getInt(8 + s.joints.length) / 1000f;
         }
         return s;
     }

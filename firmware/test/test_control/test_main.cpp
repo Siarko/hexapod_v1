@@ -92,6 +92,8 @@ void test_telemetry_format(){
     samples[0].pose[1] = -0.06f;
     samples[0].pose[2] = 50;
     samples[0].pose[3] = -0.5f;
+    samples[0].pose[4] = 0.1f;
+    samples[0].pose[5] = -0.05f;
     samples[0].joints[0] = (float)(M_PI / 4);
     samples[0].joints[17] = -0.1f;
     samples[1].ms = 1020;
@@ -99,8 +101,8 @@ void test_telemetry_format(){
     int n = formatTelemetry(text, sizeof(text), samples, 2, 7);
     TEST_ASSERT_EQUAL((int)strlen(text), n);
     TEST_ASSERT_EQUAL_STRING("{\"type\":\"telemetry\",\"data\":{\"dropped\":7,\"samples\":["
-        "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57],"
-        "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}}", text);
+        "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57,100,-50],"
+        "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}}", text);
 }
 
 void test_telemetry_that_does_not_fit_is_not_sent(){
@@ -114,7 +116,7 @@ void test_telemetry_that_does_not_fit_is_not_sent(){
         for(int j = 0; j < Control::TELEMETRY_LEGS * 3; j++){
             samples[k].joints[j] = -3.0f;
         }
-        for(int j = 0; j < 4; j++){
+        for(int j = 0; j < 6; j++){
             samples[k].pose[j] = -99999;
         }
     }

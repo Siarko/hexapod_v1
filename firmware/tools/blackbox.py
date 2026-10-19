@@ -28,7 +28,8 @@ MAGIC = b"HEXBB\0\0\0"
 # record.h - change both together (test_blackbox checks the offsets)
 HEADER = struct.Struct("<8sHHHHII32s18f18B6Bq")   # ... firmwareLeg, startUnixMs (0 = unknown)
 TICK_RECORD = {1: struct.Struct("<BBBBIBB4bBBHh4f18hHHHH"),    # version 1: dropped 16 bit
-               2: struct.Struct("<BBBBIBB4bBBHh4f18hHHHBB")}   # version 2: dropped 8 bit, governor x 200
+               2: struct.Struct("<BBBBIBB4bBBHh4f18hHHHBB"),   # version 2: dropped 8 bit, governor x 200
+               3: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBB")}  # version 3: roll, pitch (0.5 deg) for battery min
 EVENT_RECORD = struct.Struct("<BBHIii64s")
 
 MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"]
@@ -63,7 +64,7 @@ def read(path):
               "build": h[7].split(b"\0")[0].decode(errors="replace"),
               "offsetDeg": h[8:26], "inverted": h[26:44], "firmwareLeg": h[44:50], "startUnixMs": h[50]}
     if header["version"] not in TICK_RECORD or h[3] != RECORD_SIZE:
-        sys.exit(f"{path}: format version {header['version']}, record {h[3]} B - this decoder reads versions 1-2")
+        sys.exit(f"{path}: format version {header['version']}, record {h[3]} B - this decoder reads versions 1-3")
     tick_record = TICK_RECORD[header["version"]]
     ticks, events = [], []
     end = len(data) - (len(data) - HEADER_SIZE) % RECORD_SIZE   # a power loss can cut the last record
@@ -75,14 +76,26 @@ def read(path):
                           "flags": v[6], "sticks": v[7:11], "maxSpeed": v[11], "stepHeight": v[12],
                           "speedScale": v[13] / 1000, "margin": v[14] / 10, "pose": v[15:19],
                           "joints": [j / 10 for j in v[19:37]], "batteryV": v[37] / 1000,
-                          "batteryMinV": v[38] / 1000, "workUs": v[39], "dropped": v[40],
-                          "governor": v[41] / 200 if len(v) > 41 else 1.0})
+                          "batteryMinV": v[38] / 1000 if header["version"] < 3 else None,
+                          "roll": v[38] / 2 if header["version"] >= 3 else 0.0,
+                          "pitch": v[39] / 2 if header["version"] >= 3 else 0.0,
+                          "workUs": v[-3] if header["version"] >= 2 else v[39],
+                          "dropped": v[-2] if header["version"] >= 2 else v[40],
+                          "governor": v[-1] / 200 if header["version"] >= 2 else 1.0})
         elif kind == EVENT:
             v = EVENT_RECORD.unpack_from(data, offset)
             events.append({"code": v[1], "ms": v[3], "a": v[4], "b": v[5],
                            "text": v[6].split(b"\0")[0].decode(errors="replace")})
         elif kind != 0:   # 0: padding where a reset cut a record (appended after the next boot)
             print(f"warning: unknown record type {kind} at byte {offset}", file=sys.stderr)
+    # version 3 has no battery minimum: the lowest reading over the last second, like the firmware's
+    window = []
+    for t in ticks:
+        if t["batteryMinV"] is None:
+            window.append(t)
+            while window[0]["ms"] < t["ms"] - 1000:
+                window.pop(0)
+            t["batteryMinV"] = min(w["batteryV"] for w in window)
     return header, ticks, events
 
 
@@ -232,13 +245,14 @@ def to_csv(path, out=None):
         w = csv.writer(f)
         joints = [f"{LEG_NAMES[i // 3]}_{JOINT_NAMES[i % 3]}" for i in range(LEGS * 3)]
         w.writerow(["ms", "mode", "posture", "flags", "leftX", "leftY", "rightX", "rightY", "maxSpeed", "stepHeight",
-                    "commandedSpeed", "governor", "speedScale", "stabilityMargin", "x", "y", "z", "yaw", "swinging", "driven"]
+                    "commandedSpeed", "governor", "speedScale", "stabilityMargin", "x", "y", "z", "yaw", "rollDeg", "pitchDeg",
+                    "swinging", "driven"]
                    + joints + ["batteryV", "batteryMinV", "workUs", "dropped"])
         for t in ticks:
             w.writerow([t["ms"], name(MODES, t["mode"]), name(POSTURES, t["posture"]),
                         "|".join(n for bit, n in FLAGS.items() if t["flags"] & bit), *t["sticks"], t["maxSpeed"],
                         t["stepHeight"], f"{commanded_speed(t):.1f}", t["governor"], t["speedScale"], t["margin"],
-                        *(f"{p:.2f}" for p in t["pose"]), f"{t['swinging']:06b}", f"{t['driven']:06b}", *t["joints"],
+                        *(f"{p:.2f}" for p in t["pose"]), t["roll"], t["pitch"], f"{t['swinging']:06b}", f"{t['driven']:06b}", *t["joints"],
                         t["batteryV"], t["batteryMinV"], t["workUs"], t["dropped"]])
     events_out = os.path.splitext(out)[0] + "-events.csv"
     with open(events_out, "w", newline="") as f:

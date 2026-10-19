@@ -113,7 +113,7 @@ public class ServoMonitor {
      */
     public void afterTick(float[] joints, BodyPose tickPose, int swinging, float dt) {
         System.arraycopy(joints, 0, commanded, 0, commanded.length);
-        pose.set(tickPose.x, tickPose.y, tickPose.z, tickPose.yaw);
+        pose.set(tickPose);
         if (!started) {
             model.reset(commanded);
             started = true;

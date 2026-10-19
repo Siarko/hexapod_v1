@@ -25,15 +25,16 @@ namespace Control {
         uint8_t swinging = 0;
         /** Bit i = planner leg i was commanded this tick (the start poses legs one by one) */
         uint8_t driven = 0;
-        /** Body pose in the world: x, y, z (height) mm, yaw rad */
-        float pose[4] = {};
+        /** Body pose in the world: x, y, z (height) mm, yaw, roll, pitch rad */
+        float pose[6] = {};
         /** Planned geometric joint angles, planner legs in order, coxa / femur / tibia each, rad */
         float joints[TELEMETRY_LEGS * 3] = {};
     };
 
     /**
-     * {"type":"telemetry","data":{"dropped":N,"samples":[[ms,swinging,driven,x,y,z,yaw,j0..j17],...]}}
-     * x, y, z in 0.1 mm, yaw in 0.001 rad, joints in 0.1 deg (integers). dropped: samples lost since boot
+     * {"type":"telemetry","data":{"dropped":N,"samples":[[ms,swinging,driven,x,y,z,yaw,j0..j17,roll,pitch],...]}}
+     * x, y, z in 0.1 mm, yaw, roll, pitch in 0.001 rad, joints in 0.1 deg (integers). roll / pitch since
+     * 2026-10-19 - at the end, older clients read the first 25. dropped: samples lost since boot
      * because the queue was full.
      * @return length, 0 if it did not fit into size
      */
@@ -64,7 +65,7 @@ namespace Control {
                     return 0;
                 }
             }
-            if(!add(snprintf(out + n, size - n, "]"))){
+            if(!add(snprintf(out + n, size - n, ",%ld,%ld]", lroundf(s.pose[4] * 1000), lroundf(s.pose[5] * 1000)))){
                 return 0;
             }
         }

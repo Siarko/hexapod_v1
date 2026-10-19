@@ -85,7 +85,10 @@ public class HexModel implements IRenderJob {
         BodyPose pose = this.gaitController.getActiveGait().getBodyPose();
         if(pose != null){
             this.sketch.translate(pose.x, pose.y, pose.z);
+            // body -> world = roll (about y), pitch (about x), yaw (Frames): applied outermost first
             this.sketch.rotateZ(pose.yaw);
+            this.sketch.rotateX(pose.pitch);
+            this.sketch.rotateY(pose.roll);
         }else{
             this.sketch.translate(this.modelRenderPosition.x, this.modelRenderPosition.y, this.modelRenderPosition.z);
         }

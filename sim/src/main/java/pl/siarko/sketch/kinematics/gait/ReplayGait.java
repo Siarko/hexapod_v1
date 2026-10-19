@@ -78,7 +78,7 @@ public class ReplayGait implements IGait {
                     System.arraycopy(t.joints, i * 3, commanded, i * 3, 3);
                 }
             }
-            pose.set(t.pose[0], t.pose[1], t.pose[2], t.pose[3]);
+            pose.set(t.pose[0], t.pose[1], t.pose[2], t.pose[3], t.roll, t.pitch);
             servos.afterTick(commanded, pose, t.swinging, 0.02f);
             any = true;
         }

@@ -12,7 +12,8 @@
  * mode: menu / walkStarting / walk / manualStarting / manual / calibration / servoTest; accepts: the sticks and STAND UP / LIE DOWN
  * work (walk mode, gait started); posture: resting / standingUp / standing / lyingDown (walk mode only);
  * stepHeight / maxStepHeight: foot lift now and the highest possible at this height (walk mode);
- * governor: the speed governor's share of the command (walk mode; 1 = not limited);
+ * governor: the speed governor's share of the command (walk mode; 1 = not limited); roll / pitch: the body
+ * tilt, degrees (walk mode; roll > 0 = the right side down, pitch > 0 = the front up);
  * battery: volts or null if unknown; partsUs: longest battery read, board UI, gait planner, servo writes,
  * display drawing, display send (I2C) over the last display frame (17 ticks), microseconds;
  * blackbox: {state: noCard / idle / recording / failed, file, kb, dropped, marks}; heapKb: free heap.
@@ -26,7 +27,7 @@ class RobotStatePacket : public AbstractDataPacket{
      * Numbers as short text (a float goes out as 7.599999905) - serialized() keeps a pointer, nothing is
      * copied into the JSON document; the buffers live until createJson() has written it
      */
-    char text[8][12];
+    char text[10][12];
 
     const char* format(int slot, float value, int decimals){
         snprintf(text[slot], sizeof(text[slot]), "%.*f", decimals, value);
@@ -54,6 +55,8 @@ class RobotStatePacket : public AbstractDataPacket{
             object["height"] = serialized(format(0, state.bodyHeight, 1));
             object["speedScale"] = serialized(format(1, state.speedScale, 2));
             object["governor"] = serialized(format(7, state.governorScale, 2));
+            object["roll"] = serialized(format(8, state.roll * RAD_TO_DEG, 1));
+            object["pitch"] = serialized(format(9, state.pitch * RAD_TO_DEG, 1));
             object["stepHeight"] = serialized(format(5, state.stepHeight, 0));
             object["maxStepHeight"] = serialized(format(6, state.maxStepHeight, 0));
             object["control"] = state.controlFresh;

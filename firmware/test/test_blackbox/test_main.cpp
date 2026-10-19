@@ -153,7 +153,7 @@ void test_writes_a_sample_for_the_decoder(void){
         t.pose[2] = 80;
         t.joints[0] = 450;
         t.batteryMv = (uint16_t)(k == 120 ? 6900 : 7600);
-        t.batteryMinMv = t.batteryMv;
+        t.roll = halfDegrees(k >= 140 ? 0.1f : 0);   // tilted 5.7 deg at the end
         t.workUs = (uint16_t)(k == 50 ? 21000 : 9000);
         t.governor = (uint8_t)(k >= 120 ? 120 : 200);   // the governor limits the last 0.6 s to 60 %
         fwrite(&t, sizeof(t), 1, f);

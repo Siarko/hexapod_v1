@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A black box recording of the robot (firmware/src/blackbox/record.h, versions 1-2; the Python decoder:
+ * A black box recording of the robot (firmware/src/blackbox/record.h, versions 1-3; the Python decoder:
  * firmware/tools/blackbox.py): a 512 B header, then 80 B tick / event records, little endian.
  */
 public class BlackboxFile {
@@ -42,6 +42,8 @@ public class BlackboxFile {
         public float speedScale, margin, batteryV, batteryMinV;
         /** The speed governor's share of the command (version 2; 1 = not limited) */
         public float governor = 1;
+        /** Body tilt, rad (version 3) */
+        public float roll, pitch;
         /** Body pose in the world: x, y, z mm, yaw rad */
         public final float[] pose = new float[4];
         /** Geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
@@ -98,8 +100,8 @@ public class BlackboxFile {
         }
         int version = data.getShort(8) & 0xFFFF;
         int recordSize = data.getShort(12) & 0xFFFF;
-        if (version < 1 || version > 2 || recordSize != RECORD_SIZE) {
-            throw new IOException(path + ": format version " + version + " - this simulator reads versions 1-2");
+        if (version < 1 || version > 3 || recordSize != RECORD_SIZE) {
+            throw new IOException(path + ": format version " + version + " - this simulator reads versions 1-3");
         }
         session = data.getInt(16);
         build = cString(data, 24, 32);
@@ -146,7 +148,13 @@ public class BlackboxFile {
             t.joints[j] = (float) Math.toRadians(d.getShort(o + 36 + j * 2) / 10.0);
         }
         t.batteryV = (d.getShort(o + 72) & 0xFFFF) / 1000f;
-        t.batteryMinV = (d.getShort(o + 74) & 0xFFFF) / 1000f;
+        if (version >= 3) {
+            t.roll = (float) Math.toRadians(d.get(o + 74) / 2.0);
+            t.pitch = (float) Math.toRadians(d.get(o + 75) / 2.0);
+            t.batteryMinV = t.batteryV;
+        } else {
+            t.batteryMinV = (d.getShort(o + 74) & 0xFFFF) / 1000f;
+        }
         t.workUs = d.getShort(o + 76) & 0xFFFF;
         if (version >= 2) {
             t.dropped = d.get(o + 78) & 0xFF;

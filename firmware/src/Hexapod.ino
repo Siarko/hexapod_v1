@@ -393,9 +393,11 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   t.pose[1] = planner.getPose().y;
   t.pose[2] = planner.getPose().z;
   t.pose[3] = planner.getPose().yaw;
+  t.roll = Blackbox::halfDegrees(planner.getPose().roll);
+  t.pitch = Blackbox::halfDegrees(planner.getPose().pitch);
   if(batteryValid){
     t.batteryMv = Blackbox::saturate16(lroundf(battery.getVolts() * 1000));
-    t.batteryMinMv = Blackbox::saturate16(lroundf(battery.getMinVolts() * 1000));
+
   }
   t.workUs = Blackbox::saturate16(controlLoop.getElapsedUs());
   t.dropped = Blackbox::saturate8(Blackbox::status().dropped);
@@ -503,6 +505,8 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.bodyHeight = planner.getPose().z;
   state.speedScale = planner.getSpeedScale();
   state.governorScale = planner.getGovernorScale();
+  state.roll = planner.getPose().roll;
+  state.pitch = planner.getPose().pitch;
   state.stepHeight = planner.getStepHeight();
   state.maxStepHeight = gaitDriver.getMaxStepHeight();
   state.controlFresh = fresh;

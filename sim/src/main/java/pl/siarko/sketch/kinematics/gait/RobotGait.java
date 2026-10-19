@@ -95,7 +95,7 @@ public class RobotGait implements IGait {
                 System.arraycopy(sample.joints, i * 3, commanded, i * 3, 3);
             }
         }
-        pose.set(sample.x, sample.y, sample.z, sample.yaw);
+        pose.set(sample.x, sample.y, sample.z, sample.yaw, sample.roll, sample.pitch);
         float dt = any ? Math.max(0, (sample.ms - lastSampleMs) / 1000f) : 0.02f;
         servos.afterTick(commanded, pose, sample.swinging, dt);
         lastSampleMs = sample.ms;

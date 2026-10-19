@@ -9,7 +9,7 @@ class RobotLinkTest {
 
     /** The firmware's own example (firmware/test/test_control: test_telemetry_format) */
     private static final String TELEMETRY = "{\"type\":\"telemetry\",\"data\":{\"dropped\":7,\"samples\":["
-            + "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57],"
+            + "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57,100,-50],"
             + "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}}";
 
     @Test
@@ -26,6 +26,8 @@ class RobotLinkTest {
         assertEquals(-0.5f, first.yaw, 1e-4f);
         assertEquals(Math.PI / 4, first.joints[0], 1e-6);
         assertEquals(Math.toRadians(-5.7), first.joints[17], 1e-6);
+        assertEquals(0.1f, first.roll, 1e-6);
+        assertEquals(-0.05f, first.pitch, 1e-6);
         assertEquals(1020, link.pollSample().ms);
         assertNull(link.pollSample());
     }

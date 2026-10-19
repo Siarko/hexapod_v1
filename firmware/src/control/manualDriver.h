@@ -150,6 +150,8 @@ namespace Manual {
             sample.pose[1] = pose.y;
             sample.pose[2] = pose.z;
             sample.pose[3] = pose.yaw;
+            sample.pose[4] = pose.roll;
+            sample.pose[5] = pose.pitch;
         }
 
     private:
