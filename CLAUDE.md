@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 86 tests incl. randomized gait stress test
+cd sim && mvn test                     # 88 tests incl. randomized gait stress test
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 74 tests; sim 86)
+cd firmware && pio test -e native               # host unit tests (no board, 74 tests; sim 88)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -69,9 +69,9 @@ Open (2026-10-19, in the proposed order):
    `docs/firmware.md` Protocol) - to try on the robot.
 2. Simulator <-> robot over Wi-Fi (user, 2026-10-19 - the PC is on the robot's hotspot by Wi-Fi, internet by
    cable): plan agreed - (1) servo model in the simulator: done 2026-10-19 (`docs/simulator.md` Servo model);
-   (2) firmware: `telemetry` packet over the WebSocket - done 2026-10-19 (`docs/firmware.md` Protocol); (3) simulator: WebSocket connection as the controller (gamepad ->
-   `controlUpdate`) or an observer (`setSelfAdmin` - the phone keeps control), the robot drawn from its own
-   stream through the servo model, `robotState` panel; (4) record to a file + slow motion replay to calibrate
+   (2) firmware: `telemetry` packet over the WebSocket - done 2026-10-19 (`docs/firmware.md` Protocol); (3) simulator: gait Robot + Control robot
+   checkbox - done 2026-10-19, to try on the robot (`docs/simulator.md` The robot over Wi-Fi; gamepad Y
+   direction unverified); (4) record to a file + slow motion replay to calibrate
    the model against a slow motion video. Later also for calibration: set the legs and check the simulator
    mirrors them exactly (user). The old Java plumbing: serial + WebSocket client, sends only token messages.
 3. Black box on the SD card (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
