@@ -3,6 +3,7 @@ package pl.siarko.sketch.models;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.di.InstanceType;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.kinematics.IK;
@@ -182,6 +183,11 @@ public class HexLeg extends DrawableModel {
      * setRotation would reset an out of range joint
      */
     public void setAngles(JointAngles angles) {
+        // the foot for the target markers (LegLimitsRenderer) - move() sets it from the target
+        float[] foot = new float[3];
+        LegKinematics.DEFAULT.forward(angles, foot);
+        this.lastTarget = new PVector(foot[0], foot[1], foot[2]);
+        this.lastTargetNormalized.set(this.lastTarget);
         setClamped(coxa, angles.coxa);
         setClamped(femur, angles.femur);
         setClamped(tibia, angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET);
