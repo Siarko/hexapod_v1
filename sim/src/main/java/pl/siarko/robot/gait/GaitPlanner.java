@@ -154,8 +154,10 @@ public class GaitPlanner {
      * 6 V without load (460 deg/s); with the fixed 0.3 s swing the plans asked for 450-700 deg/s, the servos
      * lagged and the steps came out lower than planned. 300 deg/s leaves room for the load. Swings take as
      * long as their joint moves need (at least swingDuration), the body slows down for its stance legs.
+     * Off by default since 2026-10-19: with 300 deg/s the robot stalled every few steps at ~80 mm body height
+     * and was much slower (user) - to be redone with a speed governor, see docs/gait.md.
      */
-    private float maxJointSpeed = (float) Math.toRadians(300);
+    private float maxJointSpeed = 0;
     /**
      * With no motion commanded for this long the feet step back to their neutral points, s - long enough
      * that a short pause between joystick moves does not start it

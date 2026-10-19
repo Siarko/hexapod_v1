@@ -125,9 +125,9 @@ namespace Gait {
         /**
          * Fastest a joint may turn, rad/s (0 = no limit) - 300 deg/s, the servos do 460 without load. Swings
          * take as long as their joint moves need (at least swingDuration), the body slows down for its stance
-         * legs. See GaitPlanner.java.
+         * legs. Off by default (stalls on the robot at 300 deg/s, 2026-10-19) - see GaitPlanner.java.
          */
-        float maxJointSpeed = (float)(300 * (M_PI / 180.0));
+        float maxJointSpeed = 0;
         /** Idle this long -> feet step back to their neutral points, s */
         float settleDelay = 1.0f;
         /** Closer than this a settling step would be a barely visible shuffle, mm */
