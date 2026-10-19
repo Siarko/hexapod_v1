@@ -81,9 +81,12 @@ Open (2026-10-19, in the proposed order):
    decoder (`tools/`, CSV / plots); maybe replay through the planner like the native trace test.
 4. Test fast walking on the robot after the stall fixes (2026-10-19): fast turning, raising the body to
    the cap (110 mm). Loop timing done 2026-10-19: 13 ms max, 0 overruns (`docs/firmware.md` Control loop).
-5. Planner stalls: fixed 2026-10-19 except fast turning (14 of 6400 sweep cases, all 0.6 rad/s at
-   >= 80 mm/s) - `docs/gait.md` "Stalls"; sweep: `firmware/tools/gait_sweep.cpp`. Body height capped at
-   110 mm (`maxBodyHeight`), feet >= 47 mm from the coxa axis (`minFootRadius`). Only if seen on the robot.
+5. Planner stalls / speed: joint speed limit since 2026-10-19 (300 deg/s - the plans asked the servos for up to
+   2x what they can do): 0 stuck at 40-60 mm/s, 106 of 6400 sweep cases at >= 80 mm/s (high body, turning),
+   top speed ~100 mm/s straight - `docs/gait.md` "Joint speed limit", "Stalls"; sweep:
+   `firmware/tools/gait_sweep.cpp`. Next: a speed governor (slow the body to what the swing times can
+   sustain instead of stalling). Body height capped at 110 mm, feet >= 47 mm from the coxa axis, knee bent
+   >= 1 deg. To test on the robot.
 6. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
    check with the battery minimum on the OLED (the black box will show it too); plan: 3S battery (user).
 7. Gait tuning ("movements look unusual but sensible" - user): step height, swing time, longer steps for
@@ -101,6 +104,11 @@ Open (2026-10-19, in the proposed order):
    can hit each other by design - even while calibrating, so how to move a joint to its limits safely needs
    thought (e.g. other legs parked away first, per-leg limits that depend on the neighbours?). Gain (two
    reference angles with a template) only if the kinematics turn out inaccurate.
+13. Servo feedback layer (user, 2026-10-19 - the next hexapod gets servos with encoders): an interface
+   between the planner and the servos - command(angles) / state(angle, optionally load, current,
+   temperature; measured or estimated). Now: PCA9685 + a model (rate limited by the datasheet speed, PWM
+   latency) -> command vs estimated angle in robotState / the black box. Later: real feedback (contact
+   detection, stall / overheat protection, automatic limit calibration by gently finding the end stops).
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
 in `Hexapod.ino`); the client mode config on the SD card (`GALAKTYKA_KURVIX`) is ignored. Client mode, if
