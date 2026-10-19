@@ -89,6 +89,12 @@ namespace Gait {
 
         GaitPlanner& setSwingDuration(float value){ swingDuration = value; return *this; }
         GaitPlanner& setStepHeight(float value){ stepHeight = value; return *this; }
+        float getStepHeight() const { return stepHeight; }
+        /**
+         * Highest foot lift the servos allow at every leg's neutral point at the current height, mm (at most
+         * 60) - higher steps are cut there anyway. For a remote's slider.
+         */
+        float maxStepHeight();
         GaitPlanner& setLiftAheadTime(float value){ liftAheadTime = value; return *this; }
         GaitPlanner& setFootholdFraction(float value){ footholdFraction = value; return *this; }
         GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }

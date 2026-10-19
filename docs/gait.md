@@ -66,8 +66,10 @@ ground, cached per body height) go against the direction the foot will travel du
 of both neighbours now and where they will be at landing; the step is shortened in 20 % steps until it is.
 
 ### Swing path (`swingPosition`)
-Interpolated in the leg's **polar coordinates** (coxa angle + distance), smoothstep in time, parabolic
-lift of `stepHeight` (15 mm). The reachable area is an annular sector around the coxa: a straight line can
+Interpolated in the leg's **polar coordinates** (coxa angle + distance), smoothstep in time, lift of
+`stepHeight` (15 mm, set from the remote) shaped t(1-t)(2-t) (`LIFT_SHAPE`): smooth like the old parabola but
+up ~30 % faster after lift-off, highest at 42 % of the swing, a gentler landing - the feet caught on a soft
+blanket (user, 2026-10-19; a sharp "up, across, down" path would look odd). The reachable area is an annular sector around the coxa: a straight line can
 cut through its inner hole, an arc can't. Where even the arc leaves the reachable area (close to the body)
 the foot follows **joint-space interpolation** (servo limits are a box in joint space, so linear
 interpolation between two valid poses is always valid), as close to the desired point as reachable. The
@@ -136,7 +138,7 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | Parameter | Value | Notes |
 |---|---|---|
 | `swingDuration` | 0.3 s | |
-| `stepHeight` | 15 mm | reduced near the edge of reach |
+| `stepHeight` | 15 mm | web slider 10..40; reduced where the servos don't allow it. `maxStepHeight()`: what they allow at the neutral points - with the robot's calibration 32 mm at 30 mm body height, **21 at 50**, 27 at 70, 43 at 90, 53 at 110 |
 | `liftAheadTime` | 0.8 s | must be well over 2x swing: a leg may wait a neighbour's whole swing first. 0.45 s gave 67 % speed sideways, 36 % on curves; ~2.5x swing gives full speed everywhere |
 | `footholdFraction` | 0.8 | |
 | `maxStepOffset` | 35 mm | |
@@ -146,7 +148,7 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `minFootRadius` | 47 mm | coxa + 20 mm; feet never under the coxa |
 | `maxBodyHeight` | 110 mm | walking / standing up; physically ~130 |
 | `settleDelay` | 1 s | idle time before the feet return to the neutral points |
-| `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling steps |
+| `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling and posture steps; their lift is `stepHeight` - 5 mm, at least 10 |
 | `settleTolerance` | 6 mm | 8 mm while the body goes up or down; smaller steps are not worth it |
 | `maxAcceleration` / yaw / height | 200 mm/s^2, 2 rad/s^2, 40 mm/s^2 | |
 | `postureHeightSpeed` | 15 mm/s | lying down / standing up |

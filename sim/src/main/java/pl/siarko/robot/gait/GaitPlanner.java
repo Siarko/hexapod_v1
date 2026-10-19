@@ -95,6 +95,15 @@ public class GaitPlanner {
     private static final float ARC_MIN_TURN = 1e-4f;
     /** reachRange: coarse scan step when looking for a reachable sample, samples (4 mm) */
     private static final int REACH_COARSE_STEP = 8;
+    /**
+     * Lift over a swing: t (1 - t) (2 - t) scaled to a peak of 1 (3 sqrt(3) / 2) - smooth like a parabola,
+     * but up ~30 % faster after lift-off and highest at 42 % of the swing (catches less on a soft floor)
+     */
+    private static final float LIFT_SHAPE = 2.5980762f;
+    /** Settling (and posture) steps are this much lower than walking steps, but at least settleStepHeight, mm */
+    private static final float SETTLE_STEP_LOWER = 5;
+    /** maxStepHeight searches up to this, mm */
+    private static final float MAX_STEP_SEARCH = 60;
 
     // --- tuning ---
     /** How long a leg is in the air, s */
@@ -803,7 +812,7 @@ public class GaitPlanner {
      * Swing foot position in the body frame. The horizontal move is interpolated in the leg's polar
      * coordinates (coxa angle and distance from the coxa axis): the reachable area is an annular
      * sector around the coxa, and a straight line between two of its points can cut through the hole
-     * in the middle, an arc around the coxa can not. Smooth start/stop, parabolic lift.
+     * in the middle, an arc around the coxa can not. Smooth start/stop, lift highest at 42 % (LIFT_SHAPE).
      * Near the edge of reach the servos may not allow the full lift - the foot is then raised as high
      * as they do allow at that point.
      */
@@ -827,7 +836,7 @@ public class GaitPlanner {
         float y = radius * (float) Math.sin(angle);
         float base = startZ + (ground - startZ) * s;
 
-        float lift = swingLift[i] * 4 * t * (1 - t);
+        float lift = swingLift[i] * LIFT_SHAPE * t * (1 - t) * (2 - t);
         if (lift > 0 && !isReachableInLeg(i, x, y, base + lift)) {
             float lo = 0, hi = lift;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
@@ -1048,7 +1057,7 @@ public class GaitPlanner {
             swingTarget[best][0] = nextSwing[0];
             swingTarget[best][1] = nextSwing[1];
             swingTarget[best][2] = nextSwing[2];
-            startSwing(best, settleSwingDuration, settleStepHeight);
+            startSwing(best, settleSwingDuration, Math.max(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
             stanceCount--;
         }
     }
@@ -1470,6 +1479,36 @@ public class GaitPlanner {
     }
 
     /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
+    public float getStepHeight() {
+        return stepHeight;
+    }
+
+    /**
+     * Highest foot lift the servos allow at every leg's neutral point at the current height, mm (at most
+     * MAX_STEP_SEARCH) - higher steps are cut there anyway (see swingPosition). For a remote's slider.
+     */
+    public float maxStepHeight() {
+        float result = MAX_STEP_SEARCH;
+        for (int i = 0; i < legCount; i++) {
+            neutralPoint(i, point2);
+            Frames.bodyToLeg(legs[i], point2[0], point2[1], point2[2], footI);
+            if (isReachableInLeg(i, footI[0], footI[1], footI[2] + result)) {
+                continue;
+            }
+            float lo = 0, hi = result;
+            for (int k = 0; k < SEARCH_ITERATIONS; k++) {
+                float mid = (lo + hi) / 2;
+                if (isReachableInLeg(i, footI[0], footI[1], footI[2] + mid)) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            result = lo;
+        }
+        return result;
+    }
+
     public float getSpeedScale() {
         return speedScale;
     }

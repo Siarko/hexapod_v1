@@ -387,6 +387,61 @@ class GaitPlannerTest {
         assertTrue(planner.getPose().z < HEIGHT, "height " + planner.getPose().z);
     }
 
+    /** Highest foot above the floor over `seconds` of walking forward, mm */
+    private float highestFoot(float seconds) {
+        float highest = 0;
+        for (int k = 0; k < Math.round(seconds / DT); k++) {
+            step(SPEED, SPEED, 0, 0);
+            for (int i = 0; i < planner.getLegCount(); i++) {
+                highest = Math.max(highest, planner.getFootInBodyFrame(i)[2] + planner.getPose().z);
+            }
+        }
+        return highest;
+    }
+
+    @Test
+    void stepHeightCanBeSet() {
+        float normal = highestFoot(4);
+        setUp();
+        planner.setStepHeight(30);
+        float high = highestFoot(4);
+        System.out.println("highest foot: " + normal + " mm with 15 mm steps, " + high + " mm with 30 (max here "
+                + planner.maxStepHeight() + ")");
+        assertEquals(15, normal, 1.5f);
+        assertTrue(high > normal + 5, high + " mm");
+        assertTrue(high <= 30 + 0.01f, high + " mm");
+    }
+
+    @Test
+    void footIsHighestBeforeTheMiddleOfTheSwing() {
+        // the lift goes up faster than it comes down: a soft floor catches less right after lift-off
+        int leg = -1;
+        float liftedAt = 0, highest = 0, highestAt = 0, landedAt = 0;
+        for (int k = 0; k < 200 && landedAt == 0; k++) {
+            step(SPEED, 0, 0, 0);
+            float time = k * DT;
+            if (leg < 0) {
+                for (int i = 0; i < planner.getLegCount(); i++) {
+                    if (planner.getPhase(i) == GaitPlanner.Phase.SWING) {
+                        leg = i;
+                        liftedAt = time - DT;
+                    }
+                }
+            } else if (planner.getPhase(leg) == GaitPlanner.Phase.SWING) {
+                float z = planner.getFootInBodyFrame(leg)[2] + planner.getPose().z;
+                if (z > highest) {
+                    highest = z;
+                    highestAt = time;
+                }
+            } else {
+                landedAt = time;
+            }
+        }
+        assertTrue(landedAt > 0, "no complete swing");
+        float peak = (highestAt - liftedAt) / (landedAt - liftedAt);
+        assertTrue(peak > 0.3f && peak < 0.5f, "highest at " + peak + " of the swing");
+    }
+
     @Test
     void walksAtTheMaximumHeight() {
         run(30, 0, 0, 20, 0);

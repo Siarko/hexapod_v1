@@ -39,6 +39,12 @@ namespace Gait {
     static const int SWING_HOLD_REPLAN_TICKS = 3;
     /** reachRange: coarse scan step when looking for a reachable sample, samples (4 mm) */
     static const int REACH_COARSE_STEP = 8;
+    /** Lift over a swing: t (1 - t) (2 - t) scaled to a peak of 1 - up faster after lift-off, highest at 42 % */
+    static const float LIFT_SHAPE = 2.5980762f;
+    /** Settling (and posture) steps are this much lower than walking steps, but at least settleStepHeight, mm */
+    static const float SETTLE_STEP_LOWER = 5;
+    /** maxStepHeight searches up to this, mm */
+    static const float MAX_STEP_SEARCH = 60;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     static const float ARC_MIN_TURN = 1e-4f;
 
@@ -561,7 +567,7 @@ namespace Gait {
 
     /**
      * Swing foot position in the body frame, interpolated in the leg's polar coordinates (an arc around
-     * the coxa never cuts through the unreachable hole next to it). Smooth start/stop, parabolic lift,
+     * the coxa never cuts through the unreachable hole next to it). Smooth start/stop, lift highest at 42 % (LIFT_SHAPE),
      * lowered where the servos don't allow the full lift; joint space fallback close to the body.
      */
     void GaitPlanner::swingPosition(int i, float* out){
@@ -584,7 +590,7 @@ namespace Gait {
         float y = radius * (float)GaitMath::sin(angle);
         float base = startZ + (ground - startZ) * s;
 
-        float lift = swingLift[i] * 4 * t * (1 - t);
+        float lift = swingLift[i] * LIFT_SHAPE * t * (1 - t) * (2 - t);
         if(lift > 0 && !isReachableInLeg(i, x, y, base + lift)){
             float lo = 0, hi = lift;
             for(int k = 0; k < SEARCH_ITERATIONS; k++){
@@ -792,7 +798,7 @@ namespace Gait {
                 continue;
             }
             copy3(nextSwing, swingTarget[best]);
-            startSwing(best, settleSwingDuration, settleStepHeight);
+            startSwing(best, settleSwingDuration, GaitMath::maxf(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
             stanceCount--;
         }
     }
@@ -1135,6 +1141,28 @@ namespace Gait {
     bool GaitPlanner::isReachableAtSample(int i, int k, float c, float s, float z){
         float d = k * 0.5f;
         return isReachableInLeg(i, d * c, d * s, z);
+    }
+
+    float GaitPlanner::maxStepHeight(){
+        float result = MAX_STEP_SEARCH;
+        for(int i = 0; i < legCount; i++){
+            neutralPoint(i, point2);
+            Frames::bodyToLeg(legs[i], point2[0], point2[1], point2[2], footI);
+            if(isReachableInLeg(i, footI[0], footI[1], footI[2] + result)){
+                continue;
+            }
+            float lo = 0, hi = result;
+            for(int k = 0; k < SEARCH_ITERATIONS; k++){
+                float mid = (lo + hi) / 2;
+                if(isReachableInLeg(i, footI[0], footI[1], footI[2] + mid)){
+                    lo = mid;
+                }else{
+                    hi = mid;
+                }
+            }
+            result = lo;
+        }
+        return result;
     }
 
     // ---------------------------------------------------------------- stability
