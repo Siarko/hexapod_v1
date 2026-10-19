@@ -463,6 +463,67 @@ class GaitPlannerTest {
     }
 
     @Test
+    void theBodyTiltsWithTheFeetStayingPut() {
+        for (int k = 0; k < 100; k++) {
+            step(0, 0, 0, 0);   // feet settled
+        }
+        float[][] feet = new float[planner.getLegCount()][];
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            feet[i] = planner.getFootWorld(i).clone();
+        }
+        float roll = (float) Math.toRadians(10), pitch = (float) Math.toRadians(-6);
+        planner.setBodyTilt(roll, pitch);
+        for (int k = 0; k < 50; k++) {
+            step(0, 0, 0, 0);
+        }
+        assertEquals(roll, planner.getPose().roll, 1e-5);
+        assertEquals(pitch, planner.getPose().pitch, 1e-5);
+        assertEquals(HEIGHT, planner.getPose().z, 1e-4);
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            assertEquals(GaitPlanner.Phase.STANCE, planner.getPhase(i));
+            assertArrayEquals(feet[i], planner.getFootWorld(i), 1e-3f, "leg " + i);
+        }
+    }
+
+    @Test
+    void walkingLevelsTheBodyFirst() {
+        planner.reset(80);   // where the robot stands up to: 20 deg possible (at 50 mm ~13)
+        planner.setBodyTilt((float) Math.toRadians(15), 0);
+        for (int k = 0; k < 50; k++) {
+            step(0, 0, 0, 0);
+        }
+        assertTrue(planner.getPose().roll > Math.toRadians(14));
+        float y = planner.getPose().y;
+        int ticks = 0;
+        while (!planner.getPose().isLevel()) {
+            step(0, SPEED, 0, 0);
+            if (!planner.getPose().isLevel()) {
+                assertEquals(y, planner.getPose().y, 1e-6, "the body waits until it is level");
+            }
+            ticks++;
+        }
+        assertTrue(ticks <= 18, ticks + " ticks to level 15 deg at 45 deg/s");
+        for (int k = 0; k < 50; k++) {
+            step(0, SPEED, 0, 0);
+        }
+        assertTrue(planner.getPose().y > y + 10, "then it walks");
+    }
+
+    @Test
+    void tiltStaysWithinReachHighUp() {
+        planner.reset(110);
+        planner.setBodyTilt((float) Math.toRadians(20), (float) Math.toRadians(20));
+        for (int k = 0; k < 100; k++) {
+            step(0, 0, 0, 0);   // every foot stays reachable (step checks it)
+        }
+        float angle = (float) Math.hypot(planner.getPose().roll, planner.getPose().pitch);
+        assertTrue(angle <= Math.toRadians(20) + 1e-5, "at most 20 deg: " + Math.toDegrees(angle));
+        assertTrue(angle > Math.toRadians(3), "some tilt is possible even at 110 mm: " + Math.toDegrees(angle));
+        System.out.printf("tilt at 110 mm: roll %.1f, pitch %.1f deg%n", Math.toDegrees(planner.getPose().roll),
+                Math.toDegrees(planner.getPose().pitch));
+    }
+
+    @Test
     void footIsHighestBeforeTheMiddleOfTheSwing() {
         // the lift goes up faster than it comes down: a soft floor catches less right after lift-off
         int leg = -1;

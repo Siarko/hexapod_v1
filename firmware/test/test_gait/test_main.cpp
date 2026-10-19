@@ -66,6 +66,10 @@ void test_planner_matches_the_java_traces(void){
             planner->lieDown();
             continue;
         }
+        if(f[0][0] == 'B'){
+            planner->setBodyTilt(strtof(f[1], nullptr), strtof(f[2], nullptr));
+            continue;
+        }
         TEST_ASSERT_EQUAL_MESSAGE(1 + 4 + 4 + 2 + 1 + 18, n, "malformed trace line");
         TEST_ASSERT_NOT_NULL(planner);
         float v[32];

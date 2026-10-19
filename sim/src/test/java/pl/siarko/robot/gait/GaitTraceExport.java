@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * Z                                  resetResting
  * U,bodyHeight                       standUp
  * D                                  lieDown
+ * B,roll,pitch                       setBodyTilt (rad)
  * T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin, phases, 6x foot in leg frame (x,y,z)
  * </pre>
  * phases: bit i set = leg i in swing. Floats in Java's shortest round-trip form (strtof gives the same float).
@@ -88,6 +89,21 @@ class GaitTraceExport {
             run(2, -160, 0, 0, -0.6f);
             run(1, 0, 0, 0, 0);
 
+            // body tilt: standing still, limited high up, levelled by walking
+            reset(80);
+            run(0.5f, 0, 0, 0, 0);
+            tilt(15, -10);
+            run(1, 0, 0, 0, 0);
+            tilt(-20, 20);
+            run(1.5f, 0, 0, 0, 0);
+            run(1.5f, 0, SPEED, 0, 0);
+            run(1, 0, 0, 0, 0);
+            reset(110);
+            tilt(20, 0);
+            run(1, 0, 0, 0, 0);
+            tilt(0, 0);
+            run(0.5f, 0, 0, 0, 0);
+
             // joystick-like random driving, as in GaitPlannerTest.randomDrivingKeepsAllInvariants
             for (long seed = 1; seed <= 2; seed++) {
                 reset(HEIGHT);
@@ -129,6 +145,12 @@ class GaitTraceExport {
     private void lieDown() {
         planner.lieDown();
         out.println("D");
+    }
+
+    private void tilt(float rollDeg, float pitchDeg) {
+        float roll = (float) Math.toRadians(rollDeg), pitch = (float) Math.toRadians(pitchDeg);
+        planner.setBodyTilt(roll, pitch);
+        out.println("B," + roll + "," + pitch);
     }
 
     private void run(float seconds, float vx, float vy, float vz, float yaw) {

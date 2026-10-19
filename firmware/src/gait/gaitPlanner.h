@@ -105,6 +105,12 @@ namespace Gait {
         GaitPlanner& setMinStanceKnee(float value){ minStanceKnee = value; return *this; }
         /** @param value mm, 0 = no stroke centring */
         GaitPlanner& setMaxCenteredStepOffset(float value){ maxCenteredStepOffset = value; return *this; }
+        /**
+         * Body tilt to reach while standing still with every foot down (rad; roll and pitch together at most
+         * maxTilt, 20 deg) - see BodyPose for the directions. Moving levels the body first.
+         */
+        void setBodyTilt(float roll, float pitch);
+        float getMaxTilt() const { return maxTilt; }
         /** @param value stance time at least this many swings (0 = no governor) */
         GaitPlanner& setGovernorK(float value){ governorK = value; governorCachedLimit = NAN; governorLeg = -1; return *this; }
         GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
@@ -131,6 +137,8 @@ namespace Gait {
          * (20-120 mm): 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32
          */
         float governorK = 2.0f;
+        /** Largest body tilt (roll and pitch together), rad - user 2026-10-19: 20 deg to start with */
+        float maxTilt = (float)(20 * M_PI / 180);
         /** A stance knee stays bent at least this much, rad (the body waits; "not further"), 0 = off */
         float minStanceKnee = (float)(8 * M_PI / 180);
         float comfortRadius = 60.0f;
@@ -229,6 +237,9 @@ namespace Gait {
         float speedScale = 1;
         /** Governor: its share of the command, the cached limit (NAN = none) and what it was found for */
         float governorScale = 1;
+        /** Body tilt wanted (setBodyTilt), rad, and how fast it tilts, rad/s */
+        float tiltRoll = 0, tiltPitch = 0;
+        static constexpr float TILT_RATE = (float)(45 * M_PI / 180);
         float governorCachedLimit = NAN;
         float governorDir[3] = {0, 0, 0};
         float governorHeight = 0;
@@ -325,6 +336,8 @@ namespace Gait {
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         float governor(float vx, float vy, float yawRate);
+        bool allFeetDown() const;
+        void tilt(float dt, float roll, float pitch);
         float governorLegLimit(int i, float vx, float vy, float yawRate);
         bool isReachableInBody(int i, float x, float y, float z);
         bool isReachableInLeg(int i, float x, float y, float z);

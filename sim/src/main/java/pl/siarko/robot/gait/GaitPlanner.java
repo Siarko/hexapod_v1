@@ -150,6 +150,8 @@ public class GaitPlanner {
      * The body goes slower but smoothly instead of stopping and going.
      */
     private float governorK = 2.0f;
+    /** Largest body tilt (roll and pitch together), rad - user 2026-10-19: 20 deg to start with */
+    private float maxTilt = (float) Math.toRadians(20);
     /**
      * A stance leg's knee stays bent at least this much, rad (0 = only the 1 deg geometric limit) - the body
      * waits rather than straightening it ("not further" - never blocks a knee already straighter), and a leg
@@ -288,6 +290,10 @@ public class GaitPlanner {
     private int stage, stageCount;
     private float stageStartHeight, stageEndHeight;
     private float speedScale = 1;
+    /** Body tilt wanted (setBodyTilt), rad */
+    private float tiltRoll = 0, tiltPitch = 0;
+    /** How fast the body tilts, rad/s */
+    private static final float TILT_RATE = (float) Math.toRadians(45);
     /** Governor: its share of the command, the cached limit (NaN = none) and what it was found for */
     private float governorScale = 1;
     private float governorCachedLimit = Float.NaN;
@@ -377,6 +383,7 @@ public class GaitPlanner {
         neutralTransition = false;
         heightSpeed = 0;
         pose.set(0, 0, bodyHeight, 0);
+        tiltRoll = tiltPitch = 0;
         for (int i = 0; i < legCount; i++) {
             neutralPoint(i, point);
             Frames.bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
@@ -440,6 +447,17 @@ public class GaitPlanner {
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
         lastDt = dt;
         boolean standing = posture == Posture.STANDING;
+        // body tilt only standing still with every foot down; anything else levels the body first, and
+        // nothing else moves while it is tilted (the rest of the planner assumes a level body)
+        boolean still = standing && vx == 0 && vy == 0 && vz == 0 && yawRate == 0 && !isMovingCommanded()
+                && heightSpeed == 0 && allFeetDown();
+        tilt(dt, still ? tiltRoll : 0, still ? tiltPitch : 0);
+        if (!pose.isLevel()) {
+            governorScale = 1;
+            updateFeet();
+            stabilityMargin = currentStabilityMargin();
+            return;
+        }
         if (standing) {
             governorScale = governor(vx, vy, yawRate);
             vx *= governorScale;
@@ -469,6 +487,58 @@ public class GaitPlanner {
         updatePosture();
         updateFeet();
         stabilityMargin = currentStabilityMargin();
+    }
+
+    private boolean allFeetDown() {
+        for (int i = 0; i < legCount; i++) {
+            if (phase[i] != Phase.STANCE) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Body tilt towards (roll, pitch) by at most TILT_RATE: as far as every stance foot stays reachable and
+     * the rest of isFeasible holds (bisection, like a height change). Levelling is not checked - it goes back
+     * the way the body tilted, and the robot must always be able to walk again.
+     */
+    private void tilt(float dt, float roll, float pitch) {
+        if (pose.roll == roll && pose.pitch == pitch) {
+            return;
+        }
+        float step = TILT_RATE * dt;
+        float nextRoll = approach(pose.roll, roll, step);
+        float nextPitch = approach(pose.pitch, pitch, step);
+        if (roll == 0 && pitch == 0) {
+            pose.roll = nextRoll;
+            pose.pitch = nextPitch;
+            return;
+        }
+        currentStabilityMargin(); // builds the support polygon used by isFeasible
+        candidate.set(pose);
+        candidate.roll = nextRoll;
+        candidate.pitch = nextPitch;
+        float f = 1;
+        if (!isFeasible(candidate)) {
+            float lo = 0, hi = 1;
+            for (int i = 0; i < SEARCH_ITERATIONS; i++) {
+                float mid = (lo + hi) / 2;
+                candidate.set(pose);
+                candidate.roll = pose.roll + (nextRoll - pose.roll) * mid;
+                candidate.pitch = pose.pitch + (nextPitch - pose.pitch) * mid;
+                if (isFeasible(candidate)) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            f = lo;
+        }
+        float newRoll = pose.roll + (nextRoll - pose.roll) * f;
+        float newPitch = pose.pitch + (nextPitch - pose.pitch) * f;
+        pose.roll = newRoll;
+        pose.pitch = newPitch;
     }
 
     /** Body velocity towards the command, changing by at most the acceleration limits */
@@ -1816,6 +1886,25 @@ public class GaitPlanner {
     /** The speed governor's share of the command in the last tick (1 = not limited) */
     public float getGovernorScale() {
         return governorScale;
+    }
+
+    /**
+     * Body tilt to reach while standing still with every foot down (rad; the combined angle is limited to
+     * maxTilt) - see BodyPose for the directions. Moving levels the body first.
+     */
+    public GaitPlanner setBodyTilt(float roll, float pitch) {
+        float angle = (float) Math.sqrt(roll * roll + pitch * pitch);
+        if (angle > maxTilt) {
+            roll *= maxTilt / angle;
+            pitch *= maxTilt / angle;
+        }
+        tiltRoll = roll;
+        tiltPitch = pitch;
+        return this;
+    }
+
+    public float getMaxTilt() {
+        return maxTilt;
     }
 
     /** @param governorK stance time at least this many swings (0 = no governor) */

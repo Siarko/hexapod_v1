@@ -102,6 +102,7 @@ namespace Gait {
         }
         neutralError = false;
         pose.set(0, 0, bodyHeight, 0);
+        tiltRoll = tiltPitch = 0;
         for(int i = 0; i < legCount; i++){
             neutralPoint(i, point);
             Frames::bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
@@ -153,6 +154,17 @@ namespace Gait {
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
         lastDt = dt;
         bool standing = posture == STANDING;
+        // body tilt only standing still with every foot down; anything else levels the body first, and
+        // nothing else moves while it is tilted (the rest of the planner assumes a level body)
+        bool still = standing && vx == 0 && vy == 0 && vz == 0 && yawRate == 0 && !isMovingCommanded()
+                && heightSpeed == 0 && allFeetDown();
+        tilt(dt, still ? tiltRoll : 0, still ? tiltPitch : 0);
+        if(!pose.isLevel()){
+            governorScale = 1;
+            updateFeet();
+            stabilityMargin = currentStabilityMargin();
+            return;
+        }
         if(standing){
             governorScale = governor(vx, vy, yawRate);
             vx *= governorScale;
@@ -185,6 +197,68 @@ namespace Gait {
     }
 
     /** Body velocity towards the command, changing by at most the acceleration limits */
+    bool GaitPlanner::allFeetDown() const {
+        for(int i = 0; i < legCount; i++){
+            if(phase[i] != STANCE){
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Body tilt towards (roll, pitch) by at most TILT_RATE: as far as every stance foot stays reachable and
+     * the rest of isFeasible holds (bisection, like a height change). Levelling is not checked - it goes back
+     * the way the body tilted, and the robot must always be able to walk again.
+     */
+    void GaitPlanner::tilt(float dt, float roll, float pitch){
+        if(pose.roll == roll && pose.pitch == pitch){
+            return;
+        }
+        float step = TILT_RATE * dt;
+        float nextRoll = approach(pose.roll, roll, step);
+        float nextPitch = approach(pose.pitch, pitch, step);
+        if(roll == 0 && pitch == 0){
+            pose.roll = nextRoll;
+            pose.pitch = nextPitch;
+            return;
+        }
+        currentStabilityMargin(); // builds the support polygon used by isFeasible
+        candidate = pose;
+        candidate.roll = nextRoll;
+        candidate.pitch = nextPitch;
+        float f = 1;
+        if(!isFeasible(candidate)){
+            float lo = 0, hi = 1;
+            for(int i = 0; i < SEARCH_ITERATIONS; i++){
+                float mid = (lo + hi) / 2;
+                candidate = pose;
+                candidate.roll = pose.roll + (nextRoll - pose.roll) * mid;
+                candidate.pitch = pose.pitch + (nextPitch - pose.pitch) * mid;
+                if(isFeasible(candidate)){
+                    lo = mid;
+                }else{
+                    hi = mid;
+                }
+            }
+            f = lo;
+        }
+        float newRoll = pose.roll + (nextRoll - pose.roll) * f;
+        float newPitch = pose.pitch + (nextPitch - pose.pitch) * f;
+        pose.roll = newRoll;
+        pose.pitch = newPitch;
+    }
+
+    void GaitPlanner::setBodyTilt(float roll, float pitch){
+        float angle = (float)GaitMath::sqrt(roll * roll + pitch * pitch);
+        if(angle > maxTilt){
+            roll *= maxTilt / angle;
+            pitch *= maxTilt / angle;
+        }
+        tiltRoll = roll;
+        tiltPitch = pitch;
+    }
+
     void GaitPlanner::accelerate(float dt, float vx, float vy, float yawRate){
         float dx = vx - commandVx, dy = vy - commandVy;
         float change = (float)GaitMath::sqrt(dx * dx + dy * dy);

@@ -58,6 +58,10 @@ namespace GaitBench {
                 planner.lieDown();
                 continue;
             }
+            if(fields[0][0] == 'B'){
+                planner.setBodyTilt(strtof(fields[1], nullptr), strtof(fields[2], nullptr));
+                continue;
+            }
             if(n != 30){
                 Serial.printf("GAIT BENCH: malformed line (%d fields)\n", n);
                 break;
