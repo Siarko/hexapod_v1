@@ -12,8 +12,9 @@
  *
  * Body frame of the planner on the robot: +Y forward, +X right, Z up (right handed - a growing coxa
  * angle turns counter-clockwise seen from above, as the servo directions are calibrated).
- * Joysticks (like the simulator): left = walk (x right, y forward), right x = turn (right = clockwise),
- * right y = body height.
+ * Joysticks (user, 2026-10-19): left y = forward / back, left x = turn (right = clockwise); right x =
+ * sideways (crab, right = +X), right y = body height. The walking speed vector (left y, right x) is limited
+ * as a whole.
  * Start: legs go to the rest pose (lying on the belly) one after another - the servo positions are unknown
  * before, so this is the only unsmoothed move; no current spike from 18 servos at once. Then the planner
  * runs: the remote's ON stands the robot up (smoothly, to the stand height), OFF lays it down. A stale
@@ -75,16 +76,16 @@ namespace GaitDriver {
     inline Velocity fromCommand(const Control::Command& command){
         Velocity v;
         float limit = speedLimit(command);
-        v.vx = axis(command.leftX) * limit;
+        v.vx = axis(command.rightX) * limit;   // crab
         v.vy = axis(command.leftY) * limit;
-        // the web joystick is square (x and y both reach 100 in a corner): limit the speed, not each axis
+        // forward and sideways together (two sticks, or a square web joystick): limit the speed, not each axis
         float speed = sqrtf(v.vx * v.vx + v.vy * v.vy);
         if(speed > limit){
             v.vx *= limit / speed;
             v.vy *= limit / speed;
         }
         v.vz = axis(command.rightY) * MAX_HEIGHT_RATE;
-        v.yawRate = -axis(command.rightX) * MAX_YAW_RATE;
+        v.yawRate = -axis(command.leftX) * MAX_YAW_RATE;
         return v;
     }
 

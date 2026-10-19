@@ -35,6 +35,7 @@ static Control::Command command(int lx, int ly, int rx, int ry){
 }
 
 void test_joysticks_map_to_velocities(void){
+    // left: y forward, x turn; right: x sideways, y height
     Velocity v = fromCommand(command(100, 0, 100, 100));
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, MAX_SPEED, v.vx);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0, v.vy);
@@ -44,11 +45,11 @@ void test_joysticks_map_to_velocities(void){
 }
 
 void test_diagonal_is_not_faster_than_straight(void){
-    Velocity v = fromCommand(command(100, 100, 0, 0));
+    Velocity v = fromCommand(command(0, 100, 100, 0));
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, MAX_SPEED, sqrtf(v.vx * v.vx + v.vy * v.vy));
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, v.vx, v.vy);
     // within the circle nothing changes
-    v = fromCommand(command(60, -60, 0, 0));
+    v = fromCommand(command(0, -60, 60, 0));
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 0.6f * MAX_SPEED, v.vx);
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, -0.6f * MAX_SPEED, v.vy);
 }
@@ -56,7 +57,7 @@ void test_diagonal_is_not_faster_than_straight(void){
 void test_speed_slider_scales_full_stick(void){
     Control::Command c = Control::fromPacket(0, 100, 0, 0, 0, 60);
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 60, fromCommand(c).vy);
-    c = Control::fromPacket(100, 100, 0, 0, 0, 60);
+    c = Control::fromPacket(0, 100, 100, 0, 0, 60);
     Velocity v = fromCommand(c);
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 60, sqrtf(v.vx * v.vx + v.vy * v.vy));
     // out of range values from the network are clamped, missing = the maximum
@@ -150,11 +151,11 @@ static void walksTurnsAndChangesHeight(const int* map){
     drive(driver, now, 10, command(0, 100, 0, 0));          // forward
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().y > 0.6f * MAX_SPEED * 10);
     float x = driver.getPlanner().getPose().x;
-    drive(driver, now, 5, command(100, 0, 0, 0));           // right
+    drive(driver, now, 5, command(0, 0, 100, 0));           // right (crab)
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().x > x + 0.5f * MAX_SPEED * 5);
-    drive(driver, now, 5, command(0, 0, 100, 0));           // turn right = clockwise
+    drive(driver, now, 5, command(100, 0, 0, 0));           // turn right = clockwise
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().yaw < -0.6f * MAX_YAW_RATE * 5);
-    drive(driver, now, 5, command(-70, -70, -50, -100));    // back left, turning, going down
+    drive(driver, now, 5, command(-50, -70, -70, -100));    // back left, turning, going down
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().z < height);
     // lost connection: stops, stays standing
     drive(driver, now, 3, Control::Command(), false);
