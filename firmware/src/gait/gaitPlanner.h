@@ -99,6 +99,8 @@ namespace Gait {
         GaitPlanner& setFootholdFraction(float value){ footholdFraction = value; return *this; }
         GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }
         GaitPlanner& setMinFootRadius(float value){ minFootRadius = value; return *this; }
+        /** @param value rad, 0 = only the geometric limit */
+        GaitPlanner& setMinStanceKnee(float value){ minStanceKnee = value; return *this; }
         /** @param value mm, 0 = no stroke centring */
         GaitPlanner& setMaxCenteredStepOffset(float value){ maxCenteredStepOffset = value; return *this; }
         GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
@@ -120,6 +122,8 @@ namespace Gait {
         float maxStepOffset = 35.0f;
         /** Stroke centring: a foothold as far ahead as the foot was behind at lift-off, at most this, mm (0 = off) */
         float maxCenteredStepOffset = 55.0f;
+        /** A stance knee stays bent at least this much, rad (the body waits; "not further"), 0 = off */
+        float minStanceKnee = (float)(8 * M_PI / 180);
         float comfortRadius = 60.0f;
         float legClearance = 25.0f;
         /** Feet stay this far from the coxa axis (high up the servos could put them under it), mm */

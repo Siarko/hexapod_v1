@@ -444,6 +444,25 @@ class GaitPlannerTest {
     }
 
     @Test
+    void fastWalkingNeverStraightensAStanceKnee() {
+        // at 160 mm/s the rear legs, last in line to step, were dragged to the edge of reach (knee 1 deg)
+        planner.setStepHeight(40);
+        JointAngles angles = new JointAngles();
+        float straightest = Float.MAX_VALUE;
+        for (int k = 0; k < 600; k++) {
+            step(0, 160, 0, 0);
+            for (int i = 0; i < planner.getLegCount(); i++) {
+                if (planner.getPhase(i) == GaitPlanner.Phase.STANCE) {
+                    float[] f = planner.getFootInLegFrame(i);
+                    assertTrue(LegKinematics.DEFAULT.inverse(f[0], f[1], f[2], angles));
+                    straightest = Math.min(straightest, angles.tibia);
+                }
+            }
+        }
+        assertTrue(straightest >= Math.toRadians(8) - 1e-4, Math.toDegrees(straightest) + " deg");
+    }
+
+    @Test
     void footIsHighestBeforeTheMiddleOfTheSwing() {
         // the lift goes up faster than it comes down: a soft floor catches less right after lift-off
         int leg = -1;

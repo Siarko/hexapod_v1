@@ -145,6 +145,15 @@ public class GaitPlanner {
      */
     private float maxCenteredStepOffset = 55f;
     /**
+     * A stance leg's knee stays bent at least this much, rad (0 = only the 1 deg geometric limit) - the body
+     * waits rather than straightening it ("not further" - never blocks a knee already straighter), and a leg
+     * whose knee would straighten further is due to step; footholds keep it too. At 160 mm/s the rear legs,
+     * last in line to step, were dragged to the edge of their reach every cycle (knee 1-3 deg, 50 mm body
+     * height). 8 deg costs nothing in the sweep; 10-15 deg stalled at 100-110 mm body height, where the knee
+     * is only ~53 deg at the neutral points (6-16 stuck of 6400).
+     */
+    private float minStanceKnee = (float) Math.toRadians(8);
+    /**
      * A stance foot further than this from its neutral point is due to be moved even if the servos
      * still reach - keeps the feet around the body instead of spreading out at the edge of reach,
      * where a leg can neither stay (out of reach soon) nor lift (the rest would tip over), mm
@@ -768,7 +777,11 @@ public class GaitPlanner {
                     return false;
                 }
             }
-            // (after the joint check: neutralPoint may recompute and overwrite `angles`)
+            // the knee no straighter than minStanceKnee (angles: still from the IK above)
+            if (angles.tibia < minStanceKnee && angles.tibia < jointNow[i][2]) {
+                return false;
+            }
+            // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
             // the body waits for a leg that can't step instead of dragging it to the edge of its reach
             neutralPoint(i, point2);
             float ax = candidateFoot[i][0] - point2[0], ay = candidateFoot[i][1] - point2[1];
@@ -805,7 +818,8 @@ public class GaitPlanner {
      * neighbours at their current positions
      */
     private boolean isFootAllowed(int i, float x, float y, float z) {
-        if (!isReachableInBody(i, x, y, z)) {
+        // a foothold: where the knee would be straighter than minStanceKnee the leg would be due at once
+        if (!isReachableInBody(i, x, y, z) || angles.tibia < minStanceKnee) {
             return false;
         }
         int next = (i + 1) % legCount;
@@ -1350,7 +1364,7 @@ public class GaitPlanner {
             return false;
         }
         Frames.bodyToLeg(legs[i], footI[0], footI[1], footI[2], point);
-        if (!isReachableInLeg(i, point[0], point[1], point[2])) {
+        if (!isReachableInLeg(i, point[0], point[1], point[2]) || angles.tibia < minStanceKnee) {
             return false;
         }
         for (int k = -1; k <= 1; k += 2) {
@@ -1800,6 +1814,12 @@ public class GaitPlanner {
     /** @param maxJointSpeed rad/s, 0 = no limit */
     public GaitPlanner setMaxJointSpeed(float maxJointSpeed) {
         this.maxJointSpeed = maxJointSpeed;
+        return this;
+    }
+
+    /** @param minStanceKnee rad, 0 = only the geometric limit */
+    public GaitPlanner setMinStanceKnee(float minStanceKnee) {
+        this.minStanceKnee = minStanceKnee;
         return this;
     }
 

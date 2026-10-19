@@ -502,7 +502,11 @@ namespace Gait {
                     return false;
                 }
             }
-            // (after the joint check: neutralPoint may recompute and overwrite `angles`)
+            // the knee no straighter than minStanceKnee (angles: still from the IK above)
+            if(angles.tibia < minStanceKnee && angles.tibia < jointNow[i][2]){
+                return false;
+            }
+            // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
             // the body waits for a leg that can't step instead of dragging it to the edge of its reach
             neutralPoint(i, point2);
             float ax = candidateFoot[i][0] - point2[0], ay = candidateFoot[i][1] - point2[1];
@@ -536,7 +540,8 @@ namespace Gait {
 
     /** Leg i may put its foot at (x, y, z) in the body frame: reachable and clear of both neighbours now */
     bool GaitPlanner::isFootAllowed(int i, float x, float y, float z){
-        if(!isReachableInBody(i, x, y, z)){
+        // a foothold: where the knee would be straighter than minStanceKnee the leg would be due at once
+        if(!isReachableInBody(i, x, y, z) || angles.tibia < minStanceKnee){
             return false;
         }
         int next = (i + 1) % legCount;
@@ -1036,7 +1041,7 @@ namespace Gait {
             return false;
         }
         Frames::bodyToLeg(legs[i], footI[0], footI[1], footI[2], point);
-        if(!isReachableInLeg(i, point[0], point[1], point[2])){
+        if(!isReachableInLeg(i, point[0], point[1], point[2]) || angles.tibia < minStanceKnee){
             return false;
         }
         // leg i's top view segment from the IK just done (= legDistance(i, footI, ...), one IK instead of three)
