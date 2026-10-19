@@ -99,10 +99,10 @@ Also found while doing it:
   servo (the robot's tibia servo goes to -8 deg), a stance foot stopped exactly there and rounding made the
   next IK fail (a leg went undriven in a driver test).
 
-Cost: the plans are now what the servos can do, so the top speed went down - 160 mm/s straight gives
-~100 mm/s (64 %), at 90 mm body height forward 91 mm/s; the sweep below. The same sweep without the limit
-(`JOINT_SPEED=0`): 6 stuck (the put-down fallback took the old 14 to 6). Real feedback from the servos
-(encoders on the next robot) or a model of them is the next step (`CLAUDE.md`).
+**Off by default** (`maxJointSpeed = 0`) since the same evening: on the robot it was much slower at full
+speed and stalled every few steps at ~80 mm (user) - the slower swings need a speed governor first (sweep
+with the limit and the fixes in "Stalls": 244 stuck at 300 deg/s, 99 at 400). The two fixes found with it
+stay. Real feedback from the servos (encoders on the next robot) or a model of them: `CLAUDE.md`.
 
 ### Body height
 `maxBodyHeight` (110 mm) caps the height when walking (`vz`) and `standUp`. The robot could go up to
@@ -171,7 +171,8 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `minStabilityMargin` | 10 mm | body never goes below half of it |
 | `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
 | `minFootRadius` | 47 mm | coxa + 20 mm; feet never under the coxa |
-| `maxJointSpeed` | 300 deg/s | servos: 460 deg/s at 6 V without load; 0 = no limit |
+| `maxJointSpeed` | 0 (off) | servos: 460 deg/s at 6 V without load; 300 tried - stalls without a speed governor |
+| `STANCE_OFFSET_MARGIN` | 10 mm | stance feet at most comfortRadius + this from neutral, the body waits |
 | `maxBodyHeight` | 110 mm | walking / standing up; physically ~130 |
 | `settleDelay` | 1 s | idle time before the feet return to the neutral points |
 | `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling and posture steps; their lift is `stepHeight` - 5 mm, at least 10 |
@@ -230,32 +231,33 @@ of ~200 IK calls with the same result.
 ## Stalls when walking fast and turning
 Sweep: `firmware/tools/gait_sweep.cpp` (how to build in the file, ~30 s; `JOINT_SPEED=deg/s` to compare).
 C++ port with the robot's calibration, constant command for 10 s after 2 s warm-up, 16 directions x heights
-20..110 mm (10 mm steps) x both turn directions = 320 cases per cell; "stuck" = body blocked (speed scale
-< 0.05) for over 1 s. Second number: mean speed scale (1 = the commanded speed).
+20..110 mm (10 mm steps) x both turn directions = 320 cases per cell; "stuck" = in some 1 s the body got less
+than 10 % of the commanded distance further. Second number: mean distance per second / commanded speed.
 
-With the joint speed limit (300 deg/s, 2026-10-19):
+**The metric was wrong until 2026-10-19 evening** (speed scale < 0.05 for 1 s): it missed a body pushed
+forward by the walk and back by the support shift every tick (scale 0.12, no progress) - exactly what the
+user saw on the robot at ~80 mm body height, full speed: it stalled every few steps. With the honest metric
+the gait had 36 stuck cases (12 at 80 mm), 160 mm/s straight at 70-110 mm stalled every time.
+
+The mechanism (160 mm/s straight, 80 mm): two neighbours (right middle + right front) could not step in
+time and the body dragged them to ~95 mm from their neutral points (comfortRadius 60 only made them
+urgent); there the front one could not be lifted (the rest would tip over) and the middle one found no
+foothold - chooseFoothold predicted the neighbours moving at the commanded speed, but the body was waiting.
+Fixes:
+- **stance offset cap** (`STANCE_OFFSET_MARGIN`): a stance foot goes at most comfortRadius + 10 mm from its
+  neutral point, further the body waits (`isFeasible`, "not further" - never blocks a foot already beyond);
+- a leg lifted **while the body waits** chooses its foothold without predicting the neighbours.
+Test: `test_full_speed_straight_at_every_height_never_stalls` (native, the robot's limits).
+
+Now (2026-10-19, no joint speed limit):
 
 | speed | no turn | 0.15 rad/s | 0.3 rad/s | 0.6 rad/s |
 |---|---|---|---|---|
 | 40 mm/s | 0 1.00 | 0 1.00 | 0 1.00 | 0 0.98 |
-| 60 mm/s | 0 0.97 | 0 0.98 | 0 0.98 | 0 0.94 |
-| 80 mm/s | 0 0.94 | 0 0.95 | 4 0.93 | 6 0.89 |
-| 120 mm/s | 0 0.80 | 10 0.79 | 9 0.79 | 14 0.70 |
-| 160 mm/s | 8 0.64 | 12 0.66 | 16 0.61 | 27 0.51 |
+| 60 mm/s | 0 0.99 | 0 0.99 | 0 0.99 | 0 0.97 |
+| 80 mm/s | 0 0.98 | 0 0.97 | 0 0.98 | 0 0.96 |
+| 120 mm/s | 0 0.92 | 2 0.89 | 0 0.96 | 0 0.93 |
+| 160 mm/s | 0 0.84 | 0 0.85 | 0 0.82 | 0 0.88 |
 
-106 stuck, mostly with a high body (90-110 mm: the joints turn a lot per mm there). These are commands
-beyond what the servos can sustain - the planner should slow down instead of stalling (to do: a speed
-governor from the actual swing times). Without the limit (the plans the servos could not follow):
-
-| speed | no turn | 0.15 rad/s | 0.3 rad/s | 0.6 rad/s |
-|---|---|---|---|---|
-| 80 mm/s | 0 0.98 | 0 0.97 | 0 0.98 | 2 0.97 |
-| 120 mm/s | 0 0.91 | 0 0.90 | 0 0.96 | 0 0.94 |
-| 160 mm/s | 0 0.81 | 0 0.83 | 0 0.83 | 4 0.87 |
-
-(2026-10-19; before the fixes, heights 20..90 only: 461 stuck, e.g. 80 mm/s at 0.6 rad/s: 30, 160 mm/s
-straight: 18.) Simulator limits: 16 stuck. The rest (14) all turn at 0.6 rad/s; there legs drift far
-past `comfortRadius` (up to 140 mm from the neutral point) while they can't lift and then find no clear
-foothold. Tried without effect: a hard cap on the stance offset from the neutral point in
-`isFeasible`. Straight walking is limited by the stroke (~95 mm: `maxStepOffset` + `comfortRadius`) -
-81 % of 160 mm/s. Releasing the stick ends a stall.
+2 stuck of 6400 (simulator limits: 2). With the joint speed limit on top: 99 (400 deg/s), 244 (300 deg/s) -
+it stays off until a speed governor (slow the body to what the swings can sustain) exists.

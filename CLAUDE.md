@@ -24,7 +24,7 @@ cd sim && mvn test                     # 83 tests incl. randomized gait stress t
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 70 tests; sim 83)
+cd firmware && pio test -e native               # host unit tests (no board, 71 tests; sim 83)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -81,12 +81,12 @@ Open (2026-10-19, in the proposed order):
    decoder (`tools/`, CSV / plots); maybe replay through the planner like the native trace test.
 4. Test fast walking on the robot after the stall fixes (2026-10-19): fast turning, raising the body to
    the cap (110 mm). Loop timing done 2026-10-19: 13 ms max, 0 overruns (`docs/firmware.md` Control loop).
-5. Planner stalls / speed: joint speed limit since 2026-10-19 (300 deg/s - the plans asked the servos for up to
-   2x what they can do): 0 stuck at 40-60 mm/s, 106 of 6400 sweep cases at >= 80 mm/s (high body, turning),
-   top speed ~100 mm/s straight - `docs/gait.md` "Joint speed limit", "Stalls"; sweep:
-   `firmware/tools/gait_sweep.cpp`. Next: a speed governor (slow the body to what the swing times can
-   sustain instead of stalling). Body height capped at 110 mm, feet >= 47 mm from the coxa axis, knee bent
-   >= 1 deg. To test on the robot.
+5. Planner stalls: the sweep metric missed the stall the user saw at ~80 mm / full speed; with real
+   displacement as the metric and the stance offset cap + no neighbour prediction while the body waits:
+   2 of 6400 sweep cases (2026-10-19) - `docs/gait.md` "Stalls"; sweep: `firmware/tools/gait_sweep.cpp`.
+   Joint speed limit (servos 460 deg/s, plans asked up to 2x): implemented, **off** - slow swings made the
+   robot stall and crawl; needs a speed governor first. Body height capped at 110 mm, feet >= 47 mm from the
+   coxa axis, knee bent >= 1 deg. To test on the robot.
 6. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
    check with the battery minimum on the OLED (the black box will show it too); plan: 3S battery (user).
 7. Gait tuning ("movements look unusual but sensible" - user): step height, swing time, longer steps for
