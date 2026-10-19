@@ -107,20 +107,13 @@ public class Hex extends PApplet {
         mouseEventManager.addHandler(camera);
         keyEventManager.addHandler(gui);
         keyEventManager.addHandler(planeSelectionManager);
-        // R: the robot (when controlling it) or the free gait lies down / stands up
+        // R: like the STAND UP / LIE DOWN button
         keyEventManager.addHandler(event -> {
             if (event.getAction() != processing.event.KeyEvent.PRESS || Character.toLowerCase(event.getKey()) != 'r') {
                 return false;
             }
-            if (robotLink.isControlling()) {
-                robotLink.toggleActive();
-                return true;
-            }
-            if (gaitController.getActiveGait() instanceof FreeGait freeGait) {
-                freeGait.toggleRest();
-                return true;
-            }
-            return false;
+            uiConnectionControls.togglePosture();
+            return true;
         });
 
     }
@@ -151,6 +144,9 @@ public class Hex extends PApplet {
         translate(camera.getTranslation().x,camera.getTranslation().y, camera.getTranslation().z);
         camera.update();
         rotateX(radians(-90));
+        // Processing's axes are left-handed (y down), the robot's right-handed (x right, y forward, z up):
+        // without this flip the simulator was the robot's mirror image (its right legs drawn on the left)
+        scale(1, -1, 1);
         // Follow the robot when a gait moves its body
         PVector focus = hexModel.getCameraFocus();
         translate(-focus.x, -focus.y, 0);
@@ -162,15 +158,24 @@ public class Hex extends PApplet {
         Joystick joyLeft = (Joystick)gui.getById("joyLeft");
         Joystick joyRight = (Joystick)gui.getById("joyRight");
 
+        // the robot's mapping (firmware GaitDriver, web app): left = forward/back + turn, right = sideways + height
         hexModel.setMoveDirection(new PVector(
-                -joyLeft.getValueX(),
+                joyRight.getValueX(),
                 joyLeft.getValueY(),
                 joyRight.getValueY()
         ));
-        hexModel.setRotation(-joyRight.getValueX() / 100);
+        hexModel.setRotation(-joyLeft.getValueX() / 100);
         // the robot's mapping, like the web app: left = forward/back + turn, right = sideways + height
         robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
 
+        // connected: always the robot's own data (its telemetry), never the local planner
+        boolean showRobot = robotLink.isConnected();
+        GaitController.GAIT_ID active = gaitController.getActiveGait().getId();
+        if (showRobot && active != GaitController.GAIT_ID.ROBOT) {
+            gaitController.setActiveGait(GaitController.GAIT_ID.ROBOT);
+        } else if (!showRobot && active == GaitController.GAIT_ID.ROBOT) {
+            gaitController.setGaitToPrevious();
+        }
         hexModel.updatePosition();
         this.renderQueue.dispatch();
         uiGaitControls.update();

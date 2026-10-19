@@ -1,6 +1,10 @@
 package pl.siarko.sketch.ui.configurators;
 
+import pl.siarko.di.AutoDependency;
+import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.sketch.Config;
+import pl.siarko.sketch.kinematics.gait.FreeGait;
+import pl.siarko.sketch.kinematics.gait.GaitController;
 import pl.siarko.sketch.data.TokenManager;
 import pl.siarko.sketch.io.ConnectionManager;
 import pl.siarko.sketch.io.RobotLink;
@@ -20,7 +24,10 @@ public class ConnectionControls extends AbstractUiConfigurator{
 
     ConnectionManager connectionManager;
     RobotLink robotLink;
+    @AutoDependency
+    private GaitController gaitController;
     private Label robotStatus;
+    private Button postureButton;
     private int framesToStatus = 0;
 
     public ConnectionControls(GUI gui, ConnectionManager connectionManager, RobotLink robotLink){
@@ -46,6 +53,29 @@ public class ConnectionControls extends AbstractUiConfigurator{
             }
         }
         robotStatus.set(line);
+        postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
+    }
+
+    /** Standing (or getting up): the robot when controlling it, else the local free gait */
+    private boolean isUp() {
+        if (robotLink.isControlling()) {
+            return robotLink.isActive();
+        }
+        if (gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait freeGait) {
+            GaitPlanner.Posture posture = freeGait.getPlanner().getPosture();
+            return posture == GaitPlanner.Posture.STANDING || posture == GaitPlanner.Posture.STANDING_UP;
+        }
+        return false;
+    }
+
+    /** STAND UP / LIE DOWN: the robot when controlling it, the local free gait when not connected */
+    public void togglePosture() {
+        if (robotLink.isControlling()) {
+            robotLink.toggleActive();
+        } else if (!robotLink.isConnected()
+                && gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait freeGait) {
+            freeGait.toggleRest();
+        }
     }
 
     @Override
@@ -56,6 +86,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
         Joystick joyLeft = (Joystick)gui.getById("joyLeft");
         Joystick joyRight = (Joystick)gui.getById("joyRight");
         robotStatus = gui.getById(Label.class, "robotStatus");
+        postureButton = gui.getById(Button.class, "postureBtn");
+        postureButton.setOnClick(event -> togglePosture());
         Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");
         robotControl.setOnChange(event -> robotLink.setControlling(((Checkbox) event.getInitiator()).isChecked()));
 

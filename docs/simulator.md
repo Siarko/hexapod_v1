@@ -34,22 +34,29 @@ Everything in **mm and radians**. STL models are in mm; the real robot matches t
 - **leg**: origin at the coxa axis, rotated by `frameAngle`; IK input.
 
 ## Controls (temporary)
-Left stick: body velocity. Right stick X: yaw rate. Right stick Y: body height. On-screen joysticks work
-without a gamepad. Gamepad needs the `input` group (`/dev/input/event*`). Free gait panel: servo model on/off,
-speed at full stick (20..160 mm/s, like the web app), step height (10..40 mm). R: lie down / stand up.
+Like the robot (firmware `GaitDriver`, web app) since 2026-10-19: left stick = forward/back + turn, right
+stick = sideways + body height. On-screen joysticks work without a gamepad (gamepad: `input` group,
+`/dev/input/event*`; its Y direction unverified). Free gait panel: servo model on/off, speed at full stick
+(20..160 mm/s, like the web app), step height (10..40 mm). STAND UP / LIE DOWN button (or R): the robot when
+controlling it, the local free gait when not connected.
+
+**Handedness** (fixed 2026-10-19): Processing's axes are left-handed (y down), the robot's right-handed;
+`Hex.draw` flips y after the camera rotation. Before, the simulator was the robot's mirror image (user: the
+real right front leg moved, the simulated left front) and the stick x was negated to look right.
 
 ## The robot over Wi-Fi (2026-10-19)
 The PC joins the robot's hotspot `H2S_HEX` (internet by cable); WiFi + `192.168.4.1/ws` (defaults) ->
-Connect. `RobotLink` (`sketch.io`) asks for the `telemetry` (does not take the control token - the old
+Connect. **While connected the view always shows the robot** (the Robot gait is switched on by itself, the
+previous one back on disconnect - never the local planner). `RobotLink` (`sketch.io`) asks for the `telemetry` (does not take the control token - the old
 `setSelfAdmin` on connect did, any first message grabs a free token) and keeps the latest `robotState`
-(status line under the checkbox: mode, posture, height, battery, loop time, lost samples). Gait **Robot**
-(`RobotGait`): the robot's ticks played back 150 ms late in its own time (Wi-Fi bursts; resync after a
+(status line under the checkbox: mode, posture, height, battery, loop time, lost samples). `RobotGait`: the
+robot's ticks (only in its walk mode - in the menu nothing moves) played back 150 ms late in its own time (Wi-Fi bursts; resync after a
 stall or a robot restart) through the servo model - the same drawing and statistics as the free gait.
 **Control robot** checkbox: takes the control token (`takeControl` - the phone's commands are ignored
 from then on; unchecking frees it, the next remote to send takes it) and sends `controlUpdate` every 50 ms
 like the web app, only while the robot accepts it (walk mode, gait started, fresh state): the on-screen / gamepad sticks in the robot's
-mapping (left = forward/back + turn, right = sideways + height), the speed and step sliders, R = stand up /
-lie down (starts from the robot's posture - taking over a standing robot does not make it lie down). The
+mapping (left = forward/back + turn, right = sideways + height), the speed and step sliders, the STAND UP /
+LIE DOWN button (starts from the robot's posture - taking over a standing robot does not make it lie down). The
 status line ends with UP / DOWN (controlling), NO CONTROL (another remote holds the token) or not walking.
 Until 2026-10-19 evening the simulator did not take the token: with the phone connected first its commands
 were silently ignored (user: "the simulated robot moves, the real one doesn't").

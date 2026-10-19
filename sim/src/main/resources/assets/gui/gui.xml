@@ -70,7 +70,7 @@
                             <children>
                                 <child>
                                     <element type="Label">
-                                        <text>Control robot (R: up/down)</text>
+                                        <text>Control robot</text>
                                     </element>
                                 </child>
                                 <child size="20">
@@ -78,6 +78,16 @@
                                 </child>
                             </children>
                         </container>
+                    </child>
+                    <child size="30">
+                        <element type="Button">
+                            <id>postureBtn</id>
+                            <text>STAND UP</text>
+                            <styles>
+                                <Margin up="3"/>
+                                <TextAlign horizontal="center"/>
+                            </styles>
+                        </element>
                     </child>
                     <child size="20">
                         <element type="Label">
@@ -120,7 +130,6 @@
                                         <id>gaitSelect</id>
                                         <options>
                                             <option default="1" value="FREE">Free</option>
-                                            <option value="ROBOT">Robot</option>
                                             <option value="MANUAL">Manual</option>
                                             <option value="TRIPOD">Tripod</option>
                                             <option value="QUAD">Quad</option>
