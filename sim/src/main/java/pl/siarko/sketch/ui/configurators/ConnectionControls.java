@@ -5,7 +5,6 @@ import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.kinematics.gait.FreeGait;
 import pl.siarko.sketch.kinematics.gait.GaitController;
-import pl.siarko.sketch.data.TokenManager;
 import pl.siarko.sketch.io.ConnectionManager;
 import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.io.handlers.EventType;
@@ -13,8 +12,6 @@ import pl.siarko.sketch.io.handlers.IConnectionEvent;
 import pl.siarko.sketch.io.ws.Websocket;
 import pl.siarko.sketch.uiLib.GUI;
 import pl.siarko.sketch.uiLib.element.*;
-import processing.core.PVector;
-import processing.data.JSONObject;
 
 import java.net.URISyntaxException;
 
@@ -81,25 +78,12 @@ public class ConnectionControls extends AbstractUiConfigurator{
     @Override
     public void configure() {
         Button connect = (Button) gui.getById("connectBtn");
-        Button tokenControl = (Button) gui.getById("tokenControl");
         Input ipInput = (Input) gui.getById("ipInput");
-        Joystick joyLeft = (Joystick)gui.getById("joyLeft");
-        Joystick joyRight = (Joystick)gui.getById("joyRight");
         robotStatus = gui.getById(Label.class, "robotStatus");
         postureButton = gui.getById(Button.class, "postureBtn");
         postureButton.setOnClick(event -> togglePosture());
         Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");
         robotControl.setOnChange(event -> robotLink.setControlling(((Checkbox) event.getInitiator()).isChecked()));
-
-        tokenControl.setOnClick(event -> {
-            if(TokenManager.isUserNone()){
-                connectionManager.sendText("{\"type\":\"tokenInfo\"}");
-            }else if(TokenManager.isUserCurrent()){
-                connectionManager.sendText("{\"type\":\"tokenFree\"}");
-            }else{
-                connectionManager.sendText("{\"type\":\"tokenFree\"}");
-            }
-        });
 
         DropdownList connectionType = (DropdownList) gui.getById("connectType");
         connectionType.onOptionSelect(event -> {
@@ -147,46 +131,13 @@ public class ConnectionControls extends AbstractUiConfigurator{
             @Override
             public void onEvent(EventType type, Object data) {
                 if(type.equals(EventType.CONNECT)){
-                    tokenControl.setActive(true);
                     // telemetry only: any other first message would take the control token from the phone
                     robotLink.onConnected();
                 }
-                if(type.equals(EventType.DISCONNECT)){
-                    tokenControl.setActive(false);
-                }
             }
         });
 
-        connectionManager.setJsonMessageHandler((object, port) -> {
-            String type = (String) object.get("type");
-            JSONObject data = (JSONObject) object.get("data");
-            robotLink.handle(object);
-
-            if(type.equals("tokenInfo")){
-                int tokenState = data.getInt("token");
-                TokenManager.setTokenState(tokenState);
-                if(TokenManager.isUserNone()){
-                    tokenControl.setText("Grab token");
-                }else if(!TokenManager.isUserCurrent()){
-                    tokenControl.setText("Revoke token");
-                }else{
-                    tokenControl.setText("Drop token");
-                }
-            }
-            if(type.equals("adminRetransmission")){
-                String subtype = data.getString("type");
-                JSONObject subData = data.getJSONObject("data");
-                if(subtype.equals("controlUpdate")){
-                    JSONObject left = subData.getJSONObject("joyLeft");
-                    JSONObject right = subData.getJSONObject("joyRight");
-                    joyLeft.setValues(new PVector(left.getInt("x"), left.getInt("y")));
-                    joyRight.setValues(new PVector(right.getInt("x"), right.getInt("y")));
-                    long packetTime = subData.getLong("time");
-                    long milis = System.currentTimeMillis();
-                    System.out.println("Packet time diff: "+(milis-packetTime));
-
-                }
-            }
-        });
+        // tokenInfo, robotState, telemetry: RobotLink (the token is shown in the status line)
+        connectionManager.setJsonMessageHandler((object, port) -> robotLink.handle(object));
     }
 }

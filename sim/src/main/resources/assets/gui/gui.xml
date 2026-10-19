@@ -50,17 +50,6 @@
                             </styles>
                         </element>
                     </child>
-                    <child size="30">
-                        <element type="Button">
-                            <id>tokenControl</id>
-                            <active>false</active>
-                            <text>...</text>
-                            <styles>
-                                <Margin up="3"/>
-                                <TextAlign horizontal="center"/>
-                            </styles>
-                        </element>
-                    </child>
                     <child size="25">
                         <container type="FlatContainer">
                             <direction>horizontal</direction>
