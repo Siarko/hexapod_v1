@@ -151,6 +151,19 @@ tried and dropped: on top of k = 2 it slowed the body below 15 % and made more s
 it could not prevent the stalls (they need a low speed before, not braking after). `setGovernorK(0)` =
 bit-identical to before. Test: `test_the_governor_keeps_full_speed_smooth_and_moving` (native).
 
+### Body tilt (2026-10-19, standing still)
+`setBodyTilt(roll, pitch)`: the body tilts about its centre (`BodyPose.roll` about the forward axis, > 0 =
+the right side down; `pitch` about the sideways axis, > 0 = the front up; body -> world = roll, pitch, yaw -
+`Frames`), the feet stay put on the floor. Towards the target at 45 deg/s, each step as far as `isFeasible`
+allows (bisection, like a height change); roll and pitch together at most `maxTilt` = 20 deg (user). Reached
+with the robot's limits (simulator limits similar): 20 deg at 70-90 mm (the stand-up height 80), ~13 at
+50, ~9 at 110, ~4 at 120. **Stage 1 - only standing still with every foot down**: any motion (walking,
+height, posture) levels the body first (~0.4 s from 20 deg, unchecked - it goes back the way it came) and
+nothing else moves while it is tilted, because the rest of the planner (neutral points, footholds, swing
+paths, reach) assumes a level body - stage 2 (walking tilted, the IMU levelling on slopes) has to review
+that. A level body takes the old arithmetic (traces bit-identical). Driven by stick mode TILT
+(`controlUpdate.tilt`, `GaitDriver::tiltFromCommand`).
+
 ### Body height
 `maxBodyHeight` (120 mm since 2026-10-19, user; was 110) caps the height when walking (`vz`) and `standUp`.
 The robot could go up to ~130 mm (legs almost straight down), but up there only 2-4 cm of reach are left

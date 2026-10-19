@@ -41,6 +41,19 @@ button[disabled]{
 .joystick-container.left{
 }
 .joystick-container.right{
+    flex-direction: column;
+}
+.stick-mode{
+    margin-bottom: 12px;
+    padding: 10px 18px;
+    border: none;
+    color: white;
+    background-color: #4a4a6a;
+    font-size: 16px;
+    font-weight: bold;
+}
+.stick-mode.tilt{
+    background-color: #8a6a2a;
 }
 
 .joystick{
@@ -174,6 +187,11 @@ button[disabled]{
     #speedSlider, #stepSlider{
         height: 28px;
         margin-top: 2px;
+    }
+    .stick-mode{
+        margin-bottom: 4px;
+        padding: 6px 10px;
+        font-size: 13px;
     }
     #markButton{
         margin-top: 8px;

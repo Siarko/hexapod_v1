@@ -55,6 +55,8 @@ public class RobotLink {
     private volatile boolean active = false;
     private volatile int leftX, leftY, rightX, rightY;
     private volatile int maxSpeed = 80, stepHeight = 15;
+    /** Stick mode TILT: the right stick tilts the body (the firmware maps it) */
+    private volatile boolean tilt = false;
     /** The simulator's Manual gait is selected: the robot should be in its manual mode */
     private volatile boolean manual = false;
     /** The robot follows the simulator's mode (walk / manual) - not while the simulator shows recordings */
@@ -283,6 +285,10 @@ public class RobotLink {
         this.rightY = Math.round(rightY);
     }
 
+    public void setTilt(boolean tilt) {
+        this.tilt = tilt;
+    }
+
     public void setMaxSpeed(float maxSpeed) {
         this.maxSpeed = Math.round(maxSpeed);
     }
@@ -314,8 +320,8 @@ public class RobotLink {
             }
             connection.sendText(String.format(
                     "{\"type\":\"controlUpdate\",\"data\":{\"joyLeft\":{\"x\":%d,\"y\":%d},\"joyRight\":{\"x\":%d,\"y\":%d},"
-                            + "\"maxSpeed\":%d,\"stepHeight\":%d,\"active\":%b,\"time\":%d}}",
-                    leftX, leftY, rightX, rightY, maxSpeed, stepHeight, active, System.currentTimeMillis()));
+                            + "\"maxSpeed\":%d,\"stepHeight\":%d,\"active\":%b,\"tilt\":%b,\"time\":%d}}",
+                    leftX, leftY, rightX, rightY, maxSpeed, stepHeight, active, tilt, System.currentTimeMillis()));
         } catch (RuntimeException e) {
             // the timer thread must survive a failed send
             System.err.println("controlUpdate not sent: " + e);

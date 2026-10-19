@@ -342,7 +342,7 @@
             </container>
         </view>
         <view>
-            <bounds x="100%" y="0" width="205" height="130"/>
+            <bounds x="100%" y="0" width="205" height="158"/>
             <container type="FlatContainer">
                 <bounds x="0" y="0" width="100%" height="100%"/>
                 <direction>vertical</direction>
@@ -396,6 +396,19 @@
                                 </child>
                             </children>
                         </container>
+                    </child>
+                    <child size="3">
+                        <element type="Separator"/>
+                    </child>
+                    <child size="25">
+                        <element type="Button">
+                            <!-- what the right stick does: walk sideways + body height, or tilt the body -->
+                            <id>stickModeBtn</id>
+                            <text>Right: height / crab</text>
+                            <styles>
+                                <TextAlign horizontal="center"/>
+                            </styles>
+                        </element>
                     </child>
                 </children>
             </container>

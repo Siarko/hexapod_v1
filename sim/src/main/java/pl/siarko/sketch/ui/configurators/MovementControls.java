@@ -17,6 +17,9 @@ public class MovementControls extends AbstractUiConfigurator {
     PVector camGamepadRotation = new PVector();
 
     Joystick joyRight, joyLeft;
+    /** Stick mode TILT: the right stick tilts the body (roll / pitch) instead of sideways / height */
+    private boolean tiltMode = false;
+    private Button stickModeButton;
 
     GUI gui;
 
@@ -39,7 +42,18 @@ public class MovementControls extends AbstractUiConfigurator {
     public void configure(){
         ((Button)gui.getById("resetLeftJoystick")).setOnClick(event -> joyLeft.setValues(new PVector()));
         ((Button)gui.getById("resetRightJoystick")).setOnClick(event -> joyRight.setValues(new PVector()));
+        stickModeButton = (Button) gui.getById("stickModeBtn");
+        stickModeButton.setOnClick(event -> setTiltMode(!tiltMode));
         this.initializeGamepad();
+    }
+
+    public boolean isTiltMode() {
+        return tiltMode;
+    }
+
+    public void setTiltMode(boolean on) {
+        tiltMode = on;
+        stickModeButton.setText(on ? "Right: TILT" : "Right: height / crab");
     }
 
     public void initializeGamepad(){
@@ -47,6 +61,12 @@ public class MovementControls extends AbstractUiConfigurator {
             System.err.println("Something was not initialized correctly (UiMovementControls)");
             System.exit(1);
         }
+        // button 3 (Y on an Xbox-style pad): the right stick tilts the body / walks sideways + height
+        gamepad.setOnEvent(Component.Identifier.Button._3, (event, value) -> {
+            if (value == 1) {
+                setTiltMode(!tiltMode);
+            }
+        });
         gamepad.setOnEvent(Component.Identifier.Axis.RX, (event, value) -> {
             if(gamepad.getLastValue(Component.Identifier.Button._5, 0) != 0){
                 camGamepadRotation.x = value;

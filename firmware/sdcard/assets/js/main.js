@@ -21,6 +21,17 @@ let stepValue;
  * floor (and gets centred joysticks)
  */
 let controlEnabled = false;
+/** The right stick tilts the body (roll / pitch) instead of walking sideways and changing the height */
+let tiltMode = false;
+const TILT_KEY = "hexapod.tiltMode";
+
+function setTiltMode(on) {
+    tiltMode = on;
+    let button = document.getElementById('stickModeButton');
+    button.textContent = on ? "RIGHT: TILT" : "RIGHT: HEIGHT / CRAB";
+    button.classList.toggle("tilt", on);
+    try { localStorage.setItem(TILT_KEY, on ? "1" : "0"); } catch (e) {}
+}
 
 /**
  * robotState from the robot (firmware web/dataPacketTypes/RobotStatePacket.h), sent every 200 ms.
@@ -189,8 +200,10 @@ function updateLock() {
         showMark();
         showGovernor();
         if (robotState.mode === 'walk') {
+            let tilt = robotState.roll !== undefined && (Math.abs(robotState.roll) >= 0.5 || Math.abs(robotState.pitch) >= 0.5)
+                ? " · tilt " + robotState.roll.toFixed(0) + "° / " + robotState.pitch.toFixed(0) + "°" : "";
             status.innerHTML = (POSTURES[robotState.posture] || robotState.posture) + " · "
-                + robotState.height.toFixed(0) + " mm" + recordingText(robotState) + "<br>" + battery;
+                + robotState.height.toFixed(0) + " mm" + tilt + recordingText(robotState) + "<br>" + battery;
         } else {
             status.innerHTML = battery;
         }
@@ -245,6 +258,12 @@ function onLoad(event) {
         setControlEnabled(!controlEnabled);
     });
     document.getElementById('markButton').addEventListener('click', markInLog);
+    document.getElementById('stickModeButton').addEventListener('click', function () {
+        setTiltMode(!tiltMode);
+    });
+    let savedTilt = null;
+    try { savedTilt = localStorage.getItem(TILT_KEY); } catch (e) {}
+    setTiltMode(savedTilt === "1");
     setControlEnabled(false);
     updateLock();
     setInterval(updateLock, 250);
@@ -293,6 +312,8 @@ function onLoad(event) {
                 stepHeight: stepHeight(),
                 // stand up and walk / lie down
                 active: enabled,
+                // the right stick tilts the body (the firmware maps it: x roll, y pitch, full = 20 deg)
+                tilt: tiltMode,
                 time: Date.now()
             }
         }

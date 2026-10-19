@@ -162,13 +162,27 @@ public class Hex extends PApplet {
         Joystick joyLeft = (Joystick)gui.getById("joyLeft");
         Joystick joyRight = (Joystick)gui.getById("joyRight");
 
-        // the robot's mapping (firmware GaitDriver, web app): left = forward/back + turn, right = sideways + height
-        hexModel.setMoveDirection(new PVector(
-                joyRight.getValueX(),
-                joyLeft.getValueY(),
-                joyRight.getValueY()
-        ));
-        hexModel.setRotation(-joyLeft.getValueX() / 100);
+        // the robot's mapping (firmware GaitDriver, web app): left = forward/back + turn, right = sideways + height;
+        // stick mode TILT: the right stick's deflection is the body's tilt (right = the right side down,
+        // forward = the front down), nothing walks
+        boolean tilt = uiMovementControls.isTiltMode();
+        if (tilt) {
+            hexModel.setMoveDirection(new PVector());
+            hexModel.setRotation(0);
+        } else {
+            hexModel.setMoveDirection(new PVector(
+                    joyRight.getValueX(),
+                    joyLeft.getValueY(),
+                    joyRight.getValueY()
+            ));
+            hexModel.setRotation(-joyLeft.getValueX() / 100);
+        }
+        if (gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait freeGait) {
+            float max = freeGait.getPlanner().getMaxTilt();
+            freeGait.getPlanner().setBodyTilt(tilt ? joyRight.getValueX() / 100 * max : 0,
+                    tilt ? -joyRight.getValueY() / 100 * max : 0);
+        }
+        robotLink.setTilt(tilt);
         // the robot's mapping, like the web app: left = forward/back + turn, right = sideways + height
         if (uiGaitControls.getMode() == GaitControls.Mode.BLACKBOX) {
             robotLink.setSticks(0, 0, 0, 0);   // watching a recording - the robot stays where it is

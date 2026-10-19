@@ -124,7 +124,9 @@ Open (2026-10-19, in the proposed order):
    latency) -> command vs estimated angle in robotState / the black box. Later: real feedback (contact
    detection, stall / overheat protection, automatic limit calibration by gently finding the end stops).
    The model exists in Java (`ServoModel`, simulator) - port to C++ with the telemetry.
-14. Body roll / pitch (user, 2026-10-19): BodyPose gets roll + pitch, Frames become full 3D; the planner assumes
+14. Body roll / pitch: stage 1 done 2026-10-19 - standing still only (`docs/gait.md` Body tilt; stick mode TILT
+   in the web app above the right stick, in the simulator under it) - to try on the robot. Stage 2 (walking
+   tilted, IMU levelling) still open. The plan (user, 2026-10-19): BodyPose gets roll + pitch, Frames become full 3D; the planner assumes
    the floor at z = -height in the body frame (neutral points, footholds, swing paths, reach) - all to review,
    Java + C++ + traces; stability: the centre of mass projection moves by height x sin(tilt). Control: a
    modifier (held button) turns the right stick into roll / pitch (web app + simulator). Base for the IMU

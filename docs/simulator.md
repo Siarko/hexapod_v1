@@ -38,7 +38,10 @@ Like the robot (firmware `GaitDriver`, web app) since 2026-10-19: left stick = f
 stick = sideways + body height. On-screen joysticks work without a gamepad (gamepad: `input` group,
 `/dev/input/event*`; its Y direction unverified). Free gait panel: servo model on/off, speed at full stick
 (20..160 mm/s, like the web app), step height (10..40 mm). STAND UP / LIE DOWN button (or R): the robot when
-controlling it, the local free gait when not connected.
+controlling it, the local free gait when not connected. Under the right joystick "Right: height / crab" /
+"Right: TILT" (also gamepad button 3 - Y on an Xbox-style pad, unverified): in TILT the right stick's
+deflection is the body tilt (right = the right side down, forward = the front down, full = 20 deg), nothing
+walks - the local free gait and, controlling it, the robot (`controlUpdate.tilt`).
 
 **Handedness** (fixed 2026-10-19): Processing's axes are left-handed (y down), the robot's right-handed;
 `Hex.draw` flips y after the camera rotation. Before, the simulator was the robot's mirror image (user: the
