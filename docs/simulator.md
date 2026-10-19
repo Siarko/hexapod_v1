@@ -75,8 +75,9 @@ assumed the body at the world origin, wrong after walking); connected it moves t
 the simulator only.
 
 Connected and controlling, the mode list switches the robot: **Walk = walk, Manual = manual** (`setMode`,
-also from the robot's menu - an explicit choice; ticking Control robot switches it only when the robot is
-already in walk or manual, never from its menu). In manual the simulator first takes the robot's pose over
+also from the robot's menu; ticking Control robot - or reconnecting with it ticked - switches the robot
+into the simulator's mode too, from its menu with the 1 s start delay; until 2026-10-19 evening it did not
+from the menu and the robot stayed there - user). In manual the simulator first takes the robot's pose over
 (when `robotState.holding` and a telemetry tick with all legs) and only then sends its angles every 50 ms
 (`manualPose`) - never angles it made up while the robot was elsewhere. The view is the robot's telemetry as
 always; white lines = where the simulator wants the legs (the robot follows at 120 deg/s). Back to Free: the

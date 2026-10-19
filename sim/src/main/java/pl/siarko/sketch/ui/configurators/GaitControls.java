@@ -150,6 +150,7 @@ public class GaitControls extends AbstractUiConfigurator{
             manualControlGait.startFromLegs(gaitController.getActiveGait().getBodyPose());
         }
         mode = selected;
+        robotLink.setFollowMode(selected != Mode.BLACKBOX);
         if (selected != Mode.BLACKBOX) {
             robotLink.setManual(selected == Mode.MANUAL);
         }

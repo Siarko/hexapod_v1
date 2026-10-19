@@ -55,6 +55,8 @@ public class RobotLink {
     private volatile int maxSpeed = 80, stepHeight = 15;
     /** The simulator's Manual gait is selected: the robot should be in its manual mode */
     private volatile boolean manual = false;
+    /** The robot follows the simulator's mode (walk / manual) - not while the simulator shows recordings */
+    private volatile boolean followMode = true;
     /** The manual angles started from the robot's own - they may be sent */
     private volatile boolean manualReady = false;
     private final float[] manualJoints = new float[LEG_COUNT * 3];
@@ -78,6 +80,9 @@ public class RobotLink {
         manualReady = false;
         if (controlling) {
             connection.sendText("{\"type\":\"takeControl\"}");
+            if (followMode) {
+                sendMode();   // after takeControl: only the token holder may switch it
+            }
         }
     }
 
@@ -156,9 +161,9 @@ public class RobotLink {
         }
         if (on) {
             connection.sendText("{\"type\":\"takeControl\"}");
-            // the robot follows the simulator's choice - unless it is in its menu: that would start the legs
-            String mode = getMode();
-            if (mode.equals("walk") || mode.equals("manual")) {
+            // the robot goes into the simulator's mode, also from its menu (walk / manual start after 1 s,
+            // like picked on the board; user 2026-10-19: ticking Control robot left it in the menu before)
+            if (followMode) {
                 sendMode();
             }
         } else if (token == 1) {
@@ -173,9 +178,14 @@ public class RobotLink {
     public void setManual(boolean manual) {
         this.manual = manual;
         manualReady = false;
-        if (controlling && isConnected()) {
+        if (controlling && isConnected() && followMode) {
             sendMode();
         }
+    }
+
+    /** false while the simulator shows recordings (mode Blackbox): the robot's mode is left alone */
+    public void setFollowMode(boolean followMode) {
+        this.followMode = followMode;
     }
 
     public boolean isManual() {
