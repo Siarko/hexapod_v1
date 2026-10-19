@@ -1,0 +1,125 @@
+#ifndef BLACKBOX_RECORD_H2S_H
+#define BLACKBOX_RECORD_H2S_H
+
+#include <stdint.h>
+#include <string.h>
+#include <math.h>
+
+/*
+ * Black box file format (docs/firmware.md "Black box"; decoder: tools/blackbox.py). One file per boot,
+ * /blackbox/NNNNN.hbb: a 512 B header, then fixed 80 B records, little endian, packed. Version 1.
+ * No Arduino dependencies, unit tested on the host.
+ */
+namespace Blackbox {
+
+    const uint16_t FORMAT_VERSION = 1;
+    const int HEADER_SIZE = 512;
+    const int RECORD_SIZE = 80;
+    const int LEGS = 6;
+    static const char MAGIC[8] = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
+
+    enum RecordType : uint8_t { TICK = 1, EVENT = 2 };
+
+    /** TICK flags */
+    enum TickFlag : uint8_t {
+        FLAG_COMMAND_FRESH = 1,     // a remote's command (walk) / pose (manual) arrived within its timeout
+        FLAG_ACTIVE = 2,            // the remote's STAND UP / LIE DOWN: up
+        FLAG_MANUAL_DRIVER = 4,     // the manual driver moves the legs (manual mode, or stepping back to walk)
+        FLAG_BATTERY_VALID = 8,
+        FLAG_BATTERY_LOW = 16,
+        FLAG_GAIT_STARTED = 32,
+    };
+
+    /** EVENT codes - a and b depend on the code */
+    enum EventCode : uint8_t {
+        EV_SESSION = 1,         // a = esp_reset_reason() of this boot, b = millis() at the start; text = build time
+        EV_MODE_REQUEST = 2,    // a = requested BoardMode, b = 1 accepted / 0 refused
+        EV_GAIT_START = 3,      // a = 1 started / 0 no start pose
+        EV_MANUAL_RETURN = 4,   // the legs step back from manual to the gait
+        EV_CLOCK = 5,           // the remote's clock: a = high, b = low 32 bits of its Unix time in ms, at record ms
+        EV_MARK = 6,            // "Mark in log" on a remote; text = what it sent
+        EV_INVALID_LEGS = 7,    // a = bit mask of planner legs not driven (servo travel)
+        EV_TEXT = 8,            // anything else; text
+    };
+
+    /** Every control tick in walk / manual (1 Hz in the other modes) */
+    struct __attribute__((packed)) Tick{
+        uint8_t type = TICK;
+        uint8_t mode = 0;           // BoardMode::Mode
+        uint8_t posture = 0;        // Gait::GaitPlanner::Posture
+        uint8_t swinging = 0;       // bit i = planner leg i in the air
+        uint32_t ms = 0;            // millis()
+        uint8_t driven = 0;         // bit i = planner leg i commanded this tick
+        uint8_t flags = 0;          // TickFlag
+        int8_t sticks[4] = {};      // the remote's leftX, leftY, rightX, rightY, -100..100
+        uint8_t maxSpeed = 0;       // mm/s, 0 = not given
+        uint8_t stepHeight = 0;     // mm, 0 = not given
+        uint16_t speedScale = 0;    // x 1000
+        int16_t stabilityMargin = 0;// 0.1 mm
+        float pose[4] = {};         // body x, y, z mm, yaw rad (world)
+        int16_t joints[LEGS * 3] = {}; // geometric joint angles, planner legs (LF..RF), coxa / femur / tibia, 0.1 deg
+        uint16_t batteryMv = 0;
+        uint16_t batteryMinMv = 0;  // lowest over the last second
+        uint16_t workUs = 0;        // this tick's work so far (before the display), us, at most 65535
+        uint16_t dropped = 0;       // records lost since boot (the buffer was full), at most 65535
+    };
+
+    struct __attribute__((packed)) Event{
+        uint8_t type = EVENT;
+        uint8_t code = 0;           // EventCode
+        uint16_t reserved = 0;
+        uint32_t ms = 0;
+        int32_t a = 0;
+        int32_t b = 0;
+        char text[64] = {};         // zero terminated
+    };
+
+    struct __attribute__((packed)) Header{
+        char magic[8];
+        uint16_t version = FORMAT_VERSION;
+        uint16_t headerSize = HEADER_SIZE;
+        uint16_t recordSize = RECORD_SIZE;
+        uint16_t legs = LEGS;
+        uint32_t session = 0;       // the file number
+        uint32_t startMs = 0;       // millis() when the file was created
+        char build[32] = {};        // firmware build time
+        // calibration per planner leg (LF..RF): servo command at geometric angle 0, deg, and inversion
+        float offsetDeg[LEGS * 3] = {};
+        uint8_t inverted[LEGS * 3] = {};
+        uint8_t firmwareLeg[LEGS] = {}; // firmware leg index (0 = leg 1) of each planner leg
+        uint8_t padding[HEADER_SIZE - 8 - 8 - 8 - 32 - LEGS * 3 * 4 - LEGS * 3 - LEGS] = {};
+
+        Header(){ memcpy(magic, MAGIC, sizeof(magic)); }
+    };
+
+    static_assert(sizeof(Tick) == RECORD_SIZE, "a tick record is 80 bytes");
+    static_assert(sizeof(Event) == RECORD_SIZE, "an event record is 80 bytes");
+    static_assert(sizeof(Header) == HEADER_SIZE, "the header is 512 bytes");
+
+    inline int16_t tenthsOfDegree(float radians){
+        float t = radians * (float)(1800 / M_PI);
+        return (int16_t)(t > 32767 ? 32767 : t < -32767 ? -32767 : lroundf(t));
+    }
+
+    inline int8_t stick(int value){
+        return (int8_t)(value > 127 ? 127 : value < -127 ? -127 : value);
+    }
+
+    inline uint16_t saturate16(uint32_t value){
+        return (uint16_t)(value > 65535 ? 65535 : value);
+    }
+
+    inline Event event(EventCode code, uint32_t ms, int32_t a = 0, int32_t b = 0, const char* text = nullptr){
+        Event e;
+        e.code = code;
+        e.ms = ms;
+        e.a = a;
+        e.b = b;
+        if(text != nullptr){
+            strncpy(e.text, text, sizeof(e.text) - 1);
+        }
+        return e;
+    }
+}
+
+#endif
