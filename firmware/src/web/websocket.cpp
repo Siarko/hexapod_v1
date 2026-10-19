@@ -9,6 +9,9 @@
 #include "dataPacketTypes/ControllUpdatePacket.h"
 #include "dataPacketTypes/AdminRetransmissionPacket.h"
 
+/** Received packets echoed to the serial port (JSON:...) at most this often, ms */
+static const uint32_t SERIAL_LOG_INTERVAL_MS = 500;
+
 std::vector<uint32_t> Websocket::adminClientIds;
 AsyncWebSocket* Websocket::wsServer = nullptr;
 std::vector<AbstractDataPacket*> Websocket::packetPool;
@@ -167,7 +170,11 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
             if(!Websocket::getClientType(client->id())){
                 Websocket::passPacketToAdmin(packet);
             }
-            if(Serial){
+            // for a computer on the serial port; at most a few per second - a line takes ~9 ms at 115200 Bd
+            // and the remote sends 20 packets/s
+            static uint32_t lastLogMs = 0;
+            if(Serial && millis() - lastLogMs >= SERIAL_LOG_INTERVAL_MS){
+                lastLogMs = millis();
                 AdminRetransmissionPacket* retransmissionPacket = (AdminRetransmissionPacket*)Websocket::getPacketById(AdminRetransmissionPacket::ID);
                 retransmissionPacket->encapsulate(packet);
                 Serial.printf("JSON:%s\n", retransmissionPacket->createJson().c_str());

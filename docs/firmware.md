@@ -179,7 +179,16 @@ Time per part of the tick (longest over the last display frame) goes out in `rob
 (battery, board UI, gait, servo writes, display drawing, display send). Measured 2026-10-19 in the menu:
 loop 7.2 -> 3.0 ms after reading the battery once with the ADC characterised once (`analogReadMilliVolts`
 characterises it on every call: 0.7-2.2 ms -> ~0.5 ms) and the display changes above. Walk mode (gait,
-16 PCA9685 writes) still to measure - the user saw 13-19 ms standing still, over 20 sometimes.
+16 PCA9685 writes) measured over Wi-Fi the same day, walking with the phone:
+- servo writes 6.8 ms: one I2C transaction per servo -> `Servo::setAngles` writes runs of consecutive
+  PCA9685 channels in one transaction each (register auto-increment): 2.1 ms;
+- the AsyncTCP task (priority 10, any core) preempted the control loop (priority 1, core 1) for every
+  packet: drawing and the battery read took 2-4x longer than in the menu -> AsyncTCP pinned to core 0
+  (`CONFIG_ASYNC_TCP_RUNNING_CORE=0` in `platformio.ini`), `loop()` at priority 12
+  (`CONTROL_LOOP_PRIORITY`); the `JSON:` echo of received packets on the serial port at most every 500 ms
+  and a 2 KB serial TX buffer (a log line no longer waits ~9 ms for the UART);
+- left: the gait planner while walking, 16 ms median / 26 ms max of the 8-tick maxima, up to 46 ms in
+  single ticks of the posture transitions (neutral points recomputed) - next to optimise.
 
 ### Walking (`GaitDriver`)
 - Joysticks as in the simulator: left = walk (x right, y forward, up to 160 mm/s - the speed vector is

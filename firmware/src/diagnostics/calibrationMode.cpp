@@ -51,9 +51,7 @@ void CalibrationMode::update(uint32_t nowMs){
     int ids[ServoCal::MAX_COMMANDS];
     float angles[ServoCal::MAX_COMMANDS];
     int count = logic.commands(nowMs, ids, angles);
-    for(int i = 0; i < count; i++){
-        Servo::setAngle(ids[i], angles[i]);
-    }
+    Servo::setAngles(ids, angles, count);
 }
 
 void CalibrationMode::draw(uint32_t nowMs, U8G2& display){

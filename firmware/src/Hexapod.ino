@@ -57,6 +57,8 @@ Config configManager;
 
 Joystick joystick;
 BoardUi boardUi;
+/** FreeRTOS priority of loop() - above the network tasks (AsyncTCP 10 is pinned to core 0 anyway) */
+const UBaseType_t CONTROL_LOOP_PRIORITY = 12;
 CommandMailbox commandMailbox;
 /** Control loop -> web task: what the robot is doing, sent to the remotes (robotState) */
 Mailbox<Control::RobotState> stateMailbox;
@@ -108,6 +110,9 @@ void startGait(){
 
 // the setup function runs once when you press reset or power the board
 void setup() {
+  // a log line is copied into the buffer instead of waiting for the UART (~9 ms per line at 115200 Bd,
+  // which stalled the control loop - e.g. the battery log every 5 s)
+  Serial.setTxBufferSize(2048);
   Serial.begin(115200);
   // initialize digital pin LED_BUILTIN as an output.
   display.begin();
@@ -172,6 +177,10 @@ void setup() {
   Serial.println("==== MAIN SETUP COMPLETE ====");
 
   digitalWrite(LED_YELLOW, HIGH);
+
+  // the control loop before anything else on core 1 (Arduino starts it at priority 1); it blocks in
+  // ControlLoop::waitForNextTick for the rest of every 20 ms period
+  vTaskPrioritySet(NULL, CONTROL_LOOP_PRIORITY);
 }
 
 /** Longest time of each Control::LoopPart: in the current display frame, and in the last complete one */
@@ -205,9 +214,7 @@ void controlTick(const Control::Command& command, bool fresh, uint32_t now){
   uint32_t since = micros();
   int count = gaitDriver.tick(command, fresh, ControlLoop::PERIOD_MS / 1000.0f, now, ids, angles);
   lap(Control::PART_GAIT, since);
-  for(int i = 0; i < count; i++){
-    Servo::setAngle(ids[i], angles[i]);
-  }
+  Servo::setAngles(ids, angles, count);
   lap(Control::PART_SERVOS, since);
 }
 
