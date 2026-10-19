@@ -76,8 +76,9 @@ Open (2026-10-19, in the proposed order):
    every leg by hand (puppet) - tested on the robot 2026-10-19; then the calibration check (user: set the legs, see if
    the robot matches). The old Java plumbing: serial + WebSocket client, sends only token messages.
 3. Black box on the SD card: done 2026-10-19 (`docs/firmware.md` Black box; `tools/blackbox.py`; simulator gait
-   Replay) - recording tested on the robot (it found the one-tick stale command bug); the RTC tail after a
-   reset still to test on the robot (walk once, back to the menu, `{type:"testReset"}`).
+   mode Blackbox) - tested on the robot 2026-10-19: recording (it found the one-tick stale command bug, gone
+   after the fix), the RTC tail after `{type:"testReset"}` (RESET event appended; the records themselves only
+   by the host tests - in the menu the file was up to date).
    The plan (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
    text logs). Must not load the control loop: fixed-size binary records copied into a RAM ring buffer in
    `loop()` (a memcpy, never blocks), written to the SD by a low-priority task in 512 B-aligned blocks (SD
