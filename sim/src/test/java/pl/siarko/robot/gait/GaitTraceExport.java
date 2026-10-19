@@ -79,6 +79,15 @@ class GaitTraceExport {
             run(5, 0, 0, 0, 0);
             run(2, -SPEED, 0, 0, 0);
 
+            // fast: the speed governor at work - low, high, turning, changing direction
+            reset(25);
+            run(3, 0, 160, 0, 0);
+            run(2, 110, 110, 0, 0.3f);
+            reset(110);
+            run(3, 0, 160, 0, 0.3f);
+            run(2, -160, 0, 0, -0.6f);
+            run(1, 0, 0, 0, 0);
+
             // joystick-like random driving, as in GaitPlannerTest.randomDrivingKeepsAllInvariants
             for (long seed = 1; seed <= 2; seed++) {
                 reset(HEIGHT);

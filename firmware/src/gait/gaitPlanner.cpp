@@ -153,6 +153,14 @@ namespace Gait {
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
         lastDt = dt;
         bool standing = posture == STANDING;
+        if(standing){
+            governorScale = governor(vx, vy, yawRate);
+            vx *= governorScale;
+            vy *= governorScale;
+            yawRate *= governorScale;
+        }else{
+            governorScale = 1;
+        }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
         heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(), maxHeightAcceleration * dt);
 
@@ -539,6 +547,13 @@ namespace Gait {
     }
 
     /** Leg i may put its foot at (x, y, z) in the body frame: reachable and clear of both neighbours now */
+    bool GaitPlanner::isFootAllowedBy(int i, float x, float y, float z, bool neighbours){
+        if(neighbours){
+            return isFootAllowed(i, x, y, z);
+        }
+        return isReachableInBody(i, x, y, z) && angles.tibia >= minStanceKnee;
+    }
+
     bool GaitPlanner::isFootAllowed(int i, float x, float y, float z){
         // a foothold: where the knee would be straighter than minStanceKnee the leg would be due at once
         if(!isReachableInBody(i, x, y, z) || angles.tibia < minStanceKnee){
@@ -849,20 +864,28 @@ namespace Gait {
      * their profiles (lift fastest right after lift-off, the move in the middle) - 3 IK calls
      */
     float GaitPlanner::swingTimeFor(int i, float minTime){
+        return stepTimeFor(i, swingStart[i], swingTarget[i], swingLift[i], minTime);
+    }
+
+    /**
+     * How long a step of leg i from `from` (body frame) to `to` (on the floor) lifted `lift` must take so that
+     * no joint turns faster than maxJointSpeed, at least minTime - see swingTimeFor
+     */
+    float GaitPlanner::stepTimeFor(int i, const float* from, const float* to, float lift, float minTime){
         if(maxJointSpeed <= 0){
             return minTime;
         }
         const LegMount& mount = legs[i];
-        Frames::bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], point);
+        Frames::bodyToLeg(mount, from[0], from[1], from[2], point);
         if(!kinematics.inverse(point[0], point[1], point[2], fromAngles)){
             return minTime;
         }
         float needed = 0;
-        Frames::bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, point2);
+        Frames::bodyToLeg(mount, to[0], to[1], -pose.z, point2);
         if(kinematics.inverse(point2[0], point2[1], point2[2], toAngles)){
             needed = SWING_MOVE_PEAK * largestJointChange(fromAngles, toAngles);
         }
-        if(swingLift[i] > 0 && kinematics.inverse(point[0], point[1], point[2] + swingLift[i], toAngles)){
+        if(lift > 0 && kinematics.inverse(point[0], point[1], point[2] + lift, toAngles)){
             needed = GaitMath::maxf(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
         }
         return GaitMath::maxf(minTime, needed / maxJointSpeed);
@@ -1065,6 +1088,63 @@ namespace Gait {
         }
     }
 
+    /**
+     * Speed governor: the share (0..1] of the command the legs can keep up with - the body goes slower
+     * smoothly instead of stopping and going (speedScale). Per leg: its stance lasts stroke / foot speed, at
+     * least governorK swings (it may wait for a neighbour's swing first); stroke = landing point ahead of the
+     * neutral point + room behind it, along the foot's motion. The foot speeds grow with the command, so the
+     * limit is found once per command direction (vx, vy, yaw x GOVERNOR_YAW_RADIUS) and body height, and
+     * reused while they stay (recomputed at most every GOVERNOR_PERIOD ticks - ~200 IK calls).
+     */
+    float GaitPlanner::governor(float vx, float vy, float yawRate){
+        float yaw = yawRate * GOVERNOR_YAW_RADIUS;
+        float norm = (float)GaitMath::sqrt(vx * vx + vy * vy + yaw * yaw);
+        if(governorK <= 0 || norm < EPSILON){
+            return 1;
+        }
+        float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
+        bool same = !isnan(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
+                && fabsf(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight;
+        if(!same && (isnan(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)){
+            governorTicks = 0;
+            governorDir[0] = dx;
+            governorDir[1] = dy;
+            governorDir[2] = dz;
+            governorHeight = pose.z;
+            governorStepHeight = stepHeight;
+            governorCachedLimit = governorLimitFor(dx, dy, dz / GOVERNOR_YAW_RADIUS);
+        }
+        return norm > governorCachedLimit ? governorCachedLimit / norm : 1;
+    }
+
+    float GaitPlanner::governorLimitFor(float vx, float vy, float yawRate){
+        float limit = INFINITY;
+        float maxAhead = maxCenteredStepOffset > maxStepOffset ? maxCenteredStepOffset : maxStepOffset;
+        for(int i = 0; i < legCount; i++){
+            neutralPoint(i, governorFrom);
+            float ux = -(vx - yawRate * governorFrom[1]);
+            float uy = -(vy + yawRate * governorFrom[0]);
+            float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
+            if(speed < EPSILON){
+                continue;
+            }
+            float tx = ux / speed, ty = uy / speed;
+            float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
+            float behind = GaitMath::minf(reachAlongRay(i, x, y, z, tx, ty, false), comfortRadius);
+            float ahead = GaitMath::minf(reachAlongRay(i, x, y, z, -tx, -ty, false) * footholdFraction, maxAhead);
+            if(behind < 0 || ahead < 0){
+                continue;
+            }
+            governorTo[0] = x - tx * ahead;
+            governorTo[1] = y - ty * ahead;
+            governorFrom[0] = x + tx * behind;
+            governorFrom[1] = y + ty * behind;
+            float swing = stepTimeFor(i, governorFrom, governorTo, stepHeight, swingDuration);
+            limit = GaitMath::minf(limit, (ahead + behind) / (governorK * swing * speed));
+        }
+        return limit;
+    }
+
     /** Velocity of a stance foot in the body frame: opposite to the body's own motion at that point */
     float GaitPlanner::footVelocityX(float x, float y) const {
         return -(commandVx - commandYawRate * y);
@@ -1079,16 +1159,21 @@ namespace Gait {
      * or to a collision with a neighbour. -1 if the start point itself is not allowed.
      */
     float GaitPlanner::reachAlongRay(int i, float x, float y, float z, float dx, float dy){
-        if(!isFootAllowed(i, x, y, z)){
+        return reachAlongRay(i, x, y, z, dx, dy, true);
+    }
+
+    /** @param neighbours also stop at a neighbour's foot (where it is now); false: the reach alone */
+    float GaitPlanner::reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours){
+        if(!isFootAllowedBy(i, x, y, z, neighbours)){
             return -1;
         }
-        if(isFootAllowed(i, x + dx * RAY_LENGTH, y + dy * RAY_LENGTH, z)){
+        if(isFootAllowedBy(i, x + dx * RAY_LENGTH, y + dy * RAY_LENGTH, z, neighbours)){
             return RAY_LENGTH;
         }
         float lo = 0, hi = RAY_LENGTH;
         for(int k = 0; k < SEARCH_ITERATIONS; k++){
             float mid = (lo + hi) / 2;
-            if(isFootAllowed(i, x + dx * mid, y + dy * mid, z)){
+            if(isFootAllowedBy(i, x + dx * mid, y + dy * mid, z, neighbours)){
                 lo = mid;
             }else{
                 hi = mid;

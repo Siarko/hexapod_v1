@@ -82,6 +82,8 @@ namespace Gait {
         const float* getFootInLegFrame(int i) const { return footLeg[i]; }
         /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
         float getSpeedScale() const { return speedScale; }
+        /** The speed governor's share of the command in the last tick (1 = not limited) */
+        float getGovernorScale() const { return governorScale; }
         /** Distance of the centre of mass from the edge of the support polygon, mm (negative = falling) */
         float getStabilityMargin() const { return stabilityMargin; }
         /** No reachable neutral foot point at the current height - the neutral points were not updated */
@@ -103,6 +105,8 @@ namespace Gait {
         GaitPlanner& setMinStanceKnee(float value){ minStanceKnee = value; return *this; }
         /** @param value mm, 0 = no stroke centring */
         GaitPlanner& setMaxCenteredStepOffset(float value){ maxCenteredStepOffset = value; return *this; }
+        /** @param value stance time at least this many swings (0 = no governor) */
+        GaitPlanner& setGovernorK(float value){ governorK = value; governorCachedLimit = NAN; return *this; }
         GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
         /** @param value rad/s, 0 = no limit */
         GaitPlanner& setMaxJointSpeed(float value){ maxJointSpeed = value; return *this; }
@@ -122,6 +126,11 @@ namespace Gait {
         float maxStepOffset = 35.0f;
         /** Stroke centring: a foothold as far ahead as the foot was behind at lift-off, at most this, mm (0 = off) */
         float maxCenteredStepOffset = 55.0f;
+        /**
+         * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep 2026-10-19
+         * (20-120 mm): 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32
+         */
+        float governorK = 2.0f;
         /** A stance knee stays bent at least this much, rad (the body waits; "not further"), 0 = off */
         float minStanceKnee = (float)(8 * M_PI / 180);
         float comfortRadius = 60.0f;
@@ -218,6 +227,18 @@ namespace Gait {
         int stage = 0, stageCount = 1;
         float stageStartHeight = 0, stageEndHeight = 0;
         float speedScale = 1;
+        /** Governor: its share of the command, the cached limit (NAN = none) and what it was found for */
+        float governorScale = 1;
+        float governorCachedLimit = NAN;
+        float governorDir[3] = {0, 0, 0};
+        float governorHeight = 0;
+        float governorStepHeight = 0;
+        int governorTicks = 0;
+        float governorFrom[3], governorTo[3];
+        static constexpr float GOVERNOR_YAW_RADIUS = 100;   // mm: a turn counts as this much speed per rad/s
+        static constexpr float GOVERNOR_SAME_DIRECTION = 0.9986f;   // cos 3 deg
+        static constexpr float GOVERNOR_SAME_HEIGHT = 2;    // mm
+        static const int GOVERNOR_PERIOD = 5;
         float stabilityMargin = 0;
 
         // --- scratch ---
@@ -282,6 +303,7 @@ namespace Gait {
         void startSwing(int i, float duration, float height);
         void putDown(int i);
         float swingTimeFor(int i, float minTime);
+        float stepTimeFor(int i, const float* from, const float* to, float lift, float minTime);
         static float largestJointChange(const JointAngles& a, const JointAngles& b);
         float liftAheadFor(int i) const;
         void settleLegs();
@@ -295,6 +317,10 @@ namespace Gait {
         float footVelocityX(float x, float y) const;
         float footVelocityY(float x, float y) const;
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy);
+        float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
+        bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
+        float governor(float vx, float vy, float yawRate);
+        float governorLimitFor(float vx, float vy, float yawRate);
         bool isReachableInBody(int i, float x, float y, float z);
         bool isReachableInLeg(int i, float x, float y, float z);
         void neutralPoint(int i, float* out);

@@ -329,6 +329,47 @@ void test_full_speed_straight_at_every_height_never_stalls(void){
     }
 }
 
+/**
+ * The speed governor (2026-10-19): full speed straight and turning, low / middle / top height, the robot's
+ * limits - the body never stalls (each second at least 10 % of the commanded distance) and the planner
+ * rarely has to brake on its own (stop-and-go; 19 % of the ticks at 160 mm/s before the governor).
+ */
+void test_the_governor_keeps_full_speed_smooth_and_moving(void){
+    Gait::LegKinematics k(Gait::RobotGeometry::COXA_LENGTH, Gait::RobotGeometry::FEMUR_LENGTH, Gait::RobotGeometry::TIBIA_LENGTH);
+    Gait::JointLimits limits[LEG_COUNT];
+    for(int i = 0; i < LEG_COUNT; i++){
+        limits[i] = Gait::limitsFromCalibration(CAL[ROBOT_MAP[i]], Gait::RobotGeometry::LEGS[i]);
+    }
+    for(float height : {30.0f, 80.0f, 120.0f}){
+        for(float yaw : {0.0f, 0.3f, -0.6f}){
+            Gait::GaitPlanner planner(k, Gait::RobotGeometry::LEGS, limits, LEG_COUNT);
+            TEST_ASSERT_TRUE(planner.reset(height));
+            float lastX = 0, lastY = 0;
+            int braking = 0, ticks = 0;
+            for(int t = 1; t <= 600; t++){
+                planner.tick(DT, 0, MAX_SPEED, 0, yaw);
+                if(t > 100){
+                    braking += planner.getSpeedScale() < 0.95f;
+                    ticks++;
+                }
+                if(t % 50 == 0 && t > 100){
+                    float moved = hypotf(planner.getPose().x - lastX, planner.getPose().y - lastY);
+                    char message[80];
+                    snprintf(message, sizeof(message), "%.0f mm, yaw %+.1f, second %d: %.0f mm", height, yaw, t / 50, moved);
+                    TEST_ASSERT_TRUE_MESSAGE(moved > 0.1f * MAX_SPEED, message);
+                }
+                if(t % 50 == 0){
+                    lastX = planner.getPose().x;
+                    lastY = planner.getPose().y;
+                }
+            }
+            char message[80];
+            snprintf(message, sizeof(message), "%.0f mm, yaw %+.1f: braking in %d of %d ticks", height, yaw, braking, ticks);
+            TEST_ASSERT_TRUE_MESSAGE(braking < ticks / 10, message);
+        }
+    }
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_joysticks_map_to_velocities);
@@ -344,5 +385,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_step_height_slider_is_clamped);
     RUN_TEST(test_step_height_reaches_the_planner_and_its_maximum_follows_the_height);
     RUN_TEST(test_full_speed_straight_at_every_height_never_stalls);
+    RUN_TEST(test_the_governor_keeps_full_speed_smooth_and_moving);
     return UNITY_END();
 }

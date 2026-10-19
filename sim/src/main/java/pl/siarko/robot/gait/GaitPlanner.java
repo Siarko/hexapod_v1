@@ -145,6 +145,12 @@ public class GaitPlanner {
      */
     private float maxCenteredStepOffset = 55f;
     /**
+     * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep 2026-10-19
+     * (20-120 mm): 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32.
+     * The body goes slower but smoothly instead of stopping and going.
+     */
+    private float governorK = 2.0f;
+    /**
      * A stance leg's knee stays bent at least this much, rad (0 = only the 1 deg geometric limit) - the body
      * waits rather than straightening it ("not further" - never blocks a knee already straighter), and a leg
      * whose knee would straighten further is due to step; footholds keep it too. At 160 mm/s the rear legs,
@@ -282,6 +288,21 @@ public class GaitPlanner {
     private int stage, stageCount;
     private float stageStartHeight, stageEndHeight;
     private float speedScale = 1;
+    /** Governor: its share of the command, the cached limit (NaN = none) and what it was found for */
+    private float governorScale = 1;
+    private float governorCachedLimit = Float.NaN;
+    private final float[] governorDir = new float[3];
+    private float governorHeight = 0;
+    private float governorStepHeight = 0;
+    private int governorTicks = 0;
+    private final float[] governorFrom = new float[3];
+    private final float[] governorTo = new float[3];
+    /** mm: a turn counts as this much speed per rad/s */
+    private static final float GOVERNOR_YAW_RADIUS = 100;
+    /** cos 3 deg */
+    private static final float GOVERNOR_SAME_DIRECTION = 0.9986f;
+    private static final float GOVERNOR_SAME_HEIGHT = 2;
+    private static final int GOVERNOR_PERIOD = 5;
     private float stabilityMargin = 0;
 
     // --- scratch ---
@@ -414,6 +435,14 @@ public class GaitPlanner {
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
         lastDt = dt;
         boolean standing = posture == Posture.STANDING;
+        if (standing) {
+            governorScale = governor(vx, vy, yawRate);
+            vx *= governorScale;
+            vy *= governorScale;
+            yawRate *= governorScale;
+        } else {
+            governorScale = 1;
+        }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
         heightSpeed = approach(heightSpeed, standing ? vz : postureHeightSpeed(), maxHeightAcceleration * dt);
 
@@ -817,6 +846,13 @@ public class GaitPlanner {
      * Whether leg i may put its foot at (x, y, z) in the body frame: reachable and clear of both
      * neighbours at their current positions
      */
+    private boolean isFootAllowedBy(int i, float x, float y, float z, boolean neighbours) {
+        if (neighbours) {
+            return isFootAllowed(i, x, y, z);
+        }
+        return isReachableInBody(i, x, y, z) && angles.tibia >= minStanceKnee;
+    }
+
     private boolean isFootAllowed(int i, float x, float y, float z) {
         // a foothold: where the knee would be straighter than minStanceKnee the leg would be due at once
         if (!isReachableInBody(i, x, y, z) || angles.tibia < minStanceKnee) {
@@ -1159,20 +1195,28 @@ public class GaitPlanner {
      * lift-off, the move in the middle) - 3 IK calls instead of sampling the path.
      */
     private float swingTimeFor(int i, float minTime) {
+        return stepTimeFor(i, swingStart[i], swingTarget[i], swingLift[i], minTime);
+    }
+
+    /**
+     * How long a step of leg i from `from` (body frame) to `to` (on the floor) lifted `lift` must take so that
+     * no joint turns faster than maxJointSpeed, at least minTime - see swingTimeFor
+     */
+    private float stepTimeFor(int i, float[] from, float[] to, float lift, float minTime) {
         if (maxJointSpeed <= 0) {
             return minTime;
         }
         LegMount mount = legs[i];
-        Frames.bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], point);
+        Frames.bodyToLeg(mount, from[0], from[1], from[2], point);
         if (!kinematics.inverse(point[0], point[1], point[2], fromAngles)) {
             return minTime;
         }
         float needed = 0;
-        Frames.bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, point2);
+        Frames.bodyToLeg(mount, to[0], to[1], -pose.z, point2);
         if (kinematics.inverse(point2[0], point2[1], point2[2], toAngles)) {
             needed = SWING_MOVE_PEAK * largestJointChange(fromAngles, toAngles);
         }
-        if (swingLift[i] > 0 && kinematics.inverse(point[0], point[1], point[2] + swingLift[i], toAngles)) {
+        if (lift > 0 && kinematics.inverse(point[0], point[1], point[2] + lift, toAngles)) {
             needed = Math.max(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
         }
         return Math.max(minTime, needed / maxJointSpeed);
@@ -1389,6 +1433,64 @@ public class GaitPlanner {
     }
 
     /** Velocity of a stance foot in the body frame: opposite to the body's own motion at that point */
+    /**
+     * Speed governor: the share (0..1] of the command the legs can keep up with - the body goes slower
+     * smoothly instead of stopping and going (speedScale). Per leg: its stance lasts stroke / foot speed, at
+     * least governorK swings (it may wait for a neighbour's swing first); stroke = landing point ahead of the
+     * neutral point + room behind it, along the foot's motion. The foot speeds grow with the command, so the
+     * limit is found once per command direction (vx, vy, yaw x GOVERNOR_YAW_RADIUS) and body height, and
+     * reused while they stay (recomputed at most every GOVERNOR_PERIOD ticks - ~200 IK calls).
+     */
+    private float governor(float vx, float vy, float yawRate) {
+        float yaw = yawRate * GOVERNOR_YAW_RADIUS;
+        float norm = (float) Math.sqrt(vx * vx + vy * vy + yaw * yaw);
+        if (governorK <= 0 || norm < EPSILON) {
+            return 1;
+        }
+        float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
+        boolean same = !Float.isNaN(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
+                && Math.abs(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight;
+        if (!same && (Float.isNaN(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)) {
+            governorTicks = 0;
+            governorDir[0] = dx;
+            governorDir[1] = dy;
+            governorDir[2] = dz;
+            governorHeight = pose.z;
+            governorStepHeight = stepHeight;
+            governorCachedLimit = governorLimitFor(dx, dy, dz / GOVERNOR_YAW_RADIUS);
+        }
+        return norm > governorCachedLimit ? governorCachedLimit / norm : 1;
+    }
+
+    /** Largest command (governor norm units) along the unit command (vx, vy, yawRate) the legs keep up with */
+    private float governorLimitFor(float vx, float vy, float yawRate) {
+        float limit = Float.POSITIVE_INFINITY;
+        float maxAhead = maxCenteredStepOffset > maxStepOffset ? maxCenteredStepOffset : maxStepOffset;
+        for (int i = 0; i < legCount; i++) {
+            neutralPoint(i, governorFrom);
+            float ux = -(vx - yawRate * governorFrom[1]);
+            float uy = -(vy + yawRate * governorFrom[0]);
+            float speed = (float) Math.sqrt(ux * ux + uy * uy);
+            if (speed < EPSILON) {
+                continue;
+            }
+            float tx = ux / speed, ty = uy / speed;
+            float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
+            float behind = Math.min(reachAlongRay(i, x, y, z, tx, ty, false), comfortRadius);
+            float ahead = Math.min(reachAlongRay(i, x, y, z, -tx, -ty, false) * footholdFraction, maxAhead);
+            if (behind < 0 || ahead < 0) {
+                continue;
+            }
+            governorTo[0] = x - tx * ahead;
+            governorTo[1] = y - ty * ahead;
+            governorFrom[0] = x + tx * behind;
+            governorFrom[1] = y + ty * behind;
+            float swing = stepTimeFor(i, governorFrom, governorTo, stepHeight, swingDuration);
+            limit = Math.min(limit, (ahead + behind) / (governorK * swing * speed));
+        }
+        return limit;
+    }
+
     private float footVelocityX(float x, float y) {
         return -(commandVx - commandYawRate * y);
     }
@@ -1402,16 +1504,21 @@ public class GaitPlanner {
      * or to a collision with a neighbour. -1 if the start point itself is not allowed.
      */
     private float reachAlongRay(int i, float x, float y, float z, float dx, float dy) {
-        if (!isFootAllowed(i, x, y, z)) {
+        return reachAlongRay(i, x, y, z, dx, dy, true);
+    }
+
+    /** @param neighbours also stop at a neighbour's foot (where it is now); false: the reach alone */
+    private float reachAlongRay(int i, float x, float y, float z, float dx, float dy, boolean neighbours) {
+        if (!isFootAllowedBy(i, x, y, z, neighbours)) {
             return -1;
         }
-        if (isFootAllowed(i, x + dx * RAY_LENGTH, y + dy * RAY_LENGTH, z)) {
+        if (isFootAllowedBy(i, x + dx * RAY_LENGTH, y + dy * RAY_LENGTH, z, neighbours)) {
             return RAY_LENGTH;
         }
         float lo = 0, hi = RAY_LENGTH;
         for (int k = 0; k < SEARCH_ITERATIONS; k++) {
             float mid = (lo + hi) / 2;
-            if (isFootAllowed(i, x + dx * mid, y + dy * mid, z)) {
+            if (isFootAllowedBy(i, x + dx * mid, y + dy * mid, z, neighbours)) {
                 lo = mid;
             } else {
                 hi = mid;
@@ -1690,6 +1797,18 @@ public class GaitPlanner {
 
     public float getSpeedScale() {
         return speedScale;
+    }
+
+    /** The speed governor's share of the command in the last tick (1 = not limited) */
+    public float getGovernorScale() {
+        return governorScale;
+    }
+
+    /** @param governorK stance time at least this many swings (0 = no governor) */
+    public GaitPlanner setGovernorK(float governorK) {
+        this.governorK = governorK;
+        governorCachedLimit = Float.NaN;
+        return this;
     }
 
     /** Distance of the centre of mass from the edge of the support polygon, mm (negative = falling) */

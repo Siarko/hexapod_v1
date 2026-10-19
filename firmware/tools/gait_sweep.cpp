@@ -10,7 +10,8 @@
 //
 // Options (environment): SIM=1 simulator servo limits, HMAX=110 highest height, HSTEP=10,
 // JOINT_SPEED=deg/s joint speed limit (0 = none; default: the planner's), CENTER=mm stroke centring limit
-// (0 = off; default: the planner's), KNEE=deg lowest stance knee bend (0 = off; default: the planner's), LIST=1 every stuck case to stderr.
+// (0 = off; default: the planner's), GOVERNOR=k speed governor (stance >= k swings; 0 = off; default: the
+// planner's), KNEE=deg lowest stance knee bend (0 = off; default: the planner's), LIST=1 every stuck case to stderr.
 #include <initializer_list>
 #include <math.h>
 #include <stdio.h>
@@ -46,6 +47,7 @@ int main(){
     float jointSpeed = option("JOINT_SPEED", -1);
     float center = option("CENTER", -1);
     float knee = option("KNEE", -1);
+    float governor = option("GOVERNOR", -1);
     LegKinematics kinematics(RobotGeometry::COXA_LENGTH, RobotGeometry::FEMUR_LENGTH, RobotGeometry::TIBIA_LENGTH);
     JointLimits limits[6];
     for(int i = 0; i < 6; i++){
@@ -75,6 +77,9 @@ int main(){
                         }
                         if(knee >= 0){
                             planner.setMinStanceKnee(knee * DEG);
+                        }
+                        if(governor >= 0){
+                            planner.setGovernorK(governor);
                         }
                         if(!planner.reset(height)){
                             continue;
