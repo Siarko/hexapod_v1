@@ -684,6 +684,10 @@ void webSetup(){
     server.addHandler(Websocket::init());
 
     FileApi::registerHandlers(server);   // before the catch-all below
+    // the black box recordings with their start time and length, from their headers (tools/blackbox.py list)
+    server.on("/api/blackbox", HTTP_GET, [](AsyncWebServerRequest* request){
+      request->send(200, "application/json", Blackbox::listJson());
+    });
 
     server.on("/*", HTTP_GET, [](AsyncWebServerRequest *request){
       AsyncWebServerResponse *response;

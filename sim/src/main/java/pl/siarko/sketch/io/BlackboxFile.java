@@ -118,7 +118,10 @@ public class BlackboxFile {
             }
             // 0: padding where a reset cut a record
         }
-        clockOffset = clock;
+        // no clock event: the header's start time (firmware since 2026-10-19; 0 = unknown)
+        long startUnixMs = data.getLong(152);
+        long startMs = data.getInt(20) & 0xFFFFFFFFL;
+        clockOffset = clock != null ? clock : startUnixMs != 0 ? startUnixMs - startMs : null;
     }
 
     private static Tick tick(ByteBuffer d, int o, int version) {

@@ -2,6 +2,7 @@
 #define BLACKBOX_H2S_H
 
 #include <stdint.h>
+#include <Arduino.h>
 #include "record.h"
 
 /*
@@ -37,8 +38,16 @@ namespace Blackbox {
     void logEvent(EventCode code, uint32_t ms, int32_t a = 0, int32_t b = 0, const char* text = nullptr);
     /** "Mark in log" from a remote */
     void mark(uint32_t ms, const char* text);
-    /** The remote's Unix time in ms - logged once per file */
+    /**
+     * The remote's Unix time in ms at millis() ms - remembered (the file's header gets the start time,
+     * also afterwards) and logged once per file
+     */
     void clock(uint32_t ms, int64_t remoteMs);
+    /**
+     * The recordings, JSON: [{name, size, start (Unix ms, 0 = unknown), seconds, recording}] - from their
+     * headers and last records, nothing downloaded. Any task (the SD card is locked by FatFs).
+     */
+    String listJson();
     Status status();
     const char* stateName(State state);
 }

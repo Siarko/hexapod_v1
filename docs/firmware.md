@@ -145,7 +145,12 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   event to find the moment later; `robotState.blackbox.marks` counts them (the buttons confirm with it).
 - `robotState.blackbox`: `{state: noCard / idle / recording / failed, file, kb, dropped, marks}`, `heapKb`;
   OLED: REC.
-- **Decoder** `tools/blackbox.py` (standard library): `list`, `pull [dir]` (over Wi-Fi via `sd.py`),
+- **Start time**: the robot has no clock; the remote's Unix time (`controlUpdate.time`) is remembered and the
+  header gets `startUnixMs` - also afterwards if the remote connects later (the writer patches the header at
+  its next flush). `/api/blackbox`: the recordings with start time and length from their headers and last
+  records (nothing downloaded) - `tools/blackbox.py list [-h]` (older files: the time from a pulled copy).
+- **Decoder** `tools/blackbox.py` (standard library): `list [-h]`, `pull [dir]` (default `firmware/blackbox`,
+  where the simulator looks; over Wi-Fi via `sd.py`),
   `summary <file>` (timeline of modes / postures / events, stalls - < 10 % of the commanded distance in 1 s,
   like the sweep - ticks over 20 ms, the remote going quiet, lost records, the lowest battery and when),
   `csv <file>`. `test_blackbox` checks the record layout the decoder reads and writes a sample

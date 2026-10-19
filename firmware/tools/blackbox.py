@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Black box files of the robot (firmware/src/blackbox/record.h, docs/firmware.md "Black box").
 
-  tools/blackbox.py list                      the recordings on the robot's SD card (over Wi-Fi, tools/sd.py)
-  tools/blackbox.py pull [local_dir]          download them (default ./blackbox)
+  tools/blackbox.py list [-h]                 the recordings on the robot: start date and time, length, size
+                                              (-h: human readable sizes); over Wi-Fi, $HEXAPOD_HOST or 192.168.4.1
+  tools/blackbox.py pull [local_dir]          download them (default firmware/blackbox - the simulator looks there)
   tools/blackbox.py summary <file.hbb>        what happened: modes, postures, stalls, slow ticks, battery, marks
   tools/blackbox.py csv <file.hbb> [out]      every tick as CSV (default <file>.csv), events as <out>-events.csv
 
@@ -10,11 +11,13 @@ Python standard library only.
 """
 import csv
 import datetime
+import json
 import math
 import os
 import struct
 import subprocess
 import sys
+import urllib.request
 
 HEADER_SIZE = 512
 RECORD_SIZE = 80
@@ -23,7 +26,7 @@ TICK, EVENT = 1, 2
 MAGIC = b"HEXBB\0\0\0"
 
 # record.h - change both together (test_blackbox checks the offsets)
-HEADER = struct.Struct("<8sHHHHII32s18f18B6B")
+HEADER = struct.Struct("<8sHHHHII32s18f18B6Bq")   # ... firmwareLeg, startUnixMs (0 = unknown)
 TICK_RECORD = {1: struct.Struct("<BBBBIBB4bBBHh4f18hHHHH"),    # version 1: dropped 16 bit
                2: struct.Struct("<BBBBIBB4bBBHh4f18hHHHBB")}   # version 2: dropped 8 bit, governor x 200
 EVENT_RECORD = struct.Struct("<BBHIii64s")
@@ -58,7 +61,7 @@ def read(path):
     h = HEADER.unpack_from(data, 0)
     header = {"version": h[1], "session": h[5], "startMs": h[6],
               "build": h[7].split(b"\0")[0].decode(errors="replace"),
-              "offsetDeg": h[8:26], "inverted": h[26:44], "firmwareLeg": h[44:50]}
+              "offsetDeg": h[8:26], "inverted": h[26:44], "firmwareLeg": h[44:50], "startUnixMs": h[50]}
     if header["version"] not in TICK_RECORD or h[3] != RECORD_SIZE:
         sys.exit(f"{path}: format version {header['version']}, record {h[3]} B - this decoder reads versions 1-2")
     tick_record = TICK_RECORD[header["version"]]
@@ -93,14 +96,18 @@ def commanded_speed(t):
     return min(limit, math.hypot(vx, vy))
 
 
-def wall_clock(events):
+def wall_clock(events, header=None):
     """-> function robot ms -> local date and time string, or None without the remote's clock"""
+    offset = None
     for e in events:
         if e["code"] == 5:
-            remote = (e["a"] << 32) | (e["b"] & 0xFFFFFFFF)
-            offset = remote - e["ms"]
-            return lambda ms: datetime.datetime.fromtimestamp((ms + offset) / 1000).strftime("%Y-%m-%d %H:%M:%S")
-    return None
+            offset = ((e["a"] << 32) | (e["b"] & 0xFFFFFFFF)) - e["ms"]
+            break
+    if offset is None and header and header["startUnixMs"]:
+        offset = header["startUnixMs"] - header["startMs"]
+    if offset is None:
+        return None
+    return lambda ms: datetime.datetime.fromtimestamp((ms + offset) / 1000).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def at(ms, start, clock):
@@ -132,7 +139,7 @@ def stalls(ticks):
 
 def summary(path):
     header, ticks, events = read(path)
-    clock = wall_clock(events)
+    clock = wall_clock(events, header)
     start = ticks[0]["ms"] if ticks else header["startMs"]
     print(f"{os.path.basename(path)}: session {header['session']}, firmware built {header['build']}")
     if ticks:
@@ -235,6 +242,54 @@ def to_csv(path, out=None):
     print(f"{out}: {len(ticks)} ticks; {events_out}: {len(events)} events")
 
 
+# where pull puts the recordings and the simulator's Blackbox mode looks: firmware/blackbox
+LOCAL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "blackbox")
+
+
+def local_start(name, size):
+    """Unix ms of a recording's start from its local copy (pulled, same size) - older files have no start time
+    in the header, but the remote's clock event inside; None if not known"""
+    path = os.path.join(LOCAL_DIR, name)
+    if not os.path.exists(path) or os.path.getsize(path) != size:
+        return None
+    header, ticks, events = read(path)
+    for e in events:
+        if e["code"] == 5:
+            return ((e["a"] << 32) | (e["b"] & 0xFFFFFFFF)) - e["ms"] + header["startMs"]
+    return None
+
+
+def human(size):
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+
+
+def list_recordings(readable):
+    """The robot's /api/blackbox: start time and length from the headers (firmware since 2026-10-19)"""
+    host = os.environ.get("HEXAPOD_HOST", "192.168.4.1")
+    try:
+        with urllib.request.urlopen(f"http://{host}/api/blackbox", timeout=10) as response:
+            files = json.loads(response.read())
+    except Exception as e:   # older firmware or no robot: the plain file list
+        print(f"(no /api/blackbox: {e} - plain list)", file=sys.stderr)
+        return sd(*(["-h"] if readable else []), "ls", "/blackbox")
+    if not files:
+        print("no recordings")
+        return 0
+    total = 0
+    for f in sorted(files, key=lambda f: f["name"]):
+        when = f["start"] or local_start(f["name"], f["size"])
+        start = datetime.datetime.fromtimestamp(when / 1000).strftime("%Y-%m-%d %H:%M:%S") if when else "date unknown       "
+        minutes, seconds = divmod(int(f["seconds"]), 60)
+        size = human(f["size"]) if readable else str(f["size"])
+        total += f["size"]
+        print(f"{f['name']}  {start}  {minutes:3d}:{seconds:02d}  {size:>10}{'  <- recording' if f['recording'] else ''}")
+    print(f"{len(files)} recordings, {human(total) if readable else total}")
+    return 0
+
+
 def sd(*args):
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sd.py")
     return subprocess.call([sys.executable, "-I", tool, *args])
@@ -246,9 +301,9 @@ def main(argv):
         return 0
     command, args = argv[1], argv[2:]
     if command == "list":
-        return sd("ls", "/blackbox")
+        return list_recordings("-h" in args)
     if command == "pull":
-        return sd("pull", "/blackbox", args[0] if args else "blackbox")
+        return sd("pull", "/blackbox", args[0] if args else LOCAL_DIR)
     if command == "summary" and args:
         summary(args[0])
         return 0

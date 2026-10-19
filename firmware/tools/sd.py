@@ -2,7 +2,7 @@
 """
 Robot SD card over Wi-Fi (firmware src/web/fileApi.*). Connect to the robot's access point first.
 
-  tools/sd.py ls [remote_dir]               list a directory (default /)
+  tools/sd.py [-h] ls [remote_dir]          list a directory (default /); -h: sizes in KB / MB
   tools/sd.py tree [remote_dir]             list recursively
   tools/sd.py get <remote> [local]          download a file
   tools/sd.py put <local> [remote]          upload a file (default: /<local file name>)
@@ -72,8 +72,23 @@ def walk(robot, directory):
             yield from walk(robot, path)
 
 
+def size(value, human):
+    """Bytes, or KB / MB with human"""
+    if not human:
+        return str(value)
+    for unit in ("B", "KB", "MB"):
+        if value < 1024:
+            return ("%d %s" if unit == "B" else "%.1f %s") % (value, unit)
+        value /= 1024
+    return "%.1f GB" % value
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # -h = human readable sizes (like ls -h), the help is --help
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     add_help=False)
+    parser.add_argument("--help", action="help", help="show this help")
+    parser.add_argument("-h", "--human", action="store_true", help="ls / tree: sizes in KB / MB")
     parser.add_argument("--host", default=os.environ.get("HEXAPOD_HOST", "192.168.4.1"))
     parser.add_argument("command", choices=["ls", "tree", "get", "put", "rm", "mkdir", "pull", "push"])
     parser.add_argument("args", nargs="*")
@@ -90,10 +105,10 @@ def main():
 
     if args.command == "ls":
         for entry in robot.ls(remote_path(arg(0, "/"))):
-            print("%10s  %s" % ("<dir>" if entry["dir"] else entry["size"], entry["name"] + ("/" if entry["dir"] else "")))
+            print("%10s  %s" % ("<dir>" if entry["dir"] else size(entry["size"], args.human), entry["name"] + ("/" if entry["dir"] else "")))
     elif args.command == "tree":
         for path, entry in walk(robot, remote_path(arg(0, "/"))):
-            print("%10s  %s" % ("<dir>" if entry["dir"] else entry["size"], path + ("/" if entry["dir"] else "")))
+            print("%10s  %s" % ("<dir>" if entry["dir"] else size(entry["size"], args.human), path + ("/" if entry["dir"] else "")))
     elif args.command == "get":
         remote = remote_path(arg(0))
         local = arg(1, posixpath.basename(remote))

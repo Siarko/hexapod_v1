@@ -23,6 +23,22 @@ namespace Blackbox {
     static std::atomic<int> state(NO_CARD);
     static std::atomic<bool> started(false);
     static std::atomic<bool> clockLogged(false);
+    /** Unix ms - millis() from a remote (0 = no clock yet); the header got it (headerClock) */
+    static int64_t clockOffset = 0;
+    static portMUX_TYPE clockLock = portMUX_INITIALIZER_UNLOCKED;
+    static bool headerClock = false;
+    /** millis() when the file was created (Header.startMs) */
+    static uint32_t sessionStartMs = 0;
+
+    static int64_t clockOffsetNow(){
+        portENTER_CRITICAL(&clockLock);
+        int64_t offset = clockOffset;
+        portEXIT_CRITICAL(&clockLock);
+        return offset;
+    }
+
+    /** Offset of Header.startUnixMs in the file */
+    static const size_t START_UNIX_OFFSET = offsetof(Header, startUnixMs);
     static std::atomic<uint32_t> session(0);
     static std::atomic<uint32_t> bytes(0);
     static std::atomic<uint32_t> dropped(0);
@@ -122,6 +138,10 @@ namespace Blackbox {
         Header header = headerTemplate;
         header.session = number;
         header.startMs = millis();
+        sessionStartMs = header.startMs;
+        int64_t offset = clockOffsetNow();
+        header.startUnixMs = offset != 0 ? header.startMs + offset : 0;
+        headerClock = offset != 0;
         Event start = event(EV_SESSION, header.startMs, (int32_t)esp_reset_reason(), (int32_t)header.startMs, header.build);
         if(file.write((const uint8_t*)&header, sizeof(header)) != sizeof(header)
                 || file.write((const uint8_t*)&start, sizeof(start)) != sizeof(start)){
@@ -188,6 +208,16 @@ namespace Blackbox {
             }
             if(millis() - lastFlush >= FLUSH_MS){
                 lastFlush = millis();
+                // the remote's clock came after the file was created: the start time into the header
+                int64_t offset = clockOffsetNow();
+                if(!headerClock && offset != 0){
+                    headerClock = true;
+                    int64_t startUnix = sessionStartMs + offset;
+                    size_t position = file.position();
+                    file.seek(START_UNIX_OFFSET);
+                    file.write((const uint8_t*)&startUnix, sizeof(startUnix));
+                    file.seek(position);
+                }
                 if(used > 0){
                     if(file.write(block, used) != (size_t)used){
                         fail(file, "write error (card full or removed?)");
@@ -257,10 +287,57 @@ namespace Blackbox {
     }
 
     void clock(uint32_t ms, int64_t remoteMs){
-        if(remoteMs <= 0 || !isStarted() || clockLogged.exchange(true)){
+        // a plausible Unix time (after 2020): 0 or a counter from an odd remote is not a clock
+        if(remoteMs < 1577836800000LL){
+            return;
+        }
+        portENTER_CRITICAL(&clockLock);
+        clockOffset = remoteMs - ms;
+        portEXIT_CRITICAL(&clockLock);
+        if(!isStarted() || clockLogged.exchange(true)){
             return;
         }
         logEvent(EV_CLOCK, ms, (int32_t)(remoteMs >> 32), (int32_t)(remoteMs & 0xFFFFFFFF));
+    }
+
+    String listJson(){
+        String json = "[";
+        File dir = SD.open(DIRECTORY);
+        if(!dir || !dir.isDirectory()){
+            return "[]";
+        }
+        bool first = true;
+        uint32_t current = session;
+        for(File entry = dir.openNextFile(); entry; entry = dir.openNextFile()){
+            uint32_t number;
+            if(entry.isDirectory() || !parseName(entry.name(), number)){
+                entry.close();
+                continue;
+            }
+            size_t size = entry.size();
+            Header header;
+            int64_t start = 0;
+            double seconds = 0;
+            if(size >= (size_t)HEADER_SIZE && entry.read((uint8_t*)&header, sizeof(header)) == sizeof(header)
+                    && memcmp(header.magic, MAGIC, sizeof(MAGIC)) == 0){
+                start = header.startUnixMs;
+                size_t records = (size - HEADER_SIZE) / RECORD_SIZE;
+                uint8_t last[RECORD_SIZE];
+                if(records > 0 && entry.seek(HEADER_SIZE + (records - 1) * RECORD_SIZE)
+                        && entry.read(last, RECORD_SIZE) == RECORD_SIZE){
+                    seconds = (int32_t)(recordMs(last) - header.startMs) / 1000.0;
+                }
+            }
+            entry.close();
+            char item[160];
+            snprintf(item, sizeof(item), "%s{\"name\":\"%05u.hbb\",\"size\":%u,\"start\":%lld,\"seconds\":%.1f,\"recording\":%s}",
+                     first ? "" : ",", (unsigned)number, (unsigned)size, (long long)start, seconds,
+                     number == current && state == RECORDING ? "true" : "false");
+            json += item;
+            first = false;
+        }
+        dir.close();
+        return json + "]";
     }
 
     Status status(){

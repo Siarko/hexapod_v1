@@ -34,7 +34,9 @@ class BlackboxFileTest {
         assertEquals(BlackboxFile.EV_MARK, mark.code);
         assertEquals("leg 3 looked weak", mark.text);
         assertEquals(1000 + 75 * 20, mark.ms);
-        assertEquals("", file.wallClock(1000));   // no remote clock in the sample
+        // no clock event, but the header's start time: 2026-10-19 20:00:00 UTC at startMs 1000
+        assertEquals(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
+                .format(java.time.Instant.ofEpochMilli(1792440000000L)), file.wallClock(1000));
     }
 
     @Test
