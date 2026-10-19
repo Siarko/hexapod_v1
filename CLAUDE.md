@@ -66,14 +66,14 @@ Done (details in `docs/`):
 
 Open (2026-10-19, in the proposed order):
 1. Robot state for the clients + web app lock: done 2026-10-19 (`robotState` every 200 ms, see
-   `docs/firmware.md` Protocol) - to try on the robot.
+   `docs/firmware.md` Protocol) - tested on the robot (2026-10-19).
 2. Simulator <-> robot over Wi-Fi (user, 2026-10-19 - the PC is on the robot's hotspot by Wi-Fi, internet by
    cable): plan agreed - (1) servo model in the simulator: done 2026-10-19 (`docs/simulator.md` Servo model);
    (2) firmware: `telemetry` packet over the WebSocket - done 2026-10-19 (`docs/firmware.md` Protocol); (3) simulator: gait Robot + Control robot
-   checkbox - done 2026-10-19, to try on the robot (`docs/simulator.md` The robot over Wi-Fi; gamepad Y
+   checkbox - done and tested on the robot 2026-10-19 (`docs/simulator.md` The robot over Wi-Fi; gamepad Y
    direction unverified); (4) record to a file + slow motion replay to calibrate
    the model against a slow motion video. Manual mode (2026-10-19): menu item + the simulator's Manual gait set
-   every leg by hand (puppet) - to try on the robot; then the calibration check (user: set the legs, see if
+   every leg by hand (puppet) - tested on the robot 2026-10-19; then the calibration check (user: set the legs, see if
    the robot matches). The old Java plumbing: serial + WebSocket client, sends only token messages.
 3. Black box on the SD card (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
    text logs). Must not load the control loop: fixed-size binary records copied into a RAM ring buffer in
@@ -83,7 +83,7 @@ Open (2026-10-19, in the proposed order):
    speed scale, stability margin, phases, foot targets / servo angles, tick time; events: mode / posture
    changes, stalls (speed scale ~0 > 1 s), loop overruns, battery minimum, command timeouts. Plus a host
    decoder (`tools/`, CSV / plots); maybe replay through the planner like the native trace test.
-4. Test fast walking on the robot after the stall fixes (2026-10-19): fast turning, raising the body to
+4. Fast walking on the robot after the stall fixes - tested by the user 2026-10-19: fast turning, raising the body to
    the cap (120 mm since 2026-10-19, standing up to 80 mm). Loop timing done 2026-10-19: 13 ms max, 0 overruns (`docs/firmware.md` Control loop).
 5. Planner stalls: the sweep metric missed the stall the user saw at ~80 mm / full speed; with real
    displacement as the metric and the stance offset cap + no neighbour prediction while the body waits:
@@ -92,7 +92,7 @@ Open (2026-10-19, in the proposed order):
    neutral points + stance knee >= 8 deg (two commits, each with a switch to 0 = bit-identical to before).
    Joint speed limit (servos 460 deg/s, plans asked up to 2x): implemented, **off** - slow swings made the
    robot stall and crawl; needs a speed governor first. Body height capped at 120 mm (turning stalls up there), feet >= 47 mm from the
-   coxa axis, knee bent >= 1 deg. To test on the robot.
+   coxa axis, knee bent >= 1 deg. Tested on the robot 2026-10-19 (user).
 6. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
    check with the battery minimum on the OLED (the black box will show it too); plan: 3S battery (user).
 7. Gait tuning ("movements look unusual but sensible" - user): step height, swing time, longer steps for
