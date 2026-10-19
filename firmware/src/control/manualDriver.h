@@ -9,7 +9,8 @@
 /*
  * Manual mode (BoardMode::MANUAL): the legs where the remote (the simulator) puts them - geometric joint
  * angles of every leg, no gait and no balance: a puppet. Starts holding the pose the robot is in. Only
- * protections: a joint turns at most JOINT_SPEED (a slider jump must not snap a servo), a leg whose angles
+ * protections: a joint turns at most JOINT_SPEED (a slider jump must not snap a servo; the joints of a leg
+ * move together and arrive at once - the longest way sets the pace), a leg whose angles
  * the servos can't reach is not moved, a pose older than TIMEOUT_MS holds where the legs are.
  *
  * Back to walking: the gait's planner was frozen meanwhile - the legs step back to where it had them, one
@@ -94,11 +95,21 @@ namespace Manual {
                         target[i] = current[i];
                     }
                 }
+                // the joint with the longest way turns at JOINT_SPEED, the others proportionally slower: all
+                // three arrive together (each at its own limit, the femur finished first and then the tibia)
                 float step = JOINT_SPEED * dt;
                 for(int i = 0; i < LEG_COUNT; i++){
-                    current[i].coxa = approach(current[i].coxa, target[i].coxa, step);
-                    current[i].femur = approach(current[i].femur, target[i].femur, step);
-                    current[i].tibia = approach(current[i].tibia, target[i].tibia, step);
+                    float dc = target[i].coxa - current[i].coxa;
+                    float df = target[i].femur - current[i].femur;
+                    float dtb = target[i].tibia - current[i].tibia;
+                    float longest = fmaxf(fabsf(dc), fmaxf(fabsf(df), fabsf(dtb)));
+                    if(longest <= step){
+                        current[i] = target[i];
+                    }else{
+                        float part = step / longest;
+                        current[i].set(current[i].coxa + dc * part, current[i].femur + df * part,
+                                       current[i].tibia + dtb * part);
+                    }
                 }
             }
             int count = 0;
@@ -156,13 +167,6 @@ namespace Manual {
         Gait::JointAngles returnTo[LEG_COUNT];
         Gait::JointAngles returnFrom;
         float footFrom[3], footTo[3];
-
-        static float approach(float value, float goal, float step){
-            if(fabsf(goal - value) <= step){
-                return goal;
-            }
-            return value + (goal > value ? step : -step);
-        }
 
         /** The remote's angles; a leg the servos can't put there keeps its last target */
         void setTarget(const Pose& pose){

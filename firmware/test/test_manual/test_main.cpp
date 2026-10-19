@@ -88,6 +88,33 @@ void test_joints_turn_towards_the_pose_no_faster_than_the_limit(void){
     TEST_ASSERT_FLOAT_WITHIN(1e-5f, wanted[2].femur, driver.getJoints(2).femur);
 }
 
+void test_the_joints_of_a_leg_arrive_together(void){
+    // reaching further: the femur turns a little, the tibia a lot - both must finish at the same tick
+    Driver driver(IDS, CAL, IDENTITY, kinematics);
+    driver.begin(start);
+    Gait::JointAngles wanted[LEG_COUNT];
+    for(int i = 0; i < LEG_COUNT; i++){
+        wanted[i] = start[i];
+    }
+    wanted[4].femur += 10 * DEG;
+    wanted[4].tibia -= 30 * DEG;
+    Pose pose = poseOf(wanted);
+    driver.tick(&pose, true, DT, ids, angles);
+    // the tibia (the longest way) at full speed, the femur a third of it
+    TEST_ASSERT_FLOAT_WITHIN(1e-5f, start[4].tibia - JOINT_SPEED * DT, driver.getJoints(4).tibia);
+    TEST_ASSERT_FLOAT_WITHIN(1e-5f, start[4].femur + JOINT_SPEED * DT / 3, driver.getJoints(4).femur);
+    int ticks = 1;
+    while(driver.getJoints(4).tibia != wanted[4].tibia && ticks < 100){
+        driver.tick(&pose, true, DT, ids, angles);
+        ticks++;
+        if(driver.getJoints(4).tibia != wanted[4].tibia){
+            TEST_ASSERT_TRUE(driver.getJoints(4).femur != wanted[4].femur);   // not there before the tibia
+        }
+    }
+    TEST_ASSERT_EQUAL_FLOAT(wanted[4].femur, driver.getJoints(4).femur);
+    TEST_ASSERT_INT_WITHIN(1, (int)ceilf(30 * DEG / (JOINT_SPEED * DT)), ticks);
+}
+
 void test_a_stale_pose_holds_and_an_unreachable_leg_does_not_move(void){
     Driver driver(IDS, CAL, IDENTITY, kinematics);
     driver.begin(start);
@@ -152,6 +179,7 @@ int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_holds_the_pose_it_started_in);
     RUN_TEST(test_joints_turn_towards_the_pose_no_faster_than_the_limit);
+    RUN_TEST(test_the_joints_of_a_leg_arrive_together);
     RUN_TEST(test_a_stale_pose_holds_and_an_unreachable_leg_does_not_move);
     RUN_TEST(test_steps_back_one_leg_at_a_time_with_the_foot_lifted);
     return UNITY_END();
