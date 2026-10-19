@@ -17,8 +17,8 @@ import java.awt.*;
  */
 public class FreeGait implements IGait {
 
-    /** Body height above the floor at start, mm */
-    public static final float BODY_HEIGHT = 50;
+    /** Body height above the floor at start and after standing up, mm - the robot's BODY_STAND_HEIGHT */
+    public static final float BODY_HEIGHT = 80;
     /** Body speed at full joystick deflection at start, mm/s (the speed slider) */
     public static final float MAX_SPEED = 80;
     /** Body rotation speed at full joystick deflection, rad/s */

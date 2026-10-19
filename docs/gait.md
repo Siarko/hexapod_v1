@@ -198,7 +198,7 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `postureHeightSpeed` | 15 mm/s | lying down / standing up |
 | `restHeight` / `restFootLift` | 20 mm / 2 mm | firmware: `BODY_REST_HEIGHT` in `hardware.h` (to measure) |
 | servo planning margin | 1 deg | |
-| sim: body height | 50 mm | `FreeGait` |
+| sim: body height | 80 mm | `FreeGait`, like the robot's `BODY_STAND_HEIGHT` |
 | sim: max speed / yaw / height rate | 40 mm/s, 0.6 rad/s, 20 mm/s | `FreeGait` |
 
 ## Emergent patterns
