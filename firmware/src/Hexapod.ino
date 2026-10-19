@@ -397,7 +397,8 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
     t.batteryMinMv = Blackbox::saturate16(lroundf(battery.getMinVolts() * 1000));
   }
   t.workUs = Blackbox::saturate16(controlLoop.getElapsedUs());
-  t.dropped = Blackbox::saturate16(Blackbox::status().dropped);
+  t.dropped = Blackbox::saturate8(Blackbox::status().dropped);
+  t.governor = (uint8_t)lroundf(constrain(planner.getGovernorScale(), 0, 1.27f) * 200);
   Blackbox::log(&t);
 
   // legs the servos can't drive: when that changes
@@ -500,6 +501,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.posture = planner.getPosture();
   state.bodyHeight = planner.getPose().z;
   state.speedScale = planner.getSpeedScale();
+  state.governorScale = planner.getGovernorScale();
   state.stepHeight = planner.getStepHeight();
   state.maxStepHeight = gaitDriver.getMaxStepHeight();
   state.controlFresh = fresh;

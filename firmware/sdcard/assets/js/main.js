@@ -101,6 +101,26 @@ function lockReason() {
 
 const POSTURES = {resting: "Lying", standingUp: "Standing up...", standing: "Standing", lyingDown: "Lying down..."};
 
+/**
+ * The robot's speed governor (firmware GaitPlanner::governor): when it slows the walk down, say so under the
+ * speed slider - otherwise a slower robot than the slider looks like a fault
+ */
+function showGovernor() {
+    let note = document.getElementById('speedNote');
+    let governor = robotState && robotState.mode === 'walk' && robotState.governor !== undefined ? robotState.governor : 1;
+    if (governor >= 0.97 || !controlEnabled) {
+        note.textContent = "";
+        return;
+    }
+    // the commanded body speed like the firmware (GaitDriver::fromCommand): right x sideways, left y forward
+    let limit = Number(speedSlider.value);
+    let speed = Math.min(limit, Math.hypot(Number(joyRight.GetX()), Number(joyleft.GetY())) / 100 * limit);
+    let percent = Math.round(governor * 100);
+    note.textContent = speed > 5
+        ? "limited to ~" + Math.round(speed * governor) + " mm/s (" + percent + " %) - the legs can't keep up"
+        : "turning limited to " + percent + " % - the legs can't keep up";
+}
+
 /** "REC" while the black box records (firmware blackbox/blackbox.h) */
 function recordingText(state) {
     return state.blackbox && state.blackbox.state === 'recording' ? ' · REC' : '';
@@ -167,6 +187,7 @@ function updateLock() {
     if (robotState !== null && connected) {
         let battery = batteryText(robotState);
         showMark();
+        showGovernor();
         if (robotState.mode === 'walk') {
             status.innerHTML = (POSTURES[robotState.posture] || robotState.posture) + " · "
                 + robotState.height.toFixed(0) + " mm" + recordingText(robotState) + "<br>" + battery;

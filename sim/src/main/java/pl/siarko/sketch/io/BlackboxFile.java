@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A black box recording of the robot (firmware/src/blackbox/record.h, version 1; the Python decoder:
+ * A black box recording of the robot (firmware/src/blackbox/record.h, versions 1-2; the Python decoder:
  * firmware/tools/blackbox.py): a 512 B header, then 80 B tick / event records, little endian.
  */
 public class BlackboxFile {
@@ -40,6 +40,8 @@ public class BlackboxFile {
         public long ms;
         public final int[] sticks = new int[4];
         public float speedScale, margin, batteryV, batteryMinV;
+        /** The speed governor's share of the command (version 2; 1 = not limited) */
+        public float governor = 1;
         /** Body pose in the world: x, y, z mm, yaw rad */
         public final float[] pose = new float[4];
         /** Geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
@@ -96,8 +98,8 @@ public class BlackboxFile {
         }
         int version = data.getShort(8) & 0xFFFF;
         int recordSize = data.getShort(12) & 0xFFFF;
-        if (version != 1 || recordSize != RECORD_SIZE) {
-            throw new IOException(path + ": format version " + version + " - this simulator reads version 1");
+        if (version < 1 || version > 2 || recordSize != RECORD_SIZE) {
+            throw new IOException(path + ": format version " + version + " - this simulator reads versions 1-2");
         }
         session = data.getInt(16);
         build = cString(data, 24, 32);
@@ -106,7 +108,7 @@ public class BlackboxFile {
         for (int offset = HEADER_SIZE; offset < end; offset += RECORD_SIZE) {
             int type = data.get(offset) & 0xFF;
             if (type == 1) {
-                ticks.add(tick(data, offset));
+                ticks.add(tick(data, offset, version));
             } else if (type == 2) {
                 Event e = event(data, offset);
                 events.add(e);
@@ -119,7 +121,7 @@ public class BlackboxFile {
         clockOffset = clock;
     }
 
-    private static Tick tick(ByteBuffer d, int o) {
+    private static Tick tick(ByteBuffer d, int o, int version) {
         Tick t = new Tick();
         t.mode = d.get(o + 1) & 0xFF;
         t.posture = d.get(o + 2) & 0xFF;
@@ -143,7 +145,12 @@ public class BlackboxFile {
         t.batteryV = (d.getShort(o + 72) & 0xFFFF) / 1000f;
         t.batteryMinV = (d.getShort(o + 74) & 0xFFFF) / 1000f;
         t.workUs = d.getShort(o + 76) & 0xFFFF;
-        t.dropped = d.getShort(o + 78) & 0xFFFF;
+        if (version >= 2) {
+            t.dropped = d.get(o + 78) & 0xFF;
+            t.governor = (d.get(o + 79) & 0xFF) / 200f;
+        } else {
+            t.dropped = d.getShort(o + 78) & 0xFFFF;
+        }
         return t;
     }
 

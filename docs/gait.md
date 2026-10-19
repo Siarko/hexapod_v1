@@ -117,6 +117,39 @@ speed and stalled every few steps at ~80 mm (user) - the slower swings need a sp
 with the limit and the fixes in "Stalls": 244 stuck at 300 deg/s, 99 at 400). The two fixes found with it
 stay. Real feedback from the servos (encoders on the next robot) or a model of them: `CLAUDE.md`.
 
+### Speed governor (2026-10-19)
+Before the body moves (`tick` -> `governor`), the command (vx, vy, yaw) is scaled to what the legs keep up
+with, so the body goes slower **smoothly** instead of stopping and going - before, the planner slowed the
+body down on its own in 19 % of the ticks at 160 mm/s (`speedScale` < 0.95, "braking") and turning at
+110-120 mm stalled. Per leg, at its neutral point: the foot moves at u (the command at that point, turning
+included); the stroke = the landing point ahead (reach x `footholdFraction`, at most the centred step
+offset) + the room behind (reach, at most `comfortRadius`), both along u, the reach alone (no neighbours);
+the stance (stroke / |u|) must last at least `governorK` (2) swings - the swing from the joint speed limit if
+it is on (`stepTimeFor`). The minimum over the legs gives the largest command. Foot speeds grow linearly with
+the command, so the limit is found once per command direction (vx, vy, yaw x 100 mm) and body height
+(~200 IK calls, cached; recomputed at most every 5 ticks while the direction changes by > 3 deg or the
+height by > 2 mm). `getGovernorScale()`: its share in the last tick (`robotState.governor`, black box,
+web app "limited to ~N mm/s", simulator "gov N %").
+
+Sweep (robot limits, 20-120 mm; stuck / mean speed / braking):
+
+| | stuck | 80 mm/s | 160 mm/s |
+|---|---|---|---|
+| no governor | 30 | 0.97 / 3 % | 0.82 / 19 % |
+| k = 1.0 / 1.3 / 1.6 | 32 / 20 / 1 | | 0.81 / 0.78 / 0.71 |
+| **k = 2.0** | **0** | 0.93 / 2 % | 0.60 / 4 % |
+| k = 2.0 + joint speed limit 400 deg/s | 0 (was 245) | 0.81 / 1 % | 0.43 / 1 % |
+| k = 2.0 + 300 deg/s | 12 (was 597) | 0.65 | 0.33 |
+
+The mean speed at 160 mm/s drops from 0.82 to 0.60 of the command: the loss is at 20-40 and 100-120 mm (per
+height at 160 mm/s straight: 20 mm 0.67 -> 0.52, 120 mm 0.92 -> 0.49; 50-90 mm unchanged), where the
+straight walk got through with stops but turning stalled. The model is crude: at 90-100 mm the planner
+still brakes in 8-17 % of the ticks (neighbours and stability, not modelled) while the governor sees
+room. A feedback on the braking (shrink the command while the planner brakes, grow back slowly) was
+tried and dropped: on top of k = 2 it slowed the body below 15 % and made more stuck cases (31-33), alone
+it could not prevent the stalls (they need a low speed before, not braking after). `setGovernorK(0)` =
+bit-identical to before. Test: `test_the_governor_keeps_full_speed_smooth_and_moving` (native).
+
 ### Body height
 `maxBodyHeight` (120 mm since 2026-10-19, user; was 110) caps the height when walking (`vz`) and `standUp`.
 The robot could go up to ~130 mm (legs almost straight down), but up there only 2-4 cm of reach are left
@@ -183,6 +216,7 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `footholdFraction` | 0.8 | |
 | `maxStepOffset` | 35 mm | |
 | `maxCenteredStepOffset` | 55 mm | stroke centring; 0 = off |
+| `governorK` | 2.0 | speed governor: stance >= k swings; 0 = off |
 | `minStanceKnee` | 8 deg | 0 = only the 1 deg geometric limit; 10-15 deg stalled at 100-110 mm (6-16 stuck of 6400) |
 | `comfortRadius` | 60 mm | |
 | `minStabilityMargin` | 10 mm | body never goes below half of it |

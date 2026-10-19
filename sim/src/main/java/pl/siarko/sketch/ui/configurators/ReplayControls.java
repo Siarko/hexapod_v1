@@ -201,10 +201,11 @@ public class ReplayControls extends AbstractUiConfigurator {
             }
         }
         String battery = (t.flags & BlackboxFile.FLAG_BATTERY_VALID) != 0 ? String.format("%.2f V", t.batteryV) : "battery ?";
-        return String.format("%.2f / %.1f s%s | %s %s | h %.0f | %.0f mm/s (scale %.2f) | %s | tick %.1f ms | %s",
+        String governor = t.governor < 0.97f ? String.format(" governor %.0f%%", t.governor * 100) : "";
+        return String.format("%.2f / %.1f s%s | %s %s | h %.0f | %.0f mm/s%s | %s | tick %.1f ms | %s",
                 (now - file.getStartMs()) / 1000.0, (file.getEndMs() - file.getStartMs()) / 1000.0,
                 clock.isEmpty() ? "" : " " + clock, t.modeName(), t.mode == 2 || t.mode == 4 ? t.postureName() : "",
-                t.pose[2], replay.actualSpeed(), t.speedScale, battery, t.workUs / 1000.0,
+                t.pose[2], replay.actualSpeed(), governor, battery, t.workUs / 1000.0,
                 last.isEmpty() ? "-" : last);
     }
 }

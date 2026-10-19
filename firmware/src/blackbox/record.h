@@ -7,12 +7,13 @@
 
 /*
  * Black box file format (docs/firmware.md "Black box"; decoder: tools/blackbox.py). One file per boot,
- * /blackbox/NNNNN.hbb: a 512 B header, then fixed 80 B records, little endian, packed. Version 1.
+ * /blackbox/NNNNN.hbb: a 512 B header, then fixed 80 B records, little endian, packed. Version 2 (2026-10-19:
+ * the speed governor's share in the tick, dropped records 1 byte instead of 2; version 1 is still read).
  * No Arduino dependencies, unit tested on the host.
  */
 namespace Blackbox {
 
-    const uint16_t FORMAT_VERSION = 1;
+    const uint16_t FORMAT_VERSION = 2;
     const int HEADER_SIZE = 512;
     const int RECORD_SIZE = 80;
     const int LEGS = 6;
@@ -63,7 +64,8 @@ namespace Blackbox {
         uint16_t batteryMv = 0;
         uint16_t batteryMinMv = 0;  // lowest over the last second
         uint16_t workUs = 0;        // this tick's work so far (before the display), us, at most 65535
-        uint16_t dropped = 0;       // records lost since boot (the buffer was full), at most 65535
+        uint8_t dropped = 0;        // records lost since boot (the buffer was full), at most 255
+        uint8_t governor = 0;       // the speed governor's share of the command x 200 (200 = not limited)
     };
 
     struct __attribute__((packed)) Event{
@@ -109,6 +111,10 @@ namespace Blackbox {
 
     inline uint16_t saturate16(uint32_t value){
         return (uint16_t)(value > 65535 ? 65535 : value);
+    }
+
+    inline uint8_t saturate8(uint32_t value){
+        return (uint8_t)(value > 255 ? 255 : value);
     }
 
     inline Event event(EventCode code, uint32_t ms, int32_t a = 0, int32_t b = 0, const char* text = nullptr){

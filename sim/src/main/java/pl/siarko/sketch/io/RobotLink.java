@@ -333,6 +333,9 @@ public class RobotLink {
             sb.append(String.format(" %.2fV", s.getFloat("battery", 0)));
         }
         sb.append(String.format(" %.0fms", s.getFloat("loopMs", 0)));
+        if (s.hasKey("governor") && s.getFloat("governor", 1) < 0.97f) {
+            sb.append(String.format(" gov %.0f%%", s.getFloat("governor", 1) * 100));
+        }
         if (dropped > 0) {
             sb.append(" lost ").append(dropped);
         }

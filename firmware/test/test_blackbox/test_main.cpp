@@ -23,6 +23,7 @@ void test_record_layout_matches_the_decoder(void){
     TEST_ASSERT_EQUAL(36, offsetof(Tick, joints));
     TEST_ASSERT_EQUAL(72, offsetof(Tick, batteryMv));
     TEST_ASSERT_EQUAL(78, offsetof(Tick, dropped));
+    TEST_ASSERT_EQUAL(79, offsetof(Tick, governor));
     TEST_ASSERT_EQUAL(16, offsetof(Event, text));
     TEST_ASSERT_EQUAL(16, offsetof(Header, session));
     TEST_ASSERT_EQUAL(24, offsetof(Header, build));
@@ -151,6 +152,7 @@ void test_writes_a_sample_for_the_decoder(void){
         t.batteryMv = (uint16_t)(k == 120 ? 6900 : 7600);
         t.batteryMinMv = t.batteryMv;
         t.workUs = (uint16_t)(k == 50 ? 21000 : 9000);
+        t.governor = (uint8_t)(k >= 120 ? 120 : 200);   // the governor limits the last 0.6 s to 60 %
         fwrite(&t, sizeof(t), 1, f);
         if(k == 75){
             Event mark = event(EV_MARK, t.ms, 0, 0, "leg 3 looked weak");

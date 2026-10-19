@@ -31,6 +31,8 @@ namespace Control {
         float maxStepHeight = 0;
         /** 1 = walking at the commanded speed, 0 = blocked */
         float speedScale = 1;
+        /** The speed governor's share of the command: 1 = not limited, 0.6 = the legs keep up with 60 % */
+        float governorScale = 1;
         /** MANUAL: the legs are posed, the robot holds them and takes the remote's poses */
         bool manualHolding = false;
         /** A fresh command from a remote arrived (within Control::TIMEOUT_MS; in MANUAL: a fresh pose) */

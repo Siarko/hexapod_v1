@@ -70,7 +70,9 @@ because the new library has ambiguous overloads (still derived from the file ext
   `servoTest`; `accepts` = the remote's sticks and STAND UP / LIE DOWN do something (walk mode, gait
   started); posture: `resting` / `standingUp` / `standing` / `lyingDown` (walk mode only); `stepHeight` /
   `maxStepHeight`: foot lift now and the highest the servos allow at this body height (walk mode, updated
-  every 10 ticks while standing); battery `null`
+  every 10 ticks while standing); `governor` - the speed governor's share of the command (walk mode,
+  1 = not limited; the web app says "limited to ~N mm/s - the legs can't keep up" under the speed slider);
+  battery `null`
   if unknown. The control loop posts a plain struct every tick (1-slot queue, `control/mailbox.h`); the web
   task formats and sends it - no JSON or allocation in the control loop.
 - Web app: two joysticks, STAND UP / LIE DOWN (`active`), max speed slider 20..160 mm/s (default 80,
@@ -124,10 +126,12 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
 - **When**: one file per boot, `/blackbox/NNNNN.hbb`, created when walk or manual mode first begins (just
   powering on writes nothing). Then every control tick (50 Hz) in walk / manual, once a second in the other
   modes (the battery in the menu too).
-- **Format** (`record.h`, version 1): a 512 B header (build time, the calibration of every joint, leg map),
+- **Format** (`record.h`, version 2 - version 1 until the speed governor, 2026-10-19: dropped records 2 bytes,
+  no governor; the decoders read both): a 512 B header (build time, the calibration of every joint, leg map),
   then fixed 80 B records. Tick: time, mode, posture, the remote's command (sticks, speed, step height,
   up/down, fresh), body pose, speed scale, stability margin, legs in the air / driven, 18 joint angles
-  (0.1 deg, like the telemetry), battery now / minimum, the tick's work time, lost records. Event: code, two
+  (0.1 deg, like the telemetry), battery now / minimum, the tick's work time, lost records (at most 255),
+  the speed governor's share (x 200). Event: code, two
   numbers, 64 chars - session start (reset reason: BROWNOUT = the power dipped), mode requests, gait start,
   back from manual, legs the servos can't drive, the remote's clock (Unix time from `controlUpdate.time`,
   once - the decoder shows wall clock times), marks. ~4 KB/s, ~14 MB per hour of walking.

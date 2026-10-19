@@ -261,7 +261,9 @@ public class GaitControls extends AbstractUiConfigurator{
         IGait active = gaitController.getActiveGait();
         ServoMonitor servos = active instanceof RobotGait robot ? robot.getServos() : freeGait().getServos();
         String[] lines = servos.describe().split("\n");
-        servoLag.set(lines[0]);
+        // the planner's speed governor (local free gait; the robot's is in the status line)
+        float governor = active instanceof FreeGait free ? free.getPlanner().getGovernorScale() : 1;
+        servoLag.set(lines[0] + (governor < 0.97f ? String.format(" | gov %.0f%%", governor * 100) : ""));
         servoStep.set(lines[1]);
         servoLanding.set(lines[2]);
     }

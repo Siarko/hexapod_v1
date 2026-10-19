@@ -27,6 +27,8 @@ class BlackboxFileTest {
         assertEquals(80, first.pose[2], 1e-4);
         assertEquals(Math.PI / 4, first.joints[0], 1e-4);
         assertEquals(7.6f, first.batteryV, 1e-4);
+        assertEquals(1, first.governor, 1e-4);
+        assertEquals(0.6f, file.getTicks().get(149).governor, 1e-4);
         assertEquals(2, file.getEvents().size());
         BlackboxFile.Event mark = file.getEvents().get(1);
         assertEquals(BlackboxFile.EV_MARK, mark.code);
