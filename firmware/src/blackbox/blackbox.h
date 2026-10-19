@@ -1,0 +1,46 @@
+#ifndef BLACKBOX_H2S_H
+#define BLACKBOX_H2S_H
+
+#include <stdint.h>
+#include "record.h"
+
+/*
+ * Black box: a flight recorder of the walking sessions on the SD card (docs/firmware.md "Black box").
+ * log() copies a record into a queue and never waits - from any task (the control loop: ticks; the web
+ * task: marks, the remote's clock); a full queue drops the record and counts it. A low priority task on
+ * core 0 writes the queue to /blackbox/NNNNN.hbb in 4 KB blocks and flushes every second (a power loss
+ * costs at most that). One file per boot, created when start() is first called (walk / manual began).
+ * Without a card, or after a write error, everything is dropped quietly - the robot works as usual.
+ */
+namespace Blackbox {
+
+    enum State : uint8_t { NO_CARD, IDLE, RECORDING, FAILED };
+
+    struct Status{
+        State state = NO_CARD;
+        uint32_t session = 0;       // the file number
+        uint32_t bytes = 0;         // written to the file so far
+        uint32_t dropped = 0;       // records lost (the queue was full) since boot
+        uint32_t marks = 0;         // "Mark in log" received
+    };
+
+    /** After SD.begin() - nothing is recorded without a card */
+    void begin(bool card);
+    /**
+     * Walk / manual began: the writer opens the file (the first call only).
+     * @param header the calibration as it is now (session and start time are set here)
+     */
+    void start(const Header& header);
+    bool isStarted();
+    /** An 80 B record (Tick / Event) - any task, never blocks */
+    void log(const void* record);
+    void logEvent(EventCode code, uint32_t ms, int32_t a = 0, int32_t b = 0, const char* text = nullptr);
+    /** "Mark in log" from a remote */
+    void mark(uint32_t ms, const char* text);
+    /** The remote's Unix time in ms - logged once per file */
+    void clock(uint32_t ms, int64_t remoteMs);
+    Status status();
+    const char* stateName(State state);
+}
+
+#endif

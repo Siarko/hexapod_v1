@@ -4,6 +4,7 @@
 #include "../AbstractDataPacket.h"
 #include <stdio.h>
 #include "../../control/robotState.h"
+#include "../../blackbox/blackbox.h"
 
 /**
  * Robot -> remotes, every Control::STATE_PERIOD_MS:
@@ -12,7 +13,8 @@
  * work (walk mode, gait started); posture: resting / standingUp / standing / lyingDown (walk mode only);
  * stepHeight / maxStepHeight: foot lift now and the highest possible at this height (walk mode);
  * battery: volts or null if unknown; partsUs: longest battery read, board UI, gait planner, servo writes,
- * display drawing, display send (I2C) over the last display frame (17 ticks), microseconds.
+ * display drawing, display send (I2C) over the last display frame (17 ticks), microseconds;
+ * blackbox: {state: noCard / idle / recording / failed, file, kb, dropped, marks}; heapKb: free heap.
  * Include in one translation unit only (Hexapod.ino) - it defines ID.
  */
 class RobotStatePacket : public AbstractDataPacket{
@@ -71,6 +73,13 @@ class RobotStatePacket : public AbstractDataPacket{
         for(int i = 0; i < Control::PART_COUNT; i++){
             parts.add(state.partsUs[i]);
         }
+        JsonObject blackbox = object.createNestedObject("blackbox");
+        blackbox["state"] = Blackbox::stateName((Blackbox::State)state.blackboxState);
+        blackbox["file"] = state.blackboxSession;
+        blackbox["kb"] = state.blackboxBytes / 1024;
+        blackbox["dropped"] = state.blackboxDropped;
+        blackbox["marks"] = state.blackboxMarks;
+        object["heapKb"] = state.freeHeap / 1024;
     }
 
     virtual String getID(){

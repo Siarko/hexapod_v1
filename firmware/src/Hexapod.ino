@@ -34,6 +34,7 @@
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
 #include "control/manualDriver.h"
+#include "blackbox/blackbox.h"
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
 
@@ -127,7 +128,10 @@ void startGait(){
     Serial.println("GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven");
     return;
   }
-  Serial.println(gaitDriver.begin(millis()) ? "GAIT -> rest pose (remote ON stands up)" : "GAIT -> rest pose not reachable - legs are not driven");
+  startBlackbox();   // before its first event
+  bool started = gaitDriver.begin(millis());
+  Serial.println(started ? "GAIT -> rest pose (remote ON stands up)" : "GAIT -> rest pose not reachable - legs are not driven");
+  Blackbox::logEvent(Blackbox::EV_GAIT_START, millis(), started);
 }
 
 // the setup function runs once when you press reset or power the board
@@ -176,6 +180,7 @@ void setup() {
   manualPoseMailbox.begin();
   modeMailbox.begin();
   telemetryFifo.begin(Control::TELEMETRY_QUEUE);
+  Blackbox::begin(configManager.isStorageAvailable());
   xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, &WebTask, 0);
   digitalWrite(LED_GREEN_2, HIGH);
 
@@ -224,6 +229,7 @@ void lap(Control::LoopPart part, uint32_t& since){
 /** WebSocket (AsyncTCP task) -> control loop */
 void updateControls(AbstractDataPacket* p){
     ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
+    Blackbox::clock(millis(), packet->timestamp);   // the remote's Unix time, once per file
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
                                             packet->getRightX(), packet->getRightY(), millis(),
                                             packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight()));
@@ -267,7 +273,7 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   char line[32];
   display.clearBuffer();
   display.setFont(u8g2_font_6x10_tf);
-  display.drawStr(0, 9, "WALK");
+  display.drawStr(0, 9, Blackbox::status().state == Blackbox::RECORDING ? "WALK REC" : "WALK");
   // battery now and its lowest value in the last second - sags under load show there
   BatterySense::describe(line, sizeof(line));
   int n = strlen(line);
@@ -315,6 +321,93 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
 }
 
 bool walking = false;
+
+/** The black box starts recording (its file is created) with the calibration as it is now */
+void startBlackbox(){
+  if(Blackbox::isStarted()){
+    return;
+  }
+  Blackbox::Header header;
+  strncpy(header.build, __DATE__ " " __TIME__, sizeof(header.build) - 1);
+  for(int i = 0; i < GaitDriver::LEG_COUNT; i++){
+    int leg = LegConfig::PLANNER_TO_FIRMWARE_LEG[i];
+    const LegMath::Calibration& c = LegConfig::calibration[leg];
+    header.offsetDeg[i * 3] = c.coxaOffset * RAD_TO_DEG;
+    header.offsetDeg[i * 3 + 1] = c.femurOffset * RAD_TO_DEG;
+    header.offsetDeg[i * 3 + 2] = c.tibiaOffset * RAD_TO_DEG;
+    header.inverted[i * 3] = c.coxaInverted;
+    header.inverted[i * 3 + 1] = c.femurInverted;
+    header.inverted[i * 3 + 2] = c.tibiaInverted;
+    header.firmwareLeg[i] = leg;
+  }
+  Blackbox::start(header);
+}
+
+/**
+ * One black box tick: every control tick while the servos are driven (walk / manual), once a second
+ * otherwise (the battery in the menu too). A copy into a queue, never waits.
+ */
+void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fresh, uint32_t now){
+  bool driving = mode == BoardMode::WALK || mode == BoardMode::MANUAL
+      || mode == BoardMode::WALK_STARTING || mode == BoardMode::MANUAL_STARTING;
+  if(driving){
+    startBlackbox();
+  }
+  if(!Blackbox::isStarted() || (!driving && controlLoop.getTicks() % 50 != 0)){
+    return;
+  }
+  Blackbox::Tick t;
+  t.mode = mode;
+  t.ms = now;
+  const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
+  t.posture = planner.getPosture();
+  if(gaitDriver.isStarted()){
+    Control::TelemetrySample sample;
+    if(manualDriver.isActive()){
+      manualDriver.fillTelemetry(sample, now, planner.getPose());
+    }else{
+      gaitDriver.fillTelemetry(sample, now);
+    }
+    t.swinging = sample.swinging;
+    t.driven = sample.driven;
+    for(int j = 0; j < Control::TELEMETRY_LEGS * 3; j++){
+      t.joints[j] = Blackbox::tenthsOfDegree(sample.joints[j]);
+    }
+  }
+  const Battery::Monitor& battery = BatterySense::monitor();
+  bool batteryValid = battery.hasReading() && !battery.isBelowRange();
+  t.flags = (fresh ? Blackbox::FLAG_COMMAND_FRESH : 0) | (command.active ? Blackbox::FLAG_ACTIVE : 0)
+      | (manualDriver.isActive() ? Blackbox::FLAG_MANUAL_DRIVER : 0)
+      | (batteryValid ? Blackbox::FLAG_BATTERY_VALID : 0) | (battery.isLow() ? Blackbox::FLAG_BATTERY_LOW : 0)
+      | (gaitDriver.isStarted() ? Blackbox::FLAG_GAIT_STARTED : 0);
+  t.sticks[0] = Blackbox::stick(command.leftX);
+  t.sticks[1] = Blackbox::stick(command.leftY);
+  t.sticks[2] = Blackbox::stick(command.rightX);
+  t.sticks[3] = Blackbox::stick(command.rightY);
+  t.maxSpeed = command.maxSpeed > 255 ? 255 : command.maxSpeed;
+  t.stepHeight = command.stepHeight > 255 ? 255 : command.stepHeight;
+  t.speedScale = (uint16_t)lroundf(planner.getSpeedScale() * 1000);
+  t.stabilityMargin = (int16_t)lroundf(constrain(planner.getStabilityMargin() * 10, -32767, 32767));
+  t.pose[0] = planner.getPose().x;
+  t.pose[1] = planner.getPose().y;
+  t.pose[2] = planner.getPose().z;
+  t.pose[3] = planner.getPose().yaw;
+  if(batteryValid){
+    t.batteryMv = Blackbox::saturate16(lroundf(battery.getVolts() * 1000));
+    t.batteryMinMv = Blackbox::saturate16(lroundf(battery.getMinVolts() * 1000));
+  }
+  t.workUs = Blackbox::saturate16(controlLoop.getElapsedUs());
+  t.dropped = Blackbox::saturate16(Blackbox::status().dropped);
+  Blackbox::log(&t);
+
+  // legs the servos can't drive: when that changes
+  static int lastInvalid = 0;
+  int invalid = manualDriver.isActive() ? manualDriver.getInvalidLegs() : gaitDriver.getInvalidLegs();
+  if(invalid != lastInvalid){
+    lastInvalid = invalid;
+    Blackbox::logEvent(Blackbox::EV_INVALID_LEGS, now, invalid);
+  }
+}
 
 /** Servo commands of the manual driver (the simulator's pose, or the steps back to the gait) */
 void manualDriverTick(const Manual::Pose* pose, bool fresh){
@@ -371,6 +464,7 @@ void returnFromManualTick(const Control::Command& command, bool fresh, uint32_t 
     gaitJoints(to);
     manualDriver.startReturn(to);
     Serial.println("WALK -> legs step back to the gait's pose");
+    Blackbox::logEvent(Blackbox::EV_MANUAL_RETURN, now);
   }
   if(manualDriver.isReturned()){
     manualDriver.stop();
@@ -385,7 +479,8 @@ void drawManual(U8G2& display, bool fresh){
   char line[32];
   display.clearBuffer();
   display.setFont(u8g2_font_6x10_tf);
-  display.drawStr(0, 9, manualDriver.isReturning() ? "WALK (stepping back)" : "MANUAL");
+  bool rec = Blackbox::status().state == Blackbox::RECORDING;
+  display.drawStr(0, 9, manualDriver.isReturning() ? (rec ? "WALK<- REC" : "WALK<-") : (rec ? "MANUAL REC" : "MANUAL"));
   BatterySense::describe(line, sizeof(line));
   display.drawStr(display.getDisplayWidth() - display.getStrWidth(line), 9, line);
   display.drawStr(0, 20, !manualDriver.isActive() ? "posing the legs..." : fresh ? "pose from the simulator" : "holding (no simulator)");
@@ -417,6 +512,13 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.loopMaxMs = controlLoop.getMaxWorkUs() / 1000.0f;
   state.overruns = controlLoop.getOverruns();
   memcpy(state.partsUs, lastFramePartUs, sizeof(state.partsUs));
+  Blackbox::Status blackbox = Blackbox::status();
+  state.blackboxState = blackbox.state;
+  state.blackboxSession = blackbox.session;
+  state.blackboxBytes = blackbox.bytes;
+  state.blackboxDropped = blackbox.dropped;
+  state.blackboxMarks = blackbox.marks;
+  state.freeHeap = ESP.getFreeHeap();
   stateMailbox.post(state);
 }
 
@@ -444,9 +546,14 @@ void loop() {
   ModeRequest request;
   if(modeMailbox.read(request) && request.seq != lastModeSeq){
     lastModeSeq = request.seq;
-    if(!boardUi.requestMode(request.manual ? BoardMode::MANUAL : BoardMode::WALK, now)){
+    BoardMode::Mode wanted = request.manual ? BoardMode::MANUAL : BoardMode::WALK;
+    bool accepted = boardUi.requestMode(wanted, now);
+    if(!accepted){
       Serial.println("REMOTE -> mode change refused (calibration or servo test running)");
+    }else{
+      startBlackbox();
     }
+    Blackbox::logEvent(Blackbox::EV_MODE_REQUEST, now, wanted, accepted);
   }
   BoardMode::Mode mode = boardUi.update(now);
   lap(Control::PART_UI, since);
@@ -482,6 +589,7 @@ void loop() {
   }
 
   postState(mode, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
+  logBlackbox(mode, command, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
 
   if(displayPager.startsFrame()){
     memcpy(lastFramePartUs, partUs, sizeof(partUs));

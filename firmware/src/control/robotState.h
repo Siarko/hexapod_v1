@@ -45,6 +45,14 @@ namespace Control {
         uint32_t overruns = 0;
         /** Longest time of each LoopPart over the last display frame (17 ticks), us */
         uint32_t partsUs[PART_COUNT] = {};
+        /** Black box (blackbox/blackbox.h): Blackbox::State, file number, bytes written, records lost, marks */
+        uint8_t blackboxState = 0;
+        uint32_t blackboxSession = 0;
+        uint32_t blackboxBytes = 0;
+        uint32_t blackboxDropped = 0;
+        uint32_t blackboxMarks = 0;
+        /** ESP.getFreeHeap(), bytes */
+        uint32_t freeHeap = 0;
     };
 
     /** Short names for the JSON protocol */

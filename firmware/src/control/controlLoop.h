@@ -32,6 +32,8 @@ public:
     }
 
     uint32_t getTicks() const { return ticks; }
+    /** Work done in this tick so far, microseconds */
+    uint32_t getElapsedUs() const { return micros() - tickStartUs; }
     /** Ticks whose work took longer than PERIOD_MS */
     uint32_t getOverruns() const { return overruns; }
     /** Longest work between two ticks since the last resetMaxWork(), microseconds */

@@ -21,7 +21,8 @@ public:
 
     String createJson(){
         String jsonString;
-        StaticJsonDocument<JSON_OBJECT_SIZE(32)> jsonDocument;
+        // robotState: ~30 slots in walk mode (fields, partsUs, blackbox)
+        StaticJsonDocument<JSON_OBJECT_SIZE(48)> jsonDocument;
         jsonDocument["type"] = this->getID();
         JsonObject dataObject = jsonDocument.createNestedObject("data");
         this->serialize(dataObject);

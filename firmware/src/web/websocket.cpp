@@ -8,6 +8,7 @@
 #include "dataPacketTypes/TokenInfoPacket.h"
 #include "dataPacketTypes/ControllUpdatePacket.h"
 #include "dataPacketTypes/AdminRetransmissionPacket.h"
+#include "../blackbox/blackbox.h"
 
 /** Received packets echoed to the serial port (JSON:...) at most this often, ms */
 static const uint32_t SERIAL_LOG_INTERVAL_MS = 500;
@@ -193,6 +194,11 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
     // read-only, anyone may watch (the simulator as an observer) - before the token is granted
     if(doc["type"] == "telemetry"){
         Websocket::setTelemetry(client->id(), doc["data"]["on"] | false);
+        return;
+    }
+    // "Mark in log": anyone may - it only writes into the black box
+    if(doc["type"] == "mark"){
+        Blackbox::mark(millis(), doc["data"]["text"] | "");
         return;
     }
     TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
