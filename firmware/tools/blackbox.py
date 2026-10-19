@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Black box files of the robot (firmware/src/blackbox/record.h, docs/firmware.md "Black box").
+
+  tools/blackbox.py list                      the recordings on the robot's SD card (over Wi-Fi, tools/sd.py)
+  tools/blackbox.py pull [local_dir]          download them (default ./blackbox)
+  tools/blackbox.py summary <file.hbb>        what happened: modes, postures, stalls, slow ticks, battery, marks
+  tools/blackbox.py csv <file.hbb> [out]      every tick as CSV (default <file>.csv), events as <out>-events.csv
+
+Python standard library only.
+"""
+import csv
+import datetime
+import math
+import os
+import struct
+import subprocess
+import sys
+
+HEADER_SIZE = 512
+RECORD_SIZE = 80
+LEGS = 6
+TICK, EVENT = 1, 2
+MAGIC = b"HEXBB\0\0\0"
+
+# record.h - change both together (test_blackbox checks the offsets)
+HEADER = struct.Struct("<8sHHHHII32s18f18B6B")
+TICK_RECORD = struct.Struct("<BBBBIBB4bBBHh4f18hHHHH")
+EVENT_RECORD = struct.Struct("<BBHIii64s")
+
+MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"]
+POSTURES = ["resting", "standingUp", "standing", "lyingDown"]
+FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted"}
+EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
+          7: "invalidLegs", 8: "text"}
+RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
+                 "other watchdog", "deep sleep", "BROWNOUT", "SDIO"]
+LEG_NAMES = ["LF", "LM", "LB", "RB", "RM", "RF"]
+JOINT_NAMES = ["coxa", "femur", "tibia"]
+
+# firmware GaitDriver: the remote's sticks -> body speed
+MAX_SPEED, MIN_SPEED_LIMIT, DEADZONE = 160, 20, 5
+PERIOD_US = 20000
+
+
+def name(table, value):
+    if isinstance(table, dict):
+        return table.get(value, str(value))
+    return table[value] if 0 <= value < len(table) else str(value)
+
+
+def read(path):
+    """-> (header dict, ticks [dict], events [dict])"""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < HEADER_SIZE or data[:8] != MAGIC:
+        sys.exit(f"{path}: not a black box file")
+    h = HEADER.unpack_from(data, 0)
+    header = {"version": h[1], "session": h[5], "startMs": h[6],
+              "build": h[7].split(b"\0")[0].decode(errors="replace"),
+              "offsetDeg": h[8:26], "inverted": h[26:44], "firmwareLeg": h[44:50]}
+    if header["version"] != 1 or h[3] != RECORD_SIZE:
+        sys.exit(f"{path}: format version {header['version']}, record {h[3]} B - this decoder reads version 1")
+    ticks, events = [], []
+    end = len(data) - (len(data) - HEADER_SIZE) % RECORD_SIZE   # a power loss can cut the last record
+    for offset in range(HEADER_SIZE, end, RECORD_SIZE):
+        kind = data[offset]
+        if kind == TICK:
+            v = TICK_RECORD.unpack_from(data, offset)
+            ticks.append({"mode": v[1], "posture": v[2], "swinging": v[3], "ms": v[4], "driven": v[5],
+                          "flags": v[6], "sticks": v[7:11], "maxSpeed": v[11], "stepHeight": v[12],
+                          "speedScale": v[13] / 1000, "margin": v[14] / 10, "pose": v[15:19],
+                          "joints": [j / 10 for j in v[19:37]], "batteryV": v[37] / 1000,
+                          "batteryMinV": v[38] / 1000, "workUs": v[39], "dropped": v[40]})
+        elif kind == EVENT:
+            v = EVENT_RECORD.unpack_from(data, offset)
+            events.append({"code": v[1], "ms": v[3], "a": v[4], "b": v[5],
+                           "text": v[6].split(b"\0")[0].decode(errors="replace")})
+        else:
+            print(f"warning: unknown record type {kind} at byte {offset}", file=sys.stderr)
+    return header, ticks, events
+
+
+def commanded_speed(t):
+    """Body speed the remote asked for, mm/s (firmware GaitDriver::fromCommand) - 0 when not fresh"""
+    if not t["flags"] & 1 or t["mode"] != 2:
+        return 0.0
+    limit = MAX_SPEED if t["maxSpeed"] == 0 else min(MAX_SPEED, max(MIN_SPEED_LIMIT, t["maxSpeed"]))
+    axis = [0 if abs(s) < DEADZONE else s / 100 for s in t["sticks"]]
+    vx, vy = axis[2] * limit, axis[1] * limit
+    return min(limit, math.hypot(vx, vy))
+
+
+def wall_clock(events):
+    """-> function robot ms -> local date and time string, or None without the remote's clock"""
+    for e in events:
+        if e["code"] == 5:
+            remote = (e["a"] << 32) | (e["b"] & 0xFFFFFFFF)
+            offset = remote - e["ms"]
+            return lambda ms: datetime.datetime.fromtimestamp((ms + offset) / 1000).strftime("%Y-%m-%d %H:%M:%S")
+    return None
+
+
+def at(ms, start, clock):
+    text = f"{(ms - start) / 1000:8.2f} s"
+    return f"{text} ({clock(ms)})" if clock else text
+
+
+def stalls(ticks):
+    """Stretches of >= 1 s where the body got < 10 % of the commanded distance (the sweep's metric)"""
+    found, begin = [], None
+    window = 50
+    for k in range(window, len(ticks)):
+        a, b = ticks[k - window], ticks[k]
+        if b["ms"] - a["ms"] > 1500:      # a gap (the menu at 1 Hz): not continuous
+            stuck = False
+        else:
+            wanted = sum(commanded_speed(t) for t in ticks[k - window:k]) * 0.02
+            moved = math.hypot(b["pose"][0] - a["pose"][0], b["pose"][1] - a["pose"][1])
+            stuck = wanted > 20 and moved < 0.1 * wanted
+        if stuck and begin is None:
+            begin = a["ms"]
+        if not stuck and begin is not None:
+            found.append((begin, a["ms"]))
+            begin = None
+    if begin is not None:
+        found.append((begin, ticks[-1]["ms"]))
+    return found
+
+
+def summary(path):
+    header, ticks, events = read(path)
+    clock = wall_clock(events)
+    start = ticks[0]["ms"] if ticks else header["startMs"]
+    print(f"{os.path.basename(path)}: session {header['session']}, firmware built {header['build']}")
+    if ticks:
+        print(f"{len(ticks)} ticks, {len(events)} events, {(ticks[-1]['ms'] - start) / 1000:.1f} s"
+              + (f", from {clock(start)}" if clock else " (no remote clock - times from the start)"))
+    for e in events:
+        if e["code"] == 1:
+            print(f"boot: reset reason {name(RESET_REASONS, e['a'])}" + (" <- the power dipped" if e["a"] == 9 else ""))
+
+    print("\ntimeline:")
+    last = None
+    for t in ticks:
+        state = (name(MODES, t["mode"]), name(POSTURES, t["posture"]) if t["mode"] in (2, 4) else "")
+        if state != last:
+            print(f"  {at(t['ms'], start, clock)}  {state[0]} {state[1]}")
+            last = state
+    for e in events:
+        if e["code"] in (1, 5):
+            continue
+        detail = {2: lambda: f"{name(MODES, e['a'])} {'accepted' if e['b'] else 'REFUSED'}",
+                  3: lambda: "started" if e["a"] else "NO START POSE",
+                  6: lambda: f"#{e['a']} {e['text']}",
+                  7: lambda: "legs " + (",".join(LEG_NAMES[i] for i in range(LEGS) if e["a"] >> i & 1) or "all driven again")
+                  }.get(e["code"], lambda: e["text"])()
+        print(f"  {at(e['ms'], start, clock)}  * {name(EVENTS, e['code'])}: {detail}")
+
+    print("\nproblems:")
+    problems = 0
+    for begin, end in stalls(ticks):
+        print(f"  stall {at(begin, start, clock)} for {(end - begin) / 1000:.1f} s")
+        problems += 1
+    slow = [t for t in ticks if t["workUs"] > PERIOD_US]
+    if slow:
+        worst = max(slow, key=lambda t: t["workUs"])
+        print(f"  {len(slow)} ticks over 20 ms, worst {worst['workUs'] / 1000:.1f} ms at {at(worst['ms'], start, clock)}")
+        problems += 1
+    driving = [t for t in ticks if t["mode"] in (2, 4)]
+    gaps = 0
+    for a, b in zip(driving, driving[1:]):
+        if a["flags"] & 1 and not b["flags"] & 1:
+            gaps += 1
+    if gaps:
+        print(f"  remote went quiet {gaps}x (commands older than 500 ms - the robot stops)")
+        problems += 1
+    if ticks and ticks[-1]["dropped"]:
+        print(f"  {ticks[-1]['dropped']} records lost (the SD card was too slow)")
+        problems += 1
+    battery = [t for t in ticks if t["flags"] & 8]
+    if battery:
+        low = min(battery, key=lambda t: t["batteryMinV"])
+        print(f"  battery: lowest {low['batteryMinV']:.2f} V at {at(low['ms'], start, clock)}"
+              f" ({name(MODES, low['mode'])} {name(POSTURES, low['posture'])}), first {battery[0]['batteryV']:.2f} V,"
+              f" last {battery[-1]['batteryV']:.2f} V")
+    if not problems:
+        print("  none")
+
+
+def to_csv(path, out=None):
+    header, ticks, events = read(path)
+    out = out or os.path.splitext(path)[0] + ".csv"
+    with open(out, "w", newline="") as f:
+        w = csv.writer(f)
+        joints = [f"{LEG_NAMES[i // 3]}_{JOINT_NAMES[i % 3]}" for i in range(LEGS * 3)]
+        w.writerow(["ms", "mode", "posture", "flags", "leftX", "leftY", "rightX", "rightY", "maxSpeed", "stepHeight",
+                    "commandedSpeed", "speedScale", "stabilityMargin", "x", "y", "z", "yaw", "swinging", "driven"]
+                   + joints + ["batteryV", "batteryMinV", "workUs", "dropped"])
+        for t in ticks:
+            w.writerow([t["ms"], name(MODES, t["mode"]), name(POSTURES, t["posture"]),
+                        "|".join(n for bit, n in FLAGS.items() if t["flags"] & bit), *t["sticks"], t["maxSpeed"],
+                        t["stepHeight"], f"{commanded_speed(t):.1f}", t["speedScale"], t["margin"],
+                        *(f"{p:.2f}" for p in t["pose"]), f"{t['swinging']:06b}", f"{t['driven']:06b}", *t["joints"],
+                        t["batteryV"], t["batteryMinV"], t["workUs"], t["dropped"]])
+    events_out = os.path.splitext(out)[0] + "-events.csv"
+    with open(events_out, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["ms", "event", "a", "b", "text"])
+        for e in events:
+            w.writerow([e["ms"], name(EVENTS, e["code"]), e["a"], e["b"], e["text"]])
+    print(f"{out}: {len(ticks)} ticks; {events_out}: {len(events)} events")
+
+
+def sd(*args):
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sd.py")
+    return subprocess.call([sys.executable, "-I", tool, *args])
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    command, args = argv[1], argv[2:]
+    if command == "list":
+        return sd("ls", "/blackbox")
+    if command == "pull":
+        return sd("pull", "/blackbox", args[0] if args else "blackbox")
+    if command == "summary" and args:
+        summary(args[0])
+        return 0
+    if command == "csv" and args:
+        to_csv(args[0], args[1] if len(args) > 1 else None)
+        return 0
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
