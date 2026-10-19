@@ -1,6 +1,13 @@
 package pl.siarko.sketch.ui;
 
 import pl.siarko.di.AutoDependency;
+import pl.siarko.robot.BodyPose;
+import pl.siarko.robot.Frames;
+import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.LegKinematics;
+import pl.siarko.robot.LegMount;
+import pl.siarko.robot.RobotGeometry;
+import pl.siarko.sketch.ui.configurators.GaitControls;
 import pl.siarko.sketch.io.KeyEventManager;
 import pl.siarko.sketch.io.MouseEventManager;
 import pl.siarko.sketch.io.handlers.IKeyEventHandler;
@@ -29,11 +36,15 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
     private GaitController gaitController;
     @AutoDependency
     private ManualControlGait manualControlGait;
+    @AutoDependency
+    private GaitControls gaitControls;
 
     /**
      * Position of horizontalPlane
      */
-    private PVector floorPosition = new PVector();
+    private static final BodyPose ORIGIN = new BodyPose();
+    private final JointAngles angles = new JointAngles();
+    private final float[] point = new float[3];
     /**
      * Normal vector of horizontalPlane - pointing up
      */
@@ -51,39 +62,67 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
     }
 
     /**
-     * Update leg target position after selection on vertical plane
+     * The body as drawn now: the manual gait's pose offline, the robot's (telemetry) when connected. Clicks
+     * are found in the world, then go through it to the leg frame - until 2026-10-19 the body was assumed at
+     * the world origin without rotation (the old manual gait drew it there).
      */
+    private BodyPose shownPose() {
+        BodyPose pose = gaitController.getActiveGait().getBodyPose();
+        return pose != null ? pose : ORIGIN;
+    }
+
+    /** Manual control is picked (also connected - then the clicks move the robot's legs) */
+    private boolean isManual() {
+        return gaitControls.getSelectedGait() == GaitController.GAIT_ID.MANUAL;
+    }
+
+    /** Foot of the selected leg in its leg frame, from the manual angles */
+    private PVector currentTarget() {
+        manualControlGait.getLeg(manualControlGait.getActiveLegId(), angles);
+        LegKinematics.DEFAULT.forward(angles, point);
+        return new PVector(point[0], point[1], point[2]);
+    }
+
+    /** World point -> the selected leg's frame */
+    private PVector toLeg(PVector world) {
+        Frames.worldToLeg(shownPose(), legMount(), world.x, world.y, world.z, point);
+        return new PVector(point[0], point[1], point[2]);
+    }
+
+    private LegMount legMount() {
+        return RobotGeometry.LEGS[manualControlGait.getActiveLegId()];
+    }
+
+    /** ALT + drag: on the vertical plane along the leg (through the coxa axis, turned like the leg) */
     private void verticalPlaneSelect() {
-        HexLeg activeLeg = manualControlGait.getActiveLeg();
-        PVector verticalClick = this.getPositionOnVerticalPlane();
-        PVector relativeVerticalClick = activeLeg.getRelativePosition(verticalClick);
-        PVector newFloorTarget = new PVector(
-                relativeVerticalClick.x,
-                relativeVerticalClick.y,
-                relativeVerticalClick.z + activeLeg.getMountPosition().z
-        );
-        if(floorTarget == null){
-            floorTarget = new PVector().set(activeLeg.getTarget());
-        }
-        if (activeLeg.isInRangeOfMotion(newFloorTarget)) {
-            floorPosition.z = verticalClick.z;
-            floorTarget.set(newFloorTarget);
+        BodyPose pose = shownPose();
+        Frames.legToWorld(pose, legMount(), 0, 0, 0, point);
+        PVector coxaAxis = new PVector(point[0], point[1], point[2]);
+        manualControlGait.getLeg(manualControlGait.getActiveLegId(), angles);
+        float heading = pose.yaw + legMount().frameAngle + angles.coxa;
+        PVector normal = new PVector(-(float) Math.sin(heading), (float) Math.cos(heading), 0);
+        PVector click = Camera.getUnProjectedPointOnPlane(sketch.mouseX, sketch.mouseY, coxaAxis, normal);
+        PVector target = toLeg(click);
+        if (manualControlGait.getActiveLeg().isInRangeOfMotion(target)) {
+            floorTarget = target;
             this.updateGaitTarget();
         }
     }
 
-    /**
-     * On CTRL + mouse drag - update position after click on horizontal plane
-     */
+    /** CTRL + drag: on the horizontal plane at the foot's height - the foot keeps its height */
     private void horizontalPlaneSelect() {
-        HexLeg activeLeg = manualControlGait.getActiveLeg();
-        PVector floorClick = Camera.getUnProjectedPointOnPlane(sketch.mouseX, sketch.mouseY, floorPosition, floorNormal);
-        PVector relativeFloorClick = activeLeg.getRelativePosition(floorClick);
-        if (floorTarget != null) {
-            relativeFloorClick.z = floorTarget.z;
+        if (floorTarget == null) {
+            floorTarget = currentTarget();
         }
-        if (activeLeg.isInRangeOfMotion(relativeFloorClick)) {
-            floorTarget = relativeFloorClick;
+        BodyPose pose = shownPose();
+        // the foot's height in the world (only the height matters for a horizontal plane)
+        Frames.legToWorld(pose, legMount(), floorTarget.x, floorTarget.y, floorTarget.z, point);
+        PVector plane = new PVector(0, 0, point[2]);
+        PVector click = Camera.getUnProjectedPointOnPlane(sketch.mouseX, sketch.mouseY, plane, floorNormal);
+        PVector target = toLeg(click);
+        target.z = floorTarget.z;
+        if (manualControlGait.getActiveLeg().isInRangeOfMotion(target)) {
+            floorTarget = target;
             this.updateGaitTarget();
         }
     }
@@ -94,33 +133,20 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
 
     @Override
     public void render(PApplet sketch) {
-        //other Gait selected than manual
-        if (!gaitController.getActiveGait().getId().equals(GaitController.GAIT_ID.MANUAL)) {
+        if (!isManual() || this.floorTarget == null) {
             return;
         }
-        if (this.floorTarget != null) {
-            PVector t = manualControlGait.getActiveLeg().getAbsolutePosition(floorTarget);
-            sketch.push();
-            sketch.translate(t.x, t.y, t.z);
-            sketch.strokeWeight(3);
-            sketch.stroke(255, 0, 0);
-            sketch.line(-markerLength, 0, 0, markerLength, 0, 0);
-            sketch.stroke(0, 255, 0);
-            sketch.line(0, -markerLength, 0, 0, markerLength, 0);
-            sketch.stroke(0, 0, 255);
-            sketch.line(0, 0, -markerLength, 0, 0, markerLength);
-            sketch.pop();
-        }
-    }
-
-    /**
-     * @return
-     */
-    private PVector getPositionOnVerticalPlane() {
-        PVector pos = manualControlGait.getActiveLeg().getMountPosition();
-        PVector norm = new PVector(0, 1, 0);
-        norm.rotate(manualControlGait.getActiveLeg().getJointRotation(HexLeg.Joint.COXA));
-        return Camera.getUnProjectedPointOnPlane(sketch.mouseX, sketch.mouseY, pos, norm);
+        Frames.legToWorld(shownPose(), legMount(), floorTarget.x, floorTarget.y, floorTarget.z, point);
+        sketch.push();
+        sketch.translate(point[0], point[1], point[2]);
+        sketch.strokeWeight(3);
+        sketch.stroke(255, 0, 0);
+        sketch.line(-markerLength, 0, 0, markerLength, 0, 0);
+        sketch.stroke(0, 255, 0);
+        sketch.line(0, -markerLength, 0, 0, markerLength, 0);
+        sketch.stroke(0, 0, 255);
+        sketch.line(0, 0, -markerLength, 0, 0, markerLength);
+        sketch.pop();
     }
 
     @Override
@@ -128,9 +154,9 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
         return new Class[]{HexModel.class};
     }
 
+    /** The selected leg changed: its foot as the start of the selection */
     public void setTarget(PVector target) {
-        this.floorTarget = new PVector().set(target);
-        this.floorPosition.z = this.floorTarget.z;
+        this.floorTarget = target == null ? null : new PVector().set(target);
     }
 
     @Override
@@ -160,9 +186,11 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
      * @param event
      */
     public boolean mouseEvent(MouseEvent event) {
-        //Manual gait not selected
-        if (!gaitController.getActiveGait().getId().equals(GaitController.GAIT_ID.MANUAL)) {
+        if (!isManual()) {
             return false;
+        }
+        if (MouseEventManager.ACTION.DOWN.equals(event.getAction())) {
+            floorTarget = currentTarget();   // the foot may have moved since (sliders, sticks)
         }
         if (
                 MouseEventManager.ACTION.DOWN.equals(event.getAction()) ||

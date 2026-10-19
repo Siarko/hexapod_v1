@@ -66,7 +66,10 @@ Gait **Manual**: every leg set by hand, no gait - the robot's manual mode is the
 (Leg 1-6 = planner legs LF, LM, LB, RB, RM, RF), then the **sliders** (coxa from the leg's mount direction,
 femur from level, tibia bend; degrees) or the **sticks**: left = the foot in the body's horizontal plane
 (forward / sideways), right Y = up / down, 50 mm/s at full stick. Starts from the legs as they are. The old
-mouse plane selection (CTRL / ALT + drag) still sets the foot. Not connected: the simulator only.
+mouse plane selection (CTRL + drag: on the horizontal plane at the foot's height, ALT + drag: on the
+vertical plane along the leg) sets the foot - through the drawn body pose (until 2026-10-19 evening it
+assumed the body at the world origin, wrong after walking); connected it moves the robot's leg. Not connected:
+the simulator only.
 
 Connected and controlling, the gait list switches the robot: **Free = walk, Manual = manual** (`setMode`,
 also from the robot's menu - an explicit choice; ticking Control robot switches it only when the robot is
