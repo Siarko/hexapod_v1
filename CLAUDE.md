@@ -116,6 +116,11 @@ Open (2026-10-19, in the proposed order):
    latency) -> command vs estimated angle in robotState / the black box. Later: real feedback (contact
    detection, stall / overheat protection, automatic limit calibration by gently finding the end stops).
    The model exists in Java (`ServoModel`, simulator) - port to C++ with the telemetry.
+14. Body roll / pitch (user, 2026-10-19): BodyPose gets roll + pitch, Frames become full 3D; the planner assumes
+   the floor at z = -height in the body frame (neutral points, footholds, swing paths, reach) - all to review,
+   Java + C++ + traces; stability: the centre of mass projection moves by height x sin(tilt). Control: a
+   modifier (held button) turns the right stick into roll / pitch (web app + simulator). Base for the IMU
+   levelling (8). Proposed after the black box, before the IMU; a standing-only version first is simpler.
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
 in `Hexapod.ino`); the client mode config on the SD card (`GALAKTYKA_KURVIX`) is ignored. Client mode, if
