@@ -38,6 +38,19 @@ Left stick: body velocity. Right stick X: yaw rate. Right stick Y: body height. 
 without a gamepad. Gamepad needs the `input` group (`/dev/input/event*`). Free gait panel: servo model on/off,
 speed at full stick (20..160 mm/s, like the web app), step height (10..40 mm). R: lie down / stand up.
 
+## The robot over Wi-Fi (2026-10-19)
+The PC joins the robot's hotspot `H2S_HEX` (internet by cable); WiFi + `192.168.4.1/ws` (defaults) ->
+Connect. `RobotLink` (`sketch.io`) asks for the `telemetry` (does not take the control token - the old
+`setSelfAdmin` on connect did, any first message grabs a free token) and keeps the latest `robotState`
+(status line under the checkbox: mode, posture, height, battery, loop time, lost samples). Gait **Robot**
+(`RobotGait`): the robot's ticks played back 150 ms late in its own time (Wi-Fi bursts; resync after a
+stall or a robot restart) through the servo model - the same drawing and statistics as the free gait.
+**Control robot** checkbox: the simulator sends `controlUpdate` every 50 ms like the web app, only while the
+robot accepts it (walk mode, gait started, fresh state): the on-screen / gamepad sticks in the robot's
+mapping (left = forward/back + turn, right = sideways + height), the speed and step sliders, R = stand up /
+lie down (starts from the robot's posture - taking over a standing robot does not make it lie down). The
+phone holding the token keeps control - the simulator's commands are ignored then (token button).
+
 ## Servo model (2026-10-19)
 The free gait runs the planner in fixed 20 ms ticks like the robot and sends each tick's joint angles to
 `ServoModel` (portable core, to be ported to the firmware): per joint a latency, a proportional drive up
@@ -55,7 +68,7 @@ behind the plan (the most right after lift-off), but the steps lose only 0-2 mm 
 deg/s: the peaks are short and the servo catches up before landing.
 
 ## Tests
-`mvn test` - 86 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 88 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes

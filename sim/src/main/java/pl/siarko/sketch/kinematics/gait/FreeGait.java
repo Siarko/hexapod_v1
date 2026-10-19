@@ -163,7 +163,7 @@ public class FreeGait implements IGait {
         sketch.pop();
         if (showServoModel) {
             servos.renderTrails(sketch);
-            servos.renderPlannedLegs(planner, sketch);
+            servos.renderPlannedLegs(sketch);
         }
     }
 

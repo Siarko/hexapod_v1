@@ -70,6 +70,6 @@ public class GaitController {
     }
 
     public enum GAIT_ID{
-        MANUAL, TRIPOD, QUAD, FREE
+        MANUAL, TRIPOD, QUAD, FREE, ROBOT
     }
 }

@@ -1,0 +1,117 @@
+package pl.siarko.sketch.kinematics.gait;
+
+import pl.siarko.robot.BodyPose;
+import pl.siarko.robot.JointAngles;
+import pl.siarko.sketch.io.RobotLink;
+import processing.core.PApplet;
+import processing.core.PVector;
+
+/**
+ * The real robot: its telemetry (what its planner commanded every tick) through the servo model, like
+ * FreeGait does with the local planner. The samples are played back in the robot's time, a little late -
+ * Wi-Fi delivers them in bursts. The sticks go to the robot only when the link is the controller.
+ */
+public class RobotGait implements IGait {
+
+    /** Playback this long after the robot, ms - covers the Wi-Fi jitter */
+    private static final long PLAYBACK_DELAY_MS = 150;
+    /** A sample later than this behind its playback time: start again from it, ms */
+    private static final long RESYNC_MS = 500;
+
+    private final RobotLink link;
+    private final ServoMonitor servos = new ServoMonitor(RobotLink.LEG_COUNT);
+    private final float[] commanded = new float[RobotLink.LEG_COUNT * 3];
+    private final BodyPose pose = new BodyPose();
+    private final JointAngles angles = new JointAngles();
+    /** Local time (ms) = robot time + offset; Long.MIN_VALUE = not synchronised */
+    private long offset = Long.MIN_VALUE;
+    private RobotLink.Sample pending;
+    /** Local time the servo model has reached, ms */
+    private double modelMs;
+    private long lastSampleMs;
+    private boolean any = false;
+
+    public RobotGait(RobotLink link) {
+        this.link = link;
+    }
+
+    @Override
+    public GaitController.GAIT_ID getId() {
+        return GaitController.GAIT_ID.ROBOT;
+    }
+
+    @Override
+    public boolean usesParableWalk() {
+        return false;
+    }
+
+    @Override
+    public void advance(PVector direction, float rotation, MovementController movementController) {
+        double now = System.nanoTime() / 1e6;
+        while (true) {
+            if (pending == null) {
+                pending = link.pollSample();
+                if (pending == null) {
+                    break;
+                }
+                if (offset == Long.MIN_VALUE || pending.ms < lastSampleMs
+                        || pending.ms + offset < now - RESYNC_MS) {
+                    // first sample, the robot restarted or the stream stalled
+                    offset = (long) now - pending.ms + PLAYBACK_DELAY_MS;
+                    modelMs = pending.ms + offset;
+                }
+            }
+            double at = pending.ms + offset;
+            if (at > now) {
+                break;
+            }
+            play(pending, at);
+            pending = null;
+        }
+        if (any && now > modelMs) {
+            servos.advance((float) ((now - modelMs) / 1000));
+            modelMs = now;
+        }
+        if (!any) {
+            return;
+        }
+        for (int i = 0; i < RobotLink.LEG_COUNT; i++) {
+            movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
+        }
+    }
+
+    private void play(RobotLink.Sample sample, double at) {
+        if (at > modelMs) {
+            servos.advance((float) ((at - modelMs) / 1000));
+            modelMs = at;
+        }
+        // legs not commanded this tick (the start poses them one by one) keep their last command
+        for (int i = 0; i < RobotLink.LEG_COUNT; i++) {
+            if ((sample.driven & (1 << i)) != 0) {
+                System.arraycopy(sample.joints, i * 3, commanded, i * 3, 3);
+            }
+        }
+        pose.set(sample.x, sample.y, sample.z, sample.yaw);
+        float dt = any ? Math.max(0, (sample.ms - lastSampleMs) / 1000f) : 0.02f;
+        servos.afterTick(commanded, pose, sample.swinging, dt);
+        lastSampleMs = sample.ms;
+        any = true;
+    }
+
+    @Override
+    public BodyPose getBodyPose() {
+        return pose;
+    }
+
+    @Override
+    public void renderWorld(PApplet sketch) {
+        if (any) {
+            servos.renderTrails(sketch);
+            servos.renderPlannedLegs(sketch);
+        }
+    }
+
+    public ServoMonitor getServos() {
+        return servos;
+    }
+}

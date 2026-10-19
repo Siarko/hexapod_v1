@@ -3,6 +3,7 @@ package pl.siarko.sketch.ui.configurators;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.data.TokenManager;
 import pl.siarko.sketch.io.ConnectionManager;
+import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.io.handlers.EventType;
 import pl.siarko.sketch.io.handlers.IConnectionEvent;
 import pl.siarko.sketch.io.ws.Websocket;
@@ -18,10 +19,27 @@ public class ConnectionControls extends AbstractUiConfigurator{
     GUI gui;
 
     ConnectionManager connectionManager;
+    RobotLink robotLink;
+    private Label robotStatus;
+    private int framesToStatus = 0;
 
-    public ConnectionControls(GUI gui, ConnectionManager connectionManager){
+    public ConnectionControls(GUI gui, ConnectionManager connectionManager, RobotLink robotLink){
         this.gui = gui;
         this.connectionManager = connectionManager;
+        this.robotLink = robotLink;
+    }
+
+    /** Every frame: the robot status line (refreshed a few times a second) */
+    public void update() {
+        if (--framesToStatus > 0 || robotStatus == null) {
+            return;
+        }
+        framesToStatus = 15;
+        String line = robotLink.describe();
+        if (robotLink.isControlling()) {
+            line += robotLink.isActive() ? " | UP" : " | DOWN";
+        }
+        robotStatus.set(line);
     }
 
     @Override
@@ -31,6 +49,9 @@ public class ConnectionControls extends AbstractUiConfigurator{
         Input ipInput = (Input) gui.getById("ipInput");
         Joystick joyLeft = (Joystick)gui.getById("joyLeft");
         Joystick joyRight = (Joystick)gui.getById("joyRight");
+        robotStatus = gui.getById(Label.class, "robotStatus");
+        Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");
+        robotControl.setOnChange(event -> robotLink.setControlling(((Checkbox) event.getInitiator()).isChecked()));
 
         tokenControl.setOnClick(event -> {
             if(TokenManager.isUserNone()){
@@ -89,7 +110,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
             public void onEvent(EventType type, Object data) {
                 if(type.equals(EventType.CONNECT)){
                     tokenControl.setActive(true);
-                    websocketConnection.sendText("{\"type\":\"setSelfAdmin\"}");
+                    // telemetry only: any other first message would take the control token from the phone
+                    robotLink.onConnected();
                 }
                 if(type.equals(EventType.DISCONNECT)){
                     tokenControl.setActive(false);
@@ -100,6 +122,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
         connectionManager.setJsonMessageHandler((object, port) -> {
             String type = (String) object.get("type");
             JSONObject data = (JSONObject) object.get("data");
+            robotLink.handle(object);
 
             if(type.equals("tokenInfo")){
                 int tokenState = data.getInt("token");

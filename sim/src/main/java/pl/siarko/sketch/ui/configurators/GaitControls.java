@@ -3,6 +3,7 @@ package pl.siarko.sketch.ui.configurators;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.Config;
+import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.kinematics.gait.*;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
 import pl.siarko.sketch.uiLib.GUI;
@@ -24,6 +25,8 @@ public class GaitControls extends AbstractUiConfigurator{
     private GaitController gaitController;
     @AutoDependency
     ManualControlGait manualControlGait;
+    @AutoDependency
+    private RobotLink robotLink;
 
     private boolean showAllLegLimits = false;
     private Label servoLag, servoStep, servoLanding;
@@ -55,13 +58,13 @@ public class GaitControls extends AbstractUiConfigurator{
             gaitController.setActiveGait(selectedOption);
             IGait gait = gaitController.getActiveGait();
             manualGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.MANUAL));
-            freeGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.FREE));
+            freeGaitControls.setActive(usesFreeGaitControls(selectedOption));
             parableSizeControls.setActive(gait.usesParableWalk());
         });
         // Initial state for the gait selected at startup
         IGait initialGait = gaitController.getActiveGait();
         manualGaitControls.setActive(initialGait.getId().equals(GaitController.GAIT_ID.MANUAL));
-        freeGaitControls.setActive(initialGait.getId().equals(GaitController.GAIT_ID.FREE));
+        freeGaitControls.setActive(usesFreeGaitControls(initialGait.getId()));
         parableSizeControls.setActive(initialGait.usesParableWalk());
 
         manualControlGait.registerLegMovedEventHandler(target -> {
@@ -117,6 +120,11 @@ public class GaitControls extends AbstractUiConfigurator{
 
     }
 
+    /** The free gait and the robot: servo model, speed and step height */
+    private static boolean usesFreeGaitControls(GaitController.GAIT_ID id) {
+        return id == GaitController.GAIT_ID.FREE || id == GaitController.GAIT_ID.ROBOT;
+    }
+
     private FreeGait freeGait() {
         return (FreeGait) gaitController.getGaitById(GaitController.GAIT_ID.FREE);
     }
@@ -131,11 +139,19 @@ public class GaitControls extends AbstractUiConfigurator{
         Slider speed = gui.getById(Slider.class, "speedSlider");
         speed.setMouseWheelResolution(10);
         speed.setValue(gait.getMaxSpeed());
-        speed.setChangeHandler(event -> gait.setMaxSpeed(speed.getValue()));
+        speed.setChangeHandler(event -> {
+            gait.setMaxSpeed(speed.getValue());
+            robotLink.setMaxSpeed(speed.getValue());
+        });
+        robotLink.setMaxSpeed(speed.getValue());
 
         Slider step = gui.getById(Slider.class, "stepSlider");
         step.setValue(gait.getPlanner().getStepHeight());
-        step.setChangeHandler(event -> gait.getPlanner().setStepHeight(step.getValue()));
+        step.setChangeHandler(event -> {
+            gait.getPlanner().setStepHeight(step.getValue());
+            robotLink.setStepHeight(step.getValue());
+        });
+        robotLink.setStepHeight(step.getValue());
 
         servoLag = gui.getById(Label.class, "servoLag");
         servoStep = gui.getById(Label.class, "servoStep");
@@ -148,7 +164,9 @@ public class GaitControls extends AbstractUiConfigurator{
             return;
         }
         framesToStats = 15;
-        String[] lines = freeGait().getServos().describe().split("\n");
+        IGait active = gaitController.getActiveGait();
+        ServoMonitor servos = active instanceof RobotGait robot ? robot.getServos() : freeGait().getServos();
+        String[] lines = servos.describe().split("\n");
         servoLag.set(lines[0]);
         servoStep.set(lines[1]);
         servoLanding.set(lines[2]);

@@ -31,8 +31,8 @@
                                     <element type="DropdownList">
                                         <id>connectType</id>
                                         <options>
-                                            <option default="true" value="serial">Serial</option>
-                                            <option value="wifi">WiFi</option>
+                                            <option value="serial">Serial</option>
+                                            <option default="true" value="wifi">WiFi</option>
                                         </options>
                                     </element>
                                 </child>
@@ -42,9 +42,8 @@
                     <child size="30">
                         <element type="Input">
                             <id>ipInput</id>
-                            <active>false</active>
                             <placeholder>IP Address</placeholder>
-                            <text>192.168.1.132/ws</text>
+                            <text>192.168.4.1/ws</text>
                             <styles>
                                 <Margin up="3"/>
                                 <TextAlign horizontal="center"/>
@@ -60,6 +59,30 @@
                                 <Margin up="3"/>
                                 <TextAlign horizontal="center"/>
                             </styles>
+                        </element>
+                    </child>
+                    <child size="25">
+                        <container type="FlatContainer">
+                            <direction>horizontal</direction>
+                            <styles>
+                                <Margin up="5"/>
+                            </styles>
+                            <children>
+                                <child>
+                                    <element type="Label">
+                                        <text>Control robot (R: up/down)</text>
+                                    </element>
+                                </child>
+                                <child size="20">
+                                    <element type="Checkbox" id="robotControl"/>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="20">
+                        <element type="Label">
+                            <id>robotStatus</id>
+                            <text>Robot: not connected</text>
                         </element>
                     </child>
                     <child size="25">
@@ -97,6 +120,7 @@
                                         <id>gaitSelect</id>
                                         <options>
                                             <option default="1" value="FREE">Free</option>
+                                            <option value="ROBOT">Robot</option>
                                             <option value="MANUAL">Manual</option>
                                             <option value="TRIPOD">Tripod</option>
                                             <option value="QUAD">Quad</option>

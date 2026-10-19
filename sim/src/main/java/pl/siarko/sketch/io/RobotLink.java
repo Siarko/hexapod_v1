@@ -1,0 +1,208 @@
+package pl.siarko.sketch.io;
+
+import processing.data.JSONArray;
+import processing.data.JSONObject;
+
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The robot over the WebSocket (firmware protocol: docs/firmware.md). Always an observer: asks for the
+ * telemetry (does not take the control token) and keeps the latest robotState. Optionally the controller:
+ * sends controlUpdate every 50 ms like the web app - only while the robot accepts it (walk mode, gait
+ * started) and its state is fresh; the robot stops by itself when the commands stop for 500 ms.
+ * Messages arrive on the WebSocket thread, the sketch reads on its own.
+ */
+public class RobotLink {
+
+    public static final int LEG_COUNT = 6;
+    /** controlUpdate period, ms (the web app's) */
+    private static final long CONTROL_PERIOD_MS = 50;
+    /** No robotState for this long: the robot is gone (it sends every 200 ms), ms */
+    private static final long STATE_TIMEOUT_MS = 1000;
+
+    /** One control tick of the robot (telemetry) */
+    public static final class Sample {
+        /** Robot millis() */
+        public long ms;
+        /** Bit i = planner leg i in the air / commanded this tick */
+        public int swinging, driven;
+        /** Body pose in the world, mm and rad */
+        public float x, y, z, yaw;
+        /** Planned geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
+        public final float[] joints = new float[LEG_COUNT * 3];
+    }
+
+    private final ConnectionManager connection;
+    private final ConcurrentLinkedQueue<Sample> samples = new ConcurrentLinkedQueue<>();
+    private volatile JSONObject state;
+    private volatile long stateReceivedMs;
+    private volatile long dropped;
+    private volatile long samplesReceived;
+
+    private volatile boolean controlling = false;
+    private volatile boolean active = false;
+    private volatile int leftX, leftY, rightX, rightY;
+    private volatile int maxSpeed = 80, stepHeight = 15;
+
+    public RobotLink(ConnectionManager connection) {
+        this.connection = connection;
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "robot-control");
+            thread.setDaemon(true);
+            return thread;
+        });
+        timer.scheduleAtFixedRate(this::sendControl, CONTROL_PERIOD_MS, CONTROL_PERIOD_MS, TimeUnit.MILLISECONDS);
+    }
+
+    /** Just connected: ask for the telemetry */
+    public void onConnected() {
+        state = null;
+        samples.clear();
+        connection.sendText("{\"type\":\"telemetry\",\"data\":{\"on\":true}}");
+    }
+
+    /** A JSON message from the robot */
+    public void handle(JSONObject json) {
+        String type = json.getString("type", "");
+        JSONObject data = json.getJSONObject("data");
+        if (data == null) {
+            return;
+        }
+        if (type.equals("robotState")) {
+            state = data;
+            stateReceivedMs = System.currentTimeMillis();
+        } else if (type.equals("telemetry")) {
+            dropped = data.getLong("dropped", 0);
+            JSONArray list = data.getJSONArray("samples");
+            for (int k = 0; k < list.size(); k++) {
+                samples.add(parseSample(list.getJSONArray(k)));
+                samplesReceived++;
+            }
+        }
+    }
+
+    static Sample parseSample(JSONArray a) {
+        Sample s = new Sample();
+        s.ms = a.getLong(0);
+        s.swinging = a.getInt(1);
+        s.driven = a.getInt(2);
+        s.x = a.getInt(3) / 10f;
+        s.y = a.getInt(4) / 10f;
+        s.z = a.getInt(5) / 10f;
+        s.yaw = a.getInt(6) / 1000f;
+        for (int j = 0; j < s.joints.length; j++) {
+            s.joints[j] = (float) Math.toRadians(a.getInt(7 + j) / 10.0);
+        }
+        return s;
+    }
+
+    /** The next telemetry sample in order, null if none */
+    public Sample pollSample() {
+        return samples.poll();
+    }
+
+    public boolean isConnected() {
+        return connection.isConnected();
+    }
+
+    /** robotState arrived recently */
+    public boolean isStateFresh() {
+        return state != null && System.currentTimeMillis() - stateReceivedMs < STATE_TIMEOUT_MS;
+    }
+
+    /** The robot takes the sticks and STAND UP / LIE DOWN (walk mode, gait started) */
+    public boolean accepts() {
+        JSONObject s = state;
+        return isConnected() && isStateFresh() && s.getBoolean("accepts", false);
+    }
+
+    private boolean isUp(JSONObject s) {
+        String posture = s.getString("posture", "");
+        return posture.equals("standing") || posture.equals("standingUp");
+    }
+
+    /**
+     * Become the controller (or not). Starts with the robot's posture as it is - taking over a standing
+     * robot must not make it lie down.
+     */
+    public void setControlling(boolean on) {
+        JSONObject s = state;
+        active = s != null && isUp(s);
+        controlling = on;
+    }
+
+    public boolean isControlling() {
+        return controlling;
+    }
+
+    /** STAND UP / LIE DOWN */
+    public void toggleActive() {
+        active = !active;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    /** Sticks -100..100 like the web app: left x = turn, left y = forward, right x = sideways, right y = height */
+    public void setSticks(float leftX, float leftY, float rightX, float rightY) {
+        this.leftX = Math.round(leftX);
+        this.leftY = Math.round(leftY);
+        this.rightX = Math.round(rightX);
+        this.rightY = Math.round(rightY);
+    }
+
+    public void setMaxSpeed(float maxSpeed) {
+        this.maxSpeed = Math.round(maxSpeed);
+    }
+
+    public void setStepHeight(float stepHeight) {
+        this.stepHeight = Math.round(stepHeight);
+    }
+
+    private void sendControl() {
+        try {
+            // nothing while the robot can't take it - no stale stand up / lie down when it gets there
+            if (!controlling || !accepts()) {
+                return;
+            }
+            connection.sendText(String.format(
+                    "{\"type\":\"controlUpdate\",\"data\":{\"joyLeft\":{\"x\":%d,\"y\":%d},\"joyRight\":{\"x\":%d,\"y\":%d},"
+                            + "\"maxSpeed\":%d,\"stepHeight\":%d,\"active\":%b,\"time\":%d}}",
+                    leftX, leftY, rightX, rightY, maxSpeed, stepHeight, active, System.currentTimeMillis()));
+        } catch (RuntimeException e) {
+            // the timer thread must survive a failed send
+            System.err.println("controlUpdate not sent: " + e);
+        }
+    }
+
+    /** One line about the robot for the panel */
+    public String describe() {
+        if (!isConnected()) {
+            return "Robot: not connected";
+        }
+        JSONObject s = state;
+        if (!isStateFresh()) {
+            return "Robot: no state";
+        }
+        StringBuilder sb = new StringBuilder(s.getString("mode", "?"));
+        if (s.hasKey("posture")) {
+            sb.append(' ').append(s.getString("posture")).append(" h").append(Math.round(s.getFloat("height", 0)));
+        }
+        if (!s.isNull("battery")) {
+            sb.append(String.format(" %.2fV", s.getFloat("battery", 0)));
+        }
+        sb.append(String.format(" %.0fms", s.getFloat("loopMs", 0)));
+        if (dropped > 0) {
+            sb.append(" lost ").append(dropped);
+        }
+        return sb.toString();
+    }
+
+    public long getSamplesReceived() {
+        return samplesReceived;
+    }
+}

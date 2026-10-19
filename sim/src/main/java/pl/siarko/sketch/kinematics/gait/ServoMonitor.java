@@ -33,7 +33,11 @@ public class ServoMonitor {
     private final LegKinematics kinematics = LegKinematics.DEFAULT;
     private final ServoModel model;
     private final float[] commanded;
+    /** Scratch for the planner's angles */
+    private final float[] planned;
     private boolean started = false;
+    /** The body pose of the last tick */
+    private final BodyPose pose = new BodyPose();
 
     private final float[][][] planTrail, modelTrail;
     private int trailHead = 0, trailSize = 0;
@@ -58,6 +62,7 @@ public class ServoMonitor {
         this.legCount = legCount;
         model = new ServoModel(legCount * 3);
         commanded = new float[legCount * 3];
+        planned = new float[legCount * 3];
         planTrail = new float[legCount][TRAIL][3];
         modelTrail = new float[legCount][TRAIL][3];
         recording = new boolean[legCount];
@@ -85,21 +90,36 @@ public class ServoMonitor {
 
     /** After a planner tick: its angles to the servos, trails and statistics */
     public void afterTick(GaitPlanner planner, float dt) {
+        int swinging = 0;
         for (int i = 0; i < legCount; i++) {
             float[] f = planner.getFootInLegFrame(i);
             if (kinematics.inverse(f[0], f[1], f[2], angles)) {
-                commanded[i * 3] = angles.coxa;
-                commanded[i * 3 + 1] = angles.femur;
-                commanded[i * 3 + 2] = angles.tibia;
+                planned[i * 3] = angles.coxa;
+                planned[i * 3 + 1] = angles.femur;
+                planned[i * 3 + 2] = angles.tibia;
+            }
+            if (planner.getPhase(i) == GaitPlanner.Phase.SWING) {
+                swinging |= 1 << i;
             }
         }
+        afterTick(planned, planner.getPose(), swinging, dt);
+    }
+
+    /**
+     * After a control tick (the local planner or the robot's telemetry)
+     *
+     * @param joints   the commanded geometric joint angles, legs in the planner order, coxa / femur / tibia
+     * @param swinging bit i = leg i in the air
+     */
+    public void afterTick(float[] joints, BodyPose tickPose, int swinging, float dt) {
+        System.arraycopy(joints, 0, commanded, 0, commanded.length);
+        pose.set(tickPose.x, tickPose.y, tickPose.z, tickPose.yaw);
         if (!started) {
             model.reset(commanded);
             started = true;
         }
         model.command(commanded);
 
-        BodyPose pose = planner.getPose();
         int slot = (trailHead + trailSize) % TRAIL;
         if (trailSize == TRAIL) {
             trailHead = (trailHead + 1) % TRAIL;
@@ -109,8 +129,7 @@ public class ServoMonitor {
         float worstLag = 0;
         int worstJoint = 0;
         for (int i = 0; i < legCount; i++) {
-            float[] f = planner.getFootInLegFrame(i);
-            Frames.legToWorld(pose, RobotGeometry.LEGS[i], f[0], f[1], f[2], planTrail[i][slot]);
+            footWorld(i, commanded, planTrail[i][slot]);
             modelFootWorld(i, pose, modelTrail[i][slot]);
             for (int j = i * 3; j < i * 3 + 3; j++) {
                 float lag = Math.abs(model.getPosition(j) - commanded[j]);
@@ -119,7 +138,7 @@ public class ServoMonitor {
                     worstJoint = j;
                 }
             }
-            recordSwing(i, planner.getPhase(i) == GaitPlanner.Phase.SWING, planTrail[i][slot][2],
+            recordSwing(i, (swinging & (1 << i)) != 0, planTrail[i][slot][2],
                     modelTrail[i][slot][2], dt);
         }
         lagWindow[lagHead] = worstLag;
@@ -168,6 +187,18 @@ public class ServoMonitor {
         angles.set(model.getPosition(i * 3), model.getPosition(i * 3 + 1), model.getPosition(i * 3 + 2));
         kinematics.forward(angles, foot);
         Frames.legToWorld(pose, RobotGeometry.LEGS[i], foot[0], foot[1], foot[2], out);
+    }
+
+    /** Foot of leg i for these joint angles, world frame, at the last tick's body pose */
+    private void footWorld(int i, float[] joints, float[] out) {
+        angles.set(joints[i * 3], joints[i * 3 + 1], joints[i * 3 + 2]);
+        kinematics.forward(angles, foot);
+        Frames.legToWorld(pose, RobotGeometry.LEGS[i], foot[0], foot[1], foot[2], out);
+    }
+
+    /** The body pose of the last tick */
+    public BodyPose getPose() {
+        return pose;
     }
 
     /** Modelled joint angles of leg i now */
@@ -234,24 +265,25 @@ public class ServoMonitor {
         sketch.endShape();
     }
 
-    /** The planned legs as thin lines (the model drives the leg models) - in the world frame */
-    public void renderPlannedLegs(GaitPlanner planner, PApplet sketch) {
-        BodyPose pose = planner.getPose();
+    /** The commanded legs as thin lines (the model drives the leg models) - in the world frame */
+    public void renderPlannedLegs(PApplet sketch) {
+        if (!started) {
+            return;
+        }
         sketch.push();
         sketch.strokeWeight(2);
         for (int i = 0; i < legCount; i++) {
             Color c = Config.colors[i];
             sketch.stroke(c.getRed(), c.getGreen(), c.getBlue());
-            float[] f = planner.getFootInLegFrame(i);
-            if (!kinematics.inverse(f[0], f[1], f[2], angles)) {
-                continue;
-            }
-            float cos = (float) Math.cos(angles.coxa), sin = (float) Math.sin(angles.coxa);
-            float knee = RobotGeometry.COXA_LENGTH + RobotGeometry.FEMUR_LENGTH * (float) Math.cos(angles.femur);
-            float kneeZ = -RobotGeometry.FEMUR_LENGTH * (float) Math.sin(angles.femur);
+            float coxa = commanded[i * 3], femur = commanded[i * 3 + 1], tibia = commanded[i * 3 + 2];
+            float cos = (float) Math.cos(coxa), sin = (float) Math.sin(coxa);
+            float knee = RobotGeometry.COXA_LENGTH + RobotGeometry.FEMUR_LENGTH * (float) Math.cos(femur);
+            float kneeZ = -RobotGeometry.FEMUR_LENGTH * (float) Math.sin(femur);
+            float reach = knee + RobotGeometry.TIBIA_LENGTH * (float) Math.cos(femur + tibia);
+            float footZ = kneeZ - RobotGeometry.TIBIA_LENGTH * (float) Math.sin(femur + tibia);
             line(sketch, pose, i, RobotGeometry.COXA_LENGTH * cos, RobotGeometry.COXA_LENGTH * sin, 0,
                     knee * cos, knee * sin, kneeZ);
-            line(sketch, pose, i, knee * cos, knee * sin, kneeZ, f[0], f[1], f[2]);
+            line(sketch, pose, i, knee * cos, knee * sin, kneeZ, reach * cos, reach * sin, footZ);
         }
         sketch.pop();
     }

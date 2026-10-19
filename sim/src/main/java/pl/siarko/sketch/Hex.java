@@ -12,6 +12,8 @@ import pl.siarko.sketch.kinematics.HexModel;
 import pl.siarko.sketch.kinematics.gait.*;
 import pl.siarko.sketch.render.RenderQueue;
 import pl.siarko.sketch.ui.UiConfiguratorManager;
+import pl.siarko.sketch.io.RobotLink;
+import pl.siarko.sketch.ui.configurators.ConnectionControls;
 import pl.siarko.sketch.ui.configurators.GaitControls;
 import pl.siarko.sketch.ui.configurators.MovementControls;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
@@ -71,6 +73,10 @@ public class Hex extends PApplet {
     MovementControls uiMovementControls;
     @AutoDependency
     GaitControls uiGaitControls;
+    @AutoDependency
+    ConnectionControls uiConnectionControls;
+    @AutoDependency
+    RobotLink robotLink;
 
     GUI gui;
 
@@ -89,6 +95,7 @@ public class Hex extends PApplet {
         gaitController.registerGait(QuadGait.class);
         gaitController.registerGait(ManualControlGait.class);
         gaitController.registerGait(FreeGait.class);
+        gaitController.registerGait(RobotGait.class);
         gaitController.setActiveGait(GaitController.GAIT_ID.FREE);
 
         serialConnection.setJsonDataPrefix(Config.JSON_DATA_PREFIX);
@@ -100,10 +107,16 @@ public class Hex extends PApplet {
         mouseEventManager.addHandler(camera);
         keyEventManager.addHandler(gui);
         keyEventManager.addHandler(planeSelectionManager);
-        // R: the free gait lies down / stands up
+        // R: the robot (when controlling it) or the free gait lies down / stands up
         keyEventManager.addHandler(event -> {
-            if (event.getAction() == processing.event.KeyEvent.PRESS && Character.toLowerCase(event.getKey()) == 'r'
-                    && gaitController.getActiveGait() instanceof FreeGait freeGait) {
+            if (event.getAction() != processing.event.KeyEvent.PRESS || Character.toLowerCase(event.getKey()) != 'r') {
+                return false;
+            }
+            if (robotLink.isControlling()) {
+                robotLink.toggleActive();
+                return true;
+            }
+            if (gaitController.getActiveGait() instanceof FreeGait freeGait) {
                 freeGait.toggleRest();
                 return true;
             }
@@ -155,10 +168,13 @@ public class Hex extends PApplet {
                 joyRight.getValueY()
         ));
         hexModel.setRotation(-joyRight.getValueX() / 100);
+        // the robot's mapping, like the web app: left = forward/back + turn, right = sideways + height
+        robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
 
         hexModel.updatePosition();
         this.renderQueue.dispatch();
         uiGaitControls.update();
+        uiConnectionControls.update();
         gui.draw();
     }
 
