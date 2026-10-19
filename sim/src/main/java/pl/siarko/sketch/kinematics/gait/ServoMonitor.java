@@ -267,15 +267,19 @@ public class ServoMonitor {
 
     /** The commanded legs as thin lines (the model drives the leg models) - in the world frame */
     public void renderPlannedLegs(PApplet sketch) {
-        if (!started) {
-            return;
+        if (started) {
+            renderLegLines(sketch, pose, commanded, null);
         }
+    }
+
+    /** Legs with these joint angles as lines, world frame; color null = each leg's own */
+    public void renderLegLines(PApplet sketch, BodyPose pose, float[] joints, Color color) {
         sketch.push();
         sketch.strokeWeight(2);
         for (int i = 0; i < legCount; i++) {
-            Color c = Config.colors[i];
+            Color c = color != null ? color : Config.colors[i];
             sketch.stroke(c.getRed(), c.getGreen(), c.getBlue());
-            float coxa = commanded[i * 3], femur = commanded[i * 3 + 1], tibia = commanded[i * 3 + 2];
+            float coxa = joints[i * 3], femur = joints[i * 3 + 1], tibia = joints[i * 3 + 2];
             float cos = (float) Math.cos(coxa), sin = (float) Math.sin(coxa);
             float knee = RobotGeometry.COXA_LENGTH + RobotGeometry.FEMUR_LENGTH * (float) Math.cos(femur);
             float kneeZ = -RobotGeometry.FEMUR_LENGTH * (float) Math.sin(femur);

@@ -234,21 +234,55 @@
                                         <direction>vertical</direction>
                                         <children>
                                             <child size="20">
-                                                <element type="Slider">
-                                                    <id>sliderX</id>
-                                                    <minValue>-2000</minValue>
-                                                    <maxValue>2000</maxValue>
-                                                </element>
+                                                <container type="FlatContainer">
+                                                    <direction>horizontal</direction>
+                                                    <children>
+                                                        <child size="35%">
+                                                            <element type="Label">
+                                                                <text>Coxa deg</text>
+                                                            </element>
+                                                        </child>
+                                                        <child>
+                                                            <element type="Slider">
+                                                                <id>sliderX</id>
+                                                            </element>
+                                                        </child>
+                                                    </children>
+                                                </container>
                                             </child>
                                             <child size="20">
-                                                <element type="Slider">
-                                                    <id>sliderY</id>
-                                                </element>
+                                                <container type="FlatContainer">
+                                                    <direction>horizontal</direction>
+                                                    <children>
+                                                        <child size="35%">
+                                                            <element type="Label">
+                                                                <text>Femur deg</text>
+                                                            </element>
+                                                        </child>
+                                                        <child>
+                                                            <element type="Slider">
+                                                                <id>sliderY</id>
+                                                            </element>
+                                                        </child>
+                                                    </children>
+                                                </container>
                                             </child>
                                             <child size="20">
-                                                <element type="Slider">
-                                                    <id>sliderZ</id>
-                                                </element>
+                                                <container type="FlatContainer">
+                                                    <direction>horizontal</direction>
+                                                    <children>
+                                                        <child size="35%">
+                                                            <element type="Label">
+                                                                <text>Tibia deg</text>
+                                                            </element>
+                                                        </child>
+                                                        <child>
+                                                            <element type="Slider">
+                                                                <id>sliderZ</id>
+                                                            </element>
+                                                        </child>
+                                                    </children>
+                                                </container>
                                             </child>
                                         </children>
                                     </container>

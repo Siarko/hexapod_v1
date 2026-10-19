@@ -15,6 +15,9 @@ import java.util.concurrent.TimeUnit;
  * controlUpdate every 50 ms like the web app - only while the robot accepts it (walk mode, gait started)
  * and its state is fresh; the robot stops by itself when the commands stop for 500 ms. Giving up control
  * frees the token - the next remote to send takes it.
+ * Manual (the simulator's Manual gait): the robot in its manual mode, sent the leg angles (manualPose)
+ * instead of the sticks - only once the robot holds its legs and the simulator took its pose over
+ * (setManualReady), never angles the simulator made up.
  * Messages arrive on the WebSocket thread, the sketch reads on its own.
  */
 public class RobotLink {
@@ -50,6 +53,11 @@ public class RobotLink {
     private volatile boolean active = false;
     private volatile int leftX, leftY, rightX, rightY;
     private volatile int maxSpeed = 80, stepHeight = 15;
+    /** The simulator's Manual gait is selected: the robot should be in its manual mode */
+    private volatile boolean manual = false;
+    /** The manual angles started from the robot's own - they may be sent */
+    private volatile boolean manualReady = false;
+    private final float[] manualJoints = new float[LEG_COUNT * 3];
 
     public RobotLink(ConnectionManager connection) {
         this.connection = connection;
@@ -67,6 +75,7 @@ public class RobotLink {
         token = -1;
         samples.clear();
         connection.sendText("{\"type\":\"telemetry\",\"data\":{\"on\":true}}");
+        manualReady = false;
         if (controlling) {
             connection.sendText("{\"type\":\"takeControl\"}");
         }
@@ -147,8 +156,67 @@ public class RobotLink {
         }
         if (on) {
             connection.sendText("{\"type\":\"takeControl\"}");
+            // the robot follows the simulator's choice - unless it is in its menu: that would start the legs
+            String mode = getMode();
+            if (mode.equals("walk") || mode.equals("manual")) {
+                sendMode();
+            }
         } else if (token == 1) {
             connection.sendText("{\"type\":\"tokenFree\"}");
+        }
+    }
+
+    /**
+     * The simulator's gait choice: Manual = the robot's manual mode, else walk. Switches the robot when
+     * controlling it (also from its menu - an explicit choice).
+     */
+    public void setManual(boolean manual) {
+        this.manual = manual;
+        manualReady = false;
+        if (controlling && isConnected()) {
+            sendMode();
+        }
+    }
+
+    public boolean isManual() {
+        return manual;
+    }
+
+    private void sendMode() {
+        connection.sendText("{\"type\":\"setMode\",\"data\":{\"mode\":\"" + (manual ? "manual" : "walk") + "\"}}");
+    }
+
+    /** The robot's mode (robotState), "" if unknown */
+    public String getMode() {
+        JSONObject s = state;
+        return s == null || !isStateFresh() ? "" : s.getString("mode", "");
+    }
+
+    /** The robot is in manual mode and holds its legs (posed) - its pose can be taken over */
+    public boolean isRobotHolding() {
+        JSONObject s = state;
+        return getMode().equals("manual") && s.getBoolean("holding", false);
+    }
+
+    public boolean isManualReady() {
+        return manualReady;
+    }
+
+    /** The manual angles were taken over from the robot - send them from now on */
+    public void setManualReady(boolean ready) {
+        manualReady = ready;
+    }
+
+    /** The simulator's manual angles (planner legs, coxa / femur / tibia, rad) - sent every 50 ms */
+    public void setManualPose(float[] joints) {
+        synchronized (manualJoints) {
+            System.arraycopy(joints, 0, manualJoints, 0, manualJoints.length);
+        }
+    }
+
+    public void copyManualPose(float[] out) {
+        synchronized (manualJoints) {
+            System.arraycopy(manualJoints, 0, out, 0, manualJoints.length);
         }
     }
 
@@ -188,8 +256,23 @@ public class RobotLink {
 
     private void sendControl() {
         try {
+            if (!controlling || !isConnected() || !isStateFresh()) {
+                return;
+            }
+            if (manual) {
+                if (manualReady && isRobotHolding()) {
+                    StringBuilder sb = new StringBuilder("{\"type\":\"manualPose\",\"data\":{\"joints\":[");
+                    synchronized (manualJoints) {
+                        for (int j = 0; j < manualJoints.length; j++) {
+                            sb.append(j > 0 ? "," : "").append(Math.round(Math.toDegrees(manualJoints[j]) * 10));
+                        }
+                    }
+                    connection.sendText(sb.append("]}}").toString());
+                }
+                return;
+            }
             // nothing while the robot can't take it - no stale stand up / lie down when it gets there
-            if (!controlling || !accepts()) {
+            if (!accepts()) {
                 return;
             }
             connection.sendText(String.format(

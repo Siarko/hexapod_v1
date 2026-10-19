@@ -193,6 +193,11 @@ public class HexLeg extends DrawableModel {
         setClamped(tibia, angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET);
     }
 
+    /** The joints as drawn, geometric angles */
+    public JointAngles getAngles(JointAngles out) {
+        return out.set(coxa.getRotation(), femur.getRotation(), tibia.getRotation() + RobotGeometry.TIBIA_ANGLE_OFFSET);
+    }
+
     private static void setClamped(Segment segment, float angle) {
         float margin = 1e-4f;
         segment.setRotation(Math.max(segment.getMaxTopRotation() + margin,

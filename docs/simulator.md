@@ -61,6 +61,21 @@ status line ends with UP / DOWN (controlling), NO CONTROL (another remote holds 
 Until 2026-10-19 evening the simulator did not take the token: with the phone connected first its commands
 were silently ignored (user: "the simulated robot moves, the real one doesn't").
 
+## Manual (2026-10-19)
+Gait **Manual**: every leg set by hand, no gait - the robot's manual mode is the same puppet. Pick a leg
+(Leg 1-6 = planner legs LF, LM, LB, RB, RM, RF), then the **sliders** (coxa from the leg's mount direction,
+femur from level, tibia bend; degrees) or the **sticks**: left = the foot in the body's horizontal plane
+(forward / sideways), right Y = up / down, 50 mm/s at full stick. Starts from the legs as they are. The old
+mouse plane selection (CTRL / ALT + drag) still sets the foot. Not connected: the simulator only.
+
+Connected and controlling, the gait list switches the robot: **Free = walk, Manual = manual** (`setMode`,
+also from the robot's menu - an explicit choice; ticking Control robot switches it only when the robot is
+already in walk or manual, never from its menu). In manual the simulator first takes the robot's pose over
+(when `robotState.holding` and a telemetry tick with all legs) and only then sends its angles every 50 ms
+(`manualPose`) - never angles it made up while the robot was elsewhere. The view is the robot's telemetry as
+always; white lines = where the simulator wants the legs (the robot follows at 120 deg/s). Back to Free: the
+robot steps its legs back to the frozen gait's pose, one at a time, and walks on (`docs/firmware.md`).
+
 ## Servo model (2026-10-19)
 The free gait runs the planner in fixed 20 ms ticks like the robot and sends each tick's joint angles to
 `ServoModel` (portable core, to be ported to the firmware): per joint a latency, a proportional drive up

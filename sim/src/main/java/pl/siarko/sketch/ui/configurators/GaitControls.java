@@ -30,6 +30,10 @@ public class GaitControls extends AbstractUiConfigurator{
 
     private boolean showAllLegLimits = false;
     private Label servoLag, servoStep, servoLanding;
+    /** The gait picked in the list (connected, the robot is drawn whatever it is) */
+    private GaitController.GAIT_ID selectedGait = GaitController.GAIT_ID.FREE;
+    @AutoDependency
+    private RobotGait robotGait;
     private int framesToStats = 0;
 
     public GaitControls(GUI gui){
@@ -52,14 +56,12 @@ public class GaitControls extends AbstractUiConfigurator{
         Slider sliderY = gui.getById(Slider.class, "sliderY");
         Slider sliderZ = gui.getById(Slider.class, "sliderZ");
 
+        this.manualGaitControls = manualGaitControls;
+        this.freeGaitControls = freeGaitControls;
+        this.parableSizeControls = parableSizeControls;
         gui.getById(DropdownList.class, "gaitSelect").onOptionSelect(event -> {
             DropdownListOption list = (DropdownListOption) event.getInitiator();
-            GaitController.GAIT_ID selectedOption = GaitController.GAIT_ID.valueOf(list.getValue());
-            gaitController.setActiveGait(selectedOption);
-            IGait gait = gaitController.getActiveGait();
-            manualGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.MANUAL));
-            freeGaitControls.setActive(usesFreeGaitControls(selectedOption));
-            parableSizeControls.setActive(gait.usesParableWalk());
+            selectGait(GaitController.GAIT_ID.valueOf(list.getValue()));
         });
         // Initial state for the gait selected at startup
         IGait initialGait = gaitController.getActiveGait();
@@ -67,10 +69,20 @@ public class GaitControls extends AbstractUiConfigurator{
         freeGaitControls.setActive(usesFreeGaitControls(initialGait.getId()));
         parableSizeControls.setActive(initialGait.usesParableWalk());
 
-        manualControlGait.registerLegMovedEventHandler(target -> {
-            sliderX.setValue(target.x);
-            sliderY.setValue(target.y);
-            sliderZ.setValue(target.z);
+        // the selected leg's joints, degrees: coxa from the leg's mount direction, femur from level, tibia bend
+        float half = (float) Math.toDegrees(RobotGeometry.SERVO_RANGE / 2);
+        Slider[] jointSliders = {sliderX, sliderY, sliderZ};
+        float[] mins = {-half, -half, (float) Math.toDegrees(RobotGeometry.TIBIA_ANGLE_OFFSET) - half};
+        for (int j = 0; j < 3; j++) {
+            int joint = j;
+            jointSliders[j].setMinValue(mins[j]).setMaxValue(mins[j] + 2 * half).setMouseWheelResolution(1);
+            jointSliders[j].setChangeHandler(event -> manualControlGait.setJoint(joint,
+                    (float) Math.toRadians(jointSliders[joint].getValue()) + (joint == 0 ? coxaCenter() : 0)));
+        }
+        manualControlGait.onJointsChanged(() -> {
+            for (int j = 0; j < 3; j++) {
+                jointSliders[j].setValue((float) Math.toDegrees(manualControlGait.getJoint(j) - (j == 0 ? coxaCenter() : 0)));
+            }
         });
 
         Input parableSizeInput = gui.getById(Input.class, "parableSize");
@@ -118,6 +130,61 @@ public class GaitControls extends AbstractUiConfigurator{
             }
         });
 
+    }
+
+    private FlatContainer manualGaitControls, freeGaitControls, parableSizeControls;
+
+    /** The gait list: what is simulated, and connected + controlling: Free = the robot walks, Manual = manual mode */
+    public void selectGait(GaitController.GAIT_ID selectedOption) {
+        if (selectedOption == GaitController.GAIT_ID.MANUAL && selectedGait != GaitController.GAIT_ID.MANUAL) {
+            // from the legs as they are (connected: updateManual takes the robot's pose over)
+            manualControlGait.startFromLegs(gaitController.getActiveGait().getBodyPose());
+        }
+        selectedGait = selectedOption;
+        robotLink.setManual(selectedOption == GaitController.GAIT_ID.MANUAL);
+        if (!robotLink.isConnected()) {
+            gaitController.setActiveGait(selectedOption);
+        }
+        IGait gait = gaitController.getGaitById(selectedOption);
+        manualGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.MANUAL));
+        freeGaitControls.setActive(usesFreeGaitControls(selectedOption));
+        parableSizeControls.setActive(gait.usesParableWalk());
+    }
+
+    private float coxaCenter() {
+        return RobotGeometry.LEGS[manualControlGait.getActiveLegId()].coxaCenter;
+    }
+
+    public GaitController.GAIT_ID getSelectedGait() {
+        return selectedGait;
+    }
+
+    /**
+     * Every frame while Manual is picked: the sticks move the selected foot; connected and controlling, the
+     * angles go to the robot - only after they were taken over from the robot holding its legs (never
+     * angles the simulator made up while the robot was elsewhere).
+     */
+    public void updateManual(float leftX, float leftY, float rightY) {
+        if (selectedGait != GaitController.GAIT_ID.MANUAL) {
+            return;
+        }
+        manualControlGait.setSticks(leftX, leftY, rightY);
+        if (robotLink.isConnected()) {
+            if (!robotLink.getMode().equals("manual")) {
+                robotLink.setManualReady(false);   // the robot left manual mode (menu, walk on the board)
+            }
+            if (!robotLink.isManualReady()) {
+                if (robotLink.isControlling() && robotLink.isRobotHolding()
+                        && robotGait.getLastDriven() == (1 << RobotGeometry.LEG_COUNT) - 1) {
+                    manualControlGait.startFrom(robotGait.getCommanded(), robotGait.getBodyPose());
+                    robotLink.setManualPose(manualControlGait.getJoints());
+                    robotLink.setManualReady(true);
+                }
+                return;
+            }
+            manualControlGait.update();   // not drawn (the robot is) - the sticks still move the angles
+        }
+        robotLink.setManualPose(manualControlGait.getJoints());
     }
 
     /** The free gait and the robot: servo model, speed and step height */

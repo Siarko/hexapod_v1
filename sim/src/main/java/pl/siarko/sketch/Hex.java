@@ -169,13 +169,12 @@ public class Hex extends PApplet {
         robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
 
         // connected: always the robot's own data (its telemetry), never the local planner
-        boolean showRobot = robotLink.isConnected();
-        GaitController.GAIT_ID active = gaitController.getActiveGait().getId();
-        if (showRobot && active != GaitController.GAIT_ID.ROBOT) {
-            gaitController.setActiveGait(GaitController.GAIT_ID.ROBOT);
-        } else if (!showRobot && active == GaitController.GAIT_ID.ROBOT) {
-            gaitController.setGaitToPrevious();
+        GaitController.GAIT_ID shown = robotLink.isConnected() ? GaitController.GAIT_ID.ROBOT : uiGaitControls.getSelectedGait();
+        if (gaitController.getActiveGait().getId() != shown) {
+            gaitController.setActiveGait(shown);
         }
+        // manual: the left stick moves the selected foot in the body's horizontal plane, the right one up / down
+        uiGaitControls.updateManual(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueY());
         hexModel.updatePosition();
         this.renderQueue.dispatch();
         uiGaitControls.update();

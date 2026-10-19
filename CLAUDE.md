@@ -72,8 +72,9 @@ Open (2026-10-19, in the proposed order):
    (2) firmware: `telemetry` packet over the WebSocket - done 2026-10-19 (`docs/firmware.md` Protocol); (3) simulator: gait Robot + Control robot
    checkbox - done 2026-10-19, to try on the robot (`docs/simulator.md` The robot over Wi-Fi; gamepad Y
    direction unverified); (4) record to a file + slow motion replay to calibrate
-   the model against a slow motion video. Later also for calibration: set the legs and check the simulator
-   mirrors them exactly (user). The old Java plumbing: serial + WebSocket client, sends only token messages.
+   the model against a slow motion video. Manual mode (2026-10-19): menu item + the simulator's Manual gait set
+   every leg by hand (puppet) - to try on the robot; then the calibration check (user: set the legs, see if
+   the robot matches). The old Java plumbing: serial + WebSocket client, sends only token messages.
 3. Black box on the SD card (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
    text logs). Must not load the control loop: fixed-size binary records copied into a RAM ring buffer in
    `loop()` (a memcpy, never blocks), written to the SD by a low-priority task in 512 B-aligned blocks (SD

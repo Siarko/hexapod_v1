@@ -6,6 +6,8 @@ import pl.siarko.sketch.io.RobotLink;
 import processing.core.PApplet;
 import processing.core.PVector;
 
+import java.awt.Color;
+
 /**
  * The real robot: its telemetry (what its planner commanded every tick) through the servo model, like
  * FreeGait does with the local planner. The samples are played back in the robot's time, a little late -
@@ -29,6 +31,8 @@ public class RobotGait implements IGait {
     /** Local time the servo model has reached, ms */
     private double modelMs;
     private long lastSampleMs;
+    private int lastDriven;
+    private final float[] target = new float[RobotLink.LEG_COUNT * 3];
     private boolean any = false;
 
     public RobotGait(RobotLink link) {
@@ -95,6 +99,7 @@ public class RobotGait implements IGait {
         float dt = any ? Math.max(0, (sample.ms - lastSampleMs) / 1000f) : 0.02f;
         servos.afterTick(commanded, pose, sample.swinging, dt);
         lastSampleMs = sample.ms;
+        lastDriven = sample.driven;
         any = true;
     }
 
@@ -103,11 +108,26 @@ public class RobotGait implements IGait {
         return pose;
     }
 
+    /** The joint angles of the last played tick (legs not driven: their last command) */
+    public float[] getCommanded() {
+        return commanded;
+    }
+
+    /** Bit i = leg i was commanded in the last played tick; 0 = nothing played yet */
+    public int getLastDriven() {
+        return any ? lastDriven : 0;
+    }
+
     @Override
     public void renderWorld(PApplet sketch) {
         if (any) {
             servos.renderTrails(sketch);
             servos.renderPlannedLegs(sketch);
+            // manual: where the simulator wants the legs (the robot follows at its joint speed limit)
+            if (link.isManual() && link.isManualReady()) {
+                link.copyManualPose(target);
+                servos.renderLegLines(sketch, pose, target, Color.WHITE);
+            }
         }
     }
 
