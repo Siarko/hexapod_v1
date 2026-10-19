@@ -26,6 +26,8 @@ namespace Control {
         int stepHeight = 0;
         /** The remote's ON/OFF: true = stand up and walk, false = lie down and rest */
         bool active = false;
+        /** The remote's stick mode: the right stick tilts the body (roll / pitch) instead of sideways / height */
+        bool tilt = false;
         /** millis() when it arrived */
         uint32_t receivedMs = 0;
     };
@@ -39,8 +41,9 @@ namespace Control {
      * passed on as is (negative -> 0) - the gait driver clamps them to its own ranges.
      */
     inline Command fromPacket(int leftX, int leftY, int rightX, int rightY, uint32_t nowMs, int maxSpeed = 0,
-                              bool active = true, int stepHeight = 0){
+                              bool active = true, int stepHeight = 0, bool tilt = false){
         Command command;
+        command.tilt = tilt;
         command.maxSpeed = maxSpeed > 0 ? maxSpeed : 0;
         command.stepHeight = stepHeight > 0 ? stepHeight : 0;
         command.active = active;

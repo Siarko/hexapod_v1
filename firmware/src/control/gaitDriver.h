@@ -38,6 +38,8 @@ namespace GaitDriver {
     /** How often the highest possible lift is recomputed, ticks (~80 IK calls) */
     const int MAX_STEP_HEIGHT_PERIOD = 10;
     const float MAX_HEIGHT_RATE = 20.0f;   // mm/s
+    /** Body tilt at full stick in stick mode TILT, rad (the planner's maxTilt) */
+    const float MAX_TILT = (float)(20 * M_PI / 180);
     /** Joystick values within +-DEADZONE count as 0 - a released web joystick may not return exactly 0 */
     const int DEADZONE = 5;
     /** Delay between legs when going to the start pose, ms */
@@ -82,6 +84,21 @@ namespace GaitDriver {
                                const int* firmwareLeg, ServoAngles& out){
         Gait::JointAngles firmware = Gait::toFirmwareAngles(joint, Gait::RobotGeometry::LEGS[i]);
         return LegMath::toServoAngles(firmware.coxa, firmware.femur, firmware.tibia, calibrations[firmwareLeg[i]], out);
+    }
+
+    struct Tilt{
+        float roll = 0, pitch = 0;
+    };
+
+    /**
+     * Stick mode TILT: right stick right = the right side down (roll), forward = the front down (pitch);
+     * full deflection = the planner's largest tilt (20 deg), released = level
+     */
+    inline Tilt tiltFromCommand(const Control::Command& command){
+        Tilt t;
+        t.roll = axis(command.rightX) * MAX_TILT;
+        t.pitch = -axis(command.rightY) * MAX_TILT;
+        return t;
     }
 
     inline Velocity fromCommand(const Control::Command& command){
@@ -156,7 +173,15 @@ namespace GaitDriver {
                         planner.lieDown();
                     }
                 }
-                Velocity v = fromCommand(command);
+                Velocity v;
+                if(command.tilt){
+                    // stick mode TILT: the right stick's deflection is the body's tilt, the rest stands still
+                    Tilt t = tiltFromCommand(command);
+                    planner.setBodyTilt(t.roll, t.pitch);
+                }else{
+                    planner.setBodyTilt(0, 0);
+                    v = fromCommand(command);
+                }
                 planner.tick(dt, v.vx, v.vy, v.vz, v.yawRate);
                 if(++ticksSinceMaxStep >= MAX_STEP_HEIGHT_PERIOD && planner.getPosture() == Gait::GaitPlanner::STANDING){
                     ticksSinceMaxStep = 0;

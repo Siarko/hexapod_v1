@@ -13,6 +13,8 @@ class ControllUpdatePacket : public AbstractDataPacket{
     int stepHeight = 0;
     /** ON/OFF button: stand up / lie down; missing = OFF */
     bool active = false;
+    /** Stick mode: the right stick tilts the body (roll / pitch) instead of sideways / height; missing = no */
+    bool tilt = false;
 
     public:
     long long timestamp = 0;
@@ -28,6 +30,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         this->maxSpeed = data["maxSpeed"] | 0;
         this->active = data["active"] | false;
         this->stepHeight = data["stepHeight"] | 0;
+        this->tilt = data["tilt"] | false;
     }
 
     void serialize(JsonObject object){
@@ -39,6 +42,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         object["maxSpeed"] = this->maxSpeed;
         object["active"] = this->active;
         object["stepHeight"] = this->stepHeight;
+        object["tilt"] = this->tilt;
     }
 
     virtual String getID(){
@@ -65,6 +69,9 @@ class ControllUpdatePacket : public AbstractDataPacket{
     }
     bool isActive(){
         return this->active;
+    }
+    bool isTilt(){
+        return this->tilt;
     }
 };
 

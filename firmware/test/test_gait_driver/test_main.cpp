@@ -153,6 +153,33 @@ void test_telemetry_is_what_was_commanded(void){
     TEST_ASSERT_EQUAL(swinging, sample.swinging);
 }
 
+void test_tilt_mode_tilts_with_the_right_stick_and_walks_nowhere(void){
+    static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
+    uint32_t now = 0;
+    driver.begin(now);
+    for(int k = 0; k < 600; k++){            // stand up
+        now += 20;
+        driver.tick(command(0, 0, 0, 0), true, DT, now, ids, angles);
+    }
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
+    float y = driver.getPlanner().getPose().y;
+    for(int k = 0; k < 50; k++){             // TILT: right stick right and forward, left stick forward
+        now += 20;
+        driver.tick(Control::fromPacket(0, 100, 100, 100, now, 0, true, 0, true), true, DT, now, ids, angles);
+        TEST_ASSERT_EQUAL(0, driver.getInvalidLegs());
+    }
+    const Gait::BodyPose& pose = driver.getPlanner().getPose();
+    TEST_ASSERT_TRUE(pose.roll > 0.05f);       // the right side down
+    TEST_ASSERT_TRUE(pose.pitch < -0.05f);     // the front down
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, y, pose.y); // the left stick does nothing
+    for(int k = 0; k < 50; k++){             // back to normal sticks: level, then walk
+        now += 20;
+        driver.tick(command(0, 100, 0, 0), true, DT, now, ids, angles);
+    }
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().isLevel());
+    TEST_ASSERT_TRUE(driver.getPlanner().getPose().y > y + 10);
+}
+
 /** Drive the robot for `seconds`, every servo command must be valid every tick */
 static void drive(Driver& driver, uint32_t& now, float seconds, const Control::Command& c, bool fresh = true){
     for(int k = 0; k < (int)(seconds / DT); k++){
@@ -379,6 +406,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
     RUN_TEST(test_telemetry_is_what_was_commanded);
+    RUN_TEST(test_tilt_mode_tilts_with_the_right_stick_and_walks_nowhere);
     RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
     RUN_TEST(test_same_with_the_robot_leg_map);
     RUN_TEST(test_postures_with_the_real_calibration_at_every_height);

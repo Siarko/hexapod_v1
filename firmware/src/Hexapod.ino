@@ -232,7 +232,8 @@ void updateControls(AbstractDataPacket* p){
     Blackbox::clock(millis(), packet->timestamp);   // the remote's Unix time, once per file
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
                                             packet->getRightX(), packet->getRightY(), millis(),
-                                            packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight()));
+                                            packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight(),
+                                            packet->isTilt()));
 }
 
 /** WebSocket (AsyncTCP task) -> control loop */
