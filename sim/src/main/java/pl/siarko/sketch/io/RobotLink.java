@@ -220,6 +220,27 @@ public class RobotLink {
         }
     }
 
+    /** "Mark in log": an event in the robot's black box (anyone may) */
+    public void markInLog() {
+        if (isConnected()) {
+            connection.sendText("{\"type\":\"mark\",\"data\":{\"text\":\"simulator\"}}");
+        }
+    }
+
+    /** The black box: "REC 42 #3" (recording file 42, 3 marks), "" if not recording */
+    public String describeBlackbox() {
+        JSONObject s = state;
+        if (s == null || !isStateFresh() || !s.hasKey("blackbox")) {
+            return "";
+        }
+        JSONObject b = s.getJSONObject("blackbox");
+        if (!b.getString("state", "").equals("recording")) {
+            return "";
+        }
+        int marks = b.getInt("marks", 0);
+        return " REC" + (marks > 0 ? " #" + marks : "");
+    }
+
     /** The robot listens to our commands (we hold the control token) */
     public boolean hasControl() {
         return token == 1;

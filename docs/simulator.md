@@ -46,7 +46,8 @@ real right front leg moved, the simulated left front) and the stick x was negate
 
 ## The robot over Wi-Fi (2026-10-19)
 The PC joins the robot's hotspot `H2S_HEX` (internet by cable); WiFi + `192.168.4.1/ws` (defaults) ->
-Connect. Control robot and the status line are shown only while connected; the STAND UP / LIE DOWN button
+Connect. Control robot, Mark in log (an event in the robot's black box) and the status line (REC #marks
+while the black box records) are shown only while connected; the STAND UP / LIE DOWN button
 only when it does something (not connected: the local gait; connected: only when controlling). **While
 connected the view always shows the robot** (the Robot gait is switched on by itself, the
 previous one back on disconnect - never the local planner). `RobotLink` (`sketch.io`) asks for the `telemetry` (does not take the control token - the old

@@ -75,7 +75,9 @@ Open (2026-10-19, in the proposed order):
    the model against a slow motion video. Manual mode (2026-10-19): menu item + the simulator's Manual gait set
    every leg by hand (puppet) - tested on the robot 2026-10-19; then the calibration check (user: set the legs, see if
    the robot matches). The old Java plumbing: serial + WebSocket client, sends only token messages.
-3. Black box on the SD card (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
+3. Black box on the SD card: phase 1 done 2026-10-19 (`docs/firmware.md` Black box; `tools/blackbox.py`) - to try
+   on the robot; phase 2: RTC memory for the last seconds before a reset, playback in the simulator.
+   The plan (user, 2026-10-19): a flight recorder of walking sessions for diagnosis (not
    text logs). Must not load the control loop: fixed-size binary records copied into a RAM ring buffer in
    `loop()` (a memcpy, never blocks), written to the SD by a low-priority task in 512 B-aligned blocks (SD
    writes can stall for 100+ ms); one file per session, oldest deleted when the card fills; when full the

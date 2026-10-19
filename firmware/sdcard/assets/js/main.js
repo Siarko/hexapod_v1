@@ -101,6 +101,41 @@ function lockReason() {
 
 const POSTURES = {resting: "Lying", standingUp: "Standing up...", standing: "Standing", lyingDown: "Lying down..."};
 
+/** "REC" while the black box records (firmware blackbox/blackbox.h) */
+function recordingText(state) {
+    return state.blackbox && state.blackbox.state === 'recording' ? ' · REC' : '';
+}
+
+/** "Mark in log": the marks count from the robot confirms it arrived */
+let marksBefore = null;
+
+function markInLog() {
+    if (!connected) {
+        return;
+    }
+    marksBefore = robotState && robotState.blackbox ? robotState.blackbox.marks : 0;
+    websocket.send(JSON.stringify({type: "mark", data: {text: "web app"}}));
+    let button = document.getElementById('markButton');
+    button.textContent = "Marking...";
+}
+
+function showMark() {
+    let button = document.getElementById('markButton');
+    if (marksBefore === null || !robotState || !robotState.blackbox) {
+        return;
+    }
+    let marks = robotState.blackbox.marks;
+    if (marks > marksBefore) {
+        marksBefore = null;
+        button.textContent = robotState.blackbox.state === 'recording' ? "Marked #" + marks : "Marked (not recording)";
+        button.classList.add("done");
+        setTimeout(function () {
+            button.textContent = "Mark in log";
+            button.classList.remove("done");
+        }, 2000);
+    }
+}
+
 function batteryText(state) {
     if (state.battery === null || state.battery === undefined) {
         return "battery ?";
@@ -131,9 +166,10 @@ function updateLock() {
     let lockStatus = document.getElementById('lockStatus');
     if (robotState !== null && connected) {
         let battery = batteryText(robotState);
+        showMark();
         if (robotState.mode === 'walk') {
             status.innerHTML = (POSTURES[robotState.posture] || robotState.posture) + " · "
-                + robotState.height.toFixed(0) + " mm<br>" + battery;
+                + robotState.height.toFixed(0) + " mm" + recordingText(robotState) + "<br>" + battery;
         } else {
             status.innerHTML = battery;
         }
@@ -187,6 +223,7 @@ function onLoad(event) {
     enableButton.addEventListener('click', function(){
         setControlEnabled(!controlEnabled);
     });
+    document.getElementById('markButton').addEventListener('click', markInLog);
     setControlEnabled(false);
     updateLock();
     setInterval(updateLock, 250);

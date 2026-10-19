@@ -79,6 +79,16 @@
                             </styles>
                         </element>
                     </child>
+                    <child size="30">
+                        <element type="Button">
+                            <id>markBtn</id>
+                            <text>Mark in log</text>
+                            <styles>
+                                <Margin up="3"/>
+                                <TextAlign horizontal="center"/>
+                            </styles>
+                        </element>
+                    </child>
                     <child size="20">
                         <element type="Label">
                             <id>robotStatus</id>

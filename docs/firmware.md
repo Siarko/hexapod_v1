@@ -119,6 +119,36 @@ formula fits all legs, provided a growing servo command turns the coxa counter-c
 On the robot it turns **clockwise** (servo test 2026-10-18), so `INVERT_COXA_1..6 = true` - all legs, not
 one side. Offsets are unaffected (inversion does nothing at angle 0, which is all the old firmware used).
 
+## Black box (2026-10-19, `blackbox/`)
+A flight recorder of the walking sessions on the SD card, for diagnosis (stalls, "the legs lose strength").
+- **When**: one file per boot, `/blackbox/NNNNN.hbb`, created when walk or manual mode first begins (just
+  powering on writes nothing). Then every control tick (50 Hz) in walk / manual, once a second in the other
+  modes (the battery in the menu too).
+- **Format** (`record.h`, version 1): a 512 B header (build time, the calibration of every joint, leg map),
+  then fixed 80 B records. Tick: time, mode, posture, the remote's command (sticks, speed, step height,
+  up/down, fresh), body pose, speed scale, stability margin, legs in the air / driven, 18 joint angles
+  (0.1 deg, like the telemetry), battery now / minimum, the tick's work time, lost records. Event: code, two
+  numbers, 64 chars - session start (reset reason: BROWNOUT = the power dipped), mode requests, gait start,
+  back from manual, legs the servos can't drive, the remote's clock (Unix time from `controlUpdate.time`,
+  once - the decoder shows wall clock times), marks. ~4 KB/s, ~14 MB per hour of walking.
+- **Never in the way of the control loop**: the loop copies a record into a 400-record queue (32 KB, ~8 s)
+  and never waits - a full queue drops and counts. A priority 2 task on core 0 writes 4 KB blocks and
+  flushes every second (a power loss costs at most ~1 s). The SD library (FatFs) locks the card, so the web
+  file API can work at the same time. No card or a write error: nothing is recorded, the robot works on.
+- **Retention** (`retention.h`): before a new file the oldest go while the logs take more than 1 GB minus
+  64 MB for the new one, or the card has under 10 % free (8 GB card). Other files are never touched.
+- **Mark in log**: `{type:"mark", data:{text}}` from any client (web app button, simulator button) - an
+  event to find the moment later; `robotState.blackbox.marks` counts them (the buttons confirm with it).
+- `robotState.blackbox`: `{state: noCard / idle / recording / failed, file, kb, dropped, marks}`, `heapKb`;
+  OLED: REC.
+- **Decoder** `tools/blackbox.py` (standard library): `list`, `pull [dir]` (over Wi-Fi via `sd.py`),
+  `summary <file>` (timeline of modes / postures / events, stalls - < 10 % of the commanded distance in 1 s,
+  like the sweep - ticks over 20 ms, the remote going quiet, lost records, the lowest battery and when),
+  `csv <file>`. `test_blackbox` checks the record layout the decoder reads and writes a sample
+  (`.pio/blackbox_sample.hbb`).
+- Later: the last ~1.5 s before a reset kept in RTC memory (survives a brownout reset), playback of a
+  recording in the simulator (slow motion, servo model), replay through the planner.
+
 ## Manual mode (2026-10-19, `control/manualDriver.h`)
 Menu item **Manual (simulator)** right below Walk, or `setMode` from the simulator (its gait list: Free =
 walk, Manual = manual). The robot is a puppet: the legs go where the simulator puts them (`manualPose`),

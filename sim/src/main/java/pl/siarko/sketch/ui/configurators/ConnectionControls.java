@@ -26,6 +26,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
     private Label robotStatus;
     /** Control robot and the status line: only while connected */
     private Element robotControlRow;
+    private Button markButton;
     private boolean robotRowsShown = true;
     private boolean postureButtonShown = true;
     private Button postureButton;
@@ -47,6 +48,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
             robotRowsShown = connected;
             robotControlRow.setActive(connected);
             robotStatus.setActive(connected);
+            markButton.setActive(connected);
         }
         // the posture button acts on the local gait, or on the robot when controlling it - connected without
         // control it would do nothing
@@ -59,7 +61,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
             return;
         }
         framesToStatus = 15;
-        String line = robotLink.describe();
+        String line = robotLink.describe() + robotLink.describeBlackbox();
         if (robotLink.isControlling() && robotLink.isConnected()) {
             if (!robotLink.hasControl()) {
                 line += " | NO CONTROL";       // another remote holds the token
@@ -101,6 +103,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
         Input ipInput = (Input) gui.getById("ipInput");
         robotStatus = gui.getById(Label.class, "robotStatus");
         robotControlRow = gui.getById("robotControlRow");
+        markButton = gui.getById(Button.class, "markBtn");
+        markButton.setOnClick(event -> robotLink.markInLog());
         postureButton = gui.getById(Button.class, "postureBtn");
         postureButton.setOnClick(event -> togglePosture());
         Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");
