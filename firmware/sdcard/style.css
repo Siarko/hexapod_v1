@@ -5,7 +5,6 @@ body, html{
 }
 
 .container{
-    position: relative;
     display: flex;
     flex-direction: row;
     justify-content: center;
@@ -101,10 +100,14 @@ button[disabled]{
     font-weight: bold;
 }
 
-/* the robot does not take commands from here: covers (and blocks) the sticks and the button */
+/*
+ * the robot does not take commands from here: covers (and blocks) the sticks and the button. Fixed, not
+ * absolute in a positioned .container: joy.js takes the pointer position relative to the canvas's offsetParent
+ * and gets it wrong for anything but <body> (the sticks jumped to the bottom right)
+ */
 .lock{
     display: none;
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     right: 0;
