@@ -96,8 +96,10 @@ Open (2026-10-19, in the proposed order):
    neutral points + stance knee >= 8 deg (two commits, each with a switch to 0 = bit-identical to before).
    Speed governor (2026-10-19, `docs/gait.md`): stuck 30 -> 0 (20-120 mm), braking 19 % -> 4 % at 160 mm/s,
    mean speed at 160 mm/s 0.82 -> 0.60; shown in the web app, simulator, black box - to try on the robot.
-   Joint speed limit (servos 460 deg/s, plans asked up to 2x): implemented, **off** - with the governor
-   400 deg/s gives 0 stuck but ~70 mm/s at most; the user decides after trying the governor. Body height capped at 120 mm (turning stalls up there), feet >= 47 mm from the
+   Tested on the robot 2026-10-19 ("walks very nicely"); the governor's limit is found one leg per tick
+   (all at once overran the 20 ms tick). Joint speed limit (servos 460 deg/s): implemented, **stays off**
+   (user 2026-10-19: no point, the robot works very well as it is; with the governor 400 deg/s would cap it
+   at ~70 mm/s). Body height capped at 120 mm (turning stalls up there), feet >= 47 mm from the
    coxa axis, knee bent >= 1 deg. Tested on the robot 2026-10-19 (user).
 6. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
    check with the battery minimum on the OLED (the black box will show it too); plan: 3S battery (user).
