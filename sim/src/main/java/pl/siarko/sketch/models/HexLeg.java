@@ -2,6 +2,7 @@ package pl.siarko.sketch.models;
 
 import pl.siarko.di.AutoDependency;
 import pl.siarko.di.InstanceType;
+import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.kinematics.IK;
@@ -175,6 +176,22 @@ public class HexLeg extends DrawableModel {
         this.setRotation(angles.getAngleTibia(), HexLeg.Joint.TIBIA);
     }
 
+
+    /**
+     * Joints straight from geometric angles (e.g. the servo model) - clamped to the segment ranges, where
+     * setRotation would reset an out of range joint
+     */
+    public void setAngles(JointAngles angles) {
+        setClamped(coxa, angles.coxa);
+        setClamped(femur, angles.femur);
+        setClamped(tibia, angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET);
+    }
+
+    private static void setClamped(Segment segment, float angle) {
+        float margin = 1e-4f;
+        segment.setRotation(Math.max(segment.getMaxTopRotation() + margin,
+                Math.min(segment.getMaxBottomRotation() - margin, angle)));
+    }
 
     public boolean isInRangeOfMotion(PVector target) {
         IK.IKResult angles = ik.calculate(new PVector().set(target));

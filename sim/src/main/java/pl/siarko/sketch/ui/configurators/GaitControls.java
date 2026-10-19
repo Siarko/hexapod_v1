@@ -26,6 +26,8 @@ public class GaitControls extends AbstractUiConfigurator{
     ManualControlGait manualControlGait;
 
     private boolean showAllLegLimits = false;
+    private Label servoLag, servoStep, servoLanding;
+    private int framesToStats = 0;
 
     public GaitControls(GUI gui){
         this.gui = gui;
@@ -36,6 +38,8 @@ public class GaitControls extends AbstractUiConfigurator{
         FlatContainer manualGaitControls = (FlatContainer) gui.getById("manualGaitControls");
         FlatContainer parableSizeControls = (FlatContainer) gui.getById("parableSizeControls");
         FlatContainer legControlCheckboxes = (FlatContainer) gui.getById("legCheckboxes");
+        FlatContainer freeGaitControls = (FlatContainer) gui.getById("freeGaitControls");
+        configureFreeGait();
 
         gui.getById(Checkbox.class, "showLimits").setOnChange(event -> {
             showAllLegLimits = ((Checkbox)event.getInitiator()).isChecked();
@@ -51,11 +55,13 @@ public class GaitControls extends AbstractUiConfigurator{
             gaitController.setActiveGait(selectedOption);
             IGait gait = gaitController.getActiveGait();
             manualGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.MANUAL));
+            freeGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.FREE));
             parableSizeControls.setActive(gait.usesParableWalk());
         });
         // Initial state for the gait selected at startup
         IGait initialGait = gaitController.getActiveGait();
         manualGaitControls.setActive(initialGait.getId().equals(GaitController.GAIT_ID.MANUAL));
+        freeGaitControls.setActive(initialGait.getId().equals(GaitController.GAIT_ID.FREE));
         parableSizeControls.setActive(initialGait.usesParableWalk());
 
         manualControlGait.registerLegMovedEventHandler(target -> {
@@ -109,6 +115,43 @@ public class GaitControls extends AbstractUiConfigurator{
             }
         });
 
+    }
+
+    private FreeGait freeGait() {
+        return (FreeGait) gaitController.getGaitById(GaitController.GAIT_ID.FREE);
+    }
+
+    /** Servo model on/off, speed and step height sliders of the free gait */
+    private void configureFreeGait() {
+        FreeGait gait = freeGait();
+        Checkbox servoModel = gui.getById(Checkbox.class, "servoModel");
+        servoModel.setChecked(gait.isShowServoModel());
+        servoModel.setOnChange(event -> gait.setShowServoModel(((Checkbox) event.getInitiator()).isChecked()));
+
+        Slider speed = gui.getById(Slider.class, "speedSlider");
+        speed.setMouseWheelResolution(10);
+        speed.setValue(gait.getMaxSpeed());
+        speed.setChangeHandler(event -> gait.setMaxSpeed(speed.getValue()));
+
+        Slider step = gui.getById(Slider.class, "stepSlider");
+        step.setValue(gait.getPlanner().getStepHeight());
+        step.setChangeHandler(event -> gait.getPlanner().setStepHeight(step.getValue()));
+
+        servoLag = gui.getById(Label.class, "servoLag");
+        servoStep = gui.getById(Label.class, "servoStep");
+        servoLanding = gui.getById(Label.class, "servoLanding");
+    }
+
+    /** Every frame: the servo model statistics (refreshed a few times a second - readable) */
+    public void update() {
+        if (--framesToStats > 0 || servoLag == null) {
+            return;
+        }
+        framesToStats = 15;
+        String[] lines = freeGait().getServos().describe().split("\n");
+        servoLag.set(lines[0]);
+        servoStep.set(lines[1]);
+        servoLanding.set(lines[2]);
     }
 
     private void resetPlaneSelection(){

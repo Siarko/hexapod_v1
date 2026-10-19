@@ -106,6 +106,85 @@
                             </children>
                         </container>
                     </child>
+                    <child size="135">
+                        <container type="FlatContainer">
+                            <id>freeGaitControls</id>
+                            <direction>vertical</direction>
+                            <children>
+                                <child size="25">
+                                    <container type="FlatContainer">
+                                        <direction>horizontal</direction>
+                                        <children>
+                                            <child>
+                                                <element type="Label">
+                                                    <text>Servo model</text>
+                                                </element>
+                                            </child>
+                                            <child size="20">
+                                                <element type="Checkbox" id="servoModel"/>
+                                            </child>
+                                        </children>
+                                    </container>
+                                </child>
+                                <child size="25">
+                                    <container type="FlatContainer">
+                                        <direction>horizontal</direction>
+                                        <children>
+                                            <child size="40%">
+                                                <element type="Label">
+                                                    <text>Speed mm/s</text>
+                                                </element>
+                                            </child>
+                                            <child>
+                                                <element type="Slider">
+                                                    <id>speedSlider</id>
+                                                    <minValue>20</minValue>
+                                                    <maxValue>160</maxValue>
+                                                </element>
+                                            </child>
+                                        </children>
+                                    </container>
+                                </child>
+                                <child size="25">
+                                    <container type="FlatContainer">
+                                        <direction>horizontal</direction>
+                                        <children>
+                                            <child size="40%">
+                                                <element type="Label">
+                                                    <text>Step mm</text>
+                                                </element>
+                                            </child>
+                                            <child>
+                                                <element type="Slider">
+                                                    <id>stepSlider</id>
+                                                    <minValue>10</minValue>
+                                                    <maxValue>40</maxValue>
+                                                </element>
+                                            </child>
+                                        </children>
+                                    </container>
+                                </child>
+                                <child size="20">
+                                    <element type="Label">
+                                        <id>servoLag</id>
+                                        <text>-</text>
+                                    </element>
+                                </child>
+                                <child size="20">
+                                    <element type="Label">
+                                        <id>servoStep</id>
+                                        <text>-</text>
+                                    </element>
+                                </child>
+                                <child size="20">
+                                    <element type="Label">
+                                        <id>servoLanding</id>
+                                        <text>-</text>
+                                    </element>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
                     <child size="210">
                         <container type="FlatContainer">
                             <id>manualGaitControls</id>

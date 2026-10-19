@@ -2,6 +2,7 @@ package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
+import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.robot.gait.SupportPolygon;
 import pl.siarko.sketch.Config;
@@ -18,18 +19,27 @@ public class FreeGait implements IGait {
 
     /** Body height above the floor at start, mm */
     public static final float BODY_HEIGHT = 50;
-    /** Body speed at full joystick deflection, mm/s */
-    public static final float MAX_SPEED = 40;
+    /** Body speed at full joystick deflection at start, mm/s (the speed slider) */
+    public static final float MAX_SPEED = 80;
     /** Body rotation speed at full joystick deflection, rad/s */
     public static final float MAX_YAW_RATE = 0.6f;
     /** Body height change speed at full joystick deflection, mm/s */
     public static final float MAX_HEIGHT_SPEED = 20;
     /** Longest time step accepted - protects against hiccups (window drag, GC) */
     private static final float MAX_DT = 0.1f;
+    /** The planner runs at the robot's control rate (firmware ControlLoop), s */
+    private static final float TICK = 0.02f;
 
     private final GaitPlanner planner = new GaitPlanner();
+    private final ServoMonitor servos = new ServoMonitor(planner.getLegCount());
     private long lastTickNanos = 0;
+    /** Time since the last planner tick, s */
+    private float sinceTick = 0;
+    private float maxSpeed = MAX_SPEED;
+    /** The legs are drawn where the servo model says, the plan as thin lines */
+    private boolean showServoModel = true;
     private final float[] point = new float[3];
+    private final JointAngles angles = new JointAngles();
 
     public FreeGait() {
         planner.reset(BODY_HEIGHT);
@@ -61,15 +71,29 @@ public class FreeGait implements IGait {
         float dt = lastTickNanos == 0 ? 0 : Math.min(MAX_DT, (now - lastTickNanos) / 1e9f);
         lastTickNanos = now;
 
-        planner.tick(dt,
-                direction.x * MAX_SPEED,
-                direction.y * MAX_SPEED,
-                direction.z * MAX_HEIGHT_SPEED,
-                rotation * MAX_YAW_RATE);
+        // fixed ticks like the robot; the servos move in between
+        float covered = sinceTick; // the servo model is this far past the last tick
+        sinceTick += dt;
+        while (sinceTick >= TICK) {
+            servos.advance(TICK - covered);
+            covered = 0;
+            sinceTick -= TICK;
+            planner.tick(TICK,
+                    direction.x * maxSpeed,
+                    direction.y * maxSpeed,
+                    direction.z * MAX_HEIGHT_SPEED,
+                    rotation * MAX_YAW_RATE);
+            servos.afterTick(planner, TICK);
+        }
+        servos.advance(sinceTick - covered);
 
         for (int i = 0; i < planner.getLegCount(); i++) {
-            float[] foot = planner.getFootInLegFrame(i);
-            movementController.getLeg(i).move(new PVector(foot[0], foot[1], foot[2]));
+            if (showServoModel) {
+                movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
+            } else {
+                float[] foot = planner.getFootInLegFrame(i);
+                movementController.getLeg(i).move(new PVector(foot[0], foot[1], foot[2]));
+            }
         }
     }
 
@@ -137,9 +161,34 @@ public class FreeGait implements IGait {
             }
         }
         sketch.pop();
+        if (showServoModel) {
+            servos.renderTrails(sketch);
+            servos.renderPlannedLegs(planner, sketch);
+        }
     }
 
     public GaitPlanner getPlanner() {
         return planner;
+    }
+
+    public ServoMonitor getServos() {
+        return servos;
+    }
+
+    public boolean isShowServoModel() {
+        return showServoModel;
+    }
+
+    public void setShowServoModel(boolean showServoModel) {
+        this.showServoModel = showServoModel;
+    }
+
+    public float getMaxSpeed() {
+        return maxSpeed;
+    }
+
+    /** @param maxSpeed body speed at full joystick deflection, mm/s */
+    public void setMaxSpeed(float maxSpeed) {
+        this.maxSpeed = maxSpeed;
     }
 }

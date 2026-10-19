@@ -12,6 +12,7 @@ import pl.siarko.sketch.kinematics.HexModel;
 import pl.siarko.sketch.kinematics.gait.*;
 import pl.siarko.sketch.render.RenderQueue;
 import pl.siarko.sketch.ui.UiConfiguratorManager;
+import pl.siarko.sketch.ui.configurators.GaitControls;
 import pl.siarko.sketch.ui.configurators.MovementControls;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
 import pl.siarko.sketch.uiLib.GUI;
@@ -68,6 +69,8 @@ public class Hex extends PApplet {
     UiConfiguratorManager uiConfiguratorManager;
     @AutoDependency
     MovementControls uiMovementControls;
+    @AutoDependency
+    GaitControls uiGaitControls;
 
     GUI gui;
 
@@ -155,6 +158,7 @@ public class Hex extends PApplet {
 
         hexModel.updatePosition();
         this.renderQueue.dispatch();
+        uiGaitControls.update();
         gui.draw();
     }
 

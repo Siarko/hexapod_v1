@@ -7,7 +7,7 @@ or open `sim/pom.xml` in IntelliJ and use the shared `Main` run configuration (`
 
 | Package | Role |
 |---|---|
-| `pl.siarko.robot` | **portable core**: `RobotGeometry`, `LegMount`, `LegKinematics`, `JointAngles`, `BodyPose`, `Frames` |
+| `pl.siarko.robot` | **portable core**: `RobotGeometry`, `LegMount`, `LegKinematics`, `JointAngles`, `BodyPose`, `Frames`, `ServoModel` |
 | `pl.siarko.robot.gait` | `GaitPlanner`, `SupportPolygon`, `LegClearance` - see `gait.md` |
 | `pl.siarko.di` | own small DI container (`ObjectManager`, `@AutoDependency`); errors -> `DependencyInjectionException` |
 | `pl.siarko.sketch` | Processing app: `Hex` (PApplet), `Config` (app settings + leg colours) |
@@ -35,10 +35,27 @@ Everything in **mm and radians**. STL models are in mm; the real robot matches t
 
 ## Controls (temporary)
 Left stick: body velocity. Right stick X: yaw rate. Right stick Y: body height. On-screen joysticks work
-without a gamepad. Gamepad needs the `input` group (`/dev/input/event*`).
+without a gamepad. Gamepad needs the `input` group (`/dev/input/event*`). Free gait panel: servo model on/off,
+speed at full stick (20..160 mm/s, like the web app), step height (10..40 mm). R: lie down / stand up.
+
+## Servo model (2026-10-19)
+The free gait runs the planner in fixed 20 ms ticks like the robot and sends each tick's joint angles to
+`ServoModel` (portable core, to be ported to the firmware): per joint a latency, a proportional drive up
+to the datasheet speed (Power HD 1810MG at 6 V: 460 deg/s) and an acceleration limit - not the servo's PID,
+a curve that reaches the same speeds. Acceleration (20000 deg/s^2), full speed error (8 deg) and latency
+(15 ms) are guesses, to be calibrated against the robot (slow motion video, later the robot's own stream).
+With the model on (default) the leg models show the modelled joints, thin lines the plan; foot trails of
+the last 2 s: thin = plan, thick white = model. The panel (`ServoMonitor`): the largest joint lag over the
+last 2 s, the step height planned -> reached by the model (mean of the legs' last steps, the lowest) and
+how late the modelled feet land (20 ms resolution - measured per tick).
+
+Measured with these guesses (straight walk, simulator limits, 10 s): the joints are momentarily 13-37 deg
+behind the plan (the most right after lift-off), but the steps lose only 0-2 mm of height (40 mm steps:
+2-3 mm) and the feet land 20-40 ms late - why the robot walks well although the plans ask for 450-1000
+deg/s: the peaks are short and the servo catches up before landing.
 
 ## Tests
-`mvn test` - 73 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 86 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes
