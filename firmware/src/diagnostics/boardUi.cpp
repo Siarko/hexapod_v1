@@ -71,6 +71,12 @@ void BoardUi::changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t now)
         case BoardMode::WALK:
             Serial.println("WALK -> hold PRESS for the menu");
             break;
+        case BoardMode::MANUAL_STARTING:
+            Serial.println("MENU -> manual mode in 1 s");
+            break;
+        case BoardMode::MANUAL:
+            Serial.println("MANUAL -> the simulator sets the legs, hold PRESS for the menu");
+            break;
         case BoardMode::CALIBRATION:
             calibration.enter(now);
             break;
@@ -92,11 +98,12 @@ void BoardUi::draw(uint32_t now, U8G2& display){
             servoTest.draw(display, buttons);
             return;
 #endif
-        case BoardMode::WALK_STARTING: {
+        case BoardMode::WALK_STARTING:
+        case BoardMode::MANUAL_STARTING: {
             char line[32];
             display.clearBuffer();
             display.setFont(u8g2_font_6x10_tf);
-            display.drawStr(0, 9, "WALK");
+            display.drawStr(0, 9, modes.getMode() == BoardMode::WALK_STARTING ? "WALK" : "MANUAL");
             snprintf(line, sizeof(line), "legs move in %.1f s", modes.walkStartsInMs(now) / 1000.0f);
             display.drawStr(0, 33, line);
             display.drawStr(0, 63, "hold P: menu");

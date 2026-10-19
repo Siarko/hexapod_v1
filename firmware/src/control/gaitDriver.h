@@ -74,6 +74,16 @@ namespace GaitDriver {
         return height < MIN_STEP_HEIGHT ? MIN_STEP_HEIGHT : height > MAX_STEP_HEIGHT ? MAX_STEP_HEIGHT : height;
     }
 
+    /**
+     * Servo commands for geometric joint angles of planner leg i (its mount, its firmware leg's calibration).
+     * @return false if a servo can't go there - the leg must not be driven
+     */
+    inline bool jointsToServos(const Gait::JointAngles& joint, int i, const LegMath::Calibration* calibrations,
+                               const int* firmwareLeg, ServoAngles& out){
+        Gait::JointAngles firmware = Gait::toFirmwareAngles(joint, Gait::RobotGeometry::LEGS[i]);
+        return LegMath::toServoAngles(firmware.coxa, firmware.femur, firmware.tibia, calibrations[firmwareLeg[i]], out);
+    }
+
     inline Velocity fromCommand(const Control::Command& command){
         Velocity v;
         float limit = speedLimit(command);
@@ -185,8 +195,7 @@ namespace GaitDriver {
             if(!kinematics.inverse(foot[0], foot[1], foot[2], joint)){
                 return false;
             }
-            Gait::JointAngles firmware = Gait::toFirmwareAngles(joint, Gait::RobotGeometry::LEGS[i]);
-            return LegMath::toServoAngles(firmware.coxa, firmware.femur, firmware.tibia, calibrations[firmwareLeg[i]], out);
+            return jointsToServos(joint, i, calibrations, firmwareLeg, out);
         }
 
         const Gait::GaitPlanner& getPlanner() const { return planner; }
@@ -200,6 +209,10 @@ namespace GaitDriver {
         float getMaxStepHeight() const { return maxStepHeight; }
         /** Bit i set = planner leg i was not driven in the last tick */
         int getInvalidLegs() const { return invalidLegs; }
+
+        /** Geometric joint angles of planner leg i in the last tick */
+        const Gait::JointAngles& getJoints(int i) const { return joints[i]; }
+        const Gait::LegKinematics& getKinematics() const { return kinematics; }
 
         /** What the last tick commanded, for the simulator */
         void fillTelemetry(Control::TelemetrySample& sample, uint32_t nowMs) const{

@@ -28,6 +28,8 @@ class Websocket{
     /** The text to every client that asked for the telemetry, unless its send queue is full. @return how many got it */
     static int sendTelemetry(const char* text, size_t length);
 
+    /** A packet type the remotes may send (besides the built-in ones) - before the server starts */
+    static void addPacket(AbstractDataPacket* packet);
     static void addPacketHandler(String packetType, void (*_handler)(AbstractDataPacket*));
     static void executePacketHandler(String packetType, AbstractDataPacket* packet);
 

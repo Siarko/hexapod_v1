@@ -121,6 +121,9 @@ void Websocket::passPacketToAdmin(AbstractDataPacket* dataPacket){
         }
     }
 }
+void Websocket::addPacket(AbstractDataPacket* packet){
+    Websocket::packetPool.push_back(packet);
+}
 void Websocket::addPacketHandler(String packetType, void(*_handler)(AbstractDataPacket*) ){
     Websocket::packetHandlers[packetType] = _handler;
 }

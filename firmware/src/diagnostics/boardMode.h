@@ -9,24 +9,27 @@
  *
  * Boot: MENU - nothing is sent to the servos. UP/DOWN move the selection, PRESS picks:
  *   Walk         -> WALK_STARTING, after WALK_DELAY_MS -> WALK (the gait poses the legs and follows the remote)
+ *   Manual       -> MANUAL_STARTING, after WALK_DELAY_MS -> MANUAL (the legs as the simulator sets them)
  *   Calibration  -> CALIBRATION (servo calibration)
  *   Servo test   -> SERVO_TEST (servo-test build only)
  * Holding PRESS (LONG_PRESS) in any mode returns to the MENU. Leaving a mode stops sending servo
- * commands - the servos keep their last position.
+ * commands - the servos keep their last position. The remote (the controlling client) can switch between
+ * walk and manual, also from the menu (requestMode) - not to the calibration or the servo test.
  */
 namespace BoardMode {
 
     using Buttons::Button;
 
-    enum Mode { MENU, WALK_STARTING, WALK, CALIBRATION, SERVO_TEST };
-    enum Item { ITEM_WALK = 0, ITEM_CALIBRATION, ITEM_SERVO_TEST };
+    enum Mode { MENU, WALK_STARTING, WALK, MANUAL_STARTING, MANUAL, CALIBRATION, SERVO_TEST };
+    enum Item { ITEM_WALK = 0, ITEM_MANUAL, ITEM_CALIBRATION, ITEM_SERVO_TEST };
 
-    /** Between picking Walk and the first servo command - time to take the hand off the robot */
+    /** Between picking Walk / Manual and the first servo command - time to take the hand off the robot */
     const uint32_t WALK_DELAY_MS = 1000;
 
     inline const char* itemName(int item){
         switch(item){
             case ITEM_WALK: return "Walk";
+            case ITEM_MANUAL: return "Manual (simulator)";
             case ITEM_CALIBRATION: return "Servo calibration";
             default: return "Servo test";
         }
@@ -35,7 +38,7 @@ namespace BoardMode {
     class Logic{
     public:
         /** @param withServoTest offer the servo test (servo-test build) */
-        explicit Logic(bool withServoTest) : items(withServoTest ? 3 : 2){}
+        explicit Logic(bool withServoTest) : items(withServoTest ? 4 : 3){}
 
         /**
          * @return true if the button was used here (menu navigation, mode change); false = the active
@@ -60,22 +63,56 @@ namespace BoardMode {
                     return true;
                 case WALK_STARTING:
                 case WALK:
-                    return true;   // walking is controlled by the remote
+                case MANUAL_STARTING:
+                case MANUAL:
+                    return true;   // controlled by the remote
                 default:
                     return false;
             }
         }
 
         void update(uint32_t nowMs){
-            if(mode == WALK_STARTING && nowMs - walkPickedMs >= WALK_DELAY_MS){
-                mode = WALK;
+            if(nowMs - walkPickedMs >= WALK_DELAY_MS){
+                if(mode == WALK_STARTING){
+                    mode = WALK;
+                }else if(mode == MANUAL_STARTING){
+                    mode = MANUAL;
+                }
+            }
+        }
+
+        /**
+         * The remote asks for WALK or MANUAL: from the menu with the start delay, between the two at once
+         * (a starting one keeps its delay). @return false if not allowed (other modes, calibration running...)
+         */
+        bool requestMode(Mode target, uint32_t nowMs){
+            if(target != WALK && target != MANUAL){
+                return false;
+            }
+            bool walk = target == WALK;
+            switch(mode){
+                case MENU:
+                    mode = walk ? WALK_STARTING : MANUAL_STARTING;
+                    selected = walk ? ITEM_WALK : ITEM_MANUAL;
+                    walkPickedMs = nowMs;
+                    return true;
+                case WALK_STARTING:
+                case MANUAL_STARTING:
+                    mode = walk ? WALK_STARTING : MANUAL_STARTING;
+                    return true;
+                case WALK:
+                case MANUAL:
+                    mode = target;
+                    return true;
+                default:
+                    return false;
             }
         }
 
         Mode getMode() const { return mode; }
         int getSelected() const { return selected; }
         int getItemCount() const { return items; }
-        /** WALK_STARTING: time left before the legs move, ms */
+        /** WALK_STARTING / MANUAL_STARTING: time left before the legs move, ms */
         uint32_t walkStartsInMs(uint32_t nowMs) const {
             uint32_t elapsed = nowMs - walkPickedMs;
             return elapsed >= WALK_DELAY_MS ? 0 : WALK_DELAY_MS - elapsed;
@@ -91,6 +128,10 @@ namespace BoardMode {
             switch(selected){
                 case ITEM_WALK:
                     mode = WALK_STARTING;
+                    walkPickedMs = nowMs;
+                    break;
+                case ITEM_MANUAL:
+                    mode = MANUAL_STARTING;
                     walkPickedMs = nowMs;
                     break;
                 case ITEM_CALIBRATION:

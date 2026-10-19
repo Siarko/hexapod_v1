@@ -11,12 +11,14 @@ void test_boots_into_the_menu_with_walk_selected(void){
     Logic logic(false);
     TEST_ASSERT_EQUAL(MENU, logic.getMode());
     TEST_ASSERT_EQUAL(ITEM_WALK, logic.getSelected());
-    TEST_ASSERT_EQUAL(2, logic.getItemCount());
+    TEST_ASSERT_EQUAL(3, logic.getItemCount());
 }
 
 void test_up_down_move_the_selection_with_wrap(void){
     Logic logic(true);
-    TEST_ASSERT_EQUAL(3, logic.getItemCount());
+    TEST_ASSERT_EQUAL(4, logic.getItemCount());
+    logic.onButton(Buttons::DOWN, 0);
+    TEST_ASSERT_EQUAL(ITEM_MANUAL, logic.getSelected());
     logic.onButton(Buttons::DOWN, 0);
     TEST_ASSERT_EQUAL(ITEM_CALIBRATION, logic.getSelected());
     logic.onButton(Buttons::DOWN, 0);
@@ -57,6 +59,7 @@ void test_long_press_returns_to_the_menu_from_every_mode(void){
     TEST_ASSERT_EQUAL(MENU, logic.getMode());
 
     logic.onButton(Buttons::DOWN, 0);
+    logic.onButton(Buttons::DOWN, 0);
     logic.onButton(Buttons::PRESS, 0);
     TEST_ASSERT_EQUAL(CALIBRATION, logic.getMode());
     logic.onButton(Buttons::LONG_PRESS, 0);
@@ -73,9 +76,57 @@ void test_long_press_returns_to_the_menu_from_every_mode(void){
 void test_buttons_in_calibration_go_to_the_mode(void){
     Logic logic(false);
     logic.onButton(Buttons::DOWN, 0);
+    logic.onButton(Buttons::DOWN, 0);
     logic.onButton(Buttons::PRESS, 0);
     TEST_ASSERT_FALSE(logic.onButton(Buttons::UP, 0));
     TEST_ASSERT_FALSE(logic.onButton(Buttons::PRESS, 0));   // save
+    TEST_ASSERT_EQUAL(CALIBRATION, logic.getMode());
+}
+
+void test_manual_starts_after_the_delay(void){
+    Logic logic(false);
+    logic.onButton(Buttons::DOWN, 0);
+    logic.onButton(Buttons::PRESS, 1000);
+    TEST_ASSERT_EQUAL(MANUAL_STARTING, logic.getMode());
+    logic.update(1000 + WALK_DELAY_MS - 1);
+    TEST_ASSERT_EQUAL(MANUAL_STARTING, logic.getMode());
+    logic.update(1000 + WALK_DELAY_MS);
+    TEST_ASSERT_EQUAL(MANUAL, logic.getMode());
+    TEST_ASSERT_TRUE(logic.onButton(Buttons::PRESS, 5000));   // the remote's mode
+    TEST_ASSERT_EQUAL(MANUAL, logic.getMode());
+    logic.onButton(Buttons::LONG_PRESS, 6000);
+    TEST_ASSERT_EQUAL(MENU, logic.getMode());
+}
+
+void test_the_remote_switches_between_walk_and_manual(void){
+    Logic logic(false);
+    // from the menu: with the start delay
+    TEST_ASSERT_TRUE(logic.requestMode(MANUAL, 1000));
+    TEST_ASSERT_EQUAL(MANUAL_STARTING, logic.getMode());
+    TEST_ASSERT_EQUAL(ITEM_MANUAL, logic.getSelected());
+    // changing the mind while starting keeps the delay
+    TEST_ASSERT_TRUE(logic.requestMode(WALK, 1500));
+    TEST_ASSERT_EQUAL(WALK_STARTING, logic.getMode());
+    logic.update(1000 + WALK_DELAY_MS);
+    TEST_ASSERT_EQUAL(WALK, logic.getMode());
+    // between the two at once
+    TEST_ASSERT_TRUE(logic.requestMode(MANUAL, 3000));
+    TEST_ASSERT_EQUAL(MANUAL, logic.getMode());
+    TEST_ASSERT_TRUE(logic.requestMode(WALK, 3100));
+    TEST_ASSERT_EQUAL(WALK, logic.getMode());
+    // never the board's own modes
+    TEST_ASSERT_FALSE(logic.requestMode(CALIBRATION, 3200));
+    TEST_ASSERT_EQUAL(WALK, logic.getMode());
+}
+
+void test_the_remote_cannot_interrupt_the_calibration(void){
+    Logic logic(false);
+    logic.onButton(Buttons::DOWN, 0);
+    logic.onButton(Buttons::DOWN, 0);
+    logic.onButton(Buttons::PRESS, 0);
+    TEST_ASSERT_EQUAL(CALIBRATION, logic.getMode());
+    TEST_ASSERT_FALSE(logic.requestMode(WALK, 100));
+    TEST_ASSERT_FALSE(logic.requestMode(MANUAL, 100));
     TEST_ASSERT_EQUAL(CALIBRATION, logic.getMode());
 }
 
@@ -86,5 +137,8 @@ int main(int argc, char** argv){
     RUN_TEST(test_walk_starts_after_the_delay);
     RUN_TEST(test_long_press_returns_to_the_menu_from_every_mode);
     RUN_TEST(test_buttons_in_calibration_go_to_the_mode);
+    RUN_TEST(test_manual_starts_after_the_delay);
+    RUN_TEST(test_the_remote_switches_between_walk_and_manual);
+    RUN_TEST(test_the_remote_cannot_interrupt_the_calibration);
     return UNITY_END();
 }

@@ -91,6 +91,10 @@ because the new library has ambiguous overloads (still derived from the file ext
   loop only copies a struct into a queue (`control/fifo.h`, 32 ticks, a full queue drops and counts:
   `dropped` since boot); the web task formats (`control/telemetry.h`, host tested) and sends to each
   subscribed client whose send queue is not full. At most 4 clients.
+- `setMode` (2026-10-19, controlling client only): `{mode:"walk"|"manual"}` - from the menu with the 1 s start
+  delay, between walk and manual at once; refused in the calibration / servo test (`BoardMode::requestMode`).
+- `manualPose` (controlling client only, manual mode): `{joints:[j0..j17]}` - geometric joint angles of the
+  planner legs in 0.1 deg, like the telemetry. See "Manual mode" below.
 - `tokenInfo`: only one client controls the robot (its `controlUpdate` count, the others' are ignored); the
   first client to connect or to send gets the token, `tokenFree` (holder or admin) releases it.
   `{type:"takeControl"}` (2026-10-19, the simulator's "Control robot") gives it to the sender, anyone may.
@@ -112,6 +116,18 @@ sense of rotation - a growing IK coxa angle is counter-clockwise seen from above
 formula fits all legs, provided a growing servo command turns the coxa counter-clockwise seen from above.
 On the robot it turns **clockwise** (servo test 2026-10-18), so `INVERT_COXA_1..6 = true` - all legs, not
 one side. Offsets are unaffected (inversion does nothing at angle 0, which is all the old firmware used).
+
+## Manual mode (2026-10-19, `control/manualDriver.h`)
+Menu item **Manual (simulator)** right below Walk, or `setMode` from the simulator (its gait list: Free =
+walk, Manual = manual). The robot is a puppet: the legs go where the simulator puts them (`manualPose`),
+no gait, no balance, no collision checks (user: "I steer the legs myself, the robot is a doll"). It starts
+holding the pose it is in - from walk the gait's last angles (its planner stays frozen), from the menu the
+gait first poses the legs (rest pose, one by one). Protections only: a joint turns at most 120 deg/s (a
+slider jump must not snap a servo), a leg whose angles the servos can't reach keeps its last target, a pose
+older than 500 ms holds the legs where they are. Telemetry goes on (the body pose is the frozen gait's).
+**Back to walk**: the legs step back to where the frozen gait had them - one at a time, the foot lifted
+15 mm, 0.6 s each (a standing robot does not drop, no foot slides) - then the gait goes on. OLED: MANUAL,
+whether a pose arrives. The web app is locked meanwhile.
 
 ## Start menu and on-board joystick (`diagnostics/boardUi.*`, `boardMode.h`)
 **After power-on nothing is sent to the servos** - the OLED shows a menu (selected item inverted):

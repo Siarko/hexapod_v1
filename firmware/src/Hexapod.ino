@@ -21,6 +21,8 @@
 #include "web/fileApi.h"
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
 #include "web/dataPacketTypes/RobotStatePacket.h"
+#include "web/dataPacketTypes/ModeRequestPacket.h"
+#include "web/dataPacketTypes/ManualPosePacket.h"
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
 #include "diagnostics/gaitBench.h"
@@ -31,6 +33,7 @@
 #include "control/fifo.h"
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
+#include "control/manualDriver.h"
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
 
@@ -76,6 +79,17 @@ DisplayPager displayPager;
 
 GaitDriver::Driver gaitDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG,
                               BODY_REST_HEIGHT, BODY_STAND_HEIGHT);
+/** Manual mode: the legs where the simulator sets them; the gait's planner is frozen meanwhile */
+Manual::Driver manualDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG,
+                            gaitDriver.getKinematics());
+/** WebSocket -> control loop: the simulator's leg pose (manualPose) */
+Mailbox<Manual::Pose> manualPoseMailbox;
+/** WebSocket -> control loop: walk / manual (setMode); seq tells a new request from the one already done */
+struct ModeRequest{
+  bool manual;
+  uint32_t seq;
+};
+Mailbox<ModeRequest> modeMailbox;
 
 TaskHandle_t WebTask;
 
@@ -159,6 +173,8 @@ void setup() {
 
   commandMailbox.begin();   // before the web task can post
   stateMailbox.begin();
+  manualPoseMailbox.begin();
+  modeMailbox.begin();
   telemetryFifo.begin(Control::TELEMETRY_QUEUE);
   xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, &WebTask, 0);
   digitalWrite(LED_GREEN_2, HIGH);
@@ -211,6 +227,26 @@ void updateControls(AbstractDataPacket* p){
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
                                             packet->getRightX(), packet->getRightY(), millis(),
                                             packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight()));
+}
+
+/** WebSocket (AsyncTCP task) -> control loop */
+void requestMode(AbstractDataPacket* p){
+  ModeRequestPacket* packet = (ModeRequestPacket*)p;
+  static uint32_t seq = 0;
+  if(packet->isKnown()){
+    modeMailbox.post({packet->isManual(), ++seq});
+  }
+}
+
+/** WebSocket (AsyncTCP task) -> control loop */
+void updateManualPose(AbstractDataPacket* p){
+  ManualPosePacket* packet = (ManualPosePacket*)p;
+  if(packet->isComplete()){
+    Manual::Pose pose;
+    packet->copyTo(pose);
+    pose.receivedMs = millis();
+    manualPoseMailbox.post(pose);
+  }
 }
 
 /**
@@ -280,6 +316,85 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
 
 bool walking = false;
 
+/** Servo commands of the manual driver (the simulator's pose, or the steps back to the gait) */
+void manualDriverTick(const Manual::Pose* pose, bool fresh){
+  int ids[Manual::MAX_COMMANDS];
+  float angles[Manual::MAX_COMMANDS];
+  uint32_t since = micros();
+  int count = manualDriver.tick(pose, fresh, ControlLoop::PERIOD_MS / 1000.0f, ids, angles);
+  lap(Control::PART_GAIT, since);
+  Servo::setAngles(ids, angles, count);
+  lap(Control::PART_SERVOS, since);
+}
+
+/** The gait's last joint angles (its planner is frozen in manual mode) */
+void gaitJoints(Gait::JointAngles* out){
+  for(int i = 0; i < GaitDriver::LEG_COUNT; i++){
+    out[i] = gaitDriver.getJoints(i);
+  }
+}
+
+/**
+ * MANUAL: the legs as the simulator sets them, starting from where they are. Coming from the menu the gait
+ * first poses the legs (rest pose, one by one) as for walking.
+ * @return the remote's pose is fresh
+ */
+bool manualTick(uint32_t now){
+  if(!manualDriver.isActive()){
+    if(!gaitDriver.isRunning()){
+      controlTick(Control::Command(), false, now);   // posing the legs - nothing else happens
+      return false;
+    }
+    Gait::JointAngles start[GaitDriver::LEG_COUNT];
+    gaitJoints(start);
+    manualDriver.begin(start);
+    Serial.println("MANUAL -> holding the pose, the simulator sets the legs");
+  }else if(manualDriver.isReturning() || manualDriver.isReturned()){
+    // back to manual while stepping back to the gait: hold where the legs are now
+    Gait::JointAngles here[GaitDriver::LEG_COUNT];
+    for(int i = 0; i < GaitDriver::LEG_COUNT; i++){
+      here[i] = manualDriver.getJoints(i);
+    }
+    manualDriver.begin(here);
+  }
+  Manual::Pose pose;
+  bool received = manualPoseMailbox.read(pose);
+  bool fresh = received && now - pose.receivedMs < Manual::TIMEOUT_MS;
+  manualDriverTick(received ? &pose : nullptr, fresh);
+  return fresh;
+}
+
+/** WALK after MANUAL: the legs step back to where the frozen gait had them, then the gait goes on */
+void returnFromManualTick(const Control::Command& command, bool fresh, uint32_t now){
+  if(!manualDriver.isReturning() && !manualDriver.isReturned()){
+    Gait::JointAngles to[GaitDriver::LEG_COUNT];
+    gaitJoints(to);
+    manualDriver.startReturn(to);
+    Serial.println("WALK -> legs step back to the gait's pose");
+  }
+  if(manualDriver.isReturned()){
+    manualDriver.stop();
+    Serial.println("WALK -> the gait goes on");
+    controlTick(command, fresh, now);
+    return;
+  }
+  manualDriverTick(nullptr, false);
+}
+
+void drawManual(U8G2& display, bool fresh){
+  char line[32];
+  display.clearBuffer();
+  display.setFont(u8g2_font_6x10_tf);
+  display.drawStr(0, 9, manualDriver.isReturning() ? "WALK (stepping back)" : "MANUAL");
+  BatterySense::describe(line, sizeof(line));
+  display.drawStr(display.getDisplayWidth() - display.getStrWidth(line), 9, line);
+  display.drawStr(0, 20, !manualDriver.isActive() ? "posing the legs..." : fresh ? "pose from the simulator" : "holding (no simulator)");
+  snprintf(line, sizeof(line), "loop %4.1fms over %u", controlLoop.getMaxWorkUs() / 1000.0f,
+           (unsigned)controlLoop.getOverruns());
+  display.drawStr(0, 53, line);
+  display.drawStr(0, 63, "hold P: menu");
+}
+
 /** Snapshot for the remotes - a plain copy every tick, the web task turns it into JSON */
 void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   Control::RobotState state;
@@ -323,34 +438,57 @@ void loop() {
   bool fresh = received && Control::isFresh(latest, now);
 
   // menu, calibration, servo test: the board UI drives the servos (or nothing) - only WALK sends leg poses
+  // walk / manual from the remote (setMode), each request once
+  static uint32_t lastModeSeq = 0;
+  ModeRequest request;
+  if(modeMailbox.read(request) && request.seq != lastModeSeq){
+    lastModeSeq = request.seq;
+    if(!boardUi.requestMode(request.manual ? BoardMode::MANUAL : BoardMode::WALK, now)){
+      Serial.println("REMOTE -> mode change refused (calibration or servo test running)");
+    }
+  }
   BoardMode::Mode mode = boardUi.update(now);
   lap(Control::PART_UI, since);
-  if(mode == BoardMode::WALK){
+  bool poseFresh = false;
+  if(mode == BoardMode::WALK || mode == BoardMode::MANUAL){
     if(!walking){
       // from wherever the legs are, with the calibration as it is now
       startGait();
       walking = true;
     }
-    controlTick(command, fresh, now);
+    if(mode == BoardMode::MANUAL){
+      poseFresh = manualTick(now);
+    }else if(manualDriver.isActive()){
+      returnFromManualTick(command, fresh, now);
+    }else{
+      controlTick(command, fresh, now);
+    }
     if(telemetryWanted && gaitDriver.isStarted()){
       Control::TelemetrySample sample;
-      gaitDriver.fillTelemetry(sample, now);
+      if(manualDriver.isActive()){
+        manualDriver.fillTelemetry(sample, now, gaitDriver.getPlanner().getPose());
+      }else{
+        gaitDriver.fillTelemetry(sample, now);
+      }
       if(!telemetryFifo.push(sample)){
         telemetryDropped++;
       }
     }
   }else if(walking){
     walking = false;
+    manualDriver.stop();
     Serial.println("WALK -> stopped, servos hold their position");
   }
 
-  postState(mode, fresh, now);
+  postState(mode, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
 
   if(displayPager.startsFrame()){
     memcpy(lastFramePartUs, partUs, sizeof(partUs));
     memset(partUs, 0, sizeof(partUs));
     since = micros();
-    if(mode == BoardMode::WALK){
+    if(mode == BoardMode::MANUAL || (mode == BoardMode::WALK && manualDriver.isActive())){
+      drawManual(display, poseFresh);
+    }else if(mode == BoardMode::WALK){
       drawStatus(display, command, fresh);
     }else{
       boardUi.draw(now, display);
@@ -427,6 +565,10 @@ void webSetup(){
 
   if(success){
     Websocket::addPacketHandler(ControllUpdatePacket::ID, updateControls);
+    Websocket::addPacket(new ModeRequestPacket());
+    Websocket::addPacketHandler(ModeRequestPacket::ID, requestMode);
+    Websocket::addPacket(new ManualPosePacket());
+    Websocket::addPacketHandler(ManualPosePacket::ID, updateManualPose);
     server.addHandler(Websocket::init());
 
     FileApi::registerHandlers(server);   // before the catch-all below

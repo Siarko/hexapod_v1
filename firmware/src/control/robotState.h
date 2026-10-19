@@ -20,7 +20,7 @@ namespace Control {
 
     struct RobotState{
         BoardMode::Mode mode = BoardMode::MENU;
-        /** WALK_STARTING: time until the legs move, ms */
+        /** WALK_STARTING / MANUAL_STARTING: time until the legs move, ms */
         uint32_t walkStartsInMs = 0;
         /** WALK: the gait found a start pose and drives the legs */
         bool gaitStarted = false;
@@ -31,7 +31,7 @@ namespace Control {
         float maxStepHeight = 0;
         /** 1 = walking at the commanded speed, 0 = blocked */
         float speedScale = 1;
-        /** A fresh command from a remote arrived (within Control::TIMEOUT_MS) */
+        /** A fresh command from a remote arrived (within Control::TIMEOUT_MS; in MANUAL: a fresh pose) */
         bool controlFresh = false;
         bool batteryValid = false;
         bool batteryLow = false;
@@ -50,6 +50,8 @@ namespace Control {
         switch(mode){
             case BoardMode::MENU: return "menu";
             case BoardMode::WALK_STARTING: return "walkStarting";
+            case BoardMode::MANUAL_STARTING: return "manualStarting";
+            case BoardMode::MANUAL: return "manual";
             case BoardMode::WALK: return "walk";
             case BoardMode::CALIBRATION: return "calibration";
             case BoardMode::SERVO_TEST: return "servoTest";

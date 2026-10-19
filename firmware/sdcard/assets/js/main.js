@@ -87,6 +87,9 @@ function lockReason() {
                 : ["Walking could not start", "No reachable start pose - see the robot's display"];
         case 'walkStarting':
             return ["Walk mode is starting...", "Hands off the robot"];
+        case 'manualStarting':
+        case 'manual':
+            return ["Manual mode (simulator)", "The simulator sets the legs - switch to Walk there or in the robot's menu"];
         case 'calibration':
             return ["Servo calibration is running", "Hold the robot's joystick to go back to its menu, then pick Walk"];
         case 'servoTest':

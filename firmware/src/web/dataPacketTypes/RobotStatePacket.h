@@ -8,7 +8,7 @@
 /**
  * Robot -> remotes, every Control::STATE_PERIOD_MS:
  * {"type":"robotState","data":{"mode":"walk","accepts":true,"posture":"standing","height":50.0,...}}
- * mode: menu / walkStarting / walk / calibration / servoTest; accepts: the sticks and STAND UP / LIE DOWN
+ * mode: menu / walkStarting / walk / manualStarting / manual / calibration / servoTest; accepts: the sticks and STAND UP / LIE DOWN
  * work (walk mode, gait started); posture: resting / standingUp / standing / lyingDown (walk mode only);
  * stepHeight / maxStepHeight: foot lift now and the highest possible at this height (walk mode);
  * battery: volts or null if unknown; partsUs: longest battery read, board UI, gait planner, servo writes,
@@ -42,7 +42,7 @@ class RobotStatePacket : public AbstractDataPacket{
     virtual void serialize(JsonObject object){
         object["mode"] = Control::modeName(state.mode);
         object["accepts"] = Control::acceptsRemote(state);
-        if(state.mode == BoardMode::WALK_STARTING){
+        if(state.mode == BoardMode::WALK_STARTING || state.mode == BoardMode::MANUAL_STARTING){
             object["startsInMs"] = state.walkStartsInMs;
         }
         if(state.mode == BoardMode::WALK){
@@ -53,6 +53,9 @@ class RobotStatePacket : public AbstractDataPacket{
             object["stepHeight"] = serialized(format(5, state.stepHeight, 0));
             object["maxStepHeight"] = serialized(format(6, state.maxStepHeight, 0));
             object["control"] = state.controlFresh;
+        }
+        if(state.mode == BoardMode::MANUAL){
+            object["control"] = state.controlFresh;   // the remote's pose is fresh
         }
         if(state.batteryValid){
             object["battery"] = serialized(format(2, state.batteryVolts, 2));
