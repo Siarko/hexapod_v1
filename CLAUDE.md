@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 88 tests incl. randomized gait stress test
+cd sim && mvn test                     # 90 tests incl. randomized gait stress test
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 74 tests; sim 88)
+cd firmware && pio test -e native               # host unit tests (no board, 74 tests; sim 90)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 ```
@@ -87,6 +87,8 @@ Open (2026-10-19, in the proposed order):
 5. Planner stalls: the sweep metric missed the stall the user saw at ~80 mm / full speed; with real
    displacement as the metric and the stance offset cap + no neighbour prediction while the body waits:
    2 of 6400 sweep cases (2026-10-19) - `docs/gait.md` "Stalls"; sweep: `firmware/tools/gait_sweep.cpp`.
+   Fast walking (user, simulator 2026-10-19: rear legs almost straight): stance strokes centred on the
+   neutral points + stance knee >= 8 deg (two commits, each with a switch to 0 = bit-identical to before).
    Joint speed limit (servos 460 deg/s, plans asked up to 2x): implemented, **off** - slow swings made the
    robot stall and crawl; needs a speed governor first. Body height capped at 110 mm, feet >= 47 mm from the
    coxa axis, knee bent >= 1 deg. To test on the robot.

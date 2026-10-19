@@ -38,7 +38,8 @@ to put it down.
 
 ### Feasibility (`isFeasible`) - checked for every candidate body pose
 - every stance foot reachable (IK + servo limits, planned **1 deg inside** the hard limits, and at least
-  `minFootRadius` from the coxa axis - see "Body height" below),
+  `minFootRadius` from the coxa axis - see "Body height" below), the knee bent at least `minStanceKnee`
+  (8 deg) - or at least not straighter than now,
 - landing point of every swing leg still reachable (height changes move it in the body frame),
 - neighbouring legs keep `legClearance` (25 mm) - or at least don't get closer if already closer,
 - stability margin does not drop below `minStabilityMargin / 2` - or at least doesn't get worse.
@@ -56,14 +57,26 @@ to put it down.
 
 **Urgency** is computed by simulating the body ahead (along an arc when turning) in 0.1 s steps (`URGENCY_STEP`) up to 1.5 s, then
 refining with bisection. A leg is "out of room" when it is out of reach, closer than `legClearance` to a
-neighbour (neighbours move too - differently when rotating), or further than `comfortRadius` from its
-neutral point.
+neighbour (neighbours move too - differently when rotating), further than `comfortRadius` from its
+neutral point, or its knee straighter than `minStanceKnee`.
 
 ### Foothold (`chooseFoothold`)
 From the leg's **neutral point** (middle of the reachable distance along the coxa centre direction, on the
 ground, cached per body height) go against the direction the foot will travel during stance, by
-`footholdFraction` (0.8) of the reach in that direction, capped at `maxStepOffset` (35 mm). Must be clear
-of both neighbours now and where they will be at landing; the step is shortened in 20 % steps until it is.
+`footholdFraction` (0.8) of the reach in that direction (the knee bent at least `minStanceKnee` there),
+capped at `maxStepOffset` (35 mm) - or, **stroke centring** (2026-10-19), as far as the foot was behind the
+neutral point at lift-off, at most `maxCenteredStepOffset` (55 mm). Must be clear of both neighbours now and
+where they will be at landing; the step is shortened in 20 % steps until it is.
+
+Why centring and the knee limit (user, in the simulator at full speed and step height: "the legs facing
+forward make small steps, the rear ones much longer and almost straighten"): at 160 mm/s every leg is
+urgent, the body drags the feet 50-64 mm behind their neutral points, but they were put down at most 35 mm
+ahead - the whole stroke sat behind the neutral point. Moving a foot backwards pulls a front leg in (knee
+bends, looks short) and pushes a rear leg out: the rear legs, last in line to step, ended every stroke at
+the edge of their reach (knee 1-3 deg). Now +48/-48 mm, the rear knees stay >= 8 deg, ~6 % faster
+(160 mm/s straight, 50 mm: 2212 instead of 2092 mm in 12 s). Slow walking is unchanged. Each can be
+switched off (`setMaxCenteredStepOffset(0)`, `setMinStanceKnee(0)` - bit-identical to before, checked with
+the old traces).
 
 ### Swing path (`swingPosition`)
 Interpolated in the leg's **polar coordinates** (coxa angle + distance), smoothstep in time, lift of
@@ -167,6 +180,8 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `liftAheadTime` | 0.8 s | must be well over 2x swing: a leg may wait a neighbour's whole swing first. 0.45 s gave 67 % speed sideways, 36 % on curves; ~2.5x swing gives full speed everywhere |
 | `footholdFraction` | 0.8 | |
 | `maxStepOffset` | 35 mm | |
+| `maxCenteredStepOffset` | 55 mm | stroke centring; 0 = off |
+| `minStanceKnee` | 8 deg | 0 = only the 1 deg geometric limit; 10-15 deg stalled at 100-110 mm (6-16 stuck of 6400) |
 | `comfortRadius` | 60 mm | |
 | `minStabilityMargin` | 10 mm | body never goes below half of it |
 | `legClearance` | 25 mm | legs ~20 mm wide, centre lines |
@@ -249,15 +264,15 @@ Fixes:
 - a leg lifted **while the body waits** chooses its foothold without predicting the neighbours.
 Test: `test_full_speed_straight_at_every_height_never_stalls` (native, the robot's limits).
 
-Now (2026-10-19, no joint speed limit):
+Now (2026-10-19 late, stroke centring + knee limit, no joint speed limit):
 
 | speed | no turn | 0.15 rad/s | 0.3 rad/s | 0.6 rad/s |
 |---|---|---|---|---|
-| 40 mm/s | 0 1.00 | 0 1.00 | 0 1.00 | 0 0.98 |
+| 40 mm/s | 0 1.00 | 0 1.00 | 0 1.00 | 0 0.97 |
 | 60 mm/s | 0 0.99 | 0 0.99 | 0 0.99 | 0 0.97 |
-| 80 mm/s | 0 0.98 | 0 0.97 | 0 0.98 | 0 0.96 |
-| 120 mm/s | 0 0.92 | 2 0.89 | 0 0.96 | 0 0.93 |
-| 160 mm/s | 0 0.84 | 0 0.85 | 0 0.82 | 0 0.88 |
+| 80 mm/s | 0 0.98 | 0 0.97 | 0 0.97 | 0 0.96 |
+| 120 mm/s | 0 0.92 | 0 0.89 | 0 0.94 | 0 0.93 |
+| 160 mm/s | 0 0.85 | 2 0.84 | 0 0.86 | 0 0.88 |
 
 2 stuck of 6400 (simulator limits: 2). With the joint speed limit on top: 99 (400 deg/s), 244 (300 deg/s) -
 it stays off until a speed governor (slow the body to what the swings can sustain) exists.
