@@ -36,6 +36,13 @@ void test_stale_command_falls_back_to_neutral(void){
     TEST_ASSERT_EQUAL(0, command.rightY);
 }
 
+void test_a_command_newer_than_the_tick_is_fresh(void){
+    // the loop reads millis() at the start of the tick, the mailbox later: a command can arrive in between
+    Command latest = fromPacket(10, 20, 30, 40, 1003);
+    TEST_ASSERT_TRUE(isFresh(latest, 1000));
+    TEST_ASSERT_EQUAL(10, effective(&latest, 1000).leftX);
+}
+
 void test_no_command_yet_is_neutral(void){
     Command command = effective(nullptr, 5000);
     TEST_ASSERT_EQUAL(0, command.leftX);
@@ -119,6 +126,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_packet_axes_are_clamped);
     RUN_TEST(test_fresh_command_is_in_effect);
     RUN_TEST(test_stale_command_falls_back_to_neutral);
+    RUN_TEST(test_a_command_newer_than_the_tick_is_fresh);
     RUN_TEST(test_no_command_yet_is_neutral);
     RUN_TEST(test_freshness_survives_millis_wrap);
     RUN_TEST(test_remote_is_accepted_only_when_walking);

@@ -452,7 +452,7 @@ bool manualTick(uint32_t now){
   }
   Manual::Pose pose;
   bool received = manualPoseMailbox.read(pose);
-  bool fresh = received && now - pose.receivedMs < Manual::TIMEOUT_MS;
+  bool fresh = received && Control::ageMs(pose.receivedMs, now) < (int32_t)Manual::TIMEOUT_MS;
   manualDriverTick(received ? &pose : nullptr, fresh);
   return fresh;
 }

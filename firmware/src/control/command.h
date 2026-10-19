@@ -52,8 +52,18 @@ namespace Control {
         return command;
     }
 
+    /**
+     * Age of something received at receivedMs, ms - negative if it arrived after nowMs was read (the loop
+     * reads the time first, the mailbox later; unsigned, such a command was ~49 days old and counted as stale
+     * for one tick - the black box showed it about once a second, 2026-10-19). Wraps with millis() like
+     * the unsigned difference.
+     */
+    inline int32_t ageMs(uint32_t receivedMs, uint32_t nowMs){
+        return (int32_t)(nowMs - receivedMs);
+    }
+
     inline bool isFresh(const Command& command, uint32_t nowMs){
-        return nowMs - command.receivedMs < TIMEOUT_MS;
+        return ageMs(command.receivedMs, nowMs) < (int32_t)TIMEOUT_MS;
     }
 
     /**

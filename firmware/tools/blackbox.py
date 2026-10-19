@@ -166,13 +166,19 @@ def summary(path):
         worst = max(slow, key=lambda t: t["workUs"])
         print(f"  {len(slow)} ticks over 20 ms, worst {worst['workUs'] / 1000:.1f} ms at {at(worst['ms'], start, clock)}")
         problems += 1
+    # stretches without a fresh command while driving (the robot gets centred sticks then); one tick long
+    # ones were a firmware bug until 2026-10-19 (a command arriving during the tick counted as stale)
     driving = [t for t in ticks if t["mode"] in (2, 4)]
-    gaps = 0
+    quiet, begin = [], None
     for a, b in zip(driving, driving[1:]):
         if a["flags"] & 1 and not b["flags"] & 1:
-            gaps += 1
-    if gaps:
-        print(f"  remote went quiet {gaps}x (commands older than 500 ms - the robot stops)")
+            begin = b["ms"]
+        if begin is not None and b["flags"] & 1:
+            quiet.append(b["ms"] - begin)
+            begin = None
+    if quiet:
+        print(f"  remote went quiet {len(quiet)}x, longest {max(quiet) / 1000:.2f} s"
+              f" (no fresh command - the robot gets centred sticks)")
         problems += 1
     if ticks and ticks[-1]["dropped"]:
         print(f"  {ticks[-1]['dropped']} records lost (the SD card was too slow)")
