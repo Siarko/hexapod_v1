@@ -78,6 +78,7 @@ namespace Gait {
             reachHint[i] = -1;
             swingMinTime[i] = swingDuration;
             walkSwingTime[i] = 0;
+            liftBehind[i] = 0;
             swingDown[i] = false;
             jointNow[i][0] = jointNow[i][1] = jointNow[i][2] = 0;
             for(int k = 0; k < 3; k++){
@@ -105,6 +106,7 @@ namespace Gait {
             neutralPoint(i, point);
             Frames::bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
             phase[i] = STANCE;
+            liftBehind[i] = 0;
         }
         commandVx = commandVy = commandYawRate = 0;
         idleTime = 0;
@@ -785,7 +787,17 @@ namespace Gait {
         return phase[(i + 1) % legCount] == SWING || phase[(i + legCount - 1) % legCount] == SWING;
     }
 
+    void GaitPlanner::rememberLiftOffset(int i){
+        neutralPoint(i, point2);
+        float ux = footVelocityX(point2[0], point2[1]);
+        float uy = footVelocityY(point2[0], point2[1]);
+        float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
+        liftBehind[i] = speed < EPSILON ? 0
+                : ((footBody[i][0] - point2[0]) * ux + (footBody[i][1] - point2[1]) * uy) / speed;
+    }
+
     bool GaitPlanner::lift(int i){
+        rememberLiftOffset(i);
         // the body waits (blocked): the neighbours won't move as the command says - don't predict them
         if(!chooseFoothold(i, swingTarget[i], speedScale > BLOCKED_SCALE)){
             return false;
@@ -923,8 +935,10 @@ namespace Gait {
             return true;
         }
         float dx = -ux / speed, dy = -uy / speed;
+        // as far ahead as the foot was behind at lift-off (stroke centring), within the limits
+        float offset = GaitMath::maxf(maxStepOffset, GaitMath::minf(liftBehind[i], maxCenteredStepOffset));
         float reach = GaitMath::minf(reachAlongRay(i, point2[0], point2[1], point2[2], dx, dy),
-                                     maxStepOffset / footholdFraction);
+                                     offset / footholdFraction);
         // Shorter and shorter steps until the foothold is clear of the neighbours
         for(float fraction = footholdFraction; fraction >= 0 && reach >= 0; fraction -= 0.2f){
             out[0] = point2[0] + dx * reach * GaitMath::maxf(0, fraction);

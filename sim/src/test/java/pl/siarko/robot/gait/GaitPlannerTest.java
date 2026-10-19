@@ -413,6 +413,37 @@ class GaitPlannerTest {
     }
 
     @Test
+    void fastStrokesAreCentredOnTheNeutralPoints() {
+        // 160 mm/s drags the feet ~50 mm behind their neutral points - they land about as far ahead
+        // (until 2026-10-19 at most 35 mm: the rear legs ended their strokes straight)
+        planner.setStepHeight(40);
+        float[][] neutral = new float[planner.getLegCount()][];
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            neutral[i] = planner.getFootInBodyFrame(i).clone();
+        }
+        float ahead = 0;
+        int landings = 0;
+        for (int k = 0; k < 600; k++) {
+            GaitPlanner.Phase[] before = new GaitPlanner.Phase[planner.getLegCount()];
+            for (int i = 0; i < planner.getLegCount(); i++) {
+                before[i] = planner.getPhase(i);
+            }
+            step(0, 160, 0, 0);
+            for (int i = 0; i < planner.getLegCount(); i++) {
+                if (k > 150 && before[i] == GaitPlanner.Phase.STANCE && planner.getPhase(i) == GaitPlanner.Phase.SWING) {
+                    float offset = planner.getSwingTarget(i)[1] - neutral[i][1];
+                    assertTrue(offset <= 55 + 0.01f, "leg " + i + " lands " + offset + " mm ahead");
+                    ahead += offset;
+                    landings++;
+                }
+            }
+        }
+        System.out.println("160 mm/s: feet land " + ahead / landings + " mm ahead of their neutral points on average");
+        assertTrue(landings > 50);
+        assertTrue(ahead / landings > 42, ahead / landings + " mm");
+    }
+
+    @Test
     void footIsHighestBeforeTheMiddleOfTheSwing() {
         // the lift goes up faster than it comes down: a soft floor catches less right after lift-off
         int leg = -1;

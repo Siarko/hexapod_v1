@@ -99,6 +99,8 @@ namespace Gait {
         GaitPlanner& setFootholdFraction(float value){ footholdFraction = value; return *this; }
         GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }
         GaitPlanner& setMinFootRadius(float value){ minFootRadius = value; return *this; }
+        /** @param value mm, 0 = no stroke centring */
+        GaitPlanner& setMaxCenteredStepOffset(float value){ maxCenteredStepOffset = value; return *this; }
         GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
         /** @param value rad/s, 0 = no limit */
         GaitPlanner& setMaxJointSpeed(float value){ maxJointSpeed = value; return *this; }
@@ -116,6 +118,8 @@ namespace Gait {
         float liftAheadTime = 0.8f;
         float footholdFraction = 0.8f;
         float maxStepOffset = 35.0f;
+        /** Stroke centring: a foothold as far ahead as the foot was behind at lift-off, at most this, mm (0 = off) */
+        float maxCenteredStepOffset = 55.0f;
         float comfortRadius = 60.0f;
         float legClearance = 25.0f;
         /** Feet stay this far from the coxa axis (high up the servos could put them under it), mm */
@@ -167,6 +171,8 @@ namespace Gait {
         float swingMinTime[MAX_LEGS];
         /** Duration of each leg's last walking swing, s (0 = none yet) */
         float walkSwingTime[MAX_LEGS];
+        /** How far behind its neutral point (along the foot's motion) each leg was last lifted, mm */
+        float liftBehind[MAX_LEGS];
         /** The swing puts the foot straight down where it was held (putDown) */
         bool swingDown[MAX_LEGS];
         /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
@@ -267,6 +273,7 @@ namespace Gait {
         void shiftBodyTowardsSupportWithout(int lifted, float dt);
         bool hasSwingingNeighbour(int i) const;
         bool hasWaitingNeighbour(int i) const;
+        void rememberLiftOffset(int i);
         bool lift(int i);
         void startSwing(int i, float duration, float height);
         void putDown(int i);

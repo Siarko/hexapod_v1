@@ -137,6 +137,14 @@ public class GaitPlanner {
     /** New foothold at most this far from the leg's neutral point, mm */
     private float maxStepOffset = 35f;
     /**
+     * Stroke centring (2026-10-19): a new foothold goes as far ahead of the neutral point as the foot was
+     * behind it at lift-off, at least maxStepOffset, at most this (mm) - the stance stroke stays centred on
+     * the neutral point. Without it, fast walking dragged the feet 50-64 mm behind the neutral points but
+     * put them down at most 35 mm ahead: the rear legs ended their strokes almost straight (knee down to the
+     * 1 deg limit at 160 mm/s), the front legs close to the body. 0 = off (the old behaviour).
+     */
+    private float maxCenteredStepOffset = 55f;
+    /**
      * A stance foot further than this from its neutral point is due to be moved even if the servos
      * still reach - keeps the feet around the body instead of spreading out at the edge of reach,
      * where a leg can neither stay (out of reach soon) nor lift (the rest would tip over), mm
@@ -219,6 +227,8 @@ public class GaitPlanner {
     private final float[] swingMinTime;
     /** Duration of each leg's last walking swing, s (0 = none yet) */
     private final float[] walkSwingTime;
+    /** How far behind its neutral point (along the foot's motion) each leg was last lifted, mm */
+    private final float[] liftBehind;
     /** The swing puts the foot straight down where it was held (putDown) */
     private final boolean[] swingDown;
     /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
@@ -307,6 +317,7 @@ public class GaitPlanner {
         this.swingTime = new float[legCount];
         this.swingMinTime = new float[legCount];
         this.walkSwingTime = new float[legCount];
+        this.liftBehind = new float[legCount];
         this.swingDown = new boolean[legCount];
         this.jointNow = new float[legCount][3];
         this.swingHeldTicks = new int[legCount];
@@ -335,6 +346,7 @@ public class GaitPlanner {
             neutralPoint(i, point);
             Frames.bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
             phase[i] = Phase.STANCE;
+            liftBehind[i] = 0;
         }
         commandVx = commandVy = commandYawRate = 0;
         idleTime = 0;
@@ -1083,6 +1095,7 @@ public class GaitPlanner {
     }
 
     private boolean lift(int i) {
+        rememberLiftOffset(i);
         // the body waits (blocked): the neighbours won't move as the command says - don't predict them
         if (!chooseFoothold(i, swingTarget[i], speedScale > BLOCKED_SCALE)) {
             return false;
@@ -1090,6 +1103,16 @@ public class GaitPlanner {
         startSwing(i, swingDuration, stepHeight);
         walkSwingTime[i] = swingTime[i];
         return true;
+    }
+
+    /** liftBehind[i]: how far behind its neutral point the foot of leg i is, along the foot's motion */
+    private void rememberLiftOffset(int i) {
+        neutralPoint(i, point2);
+        float ux = footVelocityX(point2[0], point2[1]);
+        float uy = footVelocityY(point2[0], point2[1]);
+        float speed = (float) Math.sqrt(ux * ux + uy * uy);
+        liftBehind[i] = speed < EPSILON ? 0
+                : ((footBody[i][0] - point2[0]) * ux + (footBody[i][1] - point2[1]) * uy) / speed;
     }
 
     /**
@@ -1218,8 +1241,10 @@ public class GaitPlanner {
             return true;
         }
         float dx = -ux / speed, dy = -uy / speed;
+        // as far ahead as the foot was behind at lift-off (stroke centring), within the limits
+        float offset = Math.max(maxStepOffset, Math.min(liftBehind[i], maxCenteredStepOffset));
         float reach = Math.min(reachAlongRay(i, point2[0], point2[1], point2[2], dx, dy),
-                maxStepOffset / footholdFraction);
+                offset / footholdFraction);
         // Shorter and shorter steps until the foothold is clear of the neighbours
         for (float fraction = footholdFraction; fraction >= 0 && reach >= 0; fraction -= 0.2f) {
             out[0] = point2[0] + dx * reach * Math.max(0, fraction);
@@ -1775,6 +1800,12 @@ public class GaitPlanner {
     /** @param maxJointSpeed rad/s, 0 = no limit */
     public GaitPlanner setMaxJointSpeed(float maxJointSpeed) {
         this.maxJointSpeed = maxJointSpeed;
+        return this;
+    }
+
+    /** @param maxCenteredStepOffset mm, 0 = no stroke centring */
+    public GaitPlanner setMaxCenteredStepOffset(float maxCenteredStepOffset) {
+        this.maxCenteredStepOffset = maxCenteredStepOffset;
         return this;
     }
 
