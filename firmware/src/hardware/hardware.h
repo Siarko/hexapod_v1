@@ -112,5 +112,5 @@
 //BODY HEIGHTS (coxa plane above the floor), mm
 //lying on the belly - measure on the robot; the rest pose lifts the feet 2 mm above the floor from there
 #define BODY_REST_HEIGHT 20.0f
-//after standing up
-#define BODY_STAND_HEIGHT 50.0f
+//after standing up (50 until 2026-10-19 - user: 80)
+#define BODY_STAND_HEIGHT 80.0f

@@ -298,7 +298,7 @@ void test_step_height_reaches_the_planner_and_its_maximum_follows_the_height(voi
 }
 
 /**
- * Full speed straight ahead at 70-110 mm with the robot's limits: on 2026-10-19 the robot stalled every few
+ * Full speed straight ahead at 70-120 mm with the robot's limits: on 2026-10-19 the robot stalled every few
  * steps at ~80 mm (two neighbours dragged far back, one without a foothold, the other not liftable). Every
  * second the body must get at least 10 % of the commanded distance further.
  */
@@ -308,7 +308,7 @@ void test_full_speed_straight_at_every_height_never_stalls(void){
     for(int i = 0; i < LEG_COUNT; i++){
         limits[i] = Gait::limitsFromCalibration(CAL[ROBOT_MAP[i]], Gait::RobotGeometry::LEGS[i]);
     }
-    for(float height = 70; height <= 110; height += 10){
+    for(float height = 70; height <= 120; height += 10){
         for(float direction : {1.0f, -1.0f}){
             Gait::GaitPlanner planner(k, Gait::RobotGeometry::LEGS, limits, LEG_COUNT);
             TEST_ASSERT_TRUE(planner.reset(height));

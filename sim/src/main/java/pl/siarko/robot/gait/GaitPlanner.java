@@ -171,10 +171,10 @@ public class GaitPlanner {
      */
     private float minFootRadius = RobotGeometry.COXA_LENGTH + 20;
     /**
-     * Highest body height when walking, mm. Above it the reach left for stepping is a few centimetres
-     * (the legs are almost straight) and the planner stalls when walking fast or turning.
+     * Highest body height when walking, mm. Up there the reach left for stepping is a few centimetres
+     * (the legs are almost straight) and the planner stalls when turning (120 since 2026-10-19, user; was 110).
      */
-    private float maxBodyHeight = 110f;
+    private float maxBodyHeight = 120f;
     /**
      * Fastest a joint may turn, rad/s (0 = no limit). The servos (Power HD 1810MG) do 60 deg in 0.13 s at
      * 6 V without load (460 deg/s); with the fixed 0.3 s swing the plans asked for 450-700 deg/s, the servos

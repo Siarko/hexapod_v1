@@ -244,7 +244,7 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
   firmware angle + `coxaCenter`.
 - Start (every time Walk is picked in the menu): legs go one after another (0.3 s apart) to the **rest
   pose** (lying on the belly) - the only unsmoothed move (servo positions unknown before). Then the planner
-  runs: the web app's STAND UP (`active: true`) stands the robot up smoothly to `BODY_STAND_HEIGHT` (50 mm),
+  runs: the web app's STAND UP (`active: true`) stands the robot up smoothly to `BODY_STAND_HEIGHT` (80 mm since 2026-10-19, user; was 50),
   LIE DOWN lays it down (`docs/gait.md`, "Postures"). A stale command (lost connection) stops the robot
   but keeps the posture. OLED: `REST`/`UP..`/`WALK`/`DOWN`, body height, legs, speed scale.
 - `BODY_REST_HEIGHT` (20 mm, coxa plane above the floor lying on the belly) is a guess - measure it.

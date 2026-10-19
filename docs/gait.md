@@ -118,9 +118,11 @@ with the limit and the fixes in "Stalls": 244 stuck at 300 deg/s, 99 at 400). Th
 stay. Real feedback from the servos (encoders on the next robot) or a model of them: `CLAUDE.md`.
 
 ### Body height
-`maxBodyHeight` (110 mm) caps the height when walking (`vz`) and `standUp`. The robot could go up to
-~130 mm (legs almost straight down), but above ~110 there are only 2-4 cm of reach left for stepping and
-the planner stalls (sweep: 4 stuck cases at 105 mm, 8 at 110, 20 at 115, 44 at 120 - out of 160).
+`maxBodyHeight` (120 mm since 2026-10-19, user; was 110) caps the height when walking (`vz`) and `standUp`.
+The robot could go up to ~130 mm (legs almost straight down), but up there only 2-4 cm of reach are left
+for stepping and the planner stalls when turning (sweep `HMAX=120`, robot limits, now: 28 of the 352 cases
+per speed / turn cell stuck at 120 mm, from 60 mm/s with 0.3-0.6 rad/s; straight ahead it walks; below
+120 as before - the knee limit and stroke centring are not the cause, without them 34-38).
 
 `minFootRadius` (coxa + 20 = 47 mm from the coxa axis, top view): above ~65 mm the servos can put a foot
 under the coxa, even behind its axis. There the coxa angle swings wildly for a small foot move, the knee
@@ -188,7 +190,7 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 | `minFootRadius` | 47 mm | coxa + 20 mm; feet never under the coxa |
 | `maxJointSpeed` | 0 (off) | servos: 460 deg/s at 6 V without load; 300 tried - stalls without a speed governor |
 | `STANCE_OFFSET_MARGIN` | 10 mm | stance feet at most comfortRadius + this from neutral, the body waits |
-| `maxBodyHeight` | 110 mm | walking / standing up; physically ~130 |
+| `maxBodyHeight` | 120 mm | walking / standing up; physically ~130; turning stalls at 120 (see Body height) |
 | `settleDelay` | 1 s | idle time before the feet return to the neutral points |
 | `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling and posture steps; their lift is `stepHeight` - 5 mm, at least 10 |
 | `settleTolerance` | 6 mm | 8 mm while the body goes up or down; smaller steps are not worth it |

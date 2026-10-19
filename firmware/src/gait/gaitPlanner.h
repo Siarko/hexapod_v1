@@ -129,7 +129,7 @@ namespace Gait {
         /** Feet stay this far from the coxa axis (high up the servos could put them under it), mm */
         float minFootRadius = RobotGeometry::COXA_LENGTH + 20;
         /** Highest body height when walking, mm - above it there is almost no reach left for stepping */
-        float maxBodyHeight = 110.0f;
+        float maxBodyHeight = 120.0f;
         /**
          * Fastest a joint may turn, rad/s (0 = no limit) - 300 deg/s, the servos do 460 without load. Swings
          * take as long as their joint moves need (at least swingDuration), the body slows down for its stance

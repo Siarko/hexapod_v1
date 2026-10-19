@@ -84,14 +84,14 @@ Open (2026-10-19, in the proposed order):
    changes, stalls (speed scale ~0 > 1 s), loop overruns, battery minimum, command timeouts. Plus a host
    decoder (`tools/`, CSV / plots); maybe replay through the planner like the native trace test.
 4. Test fast walking on the robot after the stall fixes (2026-10-19): fast turning, raising the body to
-   the cap (110 mm). Loop timing done 2026-10-19: 13 ms max, 0 overruns (`docs/firmware.md` Control loop).
+   the cap (120 mm since 2026-10-19, standing up to 80 mm). Loop timing done 2026-10-19: 13 ms max, 0 overruns (`docs/firmware.md` Control loop).
 5. Planner stalls: the sweep metric missed the stall the user saw at ~80 mm / full speed; with real
    displacement as the metric and the stance offset cap + no neighbour prediction while the body waits:
    2 of 6400 sweep cases (2026-10-19) - `docs/gait.md` "Stalls"; sweep: `firmware/tools/gait_sweep.cpp`.
    Fast walking (user, simulator 2026-10-19: rear legs almost straight): stance strokes centred on the
    neutral points + stance knee >= 8 deg (two commits, each with a switch to 0 = bit-identical to before).
    Joint speed limit (servos 460 deg/s, plans asked up to 2x): implemented, **off** - slow swings made the
-   robot stall and crawl; needs a speed governor first. Body height capped at 110 mm, feet >= 47 mm from the
+   robot stall and crawl; needs a speed governor first. Body height capped at 120 mm (turning stalls up there), feet >= 47 mm from the
    coxa axis, knee bent >= 1 deg. To test on the robot.
 6. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
    check with the battery minimum on the OLED (the black box will show it too); plan: 3S battery (user).
