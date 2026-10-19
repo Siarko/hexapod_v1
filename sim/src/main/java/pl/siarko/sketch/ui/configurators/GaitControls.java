@@ -30,8 +30,13 @@ public class GaitControls extends AbstractUiConfigurator{
 
     private boolean showAllLegLimits = false;
     private Label servoLag, servoStep, servoLanding;
-    /** The gait picked in the list (connected, the robot is drawn whatever it is) */
-    private GaitController.GAIT_ID selectedGait = GaitController.GAIT_ID.FREE;
+    /** Mode list: walking (a gait from the gait list), every leg by hand, black box recordings */
+    public enum Mode { WALK, MANUAL, BLACKBOX }
+
+    private Mode mode = Mode.WALK;
+    /** The gait list (walk mode) */
+    private GaitController.GAIT_ID walkGait = GaitController.GAIT_ID.FREE;
+    private FlatContainer gaitRow;
     @AutoDependency
     private RobotGait robotGait;
     private int framesToStats = 0;
@@ -59,15 +64,16 @@ public class GaitControls extends AbstractUiConfigurator{
         this.manualGaitControls = manualGaitControls;
         this.freeGaitControls = freeGaitControls;
         this.parableSizeControls = parableSizeControls;
-        gui.getById(DropdownList.class, "gaitSelect").onOptionSelect(event -> {
-            DropdownListOption list = (DropdownListOption) event.getInitiator();
-            selectGait(GaitController.GAIT_ID.valueOf(list.getValue()));
+        this.gaitRow = (FlatContainer) gui.getById("gaitRow");
+        gui.getById(DropdownList.class, "modeSelect").onOptionSelect(event -> {
+            DropdownListOption option = (DropdownListOption) event.getInitiator();
+            selectMode(Mode.valueOf(option.getValue()));
         });
-        // Initial state for the gait selected at startup
-        IGait initialGait = gaitController.getActiveGait();
-        manualGaitControls.setActive(initialGait.getId().equals(GaitController.GAIT_ID.MANUAL));
-        freeGaitControls.setActive(usesFreeGaitControls(initialGait.getId()));
-        parableSizeControls.setActive(initialGait.usesParableWalk());
+        gui.getById(DropdownList.class, "gaitSelect").onOptionSelect(event -> {
+            DropdownListOption option = (DropdownListOption) event.getInitiator();
+            selectWalkGait(GaitController.GAIT_ID.valueOf(option.getValue()));
+        });
+        refresh();   // the panels for the mode and gait selected at startup
 
         // the selected leg's joints, degrees: coxa from the leg's mount direction, femur from level, tibia bend
         float half = (float) Math.toDegrees(RobotGeometry.SERVO_RANGE / 2);
@@ -134,29 +140,54 @@ public class GaitControls extends AbstractUiConfigurator{
 
     private FlatContainer manualGaitControls, freeGaitControls, parableSizeControls;
 
-    /** The gait list: what is simulated, and connected + controlling: Free = the robot walks, Manual = manual mode */
-    public void selectGait(GaitController.GAIT_ID selectedOption) {
-        if (selectedOption == GaitController.GAIT_ID.MANUAL && selectedGait != GaitController.GAIT_ID.MANUAL) {
+    /**
+     * Walk / Manual: what is simulated, and connected + controlling also the robot's mode (walk / manual).
+     * Blackbox: recordings (gait Replay) - the robot's mode stays as it is.
+     */
+    public void selectMode(Mode selected) {
+        if (selected == Mode.MANUAL && mode != Mode.MANUAL) {
             // from the legs as they are (connected: updateManual takes the robot's pose over)
             manualControlGait.startFromLegs(gaitController.getActiveGait().getBodyPose());
         }
-        selectedGait = selectedOption;
-        robotLink.setManual(selectedOption == GaitController.GAIT_ID.MANUAL);
-        if (!robotLink.isConnected()) {
-            gaitController.setActiveGait(selectedOption);
+        mode = selected;
+        if (selected != Mode.BLACKBOX) {
+            robotLink.setManual(selected == Mode.MANUAL);
         }
-        IGait gait = gaitController.getGaitById(selectedOption);
-        manualGaitControls.setActive(selectedOption.equals(GaitController.GAIT_ID.MANUAL));
-        freeGaitControls.setActive(usesFreeGaitControls(selectedOption));
-        parableSizeControls.setActive(gait.usesParableWalk());
+        refresh();
+    }
+
+    /** The gait list (walk mode) */
+    public void selectWalkGait(GaitController.GAIT_ID gait) {
+        walkGait = gait;
+        refresh();
+    }
+
+    private void refresh() {
+        GaitController.GAIT_ID selected = getSelectedGait();
+        if (!robotLink.isConnected() || selected == GaitController.GAIT_ID.REPLAY) {
+            gaitController.setActiveGait(selected);
+        }
+        gaitRow.setActive(mode == Mode.WALK);
+        manualGaitControls.setActive(mode == Mode.MANUAL);
+        freeGaitControls.setActive(mode == Mode.WALK && walkGait == GaitController.GAIT_ID.FREE);
+        parableSizeControls.setActive(mode == Mode.WALK && gaitController.getGaitById(walkGait).usesParableWalk());
+    }
+
+    public Mode getMode() {
+        return mode;
     }
 
     private float coxaCenter() {
         return RobotGeometry.LEGS[manualControlGait.getActiveLegId()].coxaCenter;
     }
 
+    /** What the lists picked: the walk gait, MANUAL or REPLAY (connected, the robot is drawn instead - not REPLAY) */
     public GaitController.GAIT_ID getSelectedGait() {
-        return selectedGait;
+        return switch (mode) {
+            case MANUAL -> GaitController.GAIT_ID.MANUAL;
+            case BLACKBOX -> GaitController.GAIT_ID.REPLAY;
+            default -> walkGait;
+        };
     }
 
     /**
@@ -165,7 +196,7 @@ public class GaitControls extends AbstractUiConfigurator{
      * angles the simulator made up while the robot was elsewhere).
      */
     public void updateManual(float leftX, float leftY, float rightY) {
-        if (selectedGait != GaitController.GAIT_ID.MANUAL) {
+        if (mode != Mode.MANUAL) {
             return;
         }
         manualControlGait.setSticks(leftX, leftY, rightY);
@@ -185,11 +216,6 @@ public class GaitControls extends AbstractUiConfigurator{
             manualControlGait.update();   // not drawn (the robot is) - the sticks still move the angles
         }
         robotLink.setManualPose(manualControlGait.getJoints());
-    }
-
-    /** The free gait and the robot: servo model, speed and step height */
-    private static boolean usesFreeGaitControls(GaitController.GAIT_ID id) {
-        return id == GaitController.GAIT_ID.FREE || id == GaitController.GAIT_ID.ROBOT;
     }
 
     private FreeGait freeGait() {

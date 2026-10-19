@@ -122,6 +122,32 @@
                             <children>
                                 <child size="30%">
                                     <element type="Label">
+                                        <text>Mode</text>
+                                    </element>
+                                </child>
+                                <child>
+                                    <element type="DropdownList">
+                                        <id>modeSelect</id>
+                                        <options>
+                                            <option default="1" value="WALK">Walk</option>
+                                            <option value="MANUAL">Manual</option>
+                                            <option value="BLACKBOX">Blackbox</option>
+                                        </options>
+                                    </element>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="25">
+                        <container type="FlatContainer">
+                            <id>gaitRow</id>
+                            <direction>horizontal</direction>
+                            <styles>
+                                <Margin bottom="5" up="5"/>
+                            </styles>
+                            <children>
+                                <child size="30%">
+                                    <element type="Label">
                                         <text>Gait</text>
                                     </element>
                                 </child>
@@ -130,10 +156,8 @@
                                         <id>gaitSelect</id>
                                         <options>
                                             <option default="1" value="FREE">Free</option>
-                                            <option value="REPLAY">Replay</option>
-                                            <option value="MANUAL">Manual</option>
-                                            <option value="TRIPOD">Tripod</option>
-                                            <option value="QUAD">Quad</option>
+                                            <option value="TRIPOD">Tripod (unfinished)</option>
+                                            <option value="QUAD">Quad (unfinished)</option>
                                         </options>
                                     </element>
                                 </child>

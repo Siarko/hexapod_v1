@@ -65,7 +65,7 @@ Until 2026-10-19 evening the simulator did not take the token: with the phone co
 were silently ignored (user: "the simulated robot moves, the real one doesn't").
 
 ## Manual (2026-10-19)
-Gait **Manual**: every leg set by hand, no gait - the robot's manual mode is the same puppet. Pick a leg
+Mode **Manual**: every leg set by hand, no gait - the robot's manual mode is the same puppet. Pick a leg
 (Leg 1-6 = planner legs LF, LM, LB, RB, RM, RF), then the **sliders** (coxa from the leg's mount direction,
 femur from level, tibia bend; degrees) or the **sticks**: left = the foot in the body's horizontal plane
 (forward / sideways), right Y = up / down, 50 mm/s at full stick. Starts from the legs as they are. The old
@@ -74,7 +74,7 @@ vertical plane along the leg) sets the foot - through the drawn body pose (until
 assumed the body at the world origin, wrong after walking); connected it moves the robot's leg. Not connected:
 the simulator only.
 
-Connected and controlling, the gait list switches the robot: **Free = walk, Manual = manual** (`setMode`,
+Connected and controlling, the mode list switches the robot: **Walk = walk, Manual = manual** (`setMode`,
 also from the robot's menu - an explicit choice; ticking Control robot switches it only when the robot is
 already in walk or manual, never from its menu). In manual the simulator first takes the robot's pose over
 (when `robotState.holding` and a telemetry tick with all legs) and only then sends its angles every 50 ms
@@ -82,8 +82,14 @@ already in walk or manual, never from its menu). In manual the simulator first t
 always; white lines = where the simulator wants the legs (the robot follows at 120 deg/s). Back to Free: the
 robot steps its legs back to the frozen gait's pose, one at a time, and walks on (`docs/firmware.md`).
 
+## Mode and gait lists (2026-10-19)
+**Mode**: Walk (a gait from the **Gait** list below it: Free; Tripod and Quad are old and unfinished), Manual
+(every leg by hand), Blackbox (recordings). Connected and controlling, Walk / Manual also switch the robot;
+Blackbox leaves the robot as it is (the sticks send zeros meanwhile) and shows the recording even while
+connected.
+
 ## Replay (2026-10-19)
-Gait **Replay** (not connected): a black box recording of the robot (`docs/firmware.md` Black box) played back
+Mode **Blackbox** (gait Replay): a black box recording of the robot (`docs/firmware.md` Black box) played back
 through the servo model, in the recording's own time - slow motion shows what the legs did before a stall
 or a voltage dip. The panel at the bottom of the window: the path (a `.hbb` file or a directory: its newest
 recording; default `firmware/blackbox`, where `tools/blackbox.py pull` run from `firmware/` puts them),

@@ -20,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The replay panel at the bottom of the window (gait Replay, not connected): a black box recording -
+ * The replay panel at the bottom of the window (mode Blackbox): a black box recording -
  * path (a file or a directory: its newest recording), Newest, Load, Play / Pause, speed, jumps between the
  * events; a status line; the time line with the events (click / drag to seek).
  */
@@ -162,7 +162,7 @@ public class ReplayControls extends AbstractUiConfigurator {
         if (view == null) {
             return;
         }
-        boolean show = gaitControls.getSelectedGait() == GaitController.GAIT_ID.REPLAY && !robotLink.isConnected();
+        boolean show = gaitControls.getSelectedGait() == GaitController.GAIT_ID.REPLAY;
         if (show != shown) {
             shown = show;
             view.setActive(show);

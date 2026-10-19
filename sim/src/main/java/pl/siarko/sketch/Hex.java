@@ -170,10 +170,17 @@ public class Hex extends PApplet {
         ));
         hexModel.setRotation(-joyLeft.getValueX() / 100);
         // the robot's mapping, like the web app: left = forward/back + turn, right = sideways + height
-        robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
+        if (uiGaitControls.getMode() == GaitControls.Mode.BLACKBOX) {
+            robotLink.setSticks(0, 0, 0, 0);   // watching a recording - the robot stays where it is
+        } else {
+            robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
+        }
 
         // connected: always the robot's own data (its telemetry), never the local planner
-        GaitController.GAIT_ID shown = robotLink.isConnected() ? GaitController.GAIT_ID.ROBOT : uiGaitControls.getSelectedGait();
+        // (except the black box mode: recordings, also while connected)
+        GaitController.GAIT_ID selected = uiGaitControls.getSelectedGait();
+        GaitController.GAIT_ID shown = robotLink.isConnected() && selected != GaitController.GAIT_ID.REPLAY
+                ? GaitController.GAIT_ID.ROBOT : selected;
         if (gaitController.getActiveGait().getId() != shown) {
             gaitController.setActiveGait(shown);
         }
