@@ -40,6 +40,8 @@ namespace Blackbox {
         EV_MARK = 6,            // "Mark in log" on a remote; text = what it sent
         EV_INVALID_LEGS = 7,    // a = bit mask of planner legs not driven (servo travel)
         EV_TEXT = 8,            // anything else; text
+        EV_RESET = 9,           // the robot reset here: a = esp_reset_reason() of the next boot, b = tail records
+                                // appended after the next boot (the last ~1.3 s, from RTC memory - tail.h)
     };
 
     /** Every control tick in walk / manual (1 Hz in the other modes) */

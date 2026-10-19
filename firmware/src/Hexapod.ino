@@ -557,6 +557,7 @@ void loop() {
   }
   BoardMode::Mode mode = boardUi.update(now);
   lap(Control::PART_UI, since);
+  Websocket::setTestResetAllowed(mode == BoardMode::MENU);
   bool poseFresh = false;
   if(mode == BoardMode::WALK || mode == BoardMode::MANUAL){
     if(!walking){

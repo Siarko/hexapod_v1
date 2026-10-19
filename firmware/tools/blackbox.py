@@ -31,7 +31,7 @@ MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibratio
 POSTURES = ["resting", "standingUp", "standing", "lyingDown"]
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted"}
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
-          7: "invalidLegs", 8: "text"}
+          7: "invalidLegs", 8: "text", 9: "RESET"}
 RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
                  "other watchdog", "deep sleep", "BROWNOUT", "SDIO"]
 LEG_NAMES = ["LF", "LM", "LB", "RB", "RM", "RF"]
@@ -75,7 +75,7 @@ def read(path):
             v = EVENT_RECORD.unpack_from(data, offset)
             events.append({"code": v[1], "ms": v[3], "a": v[4], "b": v[5],
                            "text": v[6].split(b"\0")[0].decode(errors="replace")})
-        else:
+        elif kind != 0:   # 0: padding where a reset cut a record (appended after the next boot)
             print(f"warning: unknown record type {kind} at byte {offset}", file=sys.stderr)
     return header, ticks, events
 
@@ -152,12 +152,19 @@ def summary(path):
         detail = {2: lambda: f"{name(MODES, e['a'])} {'accepted' if e['b'] else 'REFUSED'}",
                   3: lambda: "started" if e["a"] else "NO START POSE",
                   6: lambda: f"#{e['a']} {e['text']}",
-                  7: lambda: "legs " + (",".join(LEG_NAMES[i] for i in range(LEGS) if e["a"] >> i & 1) or "all driven again")
+                  7: lambda: "legs " + (",".join(LEG_NAMES[i] for i in range(LEGS) if e["a"] >> i & 1) or "all driven again"),
+                  9: lambda: f"the robot reset here ({name(RESET_REASONS, e['a'])}); the last {e['b']} records"
+                             " came from RTC memory after the next boot"
                   }.get(e["code"], lambda: e["text"])()
         print(f"  {at(e['ms'], start, clock)}  * {name(EVENTS, e['code'])}: {detail}")
 
     print("\nproblems:")
     problems = 0
+    for e in events:
+        if e["code"] == 9:
+            print(f"  the robot RESET at {at(e['ms'], start, clock)}: {name(RESET_REASONS, e['a'])}"
+                  + (" - the power dipped (battery / UBEC)" if e["a"] == 9 else ""))
+            problems += 1
     for begin, end in stalls(ticks):
         print(f"  stall {at(begin, start, clock)} for {(end - begin) / 1000:.1f} s")
         problems += 1

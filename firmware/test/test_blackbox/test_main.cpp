@@ -4,6 +4,7 @@
 
 #include "../../src/blackbox/record.h"
 #include "../../src/blackbox/retention.h"
+#include "../../src/blackbox/tail.h"
 
 using namespace Blackbox;
 
@@ -76,6 +77,52 @@ void test_the_oldest_files_go_when_over_the_limit_or_the_card_fills(void){
     TEST_ASSERT_EQUAL(0, chooseDeletions(small, 2, 4000 * MB, CARD, remove));
 }
 
+static Tick tickAt(uint32_t ms){
+    Tick t;
+    t.ms = ms;
+    return t;
+}
+
+void test_the_tail_keeps_the_newest_records(void){
+    static Tail tail;
+    tailReset(tail, 7);
+    TEST_ASSERT_TRUE(tailValid(tail));
+    for(int k = 0; k < TAIL_RECORDS + 10; k++){
+        Tick t = tickAt(1000 + k * 20);
+        tailAdd(tail, &t);
+    }
+    TEST_ASSERT_TRUE(tailValid(tail));
+    TEST_ASSERT_EQUAL(TAIL_RECORDS, tail.count);
+    TEST_ASSERT_EQUAL(1000 + 10 * 20, recordMs(tailAt(tail, 0)));
+    TEST_ASSERT_EQUAL(1000 + (TAIL_RECORDS + 9) * 20, recordMs(tailAt(tail, TAIL_RECORDS - 1)));
+    // garbage after a power loss
+    tail.count = 3;
+    TEST_ASSERT_FALSE(tailValid(tail));
+}
+
+void test_only_what_the_file_misses_is_appended(void){
+    static Tail tail;
+    tailReset(tail, 7);
+    for(int k = 0; k < 20; k++){
+        Tick t = tickAt(1000 + k * 20);
+        tailAdd(tail, &t);
+        if(k == 12){
+            Event e = event(EV_MARK, t.ms);   // same ms as a tick
+            tailAdd(tail, &e);
+        }
+    }
+    // the file ends with the 12th tick's mark: everything after it
+    Event lastInFile = event(EV_MARK, 1000 + 12 * 20);
+    TEST_ASSERT_EQUAL(14, tailMissingFrom(tail, (const uint8_t*)&lastInFile));
+    // the file's last record is not in the tail any more: the newer ones
+    Tick older = tickAt(1000 + 5 * 20 + 5);
+    TEST_ASSERT_EQUAL(6, tailMissingFrom(tail, (const uint8_t*)&older));
+    // the file has everything
+    Tick newest = tickAt(1000 + 19 * 20);
+    TEST_ASSERT_EQUAL(21, tailMissingFrom(tail, (const uint8_t*)&newest));
+    TEST_ASSERT_EQUAL(0, tailMissingFrom(tail, nullptr));
+}
+
 /** A small file for tools/blackbox.py (python3 tools/blackbox.py summary .pio/blackbox_sample.hbb) */
 void test_writes_a_sample_for_the_decoder(void){
     FILE* f = fopen(".pio/blackbox_sample.hbb", "wb");
@@ -119,6 +166,8 @@ int main(int argc, char** argv){
     RUN_TEST(test_values_are_encoded_within_their_range);
     RUN_TEST(test_file_names);
     RUN_TEST(test_the_oldest_files_go_when_over_the_limit_or_the_card_fills);
+    RUN_TEST(test_the_tail_keeps_the_newest_records);
+    RUN_TEST(test_only_what_the_file_misses_is_appended);
     RUN_TEST(test_writes_a_sample_for_the_decoder);
     return UNITY_END();
 }

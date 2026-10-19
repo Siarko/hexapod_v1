@@ -1,6 +1,8 @@
 #include "blackbox.h"
 #include "retention.h"
+#include "tail.h"
 #include <Arduino.h>
+#include <esp_attr.h>
 #include <SD.h>
 #include <atomic>
 #include <esp_system.h>
@@ -27,6 +29,57 @@ namespace Blackbox {
     static std::atomic<uint32_t> marks(0);
 
     static uint8_t block[BLOCK];
+
+    /** The last records, kept over a reset (tail.h); written by log() from any task - under tailLock */
+    RTC_NOINIT_ATTR static Tail rtcTail;
+    static portMUX_TYPE tailLock = portMUX_INITIALIZER_UNLOCKED;
+    /** The previous boot's tail, copied at begin() for the writer to append (nullptr = none) */
+    static Tail* recovered = nullptr;
+
+    /**
+     * The previous session's file gets the records it missed before the reset (and an EV_RESET event);
+     * a record cut by the reset is padded to a whole one (the decoder skips type 0).
+     */
+    static void appendTail(const Tail& tail){
+        char path[32];
+        pathOf(tail.session, path, sizeof(path));
+        File file = SD.open(path, FILE_READ);
+        if(!file){
+            return;
+        }
+        size_t size = file.size();
+        if(size < (size_t)HEADER_SIZE){
+            file.close();
+            return;
+        }
+        size_t complete = (size - HEADER_SIZE) / RECORD_SIZE;
+        size_t partial = (size - HEADER_SIZE) % RECORD_SIZE;
+        uint8_t last[RECORD_SIZE];
+        bool haveLast = false;
+        // the newest real record (a power loss could leave zeros)
+        for(size_t k = complete; k > 0 && k + 3 > complete && !haveLast; k--){
+            file.seek(HEADER_SIZE + (k - 1) * RECORD_SIZE);
+            haveLast = file.read(last, RECORD_SIZE) == RECORD_SIZE && (last[0] == TICK || last[0] == EVENT);
+        }
+        file.close();
+        int from = tailMissingFrom(tail, haveLast ? last : nullptr);
+        file = SD.open(path, FILE_APPEND);
+        if(!file){
+            return;
+        }
+        if(partial > 0){
+            static const uint8_t zeros[RECORD_SIZE] = {};
+            file.write(zeros, RECORD_SIZE - partial);
+        }
+        for(int k = from; k < (int)tail.count; k++){
+            file.write(tailAt(tail, k), RECORD_SIZE);
+        }
+        uint32_t ms = tail.count > 0 ? recordMs(tailAt(tail, tail.count - 1)) : 0;
+        Event reset = event(EV_RESET, ms, (int32_t)esp_reset_reason(), (int32_t)tail.count - from, "reset");
+        file.write((const uint8_t*)&reset, sizeof(reset));
+        file.close();
+        Serial.printf("BLACKBOX -> %s: %d records from before the reset appended\n", path, (int)tail.count - from);
+    }
 
     /** Make room (retention.h) and create the next file with its header and the session event */
     static bool openFile(File& file){
@@ -77,6 +130,10 @@ namespace Blackbox {
         }
         file.flush();
         session = number;
+        portENTER_CRITICAL(&tailLock);
+        rtcTail.session = number;
+        rtcTail.check = tailCheck(rtcTail);
+        portEXIT_CRITICAL(&tailLock);
         bytes = sizeof(header) + sizeof(start);
         Serial.printf("BLACKBOX -> recording to %s\n", path);
         return true;
@@ -95,6 +152,11 @@ namespace Blackbox {
         uint8_t record[RECORD_SIZE];
         int used = 0;
         uint32_t lastFlush = millis();
+        if(recovered != nullptr){
+            appendTail(*recovered);
+            free(recovered);
+            recovered = nullptr;
+        }
         for(;;){
             if(state == IDLE && started){
                 if(openFile(file)){
@@ -140,6 +202,14 @@ namespace Blackbox {
     }
 
     void begin(bool card){
+        // the previous boot's last records - the writer appends them to its file
+        if(card && tailValid(rtcTail) && rtcTail.session != 0 && rtcTail.count > 0){
+            recovered = (Tail*)malloc(sizeof(Tail));
+            if(recovered != nullptr){
+                memcpy(recovered, &rtcTail, sizeof(Tail));
+            }
+        }
+        tailReset(rtcTail, 0);
         if(!card){
             state = NO_CARD;
             return;
@@ -171,6 +241,9 @@ namespace Blackbox {
         if(xQueueSend(queue, record, 0) != pdTRUE){
             dropped++;
         }
+        portENTER_CRITICAL(&tailLock);
+        tailAdd(rtcTail, record);
+        portEXIT_CRITICAL(&tailLock);
     }
 
     void logEvent(EventCode code, uint32_t ms, int32_t a, int32_t b, const char* text){

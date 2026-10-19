@@ -18,6 +18,7 @@ AsyncWebSocket* Websocket::wsServer = nullptr;
 std::vector<AbstractDataPacket*> Websocket::packetPool;
 std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
 uint32_t Websocket::telemetryClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
+volatile bool Websocket::testResetAllowed = false;
 portMUX_TYPE Websocket::telemetryLock = portMUX_INITIALIZER_UNLOCKED;
 
 /* TELEMETRY (client ids are never 0 - AsyncWebSocket counts from 1) */
@@ -194,6 +195,15 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
     // read-only, anyone may watch (the simulator as an observer) - before the token is granted
     if(doc["type"] == "telemetry"){
         Websocket::setTelemetry(client->id(), doc["data"]["on"] | false);
+        return;
+    }
+    // a software reset to test the black box (menu only - no servo is driven); nothing is flushed first
+    if(doc["type"] == "testReset"){
+        if(Websocket::testResetAllowed){
+            Serial.println("WEB -> test reset");
+            esp_restart();
+        }
+        Serial.println("WEB -> test reset refused (only in the menu)");
         return;
     }
     // "Mark in log": anyone may - it only writes into the black box

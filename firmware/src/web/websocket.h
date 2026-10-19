@@ -28,6 +28,11 @@ class Websocket{
     /** The text to every client that asked for the telemetry, unless its send queue is full. @return how many got it */
     static int sendTelemetry(const char* text, size_t length);
 
+    /**
+     * {type:"testReset"} restarts the board (esp_restart) - to test the black box's tail after a reset.
+     * Only while allowed (the control loop allows it in the menu: no servo is driven then).
+     */
+    static void setTestResetAllowed(bool allowed){ testResetAllowed = allowed; }
     /** A packet type the remotes may send (besides the built-in ones) - before the server starts */
     static void addPacket(AbstractDataPacket* packet);
     static void addPacketHandler(String packetType, void (*_handler)(AbstractDataPacket*));
@@ -39,6 +44,7 @@ class Websocket{
     static AsyncWebSocket* wsServer;
     static std::map<String, void(*)(AbstractDataPacket*)> packetHandlers;
 
+    static volatile bool testResetAllowed;
     static const int MAX_TELEMETRY_CLIENTS = 4;
     /** Client ids, 0 = free; written by the AsyncTCP task, read by the web task - under telemetryLock */
     static uint32_t telemetryClients[MAX_TELEMETRY_CLIENTS];
