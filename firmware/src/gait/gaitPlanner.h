@@ -106,7 +106,7 @@ namespace Gait {
         /** @param value mm, 0 = no stroke centring */
         GaitPlanner& setMaxCenteredStepOffset(float value){ maxCenteredStepOffset = value; return *this; }
         /** @param value stance time at least this many swings (0 = no governor) */
-        GaitPlanner& setGovernorK(float value){ governorK = value; governorCachedLimit = NAN; return *this; }
+        GaitPlanner& setGovernorK(float value){ governorK = value; governorCachedLimit = NAN; governorLeg = -1; return *this; }
         GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
         /** @param value rad/s, 0 = no limit */
         GaitPlanner& setMaxJointSpeed(float value){ maxJointSpeed = value; return *this; }
@@ -234,6 +234,11 @@ namespace Gait {
         float governorHeight = 0;
         float governorStepHeight = 0;
         int governorTicks = 0;
+        /** A limit being found, one leg per tick: the next leg (-1 = none), the minimum so far, for what */
+        int governorLeg = -1;
+        float governorPartial = INFINITY;
+        float governorNext[3] = {0, 0, 0};
+        float governorNextHeight = 0;
         float governorFrom[3], governorTo[3];
         static constexpr float GOVERNOR_YAW_RADIUS = 100;   // mm: a turn counts as this much speed per rad/s
         static constexpr float GOVERNOR_SAME_DIRECTION = 0.9986f;   // cos 3 deg
@@ -320,7 +325,7 @@ namespace Gait {
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         float governor(float vx, float vy, float yawRate);
-        float governorLimitFor(float vx, float vy, float yawRate);
+        float governorLegLimit(int i, float vx, float vy, float yawRate);
         bool isReachableInBody(int i, float x, float y, float z);
         bool isReachableInLeg(int i, float x, float y, float z);
         void neutralPoint(int i, float* out);

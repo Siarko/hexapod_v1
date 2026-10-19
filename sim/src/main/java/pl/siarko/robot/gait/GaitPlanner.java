@@ -295,6 +295,11 @@ public class GaitPlanner {
     private float governorHeight = 0;
     private float governorStepHeight = 0;
     private int governorTicks = 0;
+    /** A limit being found, one leg per tick: the next leg (-1 = none), the minimum so far, for what */
+    private int governorLeg = -1;
+    private float governorPartial = Float.POSITIVE_INFINITY;
+    private final float[] governorNext = new float[3];
+    private float governorNextHeight = 0;
     private final float[] governorFrom = new float[3];
     private final float[] governorTo = new float[3];
     /** mm: a turn counts as this much speed per rad/s */
@@ -1450,45 +1455,54 @@ public class GaitPlanner {
         float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
         boolean same = !Float.isNaN(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
                 && Math.abs(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight;
-        if (!same && (Float.isNaN(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)) {
+        if (!same && governorLeg < 0 && (Float.isNaN(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)) {
+            // a new limit, one leg per tick (all at once took ~10 ms on the ESP32: ticks over 20 ms)
             governorTicks = 0;
-            governorDir[0] = dx;
-            governorDir[1] = dy;
-            governorDir[2] = dz;
-            governorHeight = pose.z;
-            governorStepHeight = stepHeight;
-            governorCachedLimit = governorLimitFor(dx, dy, dz / GOVERNOR_YAW_RADIUS);
+            governorLeg = 0;
+            governorPartial = Float.POSITIVE_INFINITY;
+            governorNext[0] = dx;
+            governorNext[1] = dy;
+            governorNext[2] = dz;
+            governorNextHeight = pose.z;
         }
-        return norm > governorCachedLimit ? governorCachedLimit / norm : 1;
+        if (governorLeg >= 0) {
+            governorPartial = Math.min(governorPartial, governorLegLimit(governorLeg, governorNext[0], governorNext[1],
+                    governorNext[2] / GOVERNOR_YAW_RADIUS));
+            if (++governorLeg >= legCount) {
+                governorLeg = -1;
+                System.arraycopy(governorNext, 0, governorDir, 0, 3);
+                governorHeight = governorNextHeight;
+                governorStepHeight = stepHeight;
+                governorCachedLimit = governorPartial;
+            }
+        }
+        // until the first limit is found: none (the body is still accelerating then)
+        return !Float.isNaN(governorCachedLimit) && norm > governorCachedLimit ? governorCachedLimit / norm : 1;
     }
 
-    /** Largest command (governor norm units) along the unit command (vx, vy, yawRate) the legs keep up with */
-    private float governorLimitFor(float vx, float vy, float yawRate) {
-        float limit = Float.POSITIVE_INFINITY;
+    /** Largest command (governor norm units) along the unit command (vx, vy, yawRate) leg i keeps up with */
+    private float governorLegLimit(int i, float vx, float vy, float yawRate) {
         float maxAhead = maxCenteredStepOffset > maxStepOffset ? maxCenteredStepOffset : maxStepOffset;
-        for (int i = 0; i < legCount; i++) {
-            neutralPoint(i, governorFrom);
-            float ux = -(vx - yawRate * governorFrom[1]);
-            float uy = -(vy + yawRate * governorFrom[0]);
-            float speed = (float) Math.sqrt(ux * ux + uy * uy);
-            if (speed < EPSILON) {
-                continue;
-            }
-            float tx = ux / speed, ty = uy / speed;
-            float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
-            float behind = Math.min(reachAlongRay(i, x, y, z, tx, ty, false), comfortRadius);
-            float ahead = Math.min(reachAlongRay(i, x, y, z, -tx, -ty, false) * footholdFraction, maxAhead);
-            if (behind < 0 || ahead < 0) {
-                continue;
-            }
-            governorTo[0] = x - tx * ahead;
-            governorTo[1] = y - ty * ahead;
-            governorFrom[0] = x + tx * behind;
-            governorFrom[1] = y + ty * behind;
-            float swing = stepTimeFor(i, governorFrom, governorTo, stepHeight, swingDuration);
-            limit = Math.min(limit, (ahead + behind) / (governorK * swing * speed));
+        neutralPoint(i, governorFrom);
+        float ux = -(vx - yawRate * governorFrom[1]);
+        float uy = -(vy + yawRate * governorFrom[0]);
+        float speed = (float) Math.sqrt(ux * ux + uy * uy);
+        if (speed < EPSILON) {
+            return Float.POSITIVE_INFINITY;
         }
-        return limit;
+        float tx = ux / speed, ty = uy / speed;
+        float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
+        float behind = Math.min(reachAlongRay(i, x, y, z, tx, ty, false), comfortRadius);
+        float ahead = Math.min(reachAlongRay(i, x, y, z, -tx, -ty, false) * footholdFraction, maxAhead);
+        if (behind < 0 || ahead < 0) {
+            return Float.POSITIVE_INFINITY;
+        }
+        governorTo[0] = x - tx * ahead;
+        governorTo[1] = y - ty * ahead;
+        governorFrom[0] = x + tx * behind;
+        governorFrom[1] = y + ty * behind;
+        float swing = stepTimeFor(i, governorFrom, governorTo, stepHeight, swingDuration);
+        return (ahead + behind) / (governorK * swing * speed);
     }
 
     private float footVelocityX(float x, float y) {
@@ -1808,6 +1822,7 @@ public class GaitPlanner {
     public GaitPlanner setGovernorK(float governorK) {
         this.governorK = governorK;
         governorCachedLimit = Float.NaN;
+        governorLeg = -1;
         return this;
     }
 

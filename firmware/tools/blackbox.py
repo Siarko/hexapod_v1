@@ -116,7 +116,11 @@ def at(ms, start, clock):
 
 
 def stalls(ticks):
-    """Stretches of >= 1 s where the body got < 10 % of the commanded distance (the sweep's metric)"""
+    """
+    Stretches of >= 1 s where the body got < 10 % of the commanded distance (the sweep's metric) while
+    standing and the planner held it back (mean speed scale < 0.5) - reversing (the acceleration limit:
+    ~1.6 s from +160 to -160 mm/s) or standing up moves little too, but is no stall
+    """
     found, begin = [], None
     window = 50
     for k in range(window, len(ticks)):
@@ -126,7 +130,10 @@ def stalls(ticks):
         else:
             wanted = sum(commanded_speed(t) for t in ticks[k - window:k]) * 0.02
             moved = math.hypot(b["pose"][0] - a["pose"][0], b["pose"][1] - a["pose"][1])
-            stuck = wanted > 20 and moved < 0.1 * wanted
+            window_ticks = ticks[k - window:k]
+            held = sum(t["speedScale"] for t in window_ticks) / window < 0.5
+            standing = all(t["posture"] == 2 for t in window_ticks)
+            stuck = wanted > 20 and moved < 0.1 * wanted and held and standing
         if stuck and begin is None:
             begin = a["ms"]
         if not stuck and begin is not None:

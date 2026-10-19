@@ -128,7 +128,8 @@ the stance (stroke / |u|) must last at least `governorK` (2) swings - the swing 
 it is on (`stepTimeFor`). The minimum over the legs gives the largest command. Foot speeds grow linearly with
 the command, so the limit is found once per command direction (vx, vy, yaw x 100 mm) and body height
 (~200 IK calls, cached; recomputed at most every 5 ticks while the direction changes by > 3 deg or the
-height by > 2 mm). `getGovernorScale()`: its share in the last tick (`robotState.governor`, black box,
+height by > 2 mm) - **one leg per tick** (all six at once took ~10 ms on the ESP32: the black box showed
+ticks of 21-31 ms when steering, 2026-10-19); the old limit applies until the new one is complete (120 ms). `getGovernorScale()`: its share in the last tick (`robotState.governor`, black box,
 web app "limited to ~N mm/s", simulator "gov N %").
 
 Sweep (robot limits, 20-120 mm; stuck / mean speed / braking):

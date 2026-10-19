@@ -1105,44 +1105,54 @@ namespace Gait {
         float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
         bool same = !isnan(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
                 && fabsf(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight;
-        if(!same && (isnan(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)){
+        if(!same && governorLeg < 0 && (isnan(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)){
+            // a new limit, one leg per tick (all at once took ~10 ms on the ESP32: ticks over 20 ms)
             governorTicks = 0;
-            governorDir[0] = dx;
-            governorDir[1] = dy;
-            governorDir[2] = dz;
-            governorHeight = pose.z;
-            governorStepHeight = stepHeight;
-            governorCachedLimit = governorLimitFor(dx, dy, dz / GOVERNOR_YAW_RADIUS);
+            governorLeg = 0;
+            governorPartial = INFINITY;
+            governorNext[0] = dx;
+            governorNext[1] = dy;
+            governorNext[2] = dz;
+            governorNextHeight = pose.z;
         }
-        return norm > governorCachedLimit ? governorCachedLimit / norm : 1;
+        if(governorLeg >= 0){
+            governorPartial = GaitMath::minf(governorPartial, governorLegLimit(governorLeg, governorNext[0], governorNext[1],
+                                                                               governorNext[2] / GOVERNOR_YAW_RADIUS));
+            if(++governorLeg >= legCount){
+                governorLeg = -1;
+                copy3(governorNext, governorDir);
+                governorHeight = governorNextHeight;
+                governorStepHeight = stepHeight;
+                governorCachedLimit = governorPartial;
+            }
+        }
+        // until the first limit is found: none (the body is still accelerating then)
+        return !isnan(governorCachedLimit) && norm > governorCachedLimit ? governorCachedLimit / norm : 1;
     }
 
-    float GaitPlanner::governorLimitFor(float vx, float vy, float yawRate){
-        float limit = INFINITY;
+    /** Largest command (governor norm units) along the unit command (vx, vy, yawRate) leg i keeps up with */
+    float GaitPlanner::governorLegLimit(int i, float vx, float vy, float yawRate){
         float maxAhead = maxCenteredStepOffset > maxStepOffset ? maxCenteredStepOffset : maxStepOffset;
-        for(int i = 0; i < legCount; i++){
-            neutralPoint(i, governorFrom);
-            float ux = -(vx - yawRate * governorFrom[1]);
-            float uy = -(vy + yawRate * governorFrom[0]);
-            float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
-            if(speed < EPSILON){
-                continue;
-            }
-            float tx = ux / speed, ty = uy / speed;
-            float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
-            float behind = GaitMath::minf(reachAlongRay(i, x, y, z, tx, ty, false), comfortRadius);
-            float ahead = GaitMath::minf(reachAlongRay(i, x, y, z, -tx, -ty, false) * footholdFraction, maxAhead);
-            if(behind < 0 || ahead < 0){
-                continue;
-            }
-            governorTo[0] = x - tx * ahead;
-            governorTo[1] = y - ty * ahead;
-            governorFrom[0] = x + tx * behind;
-            governorFrom[1] = y + ty * behind;
-            float swing = stepTimeFor(i, governorFrom, governorTo, stepHeight, swingDuration);
-            limit = GaitMath::minf(limit, (ahead + behind) / (governorK * swing * speed));
+        neutralPoint(i, governorFrom);
+        float ux = -(vx - yawRate * governorFrom[1]);
+        float uy = -(vy + yawRate * governorFrom[0]);
+        float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
+        if(speed < EPSILON){
+            return INFINITY;
         }
-        return limit;
+        float tx = ux / speed, ty = uy / speed;
+        float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
+        float behind = GaitMath::minf(reachAlongRay(i, x, y, z, tx, ty, false), comfortRadius);
+        float ahead = GaitMath::minf(reachAlongRay(i, x, y, z, -tx, -ty, false) * footholdFraction, maxAhead);
+        if(behind < 0 || ahead < 0){
+            return INFINITY;
+        }
+        governorTo[0] = x - tx * ahead;
+        governorTo[1] = y - ty * ahead;
+        governorFrom[0] = x + tx * behind;
+        governorFrom[1] = y + ty * behind;
+        float swing = stepTimeFor(i, governorFrom, governorTo, stepHeight, swingDuration);
+        return (ahead + behind) / (governorK * swing * speed);
     }
 
     /** Velocity of a stance foot in the body frame: opposite to the body's own motion at that point */

@@ -148,7 +148,7 @@ void test_writes_a_sample_for_the_decoder(void){
         t.flags = FLAG_COMMAND_FRESH | FLAG_ACTIVE | FLAG_BATTERY_VALID | FLAG_GAIT_STARTED;
         t.sticks[1] = 100;
         t.maxSpeed = 80;
-        t.speedScale = 1000;
+        t.speedScale = (uint16_t)(k < 100 ? 1000 : 100);   // held back while stopped: a real stall
         t.pose[1] = k < 100 ? k * 1.6f : 160;   // stops after 2 s: a stall for the summary
         t.pose[2] = 80;
         t.joints[0] = 450;
