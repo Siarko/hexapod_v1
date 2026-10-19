@@ -27,6 +27,8 @@
 #include "control/command.h"
 #include "control/commandMailbox.h"
 #include "control/robotState.h"
+#include "control/telemetry.h"
+#include "control/fifo.h"
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
 #include "hardware/displayPager.h"
@@ -63,6 +65,12 @@ CommandMailbox commandMailbox;
 /** Control loop -> web task: what the robot is doing, sent to the remotes (robotState) */
 Mailbox<Control::RobotState> stateMailbox;
 RobotStatePacket statePacket;
+/** Control loop -> web task: what each tick commanded, only while a client asked for it (telemetry) */
+Fifo<Control::TelemetrySample> telemetryFifo;
+/** Set by the web task: some client wants the telemetry */
+volatile bool telemetryWanted = false;
+/** Samples the control loop could not queue (the web task was too slow), since boot */
+volatile uint32_t telemetryDropped = 0;
 ControlLoop controlLoop;
 DisplayPager displayPager;
 
@@ -151,6 +159,7 @@ void setup() {
 
   commandMailbox.begin();   // before the web task can post
   stateMailbox.begin();
+  telemetryFifo.begin(Control::TELEMETRY_QUEUE);
   xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, &WebTask, 0);
   digitalWrite(LED_GREEN_2, HIGH);
 
@@ -323,6 +332,13 @@ void loop() {
       walking = true;
     }
     controlTick(command, fresh, now);
+    if(telemetryWanted && gaitDriver.isStarted()){
+      Control::TelemetrySample sample;
+      gaitDriver.fillTelemetry(sample, now);
+      if(!telemetryFifo.push(sample)){
+        telemetryDropped++;
+      }
+    }
   }else if(walking){
     walking = false;
     Serial.println("WALK -> stopped, servos hold their position");
@@ -443,12 +459,38 @@ void webSetup(){
   Serial.println("WEB -> Initialization complete");
 }
 
-/** Web task: the robot state to every remote, every Control::STATE_PERIOD_MS */
+/** Web task: the queued telemetry samples to the clients that asked, a few ticks per message */
+void sendTelemetry(){
+  static Control::TelemetrySample batch[Control::TELEMETRY_QUEUE / 2];
+  static char text[4096];
+  telemetryWanted = Websocket::hasTelemetryClients();
+  // drained even with nobody listening - no stale samples for the next client
+  int count;
+  do{
+    count = 0;
+    while(count < Control::TELEMETRY_QUEUE / 2 && telemetryFifo.pop(batch[count])){
+      count++;
+    }
+    int length = count > 0 ? Control::formatTelemetry(text, sizeof(text), batch, count, telemetryDropped) : 0;
+    if(length > 0 && telemetryWanted){
+      Websocket::sendTelemetry(text, length);
+    }
+  }while(count == Control::TELEMETRY_QUEUE / 2);
+}
+
+/** Web task: the robot state to every remote, every Control::STATE_PERIOD_MS; the telemetry */
 void webLoop(){
-  static uint32_t lastStateMs = 0;
+  static uint32_t lastStateMs = 0, lastTelemetryMs = 0;
   uint32_t now = millis();
   AsyncWebSocket* ws = Websocket::getServer();
-  if(ws == nullptr || now - lastStateMs < Control::STATE_PERIOD_MS){
+  if(ws == nullptr){
+    return;
+  }
+  if(now - lastTelemetryMs >= Control::TELEMETRY_PERIOD_MS){
+    lastTelemetryMs = now;
+    sendTelemetry();
+  }
+  if(now - lastStateMs < Control::STATE_PERIOD_MS){
     return;
   }
   lastStateMs = now;

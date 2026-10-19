@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "command.h"
+#include "telemetry.h"
 #include "../gait/gaitPlanner.h"
 #include "../gait/servoLimits.h"
 #include "../leg/legMath.h"
@@ -157,7 +158,7 @@ namespace GaitDriver {
             int count = 0;
             for(int i = 0; i < posedLegs; i++){
                 ServoAngles servo;
-                if(!servoAngles(i, servo)){
+                if(!servoAngles(i, servo, joints[i])){
                     // never expected - the planner stays within the limits; the leg holds its position
                     invalidLegs |= 1 << i;
                     continue;
@@ -174,8 +175,13 @@ namespace GaitDriver {
 
         /** Servo commands of planner leg i for its current foot position */
         bool servoAngles(int i, ServoAngles& out){
-            const float* foot = planner.getFootInLegFrame(i);
             Gait::JointAngles joint;
+            return servoAngles(i, out, joint);
+        }
+
+        /** Same, the geometric joint angles too */
+        bool servoAngles(int i, ServoAngles& out, Gait::JointAngles& joint){
+            const float* foot = planner.getFootInLegFrame(i);
             if(!kinematics.inverse(foot[0], foot[1], foot[2], joint)){
                 return false;
             }
@@ -195,6 +201,29 @@ namespace GaitDriver {
         /** Bit i set = planner leg i was not driven in the last tick */
         int getInvalidLegs() const { return invalidLegs; }
 
+        /** What the last tick commanded, for the simulator */
+        void fillTelemetry(Control::TelemetrySample& sample, uint32_t nowMs) const{
+            sample.ms = nowMs;
+            sample.swinging = 0;
+            sample.driven = 0;
+            for(int i = 0; i < LEG_COUNT; i++){
+                if(planner.getPhase(i) == Gait::GaitPlanner::SWING){
+                    sample.swinging |= 1 << i;
+                }
+                if(started && i < posedLegs && !(invalidLegs & (1 << i))){
+                    sample.driven |= 1 << i;
+                }
+                sample.joints[i * 3] = joints[i].coxa;
+                sample.joints[i * 3 + 1] = joints[i].femur;
+                sample.joints[i * 3 + 2] = joints[i].tibia;
+            }
+            const Gait::BodyPose& pose = planner.getPose();
+            sample.pose[0] = pose.x;
+            sample.pose[1] = pose.y;
+            sample.pose[2] = pose.z;
+            sample.pose[3] = pose.yaw;
+        }
+
     private:
         const int (*servoIds)[3];
         const LegMath::Calibration* calibrations;
@@ -209,6 +238,8 @@ namespace GaitDriver {
         int ticksSinceMaxStep = 0;
         float maxStepHeight = MAX_STEP_HEIGHT;
         int invalidLegs = 0;
+        /** Geometric joint angles of the last commands (planner legs) */
+        Gait::JointAngles joints[LEG_COUNT] = {};
     };
 }
 

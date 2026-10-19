@@ -82,6 +82,15 @@ because the new library has ambiguous overloads (still derived from the file ext
   robot walks does not make it lie down.
   Until 2026-10-18 the page sent `{type:"webapp", joyLeft, joyRight}` (no `data` wrapper, joy.js values as
   strings, only on change) which the firmware never understood ("No parser found for request type: webapp").
+- `telemetry` (2026-10-19, for the simulator): a client sends `{type:"telemetry", data:{on:true}}` (false =
+  stop; anyone may, it does not take the control token) and gets every 100 ms
+  `{dropped, samples:[[ms, swinging, driven, x, y, z, yaw, j0..j17], ...]}` - every control tick of walk mode:
+  the robot's millis(), bit masks of the planner legs in the air / commanded this tick, the body pose in the
+  world (x, y, z in 0.1 mm, yaw in 0.001 rad) and the planned geometric joint angles (planner legs LF, LM, LB,
+  RB, RM, RF; coxa, femur, tibia; 0.1 deg) - before the calibration, so the client needs none. The control
+  loop only copies a struct into a queue (`control/fifo.h`, 32 ticks, a full queue drops and counts:
+  `dropped` since boot); the web task formats (`control/telemetry.h`, host tested) and sends to each
+  subscribed client whose send queue is not full. At most 4 clients.
 - `tokenInfo`: only one client controls the robot; the first one sending gets the token, `tokenFree` releases.
 - `setSelfAdmin`: client receives retransmissions of other clients' packets (`adminRetransmission`).
   Anyone can send it - fine on the robot's own network.

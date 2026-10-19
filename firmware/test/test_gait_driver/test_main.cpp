@@ -119,6 +119,40 @@ void test_legs_are_posed_one_after_another_before_the_planner_runs(void){
     }
 }
 
+void test_telemetry_is_what_was_commanded(void){
+    static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
+    TEST_ASSERT_TRUE(driver.begin(1000));
+    Control::TelemetrySample sample;
+    driver.tick(command(0, 0, 0, 0), true, DT, 1000, ids, angles);
+    driver.fillTelemetry(sample, 1000);
+    TEST_ASSERT_EQUAL(1000, sample.ms);
+    TEST_ASSERT_EQUAL(1, sample.driven);   // the start poses one leg at a time
+    uint32_t now = 1000;
+    for(int k = 0; k < 800; k++){            // stand up (~8 s) and walk
+        now += 20;
+        driver.tick(command(0, 100, 0, 0), true, DT, now, ids, angles);
+    }
+    driver.fillTelemetry(sample, now);
+    TEST_ASSERT_EQUAL(63, sample.driven);
+    TEST_ASSERT_TRUE(sample.pose[1] > 50);   // walked
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, driver.getPlanner().getPose().z, sample.pose[2]);
+    // the joint angles put the feet where the planner wants them
+    Gait::LegKinematics kinematics(Gait::RobotGeometry::COXA_LENGTH, Gait::RobotGeometry::FEMUR_LENGTH,
+                                   Gait::RobotGeometry::TIBIA_LENGTH);
+    int swinging = 0;
+    for(int i = 0; i < LEG_COUNT; i++){
+        Gait::JointAngles joint = {sample.joints[i * 3], sample.joints[i * 3 + 1], sample.joints[i * 3 + 2]};
+        float foot[3];
+        kinematics.forward(joint, foot);
+        const float* planned = driver.getPlanner().getFootInLegFrame(i);
+        for(int a = 0; a < 3; a++){
+            TEST_ASSERT_FLOAT_WITHIN(0.01f, planned[a], foot[a]);
+        }
+        swinging |= (driver.getPlanner().getPhase(i) == Gait::GaitPlanner::SWING) << i;
+    }
+    TEST_ASSERT_EQUAL(swinging, sample.swinging);
+}
+
 /** Drive the robot for `seconds`, every servo command must be valid every tick */
 static void drive(Driver& driver, uint32_t& now, float seconds, const Control::Command& c, bool fresh = true){
     for(int k = 0; k < (int)(seconds / DT); k++){
@@ -303,6 +337,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_deadzone);
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
+    RUN_TEST(test_telemetry_is_what_was_commanded);
     RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
     RUN_TEST(test_same_with_the_robot_leg_map);
     RUN_TEST(test_postures_with_the_real_calibration_at_every_height);

@@ -21,6 +21,11 @@ class Websocket{
     static void send(AbstractDataPacket* packet);
     static void passPacketToAdmin(AbstractDataPacket* packet);
 
+    /** Some client asked for the telemetry ({"type":"telemetry","data":{"on":true}}) */
+    static bool hasTelemetryClients();
+    /** The text to every client that asked for the telemetry, unless its send queue is full. @return how many got it */
+    static int sendTelemetry(const char* text, size_t length);
+
     static void addPacketHandler(String packetType, void (*_handler)(AbstractDataPacket*));
     static void executePacketHandler(String packetType, AbstractDataPacket* packet);
 
@@ -29,6 +34,12 @@ class Websocket{
     static std::vector<AbstractDataPacket*> packetPool;
     static AsyncWebSocket* wsServer;
     static std::map<String, void(*)(AbstractDataPacket*)> packetHandlers;
+
+    static const int MAX_TELEMETRY_CLIENTS = 4;
+    /** Client ids, 0 = free; written by the AsyncTCP task, read by the web task - under telemetryLock */
+    static uint32_t telemetryClients[MAX_TELEMETRY_CLIENTS];
+    static portMUX_TYPE telemetryLock;
+    static void setTelemetry(uint32_t clientId, bool on);
 
     static void setClientType(uint32_t clientId, bool type);
     static bool getClientType(uint32_t clientId);

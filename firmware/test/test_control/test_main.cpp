@@ -3,6 +3,7 @@
 #include <string.h>
 #include "../../src/control/command.h"
 #include "../../src/control/robotState.h"
+#include "../../src/control/telemetry.h"
 
 using namespace Control;
 
@@ -75,6 +76,44 @@ void test_state_names_match_the_web_app(){
     TEST_ASSERT_EQUAL_STRING("lyingDown", Control::postureName(Gait::GaitPlanner::LYING_DOWN));
 }
 
+void test_telemetry_format(){
+    TelemetrySample samples[2];
+    samples[0].ms = 1000;
+    samples[0].swinging = 5;
+    samples[0].driven = 63;
+    samples[0].pose[0] = 12.34f;
+    samples[0].pose[1] = -0.06f;
+    samples[0].pose[2] = 50;
+    samples[0].pose[3] = -0.5f;
+    samples[0].joints[0] = (float)(M_PI / 4);
+    samples[0].joints[17] = -0.1f;
+    samples[1].ms = 1020;
+    char text[1024];
+    int n = formatTelemetry(text, sizeof(text), samples, 2, 7);
+    TEST_ASSERT_EQUAL((int)strlen(text), n);
+    TEST_ASSERT_EQUAL_STRING("{\"type\":\"telemetry\",\"data\":{\"dropped\":7,\"samples\":["
+        "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57],"
+        "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}}", text);
+}
+
+void test_telemetry_that_does_not_fit_is_not_sent(){
+    TelemetrySample samples[Control::TELEMETRY_QUEUE];
+    char text[150];
+    TEST_ASSERT_EQUAL(0, formatTelemetry(text, sizeof(text), samples, 3, 0));
+    // the largest batch fits the web task's buffer
+    static char big[4096];
+    for(int k = 0; k < Control::TELEMETRY_QUEUE; k++){
+        samples[k].ms = 4000000000u;
+        for(int j = 0; j < Control::TELEMETRY_LEGS * 3; j++){
+            samples[k].joints[j] = -3.0f;
+        }
+        for(int j = 0; j < 4; j++){
+            samples[k].pose[j] = -99999;
+        }
+    }
+    TEST_ASSERT_TRUE(formatTelemetry(big, sizeof(big), samples, 16, 4000000000u) > 0);
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_packet_axes_are_clamped);
@@ -84,5 +123,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_freshness_survives_millis_wrap);
     RUN_TEST(test_remote_is_accepted_only_when_walking);
     RUN_TEST(test_state_names_match_the_web_app);
+    RUN_TEST(test_telemetry_format);
+    RUN_TEST(test_telemetry_that_does_not_fit_is_not_sent);
     return UNITY_END();
 }

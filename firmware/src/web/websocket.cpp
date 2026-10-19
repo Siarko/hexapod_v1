@@ -16,6 +16,53 @@ std::vector<uint32_t> Websocket::adminClientIds;
 AsyncWebSocket* Websocket::wsServer = nullptr;
 std::vector<AbstractDataPacket*> Websocket::packetPool;
 std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
+uint32_t Websocket::telemetryClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
+portMUX_TYPE Websocket::telemetryLock = portMUX_INITIALIZER_UNLOCKED;
+
+/* TELEMETRY (client ids are never 0 - AsyncWebSocket counts from 1) */
+void Websocket::setTelemetry(uint32_t clientId, bool on){
+    portENTER_CRITICAL(&telemetryLock);
+    int freeSlot = -1;
+    bool found = false;
+    for(int i = 0; i < MAX_TELEMETRY_CLIENTS; i++){
+        if(telemetryClients[i] == clientId){
+            found = true;
+            if(!on){
+                telemetryClients[i] = 0;
+            }
+        }else if(telemetryClients[i] == 0 && freeSlot < 0){
+            freeSlot = i;
+        }
+    }
+    if(on && !found && freeSlot >= 0){
+        telemetryClients[freeSlot] = clientId;
+    }
+    portEXIT_CRITICAL(&telemetryLock);
+}
+bool Websocket::hasTelemetryClients(){
+    bool any = false;
+    portENTER_CRITICAL(&telemetryLock);
+    for(int i = 0; i < MAX_TELEMETRY_CLIENTS; i++){
+        any |= telemetryClients[i] != 0;
+    }
+    portEXIT_CRITICAL(&telemetryLock);
+    return any;
+}
+int Websocket::sendTelemetry(const char* text, size_t length){
+    uint32_t ids[MAX_TELEMETRY_CLIENTS];
+    portENTER_CRITICAL(&telemetryLock);
+    memcpy(ids, telemetryClients, sizeof(ids));
+    portEXIT_CRITICAL(&telemetryLock);
+    int sent = 0;
+    for(int i = 0; i < MAX_TELEMETRY_CLIENTS; i++){
+        AsyncWebSocketClient* client = ids[i] ? Websocket::getServer()->client(ids[i]) : nullptr;
+        // a slow client misses messages instead of filling the memory
+        if(client != nullptr && client->canSend() && client->text(text, length)){
+            sent++;
+        }
+    }
+    return sent;
+}
 
 AsyncWebSocket* Websocket::getServer(){
     return Websocket::wsServer;
@@ -115,6 +162,7 @@ void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
 void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u disconnected\n", client->id());
     Websocket::freeClient(client->id());
+    Websocket::setTelemetry(client->id(), false);
     TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
     tokenPacket->setRequestingClient(client->id());
     if(tokenPacket->isAuthorized()){
@@ -124,6 +172,17 @@ void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *clien
 }
 void Websocket::onError(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){}
 void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){
+    StaticJsonDocument<JSON_OBJECT_SIZE(40)> doc;
+    DeserializationError err = deserializeJson(doc, (char*)data);
+    if(err){
+        Serial.printf("JSON Deserialization error: %s\n", err.c_str());
+        return;
+    }
+    // read-only, anyone may watch (the simulator as an observer) - before the token is granted
+    if(doc["type"] == "telemetry"){
+        Websocket::setTelemetry(client->id(), doc["data"]["on"] | false);
+        return;
+    }
     TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
     tokenPacket->setRequestingClient(client->id());
     bool isAdmin = Websocket::getClientType(client->id());
@@ -137,12 +196,6 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
     }
 
 
-    StaticJsonDocument<JSON_OBJECT_SIZE(40)> doc;
-    DeserializationError err = deserializeJson(doc, (char*)data);
-    if(err){
-        Serial.printf("JSON Deserialization error: %s\n", err.c_str());
-        return;
-    }
     //self authorization - for admin
     if(doc["type"] == "setSelfAdmin"){
         Websocket::setClientType(client->id(), true);
