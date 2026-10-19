@@ -1,6 +1,9 @@
 // Stall sweep of the gait planner with the robot's calibration (hardware.h) - the table in docs/gait.md.
 // Constant command for 10 s after 2 s warm-up: 16 directions x body heights x both turn directions;
-// "stuck" = body blocked (speed scale < 0.05) for over 1 s. Takes ~30 s.
+// "stuck" = in some 1 s the body got less than 10 % of the commanded distance further. The second number:
+// the mean distance per second / the commanded speed. Takes ~30 s.
+// (Until 2026-10-19 "stuck" was the planner's speed scale < 0.05 for 1 s - it missed a body pushed forward
+// by the walk and back by the support shift every tick: scale 0.12, no progress.)
 //
 //   g++ -O2 -Isrc -o /tmp/gait_sweep tools/gait_sweep.cpp src/gait/gaitPlanner.cpp && /tmp/gait_sweep
 //
@@ -45,7 +48,7 @@ int main(){
         limits[i] = sim ? simulatorLimits(RobotGeometry::LEGS[i])
                         : limitsFromCalibration(CALIBRATION[PLANNER_TO_FIRMWARE[i]], RobotGeometry::LEGS[i]);
     }
-    printf("%s limits, heights 20..%.0f mm: stuck cases / all, mean speed scale\n", sim ? "simulator" : "robot", hmax);
+    printf("%s limits, heights 20..%.0f mm: stuck cases / all, mean speed / commanded\n", sim ? "simulator" : "robot", hmax);
     printf("speed     | yaw 0          | 0.15 rad/s     | 0.3 rad/s      | 0.6 rad/s\n");
     int total = 0;
     for(float speed : {40.f, 60.f, 80.f, 120.f, 160.f}){
@@ -68,17 +71,27 @@ int main(){
                         for(int t = 0; t < 100; t++){
                             planner.tick(0.02f, vx, vy, 0, yawRate);
                         }
-                        int blocked = 0, longest = 0;
-                        double sum = 0;
+                        // body position over the last second (WINDOW + 1 ticks)
+                        const int WINDOW = 50;
+                        float px[WINDOW + 1], py[WINDOW + 1];
+                        bool stalled = false;
+                        double progress = 0;
+                        int windows = 0;
                         for(int t = 0; t < 500; t++){
                             planner.tick(0.02f, vx, vy, 0, yawRate);
-                            sum += planner.getSpeedScale();
-                            blocked = planner.getSpeedScale() < 0.05f ? blocked + 1 : 0;
-                            longest = blocked > longest ? blocked : longest;
+                            px[t % (WINDOW + 1)] = planner.getPose().x;
+                            py[t % (WINDOW + 1)] = planner.getPose().y;
+                            if(t >= WINDOW){
+                                int then = (t - WINDOW) % (WINDOW + 1);
+                                float moved = hypotf(planner.getPose().x - px[then], planner.getPose().y - py[then]);
+                                stalled |= moved < 0.1f * speed;
+                                progress += moved / speed;
+                                windows++;
+                            }
                         }
                         cases++;
-                        scaleSum += sum / 500;
-                        if(longest > 50){
+                        scaleSum += progress / windows;
+                        if(stalled){
                             stuck++;
                             if(list){
                                 fprintf(stderr, "stuck: %.0f mm/s direction %d (x%.1f y%.1f) yaw %+.2f height %.0f\n",

@@ -91,6 +91,15 @@ public class GaitPlanner {
     private static final float BODY_SHIFT_SPEED = 20;
     /** A swing leg held this many ticks by a neighbour in its way picks a new foothold */
     private static final int SWING_HOLD_REPLAN_TICKS = 3;
+    /**
+     * A stance foot goes at most this far beyond comfortRadius from its neutral point - further the body waits,
+     * mm. comfortRadius alone only made a leg urgent: at 160 mm/s and 80 mm body height the body dragged two
+     * neighbours that couldn't step to ~95 mm, where one found no foothold and the other could not be lifted
+     * (the robot stalled every few steps - user, 2026-10-19).
+     */
+    private static final float STANCE_OFFSET_MARGIN = 10;
+    /** Speed scale below this: the body is blocked, waiting for the legs */
+    private static final float BLOCKED_SCALE = 0.05f;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     private static final float ARC_MIN_TURN = 1e-4f;
     /** reachRange: coarse scan step when looking for a reachable sample, samples (4 mm) */
@@ -747,6 +756,18 @@ public class GaitPlanner {
                     return false;
                 }
             }
+            // (after the joint check: neutralPoint may recompute and overwrite `angles`)
+            // the body waits for a leg that can't step instead of dragging it to the edge of its reach
+            neutralPoint(i, point2);
+            float ax = candidateFoot[i][0] - point2[0], ay = candidateFoot[i][1] - point2[1];
+            float after = ax * ax + ay * ay;
+            float stanceLimit = comfortRadius + STANCE_OFFSET_MARGIN;
+            if (after > stanceLimit * stanceLimit) {
+                float bx = footBody[i][0] - point2[0], by = footBody[i][1] - point2[1];
+                if (after > bx * bx + by * by) {
+                    return false;
+                }
+            }
         }
         for (int i = 0; i < legCount; i++) {
             int j = (i + 1) % legCount;
@@ -1062,7 +1083,8 @@ public class GaitPlanner {
     }
 
     private boolean lift(int i) {
-        if (!chooseFoothold(i, swingTarget[i])) {
+        // the body waits (blocked): the neighbours won't move as the command says - don't predict them
+        if (!chooseFoothold(i, swingTarget[i], speedScale > BLOCKED_SCALE)) {
             return false;
         }
         startSwing(i, swingDuration, stepHeight);

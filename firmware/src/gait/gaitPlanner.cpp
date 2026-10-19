@@ -49,6 +49,14 @@ namespace Gait {
     static const float SWING_MOVE_PEAK = 1.5f;
     /** Peak / average speed of the lift right after lift-off: d/dt of LIFT_SHAPE t (1 - t) (2 - t) at 0 */
     static const float SWING_LIFT_PEAK = 2 * LIFT_SHAPE;
+    /**
+     * A stance foot goes at most this far beyond comfortRadius from its neutral point - further the body
+     * waits, mm (before: dragged to ~95 mm at 160 mm/s and 80 mm body height, where neither the leg could
+     * find a foothold nor its neighbour lift)
+     */
+    static const float STANCE_OFFSET_MARGIN = 10;
+    /** Speed scale below this: the body is blocked, waiting for the legs */
+    static const float BLOCKED_SCALE = 0.05f;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     static const float ARC_MIN_TURN = 1e-4f;
 
@@ -492,6 +500,18 @@ namespace Gait {
                     return false;
                 }
             }
+            // (after the joint check: neutralPoint may recompute and overwrite `angles`)
+            // the body waits for a leg that can't step instead of dragging it to the edge of its reach
+            neutralPoint(i, point2);
+            float ax = candidateFoot[i][0] - point2[0], ay = candidateFoot[i][1] - point2[1];
+            float after = ax * ax + ay * ay;
+            float stanceLimit = comfortRadius + STANCE_OFFSET_MARGIN;
+            if(after > stanceLimit * stanceLimit){
+                float bx = footBody[i][0] - point2[0], by = footBody[i][1] - point2[1];
+                if(after > bx * bx + by * by){
+                    return false;
+                }
+            }
         }
         for(int i = 0; i < legCount; i++){
             int j = (i + 1) % legCount;
@@ -766,7 +786,8 @@ namespace Gait {
     }
 
     bool GaitPlanner::lift(int i){
-        if(!chooseFoothold(i, swingTarget[i])){
+        // the body waits (blocked): the neighbours won't move as the command says - don't predict them
+        if(!chooseFoothold(i, swingTarget[i], speedScale > BLOCKED_SCALE)){
             return false;
         }
         startSwing(i, swingDuration, stepHeight);
