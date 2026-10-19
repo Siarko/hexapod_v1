@@ -1,7 +1,8 @@
 // Stall sweep of the gait planner with the robot's calibration (hardware.h) - the table in docs/gait.md.
 // Constant command for 10 s after 2 s warm-up: 16 directions x body heights x both turn directions;
 // "stuck" = in some 1 s the body got less than 10 % of the commanded distance further. The second number:
-// the mean distance per second / the commanded speed. Takes ~30 s.
+// the mean distance per second / the commanded speed; the third: braking - the share of ticks the planner
+// slowed the body down on its own (speed scale < 0.95: the stop-and-go a governor should avoid). ~30 s.
 // (Until 2026-10-19 "stuck" was the planner's speed scale < 0.05 for 1 s - it missed a body pushed forward
 // by the walk and back by the support shift every tick: scale 0.12, no progress.)
 //
@@ -52,13 +53,14 @@ int main(){
                         : limitsFromCalibration(CALIBRATION[PLANNER_TO_FIRMWARE[i]], RobotGeometry::LEGS[i]);
     }
     printf("%s limits, heights 20..%.0f mm: stuck cases / all, mean speed / commanded\n", sim ? "simulator" : "robot", hmax);
-    printf("speed     | yaw 0          | 0.15 rad/s     | 0.3 rad/s      | 0.6 rad/s\n");
+    printf("speed     | yaw 0              | 0.15 rad/s         | 0.3 rad/s          | 0.6 rad/s\n");
     int total = 0;
     for(float speed : {40.f, 60.f, 80.f, 120.f, 160.f}){
         printf("%3.0f mm/s ", speed);
         for(float turn : {0.f, 0.15f, 0.3f, 0.6f}){
             int stuck = 0, cases = 0;
             double scaleSum = 0;
+            long braking = 0, ticks = 0;
             for(float height = 20; height <= hmax + 1e-3f; height += hstep){
                 for(int direction = 0; direction < 16; direction++){
                     for(float yawRate : {turn, -turn}){
@@ -88,6 +90,8 @@ int main(){
                         int windows = 0;
                         for(int t = 0; t < 500; t++){
                             planner.tick(0.02f, vx, vy, 0, yawRate);
+                            braking += planner.getSpeedScale() < 0.95f;
+                            ticks++;
                             px[t % (WINDOW + 1)] = planner.getPose().x;
                             py[t % (WINDOW + 1)] = planner.getPose().y;
                             if(t >= WINDOW){
@@ -111,7 +115,7 @@ int main(){
                 }
             }
             total += stuck;
-            printf("| %3d/%d %.2f ", stuck, cases, scaleSum / cases);
+            printf("| %3d/%d %.2f %2.0f%% ", stuck, cases, scaleSum / cases, 100.0 * braking / ticks);
         }
         printf("\n");
     }
