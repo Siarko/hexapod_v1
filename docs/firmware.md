@@ -308,7 +308,7 @@ characterises it on every call: 0.7-2.2 ms -> ~0.5 ms) and the display changes a
   packet: drawing and the battery read took 2-4x longer than in the menu -> AsyncTCP pinned to core 0
   (`CONFIG_ASYNC_TCP_RUNNING_CORE=0` in `platformio.ini`), `loop()` at priority 12
   (`CONTROL_LOOP_PRIORITY`); the `JSON:` echo of received packets on the serial port at most every 500 ms
-  and a 2 KB serial TX buffer (a log line no longer waits ~9 ms for the UART);
+  (removed 2026-10-20: the serial link replaced it, the black box records the commands) and a 2 KB serial TX buffer (a log line no longer waits ~9 ms for the UART);
 - the gait planner while walking, 16 ms median / 26 ms max of the frame maxima, up to 46 ms in single
   ticks of the posture transitions: the neutral points (recomputed every 0.5 mm of height, at every
   posture stage) scanned each leg's reach on a 0.5 mm grid -> edge search, same results

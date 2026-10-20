@@ -110,8 +110,8 @@ Open (2026-10-19, in the proposed order):
 8. IMU (MPU6050 initialised, unused): tilt / centre of mass correction.
 9. Hardware (user): ~10 k pull-downs on the joystick pins; the board is behind a USB hub on the PC
    (GenesysLogic 05e3:0610, EPROTO errors -> first upload often fails, the second works).
-10. Cleanup: fewer `JSON:` serial logs while driving (20 lines/s). Dead code removed 2026-10-20 (old `Leg`
-   class + IK, vectors, `GString.h`, interrupt `Joystick` class, `RXD2/TXD2`).
+10. Cleanup: done 2026-10-20 - dead code removed (old `Leg` class + IK, vectors, `GString.h`, interrupt
+   `Joystick` class, `RXD2/TXD2`), the `JSON:` echo of received packets on the serial port removed.
 11. `BODY_REST_HEIGHT` (20 mm) - user: rest height looks right; measure only if needed.
 12. Servo limit calibration (user, 2026-10-19 - to discuss first): today only the zero of each joint is
    calibrated; the planner's only limit is the servo's travel. Calibrating each joint's safe mechanical
@@ -155,7 +155,7 @@ The old card's recordings are in `firmware/blackbox/card1/`, the new card's (000
 3. Done 2026-10-20: joint load (static torque, % of stall) in the simulator only - computed from the
    telemetry / black box data (user: no point loading the ESP32); `docs/simulator.md` Joint load.
 4. Mechanical limit calibration (item 12) - a plan to discuss first (neighbouring legs can hit each other).
-5. Cleanup (item 10): dead code, fewer `JSON:` serial logs while driving.
+5. Done 2026-10-20: cleanup (item 10).
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
 in `Hexapod.ino`); the client mode config on the SD card (`/config.cf`) is ignored. Client mode, if

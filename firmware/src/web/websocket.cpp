@@ -10,9 +10,6 @@
 #include "../blackbox/blackbox.h"
 #include "serialLink.h"
 
-/** Received packets echoed to the serial port (JSON:...) at most this often, ms */
-static const uint32_t SERIAL_LOG_INTERVAL_MS = 500;
-
 std::vector<uint32_t> Websocket::adminClientIds;
 AsyncWebSocket* Websocket::wsServer = nullptr;
 std::vector<AbstractDataPacket*> Websocket::packetPool;
@@ -292,16 +289,6 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
             if(!Websocket::getClientType(clientId)){
                 Websocket::passPacketToAdmin(packet);
             }
-            // for a computer on the serial port; at most a few per second - a line takes ~9 ms at 115200 Bd
-            // and the remote sends 20 packets/s
-            static uint32_t lastLogMs = 0;
-            if(Serial && !SerialLink::isActive() && millis() - lastLogMs >= SERIAL_LOG_INTERVAL_MS){
-                lastLogMs = millis();
-                AdminRetransmissionPacket* retransmissionPacket = (AdminRetransmissionPacket*)Websocket::getPacketById(AdminRetransmissionPacket::ID);
-                retransmissionPacket->encapsulate(packet);
-                Serial.printf("JSON:%s\n", retransmissionPacket->createJson().c_str());
-            }
-            
         }
     }else{
         Serial.printf("No parser found for request type: %s\n", requestType.c_str());
