@@ -144,22 +144,19 @@ at 80-30 mm height vs 3.9 kg cm stall at 6 V - femur has little margin, tibia pl
 (the same HD-1810MG, or Savox SV-1232MG - same size, same torque at 6 V; more torque only with HV supply ->
 next robot). After the swap: recalibrate that joint's zero, move every tibia slowly through its whole range
 in Manual mode (anything hitting something = a mechanical limit, item 12), then test walking tilted (stage 2,
-not tried on the robot yet; TILT mode left stick walks since f24158e). New SD card since 2026-10-20 (16 GB
-FAT32, the old one died); its recordings start at 00001 again - the old card's are in `firmware/blackbox/card1/`.
+not tried on the robot yet; TILT mode left stick walks since f24158e). SD card: the old card is back in the
+robot and fine (it did not die - 2026-10-20, 4 min on today's firmware without an error); the new 16 GB card
+is healthy in the PC but fails in the robot every 5-90 s (garbled SPI status answers) - don't use it there.
+The old card's recordings are in `firmware/blackbox/card1/`, the new card's (00001-00014) in `firmware/blackbox/`.
 
-1. `tools/blackbox.py pull` must never overwrite a different recording: today a new card's 00001.hbb
-   replaced the old card's 00001 (only name + size are compared). Identify recordings by the header (session,
-   start time); on a name clash keep both.
-2. Black box after a write error: on the robot (2026-10-20) the file stopped growing after 7 s (just as the
-   robot stood up - servo load; power?) while the writer still counted 107 KB written, then `failed` for the
-   rest of the session. Find out why `flush()` every second did not update the file size; recover after an
-   error (remount, go on in a new file) instead of stopping until a reset.
+1. Done 2026-10-20: `pull` never overwrites a different recording (random id in the header, 00001-1.hbb).
+2. Done 2026-10-20: black box write errors detected (the size on the card after each flush), the card
+   remounted, the recording goes on in a new file; the cause was the new card (docs/firmware.md Black box).
 3. Joint load in telemetry / robotState / the black box: the static torque per joint (planner IK + the
    robot's mass - ask the user for it), shown in the simulator (colour) - groundwork for item 13.
 4. Mechanical limit calibration (item 12) - a plan to discuss first (neighbouring legs can hit each other).
 5. Cleanup (item 10): dead code, fewer `JSON:` serial logs while driving.
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
-in `Hexapod.ino`); the client mode config on the SD card (`/config.cf`) is ignored - and gone since the card
-died on 2026-10-20 (new 16 GB card, FAT32: the web app from `firmware/sdcard`, `gait/trace.csv`). Client mode, if
+in `Hexapod.ino`); the client mode config on the SD card (`/config.cf`) is ignored. Client mode, if
 re-enabled, falls back to the hotspot after 20 s.

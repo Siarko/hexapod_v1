@@ -173,7 +173,9 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   1 GB written and verified in the PC without an error. Not a slow card: the slowest block write 15-40 ms,
   flush 30-90 ms (the SPI driver gives up at 500). The driver (`CORE_DEBUG_LEVEL=2`) reports `token error
   [13] 0x11 / 0x23` - garbled SEND_STATUS answers after a multi-block write; 1 MHz instead of 4 MHz is no
-  better. Open: the old card on today's firmware, the 3.3 V rail, the IDF SDSPI driver instead of Arduino's. After every
+  better. **The old card** (which did not die after all) on today's firmware: 4 min, 0 errors -> that card
+  model does not work over this board's SPI; use the old card (or a known brand). If another card fails
+  too: the 3.3 V rail, the IDF SDSPI driver instead of Arduino's. After every
   flush the writer compares the size on the card with what it wrote; on a mismatch or a write error it
   closes the file, remounts the card after 3 s (`SD.end()` + `SD.begin()`, again every 3 s until it works)
   and goes on in the next file, which starts with a text event "continues 00001.hbb after a write error".
