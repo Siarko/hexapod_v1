@@ -2,6 +2,7 @@ package pl.siarko.robot.gait;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.RobotGeometry;
@@ -53,12 +54,16 @@ class GaitPlannerTest {
             assertTrue(LegKinematics.DEFAULT.isReachable(RobotGeometry.LEGS[i], f[0], f[1], f[2], angles),
                     "leg " + i + " (" + planner.getPhase(i) + ") unreachable at " + f[0] + "," + f[1] + "," + f[2]);
             // never under the coxa (high up the servos would allow it)
-            assertTrue(f[0] * f[0] + f[1] * f[1] >= MIN_FOOT_RADIUS * MIN_FOOT_RADIUS - 1e-3f,
+            assertTrue(Math.hypot(f[0], f[1]) >= MIN_FOOT_RADIUS - 1e-3f,
                     "leg " + i + " foot " + Math.hypot(f[0], f[1]) + " mm from the coxa axis");
             if (planner.getPhase(i) == GaitPlanner.Phase.STANCE) {
                 stance++;
                 float[] w = planner.getFootWorld(i);
                 assertEquals(0, w[2], 1e-3f, "stance foot " + i + " above the floor");
+                // what the servos get puts the foot there, the body tilted or not
+                float[] fromLeg = new float[3];
+                Frames.legToWorld(planner.getPose(), RobotGeometry.LEGS[i], f[0], f[1], f[2], fromLeg);
+                assertArrayEquals(w, fromLeg, 1e-2f, "stance foot " + i + " from the leg frame");
                 if (before[i] == GaitPlanner.Phase.STANCE && lastStanceFoot[i] != null) {
                     assertArrayEquals(lastStanceFoot[i], w, 1e-3f, "stance foot " + i + " slid");
                 }
@@ -486,27 +491,91 @@ class GaitPlannerTest {
     }
 
     @Test
-    void walkingLevelsTheBodyFirst() {
-        planner.reset(80);   // where the robot stands up to: 20 deg possible (at 50 mm ~13)
-        planner.setBodyTilt((float) Math.toRadians(15), 0);
-        for (int k = 0; k < 50; k++) {
-            step(0, 0, 0, 0);
-        }
-        assertTrue(planner.getPose().roll > Math.toRadians(14));
+    void walksTilted() {
+        // stage 2 (user 2026-10-20): walking with the body tilted, the tilt has priority
+        planner.reset(80);   // where the robot stands up to: 20 deg possible standing (at 50 mm ~13)
+        float roll = (float) Math.toRadians(15);
+        planner.setBodyTilt(roll, 0);
+        run(1, 0, 0, 0, 0);
+        assertEquals(roll, planner.getPose().roll, 1e-5);
         float y = planner.getPose().y;
+        float highest = 0;
+        float[] world = new float[3];
+        for (int k = 0; k < 250; k++) {
+            step(0, SPEED, 0, k > 125 ? 0.3f : 0);
+            assertEquals(roll, planner.getPose().roll, 1e-5, "the tilt stays");
+            for (int i = 0; i < planner.getLegCount(); i++) {
+                if (planner.getPhase(i) == GaitPlanner.Phase.SWING) {
+                    float[] f = planner.getFootInLegFrame(i);
+                    Frames.legToWorld(planner.getPose(), RobotGeometry.LEGS[i], f[0], f[1], f[2], world);
+                    highest = Math.max(highest, world[2]);
+                }
+            }
+        }
+        assertTrue(planner.getPose().y > y + 80, "walked " + (planner.getPose().y - y) + " mm");
+        assertTrue(highest > planner.getStepHeight() * 0.8f, "feet lifted above the floor: " + highest + " mm");
+        assertTrue(blockedTicks < movingTicks * 0.05f, "blocked " + blockedTicks + " of " + movingTicks + " ticks");
+    }
+
+    @Test
+    void levelsAfterWalkingTilted() {
+        // the feet stepped while the body was tilted: levelling is checked like any other move
+        planner.reset(80);
+        planner.setBodyTilt((float) Math.toRadians(14), (float) Math.toRadians(-14));
+        run(4, SPEED, SPEED / 2, 0, 0.4f);
+        planner.setBodyTilt(0, 0);
         int ticks = 0;
         while (!planner.getPose().isLevel()) {
-            step(0, SPEED, 0, 0);
-            if (!planner.getPose().isLevel()) {
-                assertEquals(y, planner.getPose().y, 1e-6, "the body waits until it is level");
+            step(0, 0, 0, 0);
+            assertTrue(++ticks < 150, "level within 3 s");
+        }
+        run(1, 0, SPEED, 0, 0);
+    }
+
+    @Test
+    void lyingDownLevelsTheBodyFirst() {
+        planner.reset(80);
+        planner.setBodyTilt((float) Math.toRadians(10), (float) Math.toRadians(10));
+        run(1, SPEED, 0, 0, 0);
+        planner.lieDown();
+        runUntil(GaitPlanner.Posture.RESTING, 30);
+        assertTrue(planner.getPose().isLevel());
+        assertResting();
+    }
+
+    @Test
+    void randomDrivingTiltedKeepsAllInvariants() {
+        // as randomDrivingKeepsAllInvariants, with the stick tilting the body now and then, and posture changes
+        for (long seed = 1; seed <= 10; seed++) {
+            setUp();
+            planner.reset(50 + seed * 5);
+            java.util.Random random = new java.util.Random(seed);
+            float time = 0;
+            while (time < 60) {
+                if (random.nextFloat() < 0.05f) {
+                    if (random.nextBoolean()) {
+                        planner.standUp(50 + random.nextFloat() * 50);
+                    } else {
+                        planner.lieDown();
+                    }
+                }
+                float max = (float) Math.toRadians(20);
+                if (random.nextFloat() < 0.5f) {
+                    planner.setBodyTilt((random.nextFloat() * 2 - 1) * max, (random.nextFloat() * 2 - 1) * max);
+                } else {
+                    planner.setBodyTilt(0, 0);
+                }
+                float hold = 0.5f + random.nextFloat() * 1.5f;
+                run(hold, (random.nextFloat() * 2 - 1) * SPEED, (random.nextFloat() * 2 - 1) * SPEED,
+                        random.nextFloat() < 0.2f ? (random.nextFloat() * 2 - 1) * 20 : 0,
+                        random.nextFloat() < 0.5f ? (random.nextFloat() * 2 - 1) * 0.6f : 0);
+                time += hold;
             }
-            ticks++;
+            planner.setBodyTilt(0, 0);
+            planner.lieDown();
+            runUntil(GaitPlanner.Posture.RESTING, 30);
+            assertResting();
         }
-        assertTrue(ticks <= 18, ticks + " ticks to level 15 deg at 45 deg/s");
-        for (int k = 0; k < 50; k++) {
-            step(0, SPEED, 0, 0);
-        }
-        assertTrue(planner.getPose().y > y + 10, "then it walks");
     }
 
     @Test

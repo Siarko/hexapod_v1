@@ -76,7 +76,7 @@ namespace Gait {
         Phase getPhase(int i) const { return phase[i]; }
         /** Foot position of stance leg i in the world frame */
         const float* getFootWorld(int i) const { return footWorld[i]; }
-        /** Foot position of leg i in the body frame */
+        /** Foot position of leg i in the level body frame (z + pose.z = height above the floor) */
         const float* getFootInBodyFrame(int i) const { return footBody[i]; }
         /** Foot position of leg i in its own frame (input for IK) */
         const float* getFootInLegFrame(int i) const { return footLeg[i]; }
@@ -106,8 +106,8 @@ namespace Gait {
         /** @param value mm, 0 = no stroke centring */
         GaitPlanner& setMaxCenteredStepOffset(float value){ maxCenteredStepOffset = value; return *this; }
         /**
-         * Body tilt to reach while standing still with every foot down (rad; roll and pitch together at most
-         * maxTilt, 20 deg) - see BodyPose for the directions. Moving levels the body first.
+         * Body tilt to reach while standing (rad; roll and pitch together at most maxTilt, 20 deg) - see BodyPose
+         * for the directions. It has priority over walking; lying down / standing up level the body first.
          */
         void setBodyTilt(float roll, float pitch);
         float getMaxTilt() const { return maxTilt; }
@@ -200,6 +200,7 @@ namespace Gait {
         float jointNow[MAX_LEGS][3];
         float neutral[MAX_LEGS][3];
         float neutralHeight = NAN;
+        float neutralRoll = NAN, neutralPitch = NAN;
         bool neutralError = false;
         int swingHeldTicks[MAX_LEGS];
         /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
@@ -240,9 +241,49 @@ namespace Gait {
         /** Body tilt wanted (setBodyTilt), rad, and how fast it tilts, rad/s */
         float tiltRoll = 0, tiltPitch = 0;
         static constexpr float TILT_RATE = (float)(45 * M_PI / 180);
+        /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
+        static constexpr float SAME_TILT = (float)(1 * M_PI / 180);
+        /** A leg that blocks levelling steps only if its neutral point is at least this far, mm */
+        static constexpr float SETTLE_MIN_OFFSET = 2;
+        /**
+         * A body tilt for the level frame <-> body frame step: cosines and sines of roll and pitch, found again
+         * only when the angles change (the reach checks use them hundreds of times per tick)
+         */
+        struct Tilt{
+            float roll = 0, pitch = 0;
+            bool level = true;
+            float cr = 1, sr = 0, cp = 1, sp = 0;
+
+            void set(float r, float p){
+                if(r == roll && p == pitch){
+                    return;
+                }
+                roll = r;
+                pitch = p;
+                level = r == 0 && p == 0;
+                cr = (float)GaitMath::cos(r);
+                sr = (float)GaitMath::sin(r);
+                cp = (float)GaitMath::cos(p);
+                sp = (float)GaitMath::sin(p);
+            }
+        };
+        /**
+         * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use reachTilt - the
+         * candidate's inside isFeasible, the pose's everywhere else (copies: a few floats)
+         */
+        Tilt poseTilt, candidateTilt, reachTilt;
+        Tilt levelTilt;
+        /**
+         * Levelling is blocked by this stance leg (-1 = not blocked): the feet stepped while the body was tilted
+         * and this one would leave its reach - it steps to its neutral point (walking: as the most urgent leg)
+         */
+        int tiltBlockingLeg = -1;
+        /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
+        int infeasibleLeg = -1;
         float governorCachedLimit = NAN;
         float governorDir[3] = {0, 0, 0};
         float governorHeight = 0;
+        float governorRoll = 0, governorPitch = 0;
         float governorStepHeight = 0;
         int governorTicks = 0;
         /** A limit being found, one leg per tick: the next leg (-1 = none), the minimum so far, for what */
@@ -250,6 +291,7 @@ namespace Gait {
         float governorPartial = INFINITY;
         float governorNext[3] = {0, 0, 0};
         float governorNextHeight = 0;
+        float governorNextRoll = 0, governorNextPitch = 0;
         float governorFrom[3], governorTo[3];
         static constexpr float GOVERNOR_YAW_RADIUS = 100;   // mm: a turn counts as this much speed per rad/s
         static constexpr float GOVERNOR_SAME_DIRECTION = 0.9986f;   // cos 3 deg
@@ -278,6 +320,8 @@ namespace Gait {
         float footI[3];
         float footNeighbour[3];
         float segmentEndI[2];
+        float tilted[3];
+        float tiltedJ[3];
 
         bool isMovingCommanded() const;
         void accelerate(float dt, float vx, float vy, float yawRate);
@@ -302,7 +346,10 @@ namespace Gait {
         void moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);
         bool isFeasible(const BodyPose& candidatePose);
-        float legDistance(int i, const float* a, int j, const float* b);
+        bool isFeasibleTilted(const BodyPose& candidatePose);
+        bool infeasibleAt(int i);
+        float legDistance(int i, const float* a, int j, const float* b, const Tilt& t);
+        float legDistance(int i, float x, float y, float z, int j, float xj, float yj, float zj, const Tilt& t);
         bool isFootAllowed(int i, float x, float y, float z);
         bool isClearOf(int i, float x, float y, float z, int j, const float* footJ);
         void advanceSwings(float dt);
@@ -336,17 +383,19 @@ namespace Gait {
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         float governor(float vx, float vy, float yawRate);
-        bool allFeetDown() const;
         void tilt(float dt, float roll, float pitch);
+        bool isTiltFeasible(float roll, float pitch);
         float governorLegLimit(int i, float vx, float vy, float yawRate);
         bool isReachableInBody(int i, float x, float y, float z);
         bool isReachableInLeg(int i, float x, float y, float z);
+        void levelLegToLeg(int i, float x, float y, float z, float* out, const Tilt& t);
+        void legToLevelLeg(int i, float x, float y, float z, float* out, const Tilt& t);
         void neutralPoint(int i, float* out);
         bool computeNeutralPoint(int i, float bodyHeight, float* out);
         bool reachRange(int i, float bodyHeight, float c, float s, float& first, float& last);
         int reachEdge(int i, int inside, int direction, int samples, float c, float s, float z);
         bool isReachableAtSample(int i, int k, float c, float s, float z);
-        bool updateNeutralPoints(float bodyHeight);
+        bool updateNeutralPoints(float bodyHeight, const Tilt& tilt);
         bool isStableWithout(int lifted);
         float currentStabilityMargin();
         void updateFeet();

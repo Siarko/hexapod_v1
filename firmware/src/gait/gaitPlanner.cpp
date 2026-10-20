@@ -96,16 +96,20 @@ namespace Gait {
         heightSpeed = 0;
         // same cache rule as neutralPoint(), but a failure is reported here
         if((fabsf(neutralHeight - bodyHeight) > 0.5f || isnan(neutralHeight) || !isnan(neutralCachedSpec)
-                || neutralCachedBlend != neutralBlend || neutralCachedTransition)
-                && !updateNeutralPoints(bodyHeight)){
+                || neutralCachedBlend != neutralBlend || neutralCachedTransition
+                || !(fabsf(neutralRoll) < SAME_TILT && fabsf(neutralPitch) < SAME_TILT))
+                && !updateNeutralPoints(bodyHeight, levelTilt)){
             return false;
         }
         neutralError = false;
         pose.set(0, 0, bodyHeight, 0);
+        poseTilt.set(0, 0);
+        reachTilt = poseTilt;
         tiltRoll = tiltPitch = 0;
+        tiltBlockingLeg = -1;
         for(int i = 0; i < legCount; i++){
             neutralPoint(i, point);
-            Frames::bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
+            Frames::levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
             phase[i] = STANCE;
             liftBehind[i] = 0;
         }
@@ -123,13 +127,13 @@ namespace Gait {
         }
         posture = RESTING;
         setRestNeutral();
-        if(!updateNeutralPoints(neutralSpecHeight)){
+        if(!updateNeutralPoints(neutralSpecHeight, poseTilt)){
             reset(restHeight - restFootLift);
             return false;
         }
         for(int i = 0; i < legCount; i++){
             neutralPoint(i, point);
-            Frames::bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
+            Frames::levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
         }
         updateFeet();
         stabilityMargin = currentStabilityMargin();
@@ -154,17 +158,9 @@ namespace Gait {
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
         lastDt = dt;
         bool standing = posture == STANDING;
-        // body tilt only standing still with every foot down; anything else levels the body first, and
-        // nothing else moves while it is tilted (the rest of the planner assumes a level body)
-        bool still = standing && vx == 0 && vy == 0 && vz == 0 && yawRate == 0 && !isMovingCommanded()
-                && heightSpeed == 0 && allFeetDown();
-        tilt(dt, still ? tiltRoll : 0, still ? tiltPitch : 0);
-        if(!pose.isLevel()){
-            governorScale = 1;
-            updateFeet();
-            stabilityMargin = currentStabilityMargin();
-            return;
-        }
+        // the tilt first (user 2026-10-20: it has priority), walking takes the reach left; the posture
+        // transitions level the body first
+        tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
         if(standing){
             governorScale = governor(vx, vy, yawRate);
             vx *= governorScale;
@@ -196,23 +192,13 @@ namespace Gait {
         stabilityMargin = currentStabilityMargin();
     }
 
-    /** Body velocity towards the command, changing by at most the acceleration limits */
-    bool GaitPlanner::allFeetDown() const {
-        for(int i = 0; i < legCount; i++){
-            if(phase[i] != STANCE){
-                return false;
-            }
-        }
-        return true;
-    }
-
     /**
-     * Body tilt towards (roll, pitch) by at most TILT_RATE: as far as every stance foot stays reachable and
-     * the rest of isFeasible holds (bisection, like a height change). Levelling is not checked - it goes back
-     * the way the body tilted, and the robot must always be able to walk again.
+     * Body tilt towards (roll, pitch) by at most TILT_RATE, as far as isFeasible allows (stance feet reachable,
+     * clear of the neighbours...) - levelling too: the feet may have stepped since the body tilted.
      */
     void GaitPlanner::tilt(float dt, float roll, float pitch){
         if(pose.roll == roll && pose.pitch == pitch){
+            tiltBlockingLeg = -1;
             return;
         }
         // straight towards the target (both angles together), at most TILT_RATE
@@ -224,41 +210,63 @@ namespace Gait {
             nextRoll = pose.roll + dr * step / distance;
             nextPitch = pose.pitch + dp * step / distance;
         }
-        if(roll == 0 && pitch == 0){
-            pose.roll = nextRoll;
-            pose.pitch = nextPitch;
-            return;
-        }
         currentStabilityMargin(); // builds the support polygon used by isFeasible
-        candidate = pose;
-        candidate.roll = nextRoll;
-        candidate.pitch = nextPitch;
-        if(isFeasible(candidate)){
-            pose.roll = nextRoll;
-            pose.pitch = nextPitch;
-            return;
-        }
-        // beyond the reach: as far as feasible on the way from level to the candidate - the body slides along
-        // the edge of its reach towards the target (a step towards a target beyond it used to find nothing
-        // feasible and the body stuck, user 2026-10-19)
-        float lo = 0, hi = 1;
-        for(int i = 0; i < SEARCH_ITERATIONS; i++){
-            float mid = (lo + hi) / 2;
-            candidate = pose;
-            candidate.roll = nextRoll * mid;
-            candidate.pitch = nextPitch * mid;
-            if(isFeasible(candidate)){
-                lo = mid;
-            }else{
-                hi = mid;
+        tiltBlockingLeg = -1;
+        if(!isTiltFeasible(nextRoll, nextPitch)){
+            if(roll == 0 && pitch == 0 && infeasibleLeg >= 0 && neutralOffset(infeasibleLeg) > SETTLE_MIN_OFFSET){
+                tiltBlockingLeg = infeasibleLeg;
             }
+            // beyond the reach: towards the furthest feasible tilt on the way from level to the candidate - the
+            // body slides along the edge of its reach towards the target (a step towards a target beyond it used
+            // to find nothing feasible and the body stuck, user 2026-10-19)
+            float lo = 0, hi = 1;
+            for(int i = 0; i < SEARCH_ITERATIONS; i++){
+                float mid = (lo + hi) / 2;
+                if(isTiltFeasible(nextRoll * mid, nextPitch * mid)){
+                    lo = mid;
+                }else{
+                    hi = mid;
+                }
+            }
+            // at most a step from here, and only as far as feasible on the way (the way from level is not
+            // always feasible now: the feet may have stepped while the body was tilted)
+            float aimRoll = nextRoll * lo, aimPitch = nextPitch * lo;
+            dr = aimRoll - pose.roll;
+            dp = aimPitch - pose.pitch;
+            distance = (float)GaitMath::sqrt(dr * dr + dp * dp);
+            if(distance > step){
+                dr *= step / distance;
+                dp *= step / distance;
+            }
+            lo = 0;
+            hi = 1;
+            if(!isTiltFeasible(pose.roll + dr, pose.pitch + dp)){
+                for(int i = 0; i < SEARCH_ITERATIONS; i++){
+                    float mid = (lo + hi) / 2;
+                    if(isTiltFeasible(pose.roll + dr * mid, pose.pitch + dp * mid)){
+                        lo = mid;
+                    }else{
+                        hi = mid;
+                    }
+                }
+            }else{
+                lo = 1;
+            }
+            nextRoll = pose.roll + dr * lo;
+            nextPitch = pose.pitch + dp * lo;
         }
-        float newRoll = nextRoll * lo;
-        float newPitch = nextPitch * lo;
-        pose.roll = newRoll;
-        pose.pitch = newPitch;
+        pose.roll = nextRoll;
+        pose.pitch = nextPitch;
+        poseTilt.set(pose.roll, pose.pitch);
+        reachTilt = poseTilt;
     }
 
+    bool GaitPlanner::isTiltFeasible(float roll, float pitch){
+        candidate = pose;
+        candidate.roll = roll;
+        candidate.pitch = pitch;
+        return isFeasible(candidate);
+    }
 
     void GaitPlanner::setBodyTilt(float roll, float pitch){
         float angle = (float)GaitMath::sqrt(roll * roll + pitch * pitch);
@@ -319,9 +327,14 @@ namespace Gait {
 
     /** Standing still: after settleDelay. Posture transitions: in their stepping steps */
     bool GaitPlanner::shouldSettle() const {
+        if(tiltBlockingLeg >= 0){
+            return true;
+        }
         switch(posture){
             case STANDING:
-                return idleTime > settleDelay;
+                // not while the stick tilts the body: the neutral points move with the tilt, the feet would
+                // shuffle (standing tilted they stay put as before 2026-10-20)
+                return idleTime > settleDelay && tiltRoll == 0 && tiltPitch == 0;
             case LYING_DOWN:
                 return postureStep == 1 || postureStep == 4;
             case STANDING_UP:
@@ -425,7 +438,7 @@ namespace Gait {
         postureStepTime += lastDt;
         switch(posture){
             case LYING_DOWN:
-                if(postureStep == 0 && !isMovingCommanded() && heightSpeed == 0){
+                if(postureStep == 0 && !isMovingCommanded() && heightSpeed == 0 && pose.isLevel()){
                     startStages(pose.z, restHeight);
                     setStep(1);
                 }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
@@ -446,7 +459,7 @@ namespace Gait {
                 }
                 break;
             case STANDING_UP:
-                if(postureStep == 0 && heightSpeed == 0){
+                if(postureStep == 0 && heightSpeed == 0 && pose.isLevel()){
                     startStages(GaitMath::maxf(pose.z, restHeight), standHeight);
                     setStep(1);
                 }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
@@ -562,7 +575,9 @@ namespace Gait {
             pose.x + dx * c - dy * s,
             pose.y + dx * s + dy * c,
             pose.z,
-            pose.yaw + turn);
+            pose.yaw + turn,
+            pose.roll,
+            pose.pitch);
     }
 
     /**
@@ -571,6 +586,16 @@ namespace Gait {
      * or at least not get any closer if they already are too close.
      */
     bool GaitPlanner::isFeasible(const BodyPose& candidatePose){
+        candidateTilt.set(candidatePose.roll, candidatePose.pitch);
+        reachTilt = candidateTilt;
+        bool feasible = isFeasibleTilted(candidatePose);
+        reachTilt = poseTilt;
+        return feasible;
+    }
+
+    /** isFeasible with reachTilt set to the candidate's tilt */
+    bool GaitPlanner::isFeasibleTilted(const BodyPose& candidatePose){
+        infeasibleLeg = -1;
         for(int i = 0; i < legCount; i++){
             if(phase[i] != STANCE){
                 copy3(footBody[i], candidateFoot[i]);
@@ -579,25 +604,33 @@ namespace Gait {
                 if(!isReachableInLeg(i, point[0], point[1], point[2])){
                     return false;
                 }
+                // a tilt turns the body under the swing foot (it stays put in the level frame): the foot and the
+                // swing's start (its joint space fallback, see swingPosition) must stay reachable
+                if(candidateTilt.roll != poseTilt.roll || candidateTilt.pitch != poseTilt.pitch){
+                    if(!isReachableInBody(i, footBody[i][0], footBody[i][1], footBody[i][2])
+                            || !isReachableInBody(i, swingStart[i][0], swingStart[i][1], swingStart[i][2])){
+                        return false;
+                    }
+                }
                 continue;
             }
             const float* foot = footWorld[i];
-            Frames::worldToBody(candidatePose, foot[0], foot[1], foot[2], candidateFoot[i]);
+            Frames::worldToLevel(candidatePose, foot[0], foot[1], foot[2], candidateFoot[i]);
             Frames::bodyToLeg(legs[i], candidateFoot[i][0], candidateFoot[i][1], candidateFoot[i][2], point);
             if(!isReachableInLeg(i, point[0], point[1], point[2])){
-                return false;
+                return infeasibleAt(i);
             }
             // the joints of a stance leg follow the body - no faster than the servos can (angles: from the IK above)
             if(maxJointSpeed > 0 && lastDt > 0){
                 float step = maxJointSpeed * lastDt;
                 if(fabsf(angles.coxa - jointNow[i][0]) > step || fabsf(angles.femur - jointNow[i][1]) > step
                         || fabsf(angles.tibia - jointNow[i][2]) > step){
-                    return false;
+                    return infeasibleAt(i);
                 }
             }
             // the knee no straighter than minStanceKnee (angles: still from the IK above)
             if(angles.tibia < minStanceKnee && angles.tibia < jointNow[i][2]){
-                return false;
+                return infeasibleAt(i);
             }
             // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
             // the body waits for a leg that can't step instead of dragging it to the edge of its reach
@@ -608,14 +641,14 @@ namespace Gait {
             if(after > stanceLimit * stanceLimit){
                 float bx = footBody[i][0] - point2[0], by = footBody[i][1] - point2[1];
                 if(after > bx * bx + by * by){
-                    return false;
+                    return infeasibleAt(i);
                 }
             }
         }
         for(int i = 0; i < legCount; i++){
             int j = (i + 1) % legCount;
-            float after = legDistance(i, candidateFoot[i], j, candidateFoot[j]);
-            if(after < legClearance && after < legDistance(i, footBody[i], j, footBody[j]) - EPSILON){
+            float after = legDistance(i, candidateFoot[i], j, candidateFoot[j], candidateTilt);
+            if(after < legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON){
                 return false;
             }
         }
@@ -627,8 +660,24 @@ namespace Gait {
         return after >= floor || after >= before - EPSILON;
     }
 
-    float GaitPlanner::legDistance(int i, const float* a, int j, const float* b){
-        return clearance.distance(legs[i], a[0], a[1], a[2], legs[j], b[0], b[1], b[2]);
+    bool GaitPlanner::infeasibleAt(int i){
+        infeasibleLeg = i;
+        return false;
+    }
+
+    /** Top view distance between legs i and j, feet in the level body frame, the body tilted by t */
+    float GaitPlanner::legDistance(int i, const float* a, int j, const float* b, const Tilt& t){
+        return legDistance(i, a[0], a[1], a[2], j, b[0], b[1], b[2], t);
+    }
+
+    float GaitPlanner::legDistance(int i, float x, float y, float z, int j, float xj, float yj, float zj, const Tilt& t){
+        if(t.level){
+            return clearance.distance(legs[i], x, y, z, legs[j], xj, yj, zj);
+        }
+        // the legs hit each other in the body frame
+        Frames::levelToBody(t.cr, t.sr, t.cp, t.sp, x, y, z, tilted);
+        Frames::levelToBody(t.cr, t.sr, t.cp, t.sp, xj, yj, zj, tiltedJ);
+        return clearance.distance(legs[i], tilted[0], tilted[1], tilted[2], legs[j], tiltedJ[0], tiltedJ[1], tiltedJ[2]);
     }
 
     /** Leg i may put its foot at (x, y, z) in the body frame: reachable and clear of both neighbours now */
@@ -650,7 +699,7 @@ namespace Gait {
     }
 
     bool GaitPlanner::isClearOf(int i, float x, float y, float z, int j, const float* footJ){
-        return clearance.distance(legs[i], x, y, z, legs[j], footJ[0], footJ[1], footJ[2]) >= legClearance;
+        return legDistance(i, x, y, z, j, footJ[0], footJ[1], footJ[2], reachTilt) >= legClearance;
     }
 
     // ---------------------------------------------------------------- swing
@@ -675,7 +724,7 @@ namespace Gait {
             }
             swingHeldTicks[i] = 0;
             if(swingProgress[i] >= 1){
-                Frames::bodyToWorld(pose, swingTarget[i][0], swingTarget[i][1], ground, footWorld[i]);
+                Frames::levelToWorld(pose, swingTarget[i][0], swingTarget[i][1], ground, footWorld[i]);
                 footWorld[i][2] = 0;
                 phase[i] = STANCE;
             }
@@ -703,8 +752,8 @@ namespace Gait {
     bool GaitPlanner::wouldGetCloser(int i, const float* next){
         for(int k = -1; k <= 1; k += 2){
             int j = (i + k + legCount) % legCount;
-            float after = legDistance(i, next, j, footBody[j]);
-            if(after < legClearance && after < legDistance(i, footBody[i], j, footBody[j]) - EPSILON){
+            float after = legDistance(i, next, j, footBody[j], poseTilt);
+            if(after < legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON){
                 return true;
             }
         }
@@ -777,18 +826,21 @@ namespace Gait {
         Frames::legToBody(mount, x, y, base + lift, out);
     }
 
-    /** Foot position (leg frame) after interpolating joint angles from the lift-off point to the landing point */
+    /** Foot position (level leg frame) after interpolating joint angles from the lift-off point to the landing point */
     void GaitPlanner::jointSpaceSwingPosition(int i, float s, float* out){
         const LegMount& mount = legs[i];
         Frames::bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], out);
+        levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], startAngles);
         Frames::bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, out);
+        levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], targetAngles);
         angles.set(
             startAngles.coxa + (targetAngles.coxa - startAngles.coxa) * s,
             startAngles.femur + (targetAngles.femur - startAngles.femur) * s,
             startAngles.tibia + (targetAngles.tibia - startAngles.tibia) * s);
         kinematics.forward(angles, out);
+        legToLevelLeg(i, out[0], out[1], out[2], out, reachTilt);
     }
 
     void GaitPlanner::liftLegs(float dt){
@@ -799,7 +851,7 @@ namespace Gait {
             waiting[i] = false;
             if(phase[i] == STANCE){
                 stanceCount++;
-                urgency[i] = timeToLimit(i);
+                urgency[i] = i == tiltBlockingLeg ? 0 : timeToLimit(i);
             }
         }
         // Most urgent first; at most one pass over the legs
@@ -870,11 +922,11 @@ namespace Gait {
         dy *= step / distance;
         currentStabilityMargin();   // support polygon for isFeasible
         float lo = 0, hi = 1;
-        candidate.set(pose.x + dx, pose.y + dy, pose.z, pose.yaw);
+        candidate.set(pose.x + dx, pose.y + dy, pose.z, pose.yaw, pose.roll, pose.pitch);
         if(!isFeasible(candidate)){
             for(int k = 0; k < SEARCH_ITERATIONS; k++){
                 float mid = (lo + hi) / 2;
-                candidate.set(pose.x + dx * mid, pose.y + dy * mid, pose.z, pose.yaw);
+                candidate.set(pose.x + dx * mid, pose.y + dy * mid, pose.z, pose.yaw, pose.roll, pose.pitch);
                 if(isFeasible(candidate)){
                     lo = mid;
                 }else{
@@ -962,16 +1014,21 @@ namespace Gait {
         }
         const LegMount& mount = legs[i];
         Frames::bodyToLeg(mount, from[0], from[1], from[2], point);
-        if(!kinematics.inverse(point[0], point[1], point[2], fromAngles)){
+        levelLegToLeg(i, point[0], point[1], point[2], point2, reachTilt);
+        if(!kinematics.inverse(point2[0], point2[1], point2[2], fromAngles)){
             return minTime;
         }
         float needed = 0;
         Frames::bodyToLeg(mount, to[0], to[1], -pose.z, point2);
+        levelLegToLeg(i, point2[0], point2[1], point2[2], point2, reachTilt);
         if(kinematics.inverse(point2[0], point2[1], point2[2], toAngles)){
             needed = SWING_MOVE_PEAK * largestJointChange(fromAngles, toAngles);
         }
-        if(lift > 0 && kinematics.inverse(point[0], point[1], point[2] + lift, toAngles)){
-            needed = GaitMath::maxf(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
+        if(lift > 0){
+            levelLegToLeg(i, point[0], point[1], point[2] + lift, point2, reachTilt);
+            if(kinematics.inverse(point2[0], point2[1], point2[2], toAngles)){
+                needed = GaitMath::maxf(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
+            }
         }
         return GaitMath::maxf(minTime, needed / maxJointSpeed);
     }
@@ -1002,7 +1059,7 @@ namespace Gait {
             float bestOffset = heightSpeed != 0 ? movingSettleTolerance : settleTolerance;
             for(int i = 0; i < legCount; i++){
                 if(!considered[i]){
-                    float offset = neutralOffset(i);
+                    float offset = i == tiltBlockingLeg ? INFINITY : neutralOffset(i);
                     if(offset > bestOffset){
                         best = i;
                         bestOffset = offset;
@@ -1096,7 +1153,7 @@ namespace Gait {
             point[0] = f[0] + footVelocityX(f[0], f[1]) * swingDuration;
             point[1] = f[1] + footVelocityY(f[0], f[1]) * swingDuration;
             point[2] = f[2];
-            if(clearance.distance(legs[i], target[0], target[1], target[2], legs[j], point[0], point[1], point[2]) < legClearance){
+            if(legDistance(i, target[0], target[1], target[2], j, point[0], point[1], point[2], reachTilt) < legClearance){
                 return false;
             }
         }
@@ -1152,6 +1209,16 @@ namespace Gait {
         if(!isReachableInLeg(i, point[0], point[1], point[2]) || angles.tibia < minStanceKnee){
             return false;
         }
+        if(!reachTilt.level){
+            for(int k = -1; k <= 1; k += 2){
+                int j = (i + k + legCount) % legCount;
+                footAt(j, at, footNeighbour);
+                if(legDistance(i, footI, j, footNeighbour, reachTilt) < legClearance){
+                    return false;
+                }
+            }
+            return true;
+        }
         // leg i's top view segment from the IK just done (= legDistance(i, footI, ...), one IK instead of three)
         clearance.segmentEndAt(legs[i], footI[0], footI[1], point, &angles, segmentEndI);
         for(int k = -1; k <= 1; k += 2){
@@ -1164,10 +1231,10 @@ namespace Gait {
         return true;
     }
 
-    /** Foot position in the body frame with the body at the given pose (swing feet move with the body) */
+    /** Foot position in the level body frame with the body at the given pose (swing feet move with the body) */
     void GaitPlanner::footAt(int i, const BodyPose& at, float* out){
         if(phase[i] == STANCE){
-            Frames::worldToBody(at, footWorld[i][0], footWorld[i][1], footWorld[i][2], out);
+            Frames::worldToLevel(at, footWorld[i][0], footWorld[i][1], footWorld[i][2], out);
         }else{
             copy3(footBody[i], out);
         }
@@ -1189,7 +1256,8 @@ namespace Gait {
         }
         float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
         bool same = !isnan(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
-                && fabsf(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight;
+                && fabsf(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight
+                && fabsf(pose.roll - governorRoll) < SAME_TILT && fabsf(pose.pitch - governorPitch) < SAME_TILT;
         if(!same && governorLeg < 0 && (isnan(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)){
             // a new limit, one leg per tick (all at once took ~10 ms on the ESP32: ticks over 20 ms)
             governorTicks = 0;
@@ -1199,6 +1267,8 @@ namespace Gait {
             governorNext[1] = dy;
             governorNext[2] = dz;
             governorNextHeight = pose.z;
+            governorNextRoll = pose.roll;
+            governorNextPitch = pose.pitch;
         }
         if(governorLeg >= 0){
             governorPartial = GaitMath::minf(governorPartial, governorLegLimit(governorLeg, governorNext[0], governorNext[1],
@@ -1207,6 +1277,8 @@ namespace Gait {
                 governorLeg = -1;
                 copy3(governorNext, governorDir);
                 governorHeight = governorNextHeight;
+                governorRoll = governorNextRoll;
+                governorPitch = governorNextPitch;
                 governorStepHeight = stepHeight;
                 governorCachedLimit = governorPartial;
             }
@@ -1283,17 +1355,53 @@ namespace Gait {
     }
 
     /**
-     * Foot (leg frame) within the servo limits, at least minFootRadius from the coxa axis and with the knee
+     * Foot (level leg frame: Frames::bodyToLeg of a level body frame point; the leg's real frame with reachTilt)
+     * within the servo limits, at least minFootRadius from the coxa axis and with the knee
      * bent by SERVO_MARGIN at least: a straight leg is the edge of the geometry, not of a servo (the robot's
      * tibia servo goes past it) - a stance foot stopped exactly there and rounding made the next IK fail
      */
     bool GaitPlanner::isReachableInLeg(int i, float x, float y, float z){
+        if(!reachTilt.level){
+            levelLegToLeg(i, x, y, z, tilted, reachTilt);
+            x = tilted[0];
+            y = tilted[1];
+            z = tilted[2];
+        }
         return x * x + y * y >= minFootRadius * minFootRadius
             && kinematics.isReachable(limits[i], x, y, z, angles, SERVO_MARGIN)
             && angles.tibia > SERVO_MARGIN;
     }
 
-    /** Neutral foot point of leg i on the ground (body frame), cached per body height */
+    /**
+     * Level leg frame (Frames::bodyToLeg of a level body frame point) -> leg i's real frame with the body tilted
+     * by t; out may be the input
+     */
+    void GaitPlanner::levelLegToLeg(int i, float x, float y, float z, float* out, const Tilt& t){
+        if(t.level){
+            out[0] = x;
+            out[1] = y;
+            out[2] = z;
+            return;
+        }
+        Frames::legToBody(legs[i], x, y, z, out);
+        Frames::levelToBody(t.cr, t.sr, t.cp, t.sp, out[0], out[1], out[2], out);
+        Frames::bodyToLeg(legs[i], out[0], out[1], out[2], out);
+    }
+
+    /** The inverse of levelLegToLeg */
+    void GaitPlanner::legToLevelLeg(int i, float x, float y, float z, float* out, const Tilt& t){
+        if(t.level){
+            out[0] = x;
+            out[1] = y;
+            out[2] = z;
+            return;
+        }
+        Frames::legToBody(legs[i], x, y, z, out);
+        Frames::bodyToLevel(t.cr, t.sr, t.cp, t.sp, out[0], out[1], out[2], out);
+        Frames::bodyToLeg(legs[i], out[0], out[1], out[2], out);
+    }
+
+    /** Neutral foot point of leg i on the ground (level body frame), cached per body height and tilt */
     void GaitPlanner::neutralPoint(int i, float* out){
         // walking: for the current height, recomputed when it changes by 0.5 mm;
         // posture transitions: for a given height, coxa direction blend and reach position
@@ -1303,11 +1411,15 @@ namespace Gait {
             : neutralCachedSpec != neutralSpecHeight;
         stale = stale || neutralCachedTransition != neutralTransition
             || (neutralTransition && !(neutralCachedFrom == neutralSpecFrom));
+        // the tilt moves the floor closer to some legs, further from others (NaN: never computed)
+        stale = stale || !(fabsf(neutralRoll - pose.roll) < SAME_TILT && fabsf(neutralPitch - pose.pitch) < SAME_TILT);
         if(stale || isnan(neutralHeight) || neutralCachedBlend != neutralBlend){
             float height = followHeight ? pose.z : neutralSpecHeight;
             // on failure (Java: exception) keep the old points, don't retry before the spec changes again
-            neutralError = !updateNeutralPoints(height);
+            neutralError = !updateNeutralPoints(height, poseTilt);
             neutralHeight = height;
+            neutralRoll = pose.roll;
+            neutralPitch = pose.pitch;
             neutralCachedSpec = neutralSpecHeight;
             neutralCachedBlend = neutralBlend;
             neutralCachedTransition = neutralTransition;
@@ -1319,17 +1431,25 @@ namespace Gait {
     }
 
     /** All neutral points for that body height - none is changed unless all can be computed */
-    bool GaitPlanner::updateNeutralPoints(float bodyHeight){
+    bool GaitPlanner::updateNeutralPoints(float bodyHeight, const Tilt& tilt){
         float computed[MAX_LEGS][3];
-        for(int k = 0; k < legCount; k++){
-            if(!computeNeutralPoint(k, bodyHeight, computed[k])){
-                return false;
-            }
+        // for that tilt, also when called for a candidate pose (isFeasible)
+        Tilt saved = reachTilt;
+        reachTilt = tilt;
+        bool found = true;
+        for(int k = 0; found && k < legCount; k++){
+            found = computeNeutralPoint(k, bodyHeight, computed[k]);
+        }
+        reachTilt = saved;
+        if(!found){
+            return false;
         }
         for(int k = 0; k < legCount; k++){
             copy3(computed[k], neutral[k]);
         }
         neutralHeight = bodyHeight;
+        neutralRoll = tilt.roll;
+        neutralPitch = tilt.pitch;
         neutralCachedSpec = neutralSpecHeight;
         neutralCachedBlend = neutralBlend;
         neutralCachedTransition = neutralTransition;
@@ -1350,7 +1470,14 @@ namespace Gait {
         float s = (float)GaitMath::sin(heading);
         float first, last;
         if(!reachRange(i, bodyHeight, c, s, first, last)){
-            return false;
+            // tilted, the floor along this ray may be out of the leg's reach: the level body's point
+            Tilt saved = reachTilt;
+            reachTilt = levelTilt;
+            bool found = reachRange(i, bodyHeight, c, s, first, last);
+            reachTilt = saved;
+            if(!found){
+                return false;
+            }
         }
         float d = (first + last) / 2;
         if(neutralTransition){
@@ -1507,11 +1634,12 @@ namespace Gait {
         for(int i = 0; i < legCount; i++){
             if(phase[i] == STANCE){
                 const float* foot = footWorld[i];
-                Frames::worldToBody(pose, foot[0], foot[1], foot[2], footBody[i]);
+                Frames::worldToLevel(pose, foot[0], foot[1], foot[2], footBody[i]);
             }else{
                 swingPosition(i, footBody[i]);
             }
             Frames::bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
+            levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
             if(kinematics.inverse(footLeg[i][0], footLeg[i][1], footLeg[i][2], angles)){
                 jointNow[i][0] = angles.coxa;
                 jointNow[i][1] = angles.femur;

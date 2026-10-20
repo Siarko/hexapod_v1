@@ -89,7 +89,7 @@ class GaitTraceExport {
             run(2, -160, 0, 0, -0.6f);
             run(1, 0, 0, 0, 0);
 
-            // body tilt: standing still, limited high up, levelled by walking
+            // body tilt: standing still, limited high up, walking tilted
             reset(80);
             run(0.5f, 0, 0, 0, 0);
             tilt(15, -10);
@@ -108,6 +108,18 @@ class GaitTraceExport {
             }
             tilt(0, 0);
             run(0.5f, 0, 0, 0, 0);
+            // walking tilted (the tilt has priority), levelling after the feet stepped, lying down tilted
+            reset(80);
+            tilt(14, -14);
+            run(1, 0, 0, 0, 0);
+            run(3, SPEED, SPEED * 0.5f, 0, YAW * 0.5f);
+            run(1.5f, 0, -SPEED * 2, 0, 0);
+            tilt(0, 0);
+            run(1.5f, 0, 0, 0, 0);
+            tilt(-10, 10);
+            run(2, SPEED, 0, 0, -YAW);
+            lieDown();
+            run(6, 0, 0, 0, 0);
 
             // joystick-like random driving, as in GaitPlannerTest.randomDrivingKeepsAllInvariants
             for (long seed = 1; seed <= 2; seed++) {

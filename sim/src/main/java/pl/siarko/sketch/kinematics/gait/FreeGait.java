@@ -150,7 +150,7 @@ public class FreeGait implements IGait {
                 sketch.pop();
             } else {
                 float[] target = planner.getSwingTarget(i);
-                Frames.bodyToWorld(pose, target[0], target[1], target[2], point);
+                Frames.levelToWorld(pose, target[0], target[1], target[2], point);
                 sketch.noFill();
                 sketch.stroke(c.getRed(), c.getGreen(), c.getBlue());
                 sketch.strokeWeight(2);

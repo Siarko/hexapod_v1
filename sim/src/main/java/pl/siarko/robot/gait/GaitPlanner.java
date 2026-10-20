@@ -26,6 +26,11 @@ import java.util.Arrays;
  *
  * Swing legs move in the body frame, so body motion never pushes them out of reach.
  *
+ * The planner works in the level body frame (Frames: the body's position, height and yaw, without its roll and
+ * pitch - the floor is at z = -height there): neutral points, footholds, swing paths, the governor. The tilt
+ * comes in only where a real leg is concerned - the reach (IK), the clearance between neighbours and the output
+ * (footLeg); a level body takes the arithmetic from before the tilt existed.
+ *
  * Units: mm, mm/s, radians, rad/s, seconds. No allocations after construction (ESP32 friendly).
  */
 public class GaitPlanner {
@@ -230,7 +235,7 @@ public class GaitPlanner {
     private final Phase[] phase;
     /** Valid for stance legs: fixed foot position on the ground */
     private final float[][] footWorld;
-    /** Current foot position in the body frame - all legs */
+    /** Current foot position in the level body frame - all legs */
     private final float[][] footBody;
     /** Current foot position in each leg's frame - input for IK */
     private final float[][] footLeg;
@@ -250,9 +255,10 @@ public class GaitPlanner {
     private final boolean[] swingDown;
     /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
     private final float[][] jointNow;
-    /** Neutral foot points (body frame) for the body height they were computed at */
+    /** Neutral foot points (level body frame) for the body height and tilt they were computed at */
     private final float[][] neutral;
     private float neutralHeight = Float.NaN;
+    private float neutralRoll = Float.NaN, neutralPitch = Float.NaN;
     private final int[] swingHeldTicks;
     /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
     private final int[] reachHint;
@@ -294,11 +300,31 @@ public class GaitPlanner {
     private float tiltRoll = 0, tiltPitch = 0;
     /** How fast the body tilts, rad/s */
     private static final float TILT_RATE = (float) Math.toRadians(45);
+    /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
+    private static final float SAME_TILT = (float) Math.toRadians(1);
+    /** A leg that blocks levelling steps only if its neutral point is at least this far, mm (else it would not help) */
+    private static final float SETTLE_MIN_OFFSET = 2;
+    /**
+     * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use reachTilt - the candidate's
+     * inside isFeasible, the pose's everywhere else
+     */
+    private final Tilt poseTilt = new Tilt();
+    private final Tilt candidateTilt = new Tilt();
+    private Tilt reachTilt = poseTilt;
+    private static final Tilt LEVEL = new Tilt();
+    /**
+     * Levelling is blocked by this stance leg (-1 = not blocked): the feet stepped while the body was tilted and
+     * this one would leave its reach - it steps to its neutral point (walking: as the most urgent leg)
+     */
+    private int tiltBlockingLeg = -1;
+    /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
+    private int infeasibleLeg = -1;
     /** Governor: its share of the command, the cached limit (NaN = none) and what it was found for */
     private float governorScale = 1;
     private float governorCachedLimit = Float.NaN;
     private final float[] governorDir = new float[3];
     private float governorHeight = 0;
+    private float governorRoll = 0, governorPitch = 0;
     private float governorStepHeight = 0;
     private int governorTicks = 0;
     /** A limit being found, one leg per tick: the next leg (-1 = none), the minimum so far, for what */
@@ -306,6 +332,7 @@ public class GaitPlanner {
     private float governorPartial = Float.POSITIVE_INFINITY;
     private final float[] governorNext = new float[3];
     private float governorNextHeight = 0;
+    private float governorNextRoll = 0, governorNextPitch = 0;
     private final float[] governorFrom = new float[3];
     private final float[] governorTo = new float[3];
     /** mm: a turn counts as this much speed per rad/s */
@@ -338,6 +365,31 @@ public class GaitPlanner {
     private final float[] footNeighbour = new float[3];
     private final float[] range = new float[2];
     private final float[] range2 = new float[2];
+    private final float[] tilted = new float[3];
+    private final float[] tiltedJ = new float[3];
+
+    /**
+     * A body tilt for the level frame <-> body frame step: cosines and sines of roll and pitch, found again only
+     * when the angles change (the reach checks use them hundreds of times per tick)
+     */
+    private static final class Tilt {
+        float roll = 0, pitch = 0;
+        boolean level = true;
+        float cr = 1, sr = 0, cp = 1, sp = 0;
+
+        void set(float roll, float pitch) {
+            if (roll == this.roll && pitch == this.pitch) {
+                return;
+            }
+            this.roll = roll;
+            this.pitch = pitch;
+            level = roll == 0 && pitch == 0;
+            cr = (float) Math.cos(roll);
+            sr = (float) Math.sin(roll);
+            cp = (float) Math.cos(pitch);
+            sp = (float) Math.sin(pitch);
+        }
+    }
 
     public GaitPlanner() {
         this(LegKinematics.DEFAULT, RobotGeometry.LEGS);
@@ -383,10 +435,12 @@ public class GaitPlanner {
         neutralTransition = false;
         heightSpeed = 0;
         pose.set(0, 0, bodyHeight, 0);
+        poseTilt.set(0, 0);
         tiltRoll = tiltPitch = 0;
+        tiltBlockingLeg = -1;
         for (int i = 0; i < legCount; i++) {
             neutralPoint(i, point);
-            Frames.bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
+            Frames.levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
             phase[i] = Phase.STANCE;
             liftBehind[i] = 0;
         }
@@ -404,7 +458,7 @@ public class GaitPlanner {
         setRestNeutral();
         for (int i = 0; i < legCount; i++) {
             neutralPoint(i, point);
-            Frames.bodyToWorld(pose, point[0], point[1], point[2], footWorld[i]);
+            Frames.levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
         }
         updateFeet();
         stabilityMargin = currentStabilityMargin();
@@ -447,17 +501,9 @@ public class GaitPlanner {
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
         lastDt = dt;
         boolean standing = posture == Posture.STANDING;
-        // body tilt only standing still with every foot down; anything else levels the body first, and
-        // nothing else moves while it is tilted (the rest of the planner assumes a level body)
-        boolean still = standing && vx == 0 && vy == 0 && vz == 0 && yawRate == 0 && !isMovingCommanded()
-                && heightSpeed == 0 && allFeetDown();
-        tilt(dt, still ? tiltRoll : 0, still ? tiltPitch : 0);
-        if (!pose.isLevel()) {
-            governorScale = 1;
-            updateFeet();
-            stabilityMargin = currentStabilityMargin();
-            return;
-        }
+        // the tilt first (user 2026-10-20: it has priority), walking takes the reach left; the posture
+        // transitions level the body first
+        tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
         if (standing) {
             governorScale = governor(vx, vy, yawRate);
             vx *= governorScale;
@@ -489,22 +535,13 @@ public class GaitPlanner {
         stabilityMargin = currentStabilityMargin();
     }
 
-    private boolean allFeetDown() {
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] != Phase.STANCE) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     /**
-     * Body tilt towards (roll, pitch) by at most TILT_RATE: as far as every stance foot stays reachable and
-     * the rest of isFeasible holds (bisection, like a height change). Levelling is not checked - it goes back
-     * the way the body tilted, and the robot must always be able to walk again.
+     * Body tilt towards (roll, pitch) by at most TILT_RATE, as far as isFeasible allows (stance feet reachable,
+     * clear of the neighbours...) - levelling too: the feet may have stepped since the body tilted.
      */
     private void tilt(float dt, float roll, float pitch) {
         if (pose.roll == roll && pose.pitch == pitch) {
+            tiltBlockingLeg = -1;
             return;
         }
         // straight towards the target (both angles together), at most TILT_RATE
@@ -516,41 +553,62 @@ public class GaitPlanner {
             nextRoll = pose.roll + dr * step / distance;
             nextPitch = pose.pitch + dp * step / distance;
         }
-        if (roll == 0 && pitch == 0) {
-            pose.roll = nextRoll;
-            pose.pitch = nextPitch;
-            return;
-        }
         currentStabilityMargin(); // builds the support polygon used by isFeasible
-        candidate.set(pose);
-        candidate.roll = nextRoll;
-        candidate.pitch = nextPitch;
-        if (isFeasible(candidate)) {
-            pose.roll = nextRoll;
-            pose.pitch = nextPitch;
-            return;
-        }
-        // beyond the reach: as far as feasible on the way from level to the candidate - the body slides along
-        // the edge of its reach towards the target (a step towards a target beyond it used to find nothing
-        // feasible and the body stuck, user 2026-10-19)
-        float lo = 0, hi = 1;
-        for (int i = 0; i < SEARCH_ITERATIONS; i++) {
-            float mid = (lo + hi) / 2;
-            candidate.set(pose);
-            candidate.roll = nextRoll * mid;
-            candidate.pitch = nextPitch * mid;
-            if (isFeasible(candidate)) {
-                lo = mid;
-            } else {
-                hi = mid;
+        tiltBlockingLeg = -1;
+        if (!isTiltFeasible(nextRoll, nextPitch)) {
+            if (roll == 0 && pitch == 0 && infeasibleLeg >= 0 && neutralOffset(infeasibleLeg) > SETTLE_MIN_OFFSET) {
+                tiltBlockingLeg = infeasibleLeg;
             }
+            // beyond the reach: towards the furthest feasible tilt on the way from level to the candidate - the
+            // body slides along the edge of its reach towards the target (a step towards a target beyond it used
+            // to find nothing feasible and the body stuck, user 2026-10-19)
+            float lo = 0, hi = 1;
+            for (int i = 0; i < SEARCH_ITERATIONS; i++) {
+                float mid = (lo + hi) / 2;
+                if (isTiltFeasible(nextRoll * mid, nextPitch * mid)) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            // at most a step from here, and only as far as feasible on the way (the way from level is not
+            // always feasible now: the feet may have stepped while the body was tilted)
+            float aimRoll = nextRoll * lo, aimPitch = nextPitch * lo;
+            dr = aimRoll - pose.roll;
+            dp = aimPitch - pose.pitch;
+            distance = (float) Math.sqrt(dr * dr + dp * dp);
+            if (distance > step) {
+                dr *= step / distance;
+                dp *= step / distance;
+            }
+            lo = 0;
+            hi = 1;
+            if (!isTiltFeasible(pose.roll + dr, pose.pitch + dp)) {
+                for (int i = 0; i < SEARCH_ITERATIONS; i++) {
+                    float mid = (lo + hi) / 2;
+                    if (isTiltFeasible(pose.roll + dr * mid, pose.pitch + dp * mid)) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+            } else {
+                lo = 1;
+            }
+            nextRoll = pose.roll + dr * lo;
+            nextPitch = pose.pitch + dp * lo;
         }
-        float newRoll = nextRoll * lo;
-        float newPitch = nextPitch * lo;
-        pose.roll = newRoll;
-        pose.pitch = newPitch;
+        pose.roll = nextRoll;
+        pose.pitch = nextPitch;
+        poseTilt.set(pose.roll, pose.pitch);
     }
 
+    private boolean isTiltFeasible(float roll, float pitch) {
+        candidate.set(pose);
+        candidate.roll = roll;
+        candidate.pitch = pitch;
+        return isFeasible(candidate);
+    }
 
     /** Body velocity towards the command, changing by at most the acceleration limits */
     private void accelerate(float dt, float vx, float vy, float yawRate) {
@@ -606,9 +664,14 @@ public class GaitPlanner {
 
     /** Standing still: after settleDelay. Posture transitions: in their stepping steps */
     private boolean shouldSettle() {
+        if (tiltBlockingLeg >= 0) {
+            return true;
+        }
         switch (posture) {
             case STANDING:
-                return idleTime > settleDelay;
+                // not while the stick tilts the body: the neutral points move with the tilt, the feet would
+                // shuffle (standing tilted they stay put as before 2026-10-20)
+                return idleTime > settleDelay && tiltRoll == 0 && tiltPitch == 0;
             case LYING_DOWN:
                 return postureStep == 1 || postureStep == 4;
             case STANDING_UP:
@@ -717,7 +780,7 @@ public class GaitPlanner {
         postureStepTime += lastDt;
         switch (posture) {
             case LYING_DOWN:
-                if (postureStep == 0 && !isMovingCommanded() && heightSpeed == 0) {
+                if (postureStep == 0 && !isMovingCommanded() && heightSpeed == 0 && pose.isLevel()) {
                     startStages(pose.z, restHeight);
                     setStep(1);
                 } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
@@ -738,7 +801,7 @@ public class GaitPlanner {
                 }
                 break;
             case STANDING_UP:
-                if (postureStep == 0 && heightSpeed == 0) {
+                if (postureStep == 0 && heightSpeed == 0 && pose.isLevel()) {
                     startStages(Math.max(pose.z, restHeight), standHeight);
                     setStep(1);
                 } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
@@ -857,7 +920,9 @@ public class GaitPlanner {
                 pose.x + dx * cos - dy * sin,
                 pose.y + dx * sin + dy * cos,
                 pose.z,
-                pose.yaw + turn);
+                pose.yaw + turn,
+                pose.roll,
+                pose.pitch);
     }
 
     /**
@@ -866,6 +931,16 @@ public class GaitPlanner {
      * are too close.
      */
     private boolean isFeasible(BodyPose candidatePose) {
+        candidateTilt.set(candidatePose.roll, candidatePose.pitch);
+        reachTilt = candidateTilt;
+        boolean feasible = isFeasibleTilted(candidatePose);
+        reachTilt = poseTilt;
+        return feasible;
+    }
+
+    /** isFeasible with reachTilt set to the candidate's tilt */
+    private boolean isFeasibleTilted(BodyPose candidatePose) {
+        infeasibleLeg = -1;
         for (int i = 0; i < legCount; i++) {
             if (phase[i] != Phase.STANCE) {
                 candidateFoot[i][0] = footBody[i][0];
@@ -876,25 +951,33 @@ public class GaitPlanner {
                 if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                     return false;
                 }
+                // a tilt turns the body under the swing foot (it stays put in the level frame): the foot and the
+                // swing's start (its joint space fallback, see swingPosition) must stay reachable
+                if (candidateTilt.roll != poseTilt.roll || candidateTilt.pitch != poseTilt.pitch) {
+                    if (!isReachableInBody(i, footBody[i][0], footBody[i][1], footBody[i][2])
+                            || !isReachableInBody(i, swingStart[i][0], swingStart[i][1], swingStart[i][2])) {
+                        return false;
+                    }
+                }
                 continue;
             }
             float[] foot = footWorld[i];
-            Frames.worldToBody(candidatePose, foot[0], foot[1], foot[2], candidateFoot[i]);
+            Frames.worldToLevel(candidatePose, foot[0], foot[1], foot[2], candidateFoot[i]);
             Frames.bodyToLeg(legs[i], candidateFoot[i][0], candidateFoot[i][1], candidateFoot[i][2], point);
             if (!isReachableInLeg(i, point[0], point[1], point[2])) {
-                return false;
+                return infeasibleAt(i);
             }
             // the joints of a stance leg follow the body - no faster than the servos can (angles: from the IK above)
             if (maxJointSpeed > 0 && lastDt > 0) {
                 float step = maxJointSpeed * lastDt;
                 if (Math.abs(angles.coxa - jointNow[i][0]) > step || Math.abs(angles.femur - jointNow[i][1]) > step
                         || Math.abs(angles.tibia - jointNow[i][2]) > step) {
-                    return false;
+                    return infeasibleAt(i);
                 }
             }
             // the knee no straighter than minStanceKnee (angles: still from the IK above)
             if (angles.tibia < minStanceKnee && angles.tibia < jointNow[i][2]) {
-                return false;
+                return infeasibleAt(i);
             }
             // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
             // the body waits for a leg that can't step instead of dragging it to the edge of its reach
@@ -905,14 +988,14 @@ public class GaitPlanner {
             if (after > stanceLimit * stanceLimit) {
                 float bx = footBody[i][0] - point2[0], by = footBody[i][1] - point2[1];
                 if (after > bx * bx + by * by) {
-                    return false;
+                    return infeasibleAt(i);
                 }
             }
         }
         for (int i = 0; i < legCount; i++) {
             int j = (i + 1) % legCount;
-            float after = legDistance(i, candidateFoot[i], j, candidateFoot[j]);
-            if (after < legClearance && after < legDistance(i, footBody[i], j, footBody[j]) - EPSILON) {
+            float after = legDistance(i, candidateFoot[i], j, candidateFoot[j], candidateTilt);
+            if (after < legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
                 return false;
             }
         }
@@ -924,8 +1007,24 @@ public class GaitPlanner {
         return after >= floor || after >= before - EPSILON;
     }
 
-    private float legDistance(int i, float[] footI, int j, float[] footJ) {
-        return clearance.distance(legs[i], footI[0], footI[1], footI[2], legs[j], footJ[0], footJ[1], footJ[2]);
+    private boolean infeasibleAt(int i) {
+        infeasibleLeg = i;
+        return false;
+    }
+
+    /** Top view distance between legs i and j, feet in the level body frame, the body tilted by t */
+    private float legDistance(int i, float[] footI, int j, float[] footJ, Tilt t) {
+        return legDistance(i, footI[0], footI[1], footI[2], j, footJ[0], footJ[1], footJ[2], t);
+    }
+
+    private float legDistance(int i, float x, float y, float z, int j, float xj, float yj, float zj, Tilt t) {
+        if (t.level) {
+            return clearance.distance(legs[i], x, y, z, legs[j], xj, yj, zj);
+        }
+        // the legs hit each other in the body frame
+        Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, x, y, z, tilted);
+        Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, xj, yj, zj, tiltedJ);
+        return clearance.distance(legs[i], tilted[0], tilted[1], tilted[2], legs[j], tiltedJ[0], tiltedJ[1], tiltedJ[2]);
     }
 
     /**
@@ -950,7 +1049,7 @@ public class GaitPlanner {
     }
 
     private boolean isClearOf(int i, float x, float y, float z, int j, float[] footJ) {
-        return clearance.distance(legs[i], x, y, z, legs[j], footJ[0], footJ[1], footJ[2]) >= legClearance;
+        return legDistance(i, x, y, z, j, footJ[0], footJ[1], footJ[2], reachTilt) >= legClearance;
     }
 
     // ---------------------------------------------------------------- swing
@@ -975,7 +1074,7 @@ public class GaitPlanner {
             }
             swingHeldTicks[i] = 0;
             if (swingProgress[i] >= 1) {
-                Frames.bodyToWorld(pose, swingTarget[i][0], swingTarget[i][1], ground, footWorld[i]);
+                Frames.levelToWorld(pose, swingTarget[i][0], swingTarget[i][1], ground, footWorld[i]);
                 footWorld[i][2] = 0;
                 phase[i] = Phase.STANCE;
             }
@@ -1029,8 +1128,8 @@ public class GaitPlanner {
     private boolean wouldGetCloser(int i, float[] next) {
         for (int k = -1; k <= 1; k += 2) {
             int j = (i + k + legCount) % legCount;
-            float after = legDistance(i, next, j, footBody[j]);
-            if (after < legClearance && after < legDistance(i, footBody[i], j, footBody[j]) - EPSILON) {
+            float after = legDistance(i, next, j, footBody[j], poseTilt);
+            if (after < legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
                 return true;
             }
         }
@@ -1107,19 +1206,22 @@ public class GaitPlanner {
     }
 
     /**
-     * Foot position (leg frame) after interpolating joint angles from the lift-off point to the landing point
+     * Foot position (level leg frame) after interpolating joint angles from the lift-off point to the landing point
      */
     private void jointSpaceSwingPosition(int i, float s, float[] out) {
         LegMount mount = legs[i];
         Frames.bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], out);
+        levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], startAngles);
         Frames.bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, out);
+        levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], targetAngles);
         angles.set(
                 startAngles.coxa + (targetAngles.coxa - startAngles.coxa) * s,
                 startAngles.femur + (targetAngles.femur - startAngles.femur) * s,
                 startAngles.tibia + (targetAngles.tibia - startAngles.tibia) * s);
         kinematics.forward(angles, out);
+        legToLevelLeg(i, out[0], out[1], out[2], out, reachTilt);
     }
 
     private void liftLegs(float dt) {
@@ -1130,7 +1232,7 @@ public class GaitPlanner {
             waiting[i] = false;
             if (phase[i] == Phase.STANCE) {
                 stanceCount++;
-                urgency[i] = timeToLimit(i);
+                urgency[i] = i == tiltBlockingLeg ? 0 : timeToLimit(i);
             }
         }
         // Most urgent first; at most one pass over the legs
@@ -1201,11 +1303,11 @@ public class GaitPlanner {
         dy *= step / distance;
         currentStabilityMargin(); // support polygon for isFeasible
         float lo = 0, hi = 1;
-        candidate.set(pose.x + dx, pose.y + dy, pose.z, pose.yaw);
+        candidate.set(pose.x + dx, pose.y + dy, pose.z, pose.yaw, pose.roll, pose.pitch);
         if (!isFeasible(candidate)) {
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                candidate.set(pose.x + dx * mid, pose.y + dy * mid, pose.z, pose.yaw);
+                candidate.set(pose.x + dx * mid, pose.y + dy * mid, pose.z, pose.yaw, pose.roll, pose.pitch);
                 if (isFeasible(candidate)) {
                     lo = mid;
                 } else {
@@ -1294,16 +1396,21 @@ public class GaitPlanner {
         }
         LegMount mount = legs[i];
         Frames.bodyToLeg(mount, from[0], from[1], from[2], point);
-        if (!kinematics.inverse(point[0], point[1], point[2], fromAngles)) {
+        levelLegToLeg(i, point[0], point[1], point[2], point2, reachTilt);
+        if (!kinematics.inverse(point2[0], point2[1], point2[2], fromAngles)) {
             return minTime;
         }
         float needed = 0;
         Frames.bodyToLeg(mount, to[0], to[1], -pose.z, point2);
+        levelLegToLeg(i, point2[0], point2[1], point2[2], point2, reachTilt);
         if (kinematics.inverse(point2[0], point2[1], point2[2], toAngles)) {
             needed = SWING_MOVE_PEAK * largestJointChange(fromAngles, toAngles);
         }
-        if (lift > 0 && kinematics.inverse(point[0], point[1], point[2] + lift, toAngles)) {
-            needed = Math.max(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
+        if (lift > 0) {
+            levelLegToLeg(i, point[0], point[1], point[2] + lift, point2, reachTilt);
+            if (kinematics.inverse(point2[0], point2[1], point2[2], toAngles)) {
+                needed = Math.max(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
+            }
         }
         return Math.max(minTime, needed / maxJointSpeed);
     }
@@ -1330,7 +1437,7 @@ public class GaitPlanner {
             float bestOffset = heightSpeed != 0 ? movingSettleTolerance : settleTolerance;
             for (int i = 0; i < legCount; i++) {
                 if (!considered[i]) {
-                    float offset = neutralOffset(i);
+                    float offset = i == tiltBlockingLeg ? Float.MAX_VALUE : neutralOffset(i);
                     if (offset > bestOffset) {
                         best = i;
                         bestOffset = offset;
@@ -1437,7 +1544,7 @@ public class GaitPlanner {
             point[0] = f[0] + footVelocityX(f[0], f[1]) * swingDuration;
             point[1] = f[1] + footVelocityY(f[0], f[1]) * swingDuration;
             point[2] = f[2];
-            if (clearance.distance(legs[i], target[0], target[1], target[2], legs[j], point[0], point[1], point[2]) < legClearance) {
+            if (legDistance(i, target[0], target[1], target[2], j, point[0], point[1], point[2], reachTilt) < legClearance) {
                 return false;
             }
         }
@@ -1500,17 +1607,17 @@ public class GaitPlanner {
         for (int k = -1; k <= 1; k += 2) {
             int j = (i + k + legCount) % legCount;
             footAt(j, at, footNeighbour);
-            if (legDistance(i, footI, j, footNeighbour) < legClearance) {
+            if (legDistance(i, footI, j, footNeighbour, reachTilt) < legClearance) {
                 return false;
             }
         }
         return true;
     }
 
-    /** Foot position in the body frame with the body at the given pose (swing feet move with the body) */
+    /** Foot position in the level body frame with the body at the given pose (swing feet move with the body) */
     private void footAt(int i, BodyPose at, float[] out) {
         if (phase[i] == Phase.STANCE) {
-            Frames.worldToBody(at, footWorld[i][0], footWorld[i][1], footWorld[i][2], out);
+            Frames.worldToLevel(at, footWorld[i][0], footWorld[i][1], footWorld[i][2], out);
         } else {
             out[0] = footBody[i][0];
             out[1] = footBody[i][1];
@@ -1535,7 +1642,8 @@ public class GaitPlanner {
         }
         float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
         boolean same = !Float.isNaN(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
-                && Math.abs(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight;
+                && Math.abs(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight
+                && Math.abs(pose.roll - governorRoll) < SAME_TILT && Math.abs(pose.pitch - governorPitch) < SAME_TILT;
         if (!same && governorLeg < 0 && (Float.isNaN(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)) {
             // a new limit, one leg per tick (all at once took ~10 ms on the ESP32: ticks over 20 ms)
             governorTicks = 0;
@@ -1545,6 +1653,8 @@ public class GaitPlanner {
             governorNext[1] = dy;
             governorNext[2] = dz;
             governorNextHeight = pose.z;
+            governorNextRoll = pose.roll;
+            governorNextPitch = pose.pitch;
         }
         if (governorLeg >= 0) {
             governorPartial = Math.min(governorPartial, governorLegLimit(governorLeg, governorNext[0], governorNext[1],
@@ -1553,6 +1663,8 @@ public class GaitPlanner {
                 governorLeg = -1;
                 System.arraycopy(governorNext, 0, governorDir, 0, 3);
                 governorHeight = governorNextHeight;
+                governorRoll = governorNextRoll;
+                governorPitch = governorNextPitch;
                 governorStepHeight = stepHeight;
                 governorCachedLimit = governorPartial;
             }
@@ -1628,19 +1740,26 @@ public class GaitPlanner {
     }
 
     /**
-     * Foot (leg frame) within the servo limits, at least minFootRadius from the coxa axis and with the knee
+     * Foot (level leg frame: Frames.bodyToLeg of a level body frame point; the leg's real frame with reachTilt)
+     * within the servo limits, at least minFootRadius from the coxa axis and with the knee
      * bent by SERVO_MARGIN at least: a straight leg is the edge of the geometry, not of a servo - the robot's
      * tibia servo goes past it (-8 deg), a stance foot stopped exactly there and rounding made the next IK fail
      * (and a straight leg is singular: tiny foot moves, huge joint moves)
      */
     private boolean isReachableInLeg(int i, float x, float y, float z) {
+        if (!reachTilt.level) {
+            levelLegToLeg(i, x, y, z, tilted, reachTilt);
+            x = tilted[0];
+            y = tilted[1];
+            z = tilted[2];
+        }
         return x * x + y * y >= minFootRadius * minFootRadius
                 && kinematics.isReachable(legs[i], x, y, z, angles, SERVO_MARGIN)
                 && angles.tibia > SERVO_MARGIN;
     }
 
     /**
-     * Neutral foot point of leg i on the ground (body frame), cached per body height
+     * Neutral foot point of leg i on the ground (level body frame), cached per body height and tilt
      */
     private void neutralPoint(int i, float[] out) {
         // walking: for the current height, recomputed when it changes by 0.5 mm;
@@ -1649,14 +1768,22 @@ public class GaitPlanner {
         boolean stale = followHeight
                 ? !Float.isNaN(neutralCachedSpec) || Math.abs(neutralHeight - pose.z) > 0.5f
                 : neutralCachedSpec != neutralSpecHeight;
+        // the tilt moves the floor closer to some legs, further from others (NaN: never computed)
+        stale |= !(Math.abs(neutralRoll - pose.roll) < SAME_TILT && Math.abs(neutralPitch - pose.pitch) < SAME_TILT);
         stale |= neutralCachedTransition != neutralTransition
                 || neutralTransition && Float.compare(neutralCachedFrom, neutralSpecFrom) != 0;
         if (stale || Float.isNaN(neutralHeight) || neutralCachedBlend != neutralBlend) {
             float height = followHeight ? pose.z : neutralSpecHeight;
+            // for the body's tilt, also when called for a candidate pose (isFeasible)
+            Tilt saved = reachTilt;
+            reachTilt = poseTilt;
             for (int k = 0; k < legCount; k++) {
                 computeNeutralPoint(k, height, neutral[k]);
             }
+            reachTilt = saved;
             neutralHeight = height;
+            neutralRoll = pose.roll;
+            neutralPitch = pose.pitch;
             neutralCachedSpec = neutralSpecHeight;
             neutralCachedBlend = neutralBlend;
             neutralCachedTransition = neutralTransition;
@@ -1680,7 +1807,14 @@ public class GaitPlanner {
         float cos = (float) Math.cos(heading);
         float sin = (float) Math.sin(heading);
         if (!reachRange(i, bodyHeight, cos, sin, range)) {
-            throw new IllegalStateException("No reachable foot position at body height " + bodyHeight + " mm");
+            // tilted, the floor along this ray may be out of the leg's reach: the level body's point
+            Tilt saved = reachTilt;
+            reachTilt = LEVEL;
+            boolean found = reachRange(i, bodyHeight, cos, sin, range);
+            reachTilt = saved;
+            if (!found) {
+                throw new IllegalStateException("No reachable foot position at body height " + bodyHeight + " mm");
+            }
         }
         float first = range[0], last = range[1];
         float d = (first + last) / 2;
@@ -1776,6 +1910,35 @@ public class GaitPlanner {
         return isReachableInLeg(i, d * cos, d * sin, z);
     }
 
+    /**
+     * Level leg frame (Frames.bodyToLeg of a level body frame point) -> leg i's real frame with the body tilted by
+     * t; out may be the input
+     */
+    private void levelLegToLeg(int i, float x, float y, float z, float[] out, Tilt t) {
+        if (t.level) {
+            out[0] = x;
+            out[1] = y;
+            out[2] = z;
+            return;
+        }
+        Frames.legToBody(legs[i], x, y, z, out);
+        Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, out[0], out[1], out[2], out);
+        Frames.bodyToLeg(legs[i], out[0], out[1], out[2], out);
+    }
+
+    /** The inverse of levelLegToLeg */
+    private void legToLevelLeg(int i, float x, float y, float z, float[] out, Tilt t) {
+        if (t.level) {
+            out[0] = x;
+            out[1] = y;
+            out[2] = z;
+            return;
+        }
+        Frames.legToBody(legs[i], x, y, z, out);
+        Frames.bodyToLevel(t.cr, t.sr, t.cp, t.sp, out[0], out[1], out[2], out);
+        Frames.bodyToLeg(legs[i], out[0], out[1], out[2], out);
+    }
+
     // ---------------------------------------------------------------- stability
 
     private boolean isStableWithout(int lifted) {
@@ -1814,11 +1977,12 @@ public class GaitPlanner {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.STANCE) {
                 float[] foot = footWorld[i];
-                Frames.worldToBody(pose, foot[0], foot[1], foot[2], footBody[i]);
+                Frames.worldToLevel(pose, foot[0], foot[1], foot[2], footBody[i]);
             } else {
                 swingPosition(i, footBody[i]);
             }
             Frames.bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
+            levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
             if (kinematics.inverse(footLeg[i][0], footLeg[i][1], footLeg[i][2], angles)) {
                 jointNow[i][0] = angles.coxa;
                 jointNow[i][1] = angles.femur;
@@ -1844,7 +2008,7 @@ public class GaitPlanner {
         return footWorld[i];
     }
 
-    /** Foot position of leg i in the body frame - do not modify */
+    /** Foot position of leg i in the level body frame (z + pose.z = height above the floor) - do not modify */
     public float[] getFootInBodyFrame(int i) {
         return footBody[i];
     }
@@ -1854,7 +2018,7 @@ public class GaitPlanner {
         return footLeg[i];
     }
 
-    /** Landing point of swing leg i in the body frame (z = ground) - do not modify */
+    /** Landing point of swing leg i in the level body frame (z = ground) - do not modify */
     public float[] getSwingTarget(int i) {
         return swingTarget[i];
     }
@@ -1900,8 +2064,8 @@ public class GaitPlanner {
     }
 
     /**
-     * Body tilt to reach while standing still with every foot down (rad; the combined angle is limited to
-     * maxTilt) - see BodyPose for the directions. Moving levels the body first.
+     * Body tilt to reach while standing (rad; the combined angle is limited to maxTilt) - see BodyPose for the
+     * directions. It has priority over walking; lying down / standing up level the body first.
      */
     public GaitPlanner setBodyTilt(float roll, float pitch) {
         float angle = (float) Math.sqrt(roll * roll + pitch * pitch);
@@ -1985,7 +2149,7 @@ public class GaitPlanner {
                 candidateFoot[i][2] = footBody[i][2];
                 continue;
             }
-            Frames.worldToBody(next, footWorld[i][0], footWorld[i][1], footWorld[i][2], candidateFoot[i]);
+            Frames.worldToLevel(next, footWorld[i][0], footWorld[i][1], footWorld[i][2], candidateFoot[i]);
             Frames.bodyToLeg(legs[i], candidateFoot[i][0], candidateFoot[i][1], candidateFoot[i][2], point);
             if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                 return "leg " + i + " out of reach (" + angles + ")";
@@ -1993,8 +2157,8 @@ public class GaitPlanner {
         }
         for (int i = 0; i < legCount; i++) {
             int j = (i + 1) % legCount;
-            float after = legDistance(i, candidateFoot[i], j, candidateFoot[j]);
-            float before = legDistance(i, footBody[i], j, footBody[j]);
+            float after = legDistance(i, candidateFoot[i], j, candidateFoot[j], poseTilt);
+            float before = legDistance(i, footBody[i], j, footBody[j], poseTilt);
             if (after < legClearance && after < before - EPSILON) {
                 return String.format("legs %d-%d clearance %.1f -> %.1f", i, j, before, after);
             }
@@ -2011,7 +2175,7 @@ public class GaitPlanner {
     /** Top view distance between leg i and leg i+1, mm */
     public float getNeighbourDistance(int i) {
         int j = (i + 1) % legCount;
-        return legDistance(i, footBody[i], j, footBody[j]);
+        return legDistance(i, footBody[i], j, footBody[j], poseTilt);
     }
 
     public float getLegClearance() {
