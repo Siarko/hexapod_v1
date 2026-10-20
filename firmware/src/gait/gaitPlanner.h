@@ -241,6 +241,8 @@ namespace Gait {
         /** Body tilt wanted (setBodyTilt), rad, and how fast it tilts, rad/s */
         float tiltRoll = 0, tiltPitch = 0;
         static constexpr float TILT_RATE = (float)(45 * M_PI / 180);
+        /** Bisection steps of a tilt step blocked by the reach: 1/64 of a step is enough (12 made slow ticks on the ESP32) */
+        static const int TILT_SEARCH_ITERATIONS = 6;
         /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
         static constexpr float SAME_TILT = (float)(1 * M_PI / 180);
         /** A leg that blocks levelling steps only if its neutral point is at least this far, mm */
@@ -322,6 +324,9 @@ namespace Gait {
         float segmentEndI[2];
         float tilted[3];
         float tiltedJ[3];
+        float bodyI[3];
+        /** isFeasible: each leg's top view segment end with the body at the candidate pose */
+        float candidateEnd[MAX_LEGS][2];
 
         bool isMovingCommanded() const;
         void accelerate(float dt, float vx, float vy, float yawRate);
@@ -388,6 +393,7 @@ namespace Gait {
         float governorLegLimit(int i, float vx, float vy, float yawRate);
         bool isReachableInBody(int i, float x, float y, float z);
         bool isReachableInLeg(int i, float x, float y, float z);
+        bool isReachableInRealLeg(int i, float x, float y, float z);
         void levelLegToLeg(int i, float x, float y, float z, float* out, const Tilt& t);
         void legToLevelLeg(int i, float x, float y, float z, float* out, const Tilt& t);
         void neutralPoint(int i, float* out);

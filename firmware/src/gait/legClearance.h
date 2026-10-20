@@ -56,6 +56,16 @@ namespace Gait {
             out[1] = mount.y + dy / length * extent;
         }
 
+        /** Outer end of the leg's top view segment for a foot in the body frame (one IK) */
+        void segmentEndOf(const LegMount& mount, float x, float y, float z, float* out){
+            segmentEnd(mount, x, y, z, out);
+        }
+
+        /** distance() from both segment ends (segmentEndAt / segmentEndOf) */
+        static float distanceBetweenEnds(const LegMount& a, const float* endOfA, const LegMount& b, const float* endOfB){
+            return segmentDistance(a.x, a.y, endOfA[0], endOfA[1], b.x, b.y, endOfB[0], endOfB[1]);
+        }
+
         static float segmentDistance(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy){
             if(segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)){
                 return 0;
