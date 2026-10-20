@@ -135,6 +135,30 @@ Open (2026-10-19, in the proposed order):
    modifier (held button) turns the right stick into roll / pitch (web app + simulator). Base for the IMU
    levelling (8). Proposed after the black box, before the IMU; a standing-only version first is simpler.
 
+## Next steps (agreed with the user 2026-10-20, in this order)
+
+Robot state: the left middle leg's tibia servo died (2026-10-20: drives only towards smaller angles - one
+half of its H-bridge, the pot and motor work; on a flat floor, no load - probably a faulty unit). Static
+torques (computed per kg of robot at the walking neutral points, 3 feet down): femur 2.1-3.5 kg cm, tibia 0.7-2.4 kg cm
+at 80-30 mm height vs 3.9 kg cm stall at 6 V - femur has little margin, tibia plenty. Spare servos ordered
+(the same HD-1810MG, or Savox SV-1232MG - same size, same torque at 6 V; more torque only with HV supply ->
+next robot). After the swap: recalibrate that joint's zero, move every tibia slowly through its whole range
+in Manual mode (anything hitting something = a mechanical limit, item 12), then test walking tilted (stage 2,
+not tried on the robot yet; TILT mode left stick walks since f24158e). New SD card since 2026-10-20 (16 GB
+FAT32, the old one died); its recordings start at 00001 again - the old card's are in `firmware/blackbox/card1/`.
+
+1. `tools/blackbox.py pull` must never overwrite a different recording: today a new card's 00001.hbb
+   replaced the old card's 00001 (only name + size are compared). Identify recordings by the header (session,
+   start time); on a name clash keep both.
+2. Black box after a write error: on the robot (2026-10-20) the file stopped growing after 7 s (just as the
+   robot stood up - servo load; power?) while the writer still counted 107 KB written, then `failed` for the
+   rest of the session. Find out why `flush()` every second did not update the file size; recover after an
+   error (remount, go on in a new file) instead of stopping until a reset.
+3. Joint load in telemetry / robotState / the black box: the static torque per joint (planner IK + the
+   robot's mass - ask the user for it), shown in the simulator (colour) - groundwork for item 13.
+4. Mechanical limit calibration (item 12) - a plan to discuss first (neighbouring legs can hit each other).
+5. Cleanup (item 10): dead code, fewer `JSON:` serial logs while driving.
+
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
 in `Hexapod.ino`); the client mode config on the SD card (`/config.cf`) is ignored - and gone since the card
 died on 2026-10-20 (new 16 GB card, FAT32: the web app from `firmware/sdcard`, `gait/trace.csv`). Client mode, if
