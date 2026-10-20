@@ -510,6 +510,25 @@ class GaitPlannerTest {
     }
 
     @Test
+    void tiltFollowsTheStickAlongTheEdgeOfReach() {
+        // user 2026-10-19: circling the stick, the body stuck tilted one way until the stick moved elsewhere -
+        // a target beyond the reach left no feasible step towards it
+        planner.reset(110);   // ~9 deg possible
+        float full = (float) Math.toRadians(20);
+        planner.setBodyTilt(full, 0);
+        for (int k = 0; k < 50; k++) {
+            step(0, 0, 0, 0);
+        }
+        assertTrue(planner.getPose().roll > Math.toRadians(7), "rolled to the edge: " + Math.toDegrees(planner.getPose().roll));
+        planner.setBodyTilt(0, full);   // the stick swung a quarter turn, still beyond the reach
+        for (int k = 0; k < 50; k++) {
+            step(0, 0, 0, 0);
+        }
+        assertTrue(planner.getPose().pitch > Math.toRadians(6), "pitched: " + Math.toDegrees(planner.getPose().pitch));
+        assertTrue(Math.abs(planner.getPose().roll) < Math.toRadians(1), "roll gone: " + Math.toDegrees(planner.getPose().roll));
+    }
+
+    @Test
     void tiltStaysWithinReachHighUp() {
         planner.reset(110);
         planner.setBodyTilt((float) Math.toRadians(20), (float) Math.toRadians(20));

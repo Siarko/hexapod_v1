@@ -215,9 +215,15 @@ namespace Gait {
         if(pose.roll == roll && pose.pitch == pitch){
             return;
         }
+        // straight towards the target (both angles together), at most TILT_RATE
         float step = TILT_RATE * dt;
-        float nextRoll = approach(pose.roll, roll, step);
-        float nextPitch = approach(pose.pitch, pitch, step);
+        float dr = roll - pose.roll, dp = pitch - pose.pitch;
+        float distance = (float)GaitMath::sqrt(dr * dr + dp * dp);
+        float nextRoll = roll, nextPitch = pitch;
+        if(distance > step){
+            nextRoll = pose.roll + dr * step / distance;
+            nextPitch = pose.pitch + dp * step / distance;
+        }
         if(roll == 0 && pitch == 0){
             pose.roll = nextRoll;
             pose.pitch = nextPitch;
@@ -227,27 +233,32 @@ namespace Gait {
         candidate = pose;
         candidate.roll = nextRoll;
         candidate.pitch = nextPitch;
-        float f = 1;
-        if(!isFeasible(candidate)){
-            float lo = 0, hi = 1;
-            for(int i = 0; i < SEARCH_ITERATIONS; i++){
-                float mid = (lo + hi) / 2;
-                candidate = pose;
-                candidate.roll = pose.roll + (nextRoll - pose.roll) * mid;
-                candidate.pitch = pose.pitch + (nextPitch - pose.pitch) * mid;
-                if(isFeasible(candidate)){
-                    lo = mid;
-                }else{
-                    hi = mid;
-                }
-            }
-            f = lo;
+        if(isFeasible(candidate)){
+            pose.roll = nextRoll;
+            pose.pitch = nextPitch;
+            return;
         }
-        float newRoll = pose.roll + (nextRoll - pose.roll) * f;
-        float newPitch = pose.pitch + (nextPitch - pose.pitch) * f;
+        // beyond the reach: as far as feasible on the way from level to the candidate - the body slides along
+        // the edge of its reach towards the target (a step towards a target beyond it used to find nothing
+        // feasible and the body stuck, user 2026-10-19)
+        float lo = 0, hi = 1;
+        for(int i = 0; i < SEARCH_ITERATIONS; i++){
+            float mid = (lo + hi) / 2;
+            candidate = pose;
+            candidate.roll = nextRoll * mid;
+            candidate.pitch = nextPitch * mid;
+            if(isFeasible(candidate)){
+                lo = mid;
+            }else{
+                hi = mid;
+            }
+        }
+        float newRoll = nextRoll * lo;
+        float newPitch = nextPitch * lo;
         pose.roll = newRoll;
         pose.pitch = newPitch;
     }
+
 
     void GaitPlanner::setBodyTilt(float roll, float pitch){
         float angle = (float)GaitMath::sqrt(roll * roll + pitch * pitch);

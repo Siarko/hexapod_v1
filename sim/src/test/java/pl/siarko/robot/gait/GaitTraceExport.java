@@ -101,6 +101,11 @@ class GaitTraceExport {
             reset(110);
             tilt(20, 0);
             run(1, 0, 0, 0, 0);
+            // circling the stick beyond the reach: the body follows along its edge
+            for (int k = 0; k < 8; k++) {
+                tilt(20 * (float) Math.cos(k * Math.PI / 4), 20 * (float) Math.sin(k * Math.PI / 4));
+                run(0.3f, 0, 0, 0, 0);
+            }
             tilt(0, 0);
             run(0.5f, 0, 0, 0, 0);
 
