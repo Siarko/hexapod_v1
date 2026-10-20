@@ -153,7 +153,7 @@ void test_telemetry_is_what_was_commanded(void){
     TEST_ASSERT_EQUAL(swinging, sample.swinging);
 }
 
-void test_tilt_mode_tilts_with_the_right_stick_and_walks_nowhere(void){
+void test_tilt_mode_tilts_with_the_right_stick_and_walks_with_the_left(void){
     static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
     uint32_t now = 0;
     driver.begin(now);
@@ -162,8 +162,9 @@ void test_tilt_mode_tilts_with_the_right_stick_and_walks_nowhere(void){
         driver.tick(command(0, 0, 0, 0), true, DT, now, ids, angles);
     }
     TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
-    float y = driver.getPlanner().getPose().y;
-    for(int k = 0; k < 50; k++){             // TILT: right stick right and forward, left stick forward
+    float x = driver.getPlanner().getPose().x, y = driver.getPlanner().getPose().y;
+    float z = driver.getPlanner().getPose().z;
+    for(int k = 0; k < 150; k++){            // TILT: right stick right and forward, left stick forward
         now += 20;
         driver.tick(Control::fromPacket(0, 100, 100, 100, now, 0, true, 0, true), true, DT, now, ids, angles);
         TEST_ASSERT_EQUAL(0, driver.getInvalidLegs());
@@ -171,10 +172,14 @@ void test_tilt_mode_tilts_with_the_right_stick_and_walks_nowhere(void){
     const Gait::BodyPose& pose = driver.getPlanner().getPose();
     TEST_ASSERT_TRUE(pose.roll > 0.05f);       // the right side down
     TEST_ASSERT_TRUE(pose.pitch < -0.05f);     // the front down
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, y, pose.y); // the left stick does nothing
-    for(int k = 0; k < 50; k++){             // back to normal sticks: level, then walk
+    TEST_ASSERT_TRUE(pose.y > y + 20);         // the left stick walks (user 2026-10-20)
+    TEST_ASSERT_FLOAT_WITHIN(2, x, pose.x);    // the right stick does not crab...
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, z, pose.z); // ... nor change the height
+    y = pose.y;
+    for(int k = 0; k < 50; k++){             // back to normal sticks: level, walking on
         now += 20;
         driver.tick(command(0, 100, 0, 0), true, DT, now, ids, angles);
+        TEST_ASSERT_EQUAL(0, driver.getInvalidLegs());
     }
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().isLevel());
     TEST_ASSERT_TRUE(driver.getPlanner().getPose().y > y + 10);
@@ -406,7 +411,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
     RUN_TEST(test_telemetry_is_what_was_commanded);
-    RUN_TEST(test_tilt_mode_tilts_with_the_right_stick_and_walks_nowhere);
+    RUN_TEST(test_tilt_mode_tilts_with_the_right_stick_and_walks_with_the_left);
     RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
     RUN_TEST(test_same_with_the_robot_leg_map);
     RUN_TEST(test_postures_with_the_real_calibration_at_every_height);

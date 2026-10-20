@@ -173,14 +173,17 @@ namespace GaitDriver {
                         planner.lieDown();
                     }
                 }
-                Velocity v;
+                Velocity v = fromCommand(command);
                 if(command.tilt){
-                    // stick mode TILT: the right stick's deflection is the body's tilt, the rest stands still
+                    // stick mode TILT: the right stick's deflection is the body's tilt (no crab, no height),
+                    // the left stick walks and turns as always (user 2026-10-20: walking tilted)
                     Tilt t = tiltFromCommand(command);
                     planner.setBodyTilt(t.roll, t.pitch);
+                    v.vx = 0;
+                    v.vz = 0;
+                    v.vy = axis(command.leftY) * speedLimit(command);
                 }else{
                     planner.setBodyTilt(0, 0);
-                    v = fromCommand(command);
                 }
                 planner.tick(dt, v.vx, v.vy, v.vz, v.yawRate);
                 if(++ticksSinceMaxStep >= MAX_STEP_HEIGHT_PERIOD && planner.getPosture() == Gait::GaitPlanner::STANDING){
