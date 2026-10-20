@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 103 tests incl. randomized gait stress tests
+cd sim && mvn test                     # 108 tests incl. randomized gait stress tests
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 92 tests; sim 103)
+cd firmware && pio test -e native               # host unit tests (no board, 92 tests; sim 108)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmware/blackbox (Wi-Fi or USB serial)
@@ -152,8 +152,8 @@ The old card's recordings are in `firmware/blackbox/card1/`, the new card's (000
 1. Done 2026-10-20: `pull` never overwrites a different recording (random id in the header, 00001-1.hbb).
 2. Done 2026-10-20: black box write errors detected (the size on the card after each flush), the card
    remounted, the recording goes on in a new file; the cause was the new card (docs/firmware.md Black box).
-3. Joint load in telemetry / robotState / the black box: the static torque per joint (planner IK + the
-   robot's mass - ask the user for it), shown in the simulator (colour) - groundwork for item 13.
+3. Done 2026-10-20: joint load (static torque, % of stall) in the simulator only - computed from the
+   telemetry / black box data (user: no point loading the ESP32); `docs/simulator.md` Joint load.
 4. Mechanical limit calibration (item 12) - a plan to discuss first (neighbouring legs can hit each other).
 5. Cleanup (item 10): dead code, fewer `JSON:` serial logs while driving.
 

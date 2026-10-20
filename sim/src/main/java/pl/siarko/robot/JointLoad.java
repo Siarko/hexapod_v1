@@ -7,7 +7,8 @@ package pl.siarko.robot;
  * stance has no exact answer; this is the usual estimate), feet that would have to pull are dropped. Each
  * foot pushes straight up (world); a joint's torque = (foot - joint axis) x force about the axis.
  * The body lying on the floor (height <= restHeight) loads nothing.
- * Port: firmware/src/gait/jointLoad.h - keep both in sync.
+ * Simulator only (user, 2026-10-20): the robot's telemetry and black box already carry everything it needs
+ * (joint angles, phases, height, tilt) - no load on the ESP32.
  */
 public final class JointLoad {
 
