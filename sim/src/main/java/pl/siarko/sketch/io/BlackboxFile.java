@@ -189,14 +189,22 @@ public class BlackboxFile {
         return value >= 0 && value < names.length ? names[value] : String.valueOf(value);
     }
 
-    /** The newest .hbb file in a directory (the highest number), null if none */
+    /**
+     * The newest .hbb file in a directory (the highest number; 00001-1.hbb = a later card's 00001,
+     * tools/blackbox.py pull), null if none
+     */
     public static Path newestIn(Path directory) throws IOException {
         if (!Files.isDirectory(directory)) {
             return null;
         }
+        java.util.regex.Pattern name = java.util.regex.Pattern.compile("(\\d{5})(?:-(\\d+))?\\.hbb");
         try (var files = Files.list(directory)) {
-            return files.filter(p -> p.getFileName().toString().matches("\\d{5}\\.hbb"))
-                    .max(java.util.Comparator.comparing(p -> p.getFileName().toString()))
+            return files.filter(p -> name.matcher(p.getFileName().toString()).matches())
+                    .max(java.util.Comparator.comparingLong(p -> {
+                        var m = name.matcher(p.getFileName().toString());
+                        m.matches();
+                        return Long.parseLong(m.group(1)) * 1000 + (m.group(2) == null ? 0 : Long.parseLong(m.group(2)));
+                    }))
                     .orElse(null);
         }
     }

@@ -100,7 +100,8 @@ connected.
 Mode **Blackbox** (gait Replay): a black box recording of the robot (`docs/firmware.md` Black box) played back
 through the servo model, in the recording's own time - slow motion shows what the legs did before a stall
 or a voltage dip. The panel at the bottom of the window: the path (a `.hbb` file or a directory: its newest
-recording; default `firmware/blackbox`, where `tools/blackbox.py pull` run from `firmware/` puts them),
+recording - `00001-1.hbb` counts as a later card's 00001; default `firmware/blackbox`, where `tools/blackbox.py pull`
+run from `firmware/` puts them),
 Newest, Load, Play / Pause, speed (0.1x-2x), jumps to the previous / next event; a status line (time, wall
 clock from the remote, mode, posture, height, body speed over 0.5 s, speed scale, battery, tick time, the
 last event); the time line - mode changes (blue), marks (yellow, M#), resets (red), gait start / legs not

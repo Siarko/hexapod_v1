@@ -138,6 +138,7 @@ namespace Blackbox {
         Header header = headerTemplate;
         header.session = number;
         header.startMs = millis();
+        header.recordingId = esp_random() | 1;   // never 0 (= an older file without one)
         sessionStartMs = header.startMs;
         int64_t offset = clockOffsetNow();
         header.startUnixMs = offset != 0 ? header.startMs + offset : 0;
@@ -317,10 +318,12 @@ namespace Blackbox {
             size_t size = entry.size();
             Header header;
             int64_t start = 0;
+            uint32_t id = 0;
             double seconds = 0;
             if(size >= (size_t)HEADER_SIZE && entry.read((uint8_t*)&header, sizeof(header)) == sizeof(header)
                     && memcmp(header.magic, MAGIC, sizeof(MAGIC)) == 0){
                 start = header.startUnixMs;
+                id = header.recordingId;
                 size_t records = (size - HEADER_SIZE) / RECORD_SIZE;
                 uint8_t last[RECORD_SIZE];
                 if(records > 0 && entry.seek(HEADER_SIZE + (records - 1) * RECORD_SIZE)
@@ -330,8 +333,8 @@ namespace Blackbox {
             }
             entry.close();
             char item[160];
-            snprintf(item, sizeof(item), "%s{\"name\":\"%05u.hbb\",\"size\":%u,\"start\":%lld,\"seconds\":%.1f,\"recording\":%s}",
-                     first ? "" : ",", (unsigned)number, (unsigned)size, (long long)start, seconds,
+            snprintf(item, sizeof(item), "%s{\"name\":\"%05u.hbb\",\"size\":%u,\"start\":%lld,\"seconds\":%.1f,\"id\":%u,\"recording\":%s}",
+                     first ? "" : ",", (unsigned)number, (unsigned)size, (long long)start, seconds, (unsigned)id,
                      number == current && state == RECORDING ? "true" : "false");
             json += item;
             first = false;

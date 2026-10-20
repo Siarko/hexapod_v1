@@ -141,7 +141,7 @@ Serial only: `{type:"blackboxList"}` -> `JSON:{type:"blackboxList", data:[...]}`
 `{type:"fileGet", data:{path}}` -> `FILE:BEGIN <size>`, `FILE:<base64 of 192 bytes>` lines, `FILE:END <size>
 <crc32>` (or `FILE:ERROR <reason>`), nothing else in between. ~65 KB/s (7.3 MB in 114 s, byte-identical to
 the Wi-Fi download). `tools/serial_link.py` (standard library, termios), `tools/blackbox.py list|pull --serial
-[port]` ($HEXAPOD_SERIAL or /dev/ttyUSB0; pull skips files already here with the same size).
+[port]` ($HEXAPOD_SERIAL or /dev/ttyUSB0).
 
 ## Black box (2026-10-19, `blackbox/`)
 A flight recorder of the walking sessions on the SD card, for diagnosis (stalls, "the legs lose strength").
@@ -172,8 +172,13 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   header gets `startUnixMs` - also afterwards if the remote connects later (the writer patches the header at
   its next flush). `/api/blackbox`: the recordings with start time and length from their headers and last
   records (nothing downloaded) - `tools/blackbox.py list [-h]` (older files: the time from a pulled copy).
+- **Recording id** (2026-10-20): a random `recordingId` in the header (`/api/blackbox` `id`; older files 0) -
+  a new card numbers its files from 00001 again. `pull` finds recordings already downloaded by it (also in
+  subdirectories, e.g. an old card's in `card1/`): complete ones are skipped, grown ones updated in place, a
+  different recording with a taken name goes to `00001-1.hbb` - never overwritten (older files: the header
+  without `startUnixMs` + the session event, compared after the download).
 - **Decoder** `tools/blackbox.py` (standard library): `list [-h]`, `pull [dir]` (default `firmware/blackbox`,
-  where the simulator looks; over Wi-Fi via `sd.py`),
+  where the simulator looks; Wi-Fi or `--serial`),
   `summary <file>` (timeline of modes / postures / events, stalls - < 10 % of the commanded distance in 1 s,
   like the sweep - ticks over 20 ms, the remote going quiet, lost records, the lowest battery and when),
   `csv <file>`. `test_blackbox` checks the record layout the decoder reads and writes a sample

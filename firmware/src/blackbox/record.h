@@ -96,7 +96,10 @@ namespace Blackbox {
         // Unix time (ms) of startMs from a remote's clock (the robot has none); 0 = unknown. Filled in later
         // if the clock arrives after the file was created. Added 2026-10-19 in the padding (older: 0)
         int64_t startUnixMs = 0;
-        uint8_t padding[HEADER_SIZE - 8 - 8 - 8 - 32 - LEGS * 3 * 4 - LEGS * 3 - LEGS - 8] = {};
+        // random, tells recordings with the same file number apart (a new card starts at 00001 again; tools/
+        // blackbox.py pull). Added 2026-10-20 in the padding (older: 0)
+        uint32_t recordingId = 0;
+        uint8_t padding[HEADER_SIZE - 8 - 8 - 8 - 32 - LEGS * 3 * 4 - LEGS * 3 - LEGS - 8 - 4] = {};
 
         Header(){ memcpy(magic, MAGIC, sizeof(magic)); }
     };

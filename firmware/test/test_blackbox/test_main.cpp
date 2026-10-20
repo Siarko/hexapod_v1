@@ -31,6 +31,7 @@ void test_record_layout_matches_the_decoder(void){
     TEST_ASSERT_EQUAL(128, offsetof(Header, inverted));
     TEST_ASSERT_EQUAL(146, offsetof(Header, firmwareLeg));
     TEST_ASSERT_EQUAL(152, offsetof(Header, startUnixMs));
+    TEST_ASSERT_EQUAL(160, offsetof(Header, recordingId));
 }
 
 void test_values_are_encoded_within_their_range(void){
@@ -133,6 +134,7 @@ void test_writes_a_sample_for_the_decoder(void){
     header.session = 42;
     header.startMs = 1000;
     header.startUnixMs = 1792440000000LL;   // 2026-10-19 20:00 UTC
+    header.recordingId = 0x12345679;
     strcpy(header.build, "test");
     for(int i = 0; i < LEGS * 3; i++){
         header.offsetDeg[i] = 70 + i;

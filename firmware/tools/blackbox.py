@@ -3,12 +3,14 @@
 
   tools/blackbox.py list [-h]                 the recordings on the robot: start date and time, length, size
                                               (-h: human readable sizes); over Wi-Fi, $HEXAPOD_HOST or 192.168.4.1
-  tools/blackbox.py pull [local_dir]          download them (default firmware/blackbox - the simulator looks there)
+  tools/blackbox.py pull [local_dir]          download them (default firmware/blackbox - the simulator looks there);
+                                              recordings already here are skipped, a different one with a taken
+                                              name (a new card starts at 00001 again) goes to 00001-1.hbb
   tools/blackbox.py summary <file.hbb>        what happened: modes, postures, stalls, slow ticks, battery, marks
   tools/blackbox.py csv <file.hbb> [out]      every tick as CSV (default <file>.csv), events as <out>-events.csv
 
   --serial [port] with list / pull: over the USB serial port instead of Wi-Fi ($HEXAPOD_SERIAL or
-  /dev/ttyUSB0; firmware src/web/serialLink.h) - slower (~60 KB/s), pull skips files already here
+  /dev/ttyUSB0; firmware src/web/serialLink.h) - slower (~60 KB/s)
 
 Python standard library only.
 """
@@ -270,11 +272,44 @@ def to_csv(path, out=None):
 LOCAL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "blackbox")
 
 
-def local_start(name, size):
-    """Unix ms of a recording's start from its local copy (pulled, same size) - older files have no start time
-    in the header, but the remote's clock event inside; None if not known"""
-    path = os.path.join(LOCAL_DIR, name)
-    if not os.path.exists(path) or os.path.getsize(path) != size:
+def recording_key(data):
+    """What tells recordings apart (a new SD card numbers them from 00001 again): the header's random id
+    (firmware since 2026-10-20); older files: the header (without startUnixMs - filled in later) and the
+    session event after it. None if not a black box file"""
+    if len(data) < HEADER_SIZE + RECORD_SIZE or data[:8] != MAGIC:
+        return None
+    recording_id = struct.unpack_from("<I", data, 160)[0]
+    if recording_id:
+        return recording_id
+    return data[:152] + bytes(8) + data[160:HEADER_SIZE + RECORD_SIZE]
+
+
+def local_recordings(directory=LOCAL_DIR):
+    """{recording_key: path} of the recordings in directory and below (e.g. an older card's in card1/)"""
+    found = {}
+    for root, _, names in os.walk(directory):
+        for n in sorted(names):
+            if n.endswith(".hbb"):
+                path = os.path.join(root, n)
+                with open(path, "rb") as f:
+                    key = recording_key(f.read(HEADER_SIZE + RECORD_SIZE))
+                if key is not None:
+                    found.setdefault(key, path)
+    return found
+
+
+def local_copy(f, local):
+    """The local copy of a listed recording: by its id; firmware without ids: the same name and size"""
+    if f.get("id"):
+        return local.get(f["id"])
+    path = os.path.join(LOCAL_DIR, f["name"])
+    return path if os.path.exists(path) and os.path.getsize(path) == f["size"] else None
+
+
+def local_start(path):
+    """Unix ms of a recording's start from its local copy - older files have no start time in the header,
+    but the remote's clock event inside; None if not known"""
+    if path is None:
         return None
     header, ticks, events = read(path)
     for e in events:
@@ -316,8 +351,9 @@ def list_recordings(readable, port=None):
         print("no recordings")
         return 0
     total = 0
+    local = local_recordings()
     for f in sorted(files, key=lambda f: f["name"]):
-        when = f["start"] or local_start(f["name"], f["size"])
+        when = f["start"] or local_start(local_copy(f, local))
         start = datetime.datetime.fromtimestamp(when / 1000).strftime("%Y-%m-%d %H:%M:%S") if when else "date unknown       "
         minutes, seconds = divmod(int(f["seconds"]), 60)
         size = human(f["size"]) if readable else str(f["size"])
@@ -327,28 +363,86 @@ def list_recordings(readable, port=None):
     return 0
 
 
-def pull_serial(port, directory):
-    """The recordings over the serial port; a file already here with the same size is skipped"""
-    link = serial_link(port)
+class WifiSource:
+    def __init__(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import sd as sd_tool
+        self.host = os.environ.get("HEXAPOD_HOST", "192.168.4.1")
+        self.robot = sd_tool.Robot(self.host)
+
+    def list(self):
+        with urllib.request.urlopen(f"http://{self.host}/api/blackbox", timeout=10) as response:
+            return json.loads(response.read())
+
+    def get(self, path, progress):
+        return self.robot.get(path)
+
+    def close(self):
+        pass
+
+
+class SerialSource:
+    def __init__(self, port):
+        self.link = serial_link(port)
+
+    def list(self):
+        return self.link.request({"type": "blackboxList"}, "blackboxList")
+
+    def get(self, path, progress):
+        return self.link.get_file(path, progress)
+
+    def close(self):
+        self.link.close()
+
+
+def free_name(directory, name):
+    """name, or name-1, name-2... if taken"""
+    stem, extension = os.path.splitext(name)
+    candidate, k = name, 0
+    while os.path.exists(os.path.join(directory, candidate)):
+        k += 1
+        candidate = f"{stem}-{k}{extension}"
+    return candidate
+
+
+def pull(source, directory):
+    """
+    The recordings -> directory. A recording already here (found by its id, also below directory, e.g. an
+    older card's in card1/) is skipped if complete, updated in place if it grew; a different recording with
+    the same name (a new card numbers from 00001 again) never overwrites it: it goes to 00001-1.hbb
+    """
     try:
-        files = link.request({"type": "blackboxList"}, "blackboxList")
+        files = source.list()
         os.makedirs(directory, exist_ok=True)
+        local = local_recordings(directory)
         for f in sorted(files, key=lambda f: f["name"]):
-            local = os.path.join(directory, f["name"])
-            if not f["recording"] and os.path.exists(local) and os.path.getsize(local) == f["size"]:
-                print(f"{f['name']}: already here")
+            path = local.get(f["id"]) if f.get("id") else None
+            if path is None and not f.get("id"):   # firmware without ids: the same name and size = here
+                same = os.path.join(directory, f["name"])
+                path = same if os.path.exists(same) and os.path.getsize(same) == f["size"] else None
+            if path is not None and not f["recording"] and os.path.getsize(path) == f["size"]:
+                print(f"{f['name']}: already here ({os.path.relpath(path, directory)})")
                 continue
 
             def progress(done, total, seconds):
                 rate = done / seconds / 1024 if seconds > 0 else 0
                 print(f"\r{f['name']}: {done * 100 // total:3d} % ({human(done)}, {rate:.0f} KB/s)", end="", flush=True)
 
-            data = link.get_file("/blackbox/" + f["name"], progress)
-            with open(local, "wb") as out:
+            data = source.get("/blackbox/" + f["name"], progress)
+            key = recording_key(data)
+            path = local.get(key) if key is not None else None   # the same recording, grown (or older: no id)
+            note = ""
+            if path is None:
+                path = os.path.join(directory, free_name(directory, f["name"]))
+                if os.path.basename(path) != f["name"]:
+                    note = f" (a different recording {f['name']} is already here)"
+                if key is not None:
+                    local[key] = path
+            with open(path, "wb") as out:
                 out.write(data)
-            print(f"\r{f['name']}: {human(len(data))} -> {local}" + " " * 20)
+            print(f"\r{f['name']}: {human(len(data))} -> {path}{note}" + " " * 20)
     finally:
-        link.close()
+        source.close()
     return 0
 
 
@@ -370,9 +464,7 @@ def main(argv):
     if command == "list":
         return list_recordings("-h" in args, port)
     if command == "pull":
-        if port is not None:
-            return pull_serial(port, args[0] if args else LOCAL_DIR)
-        return sd("pull", "/blackbox", args[0] if args else LOCAL_DIR)
+        return pull(SerialSource(port) if port is not None else WifiSource(), args[0] if args else LOCAL_DIR)
     if command == "summary" and args:
         summary(args[0])
         return 0
