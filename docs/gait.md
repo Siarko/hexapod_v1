@@ -151,18 +151,48 @@ tried and dropped: on top of k = 2 it slowed the body below 15 % and made more s
 it could not prevent the stalls (they need a low speed before, not braking after). `setGovernorK(0)` =
 bit-identical to before. Test: `test_the_governor_keeps_full_speed_smooth_and_moving` (native).
 
-### Body tilt (2026-10-19, standing still)
+### Body tilt (2026-10-19 standing, 2026-10-20 walking)
 `setBodyTilt(roll, pitch)`: the body tilts about its centre (`BodyPose.roll` about the forward axis, > 0 =
 the right side down; `pitch` about the sideways axis, > 0 = the front up; body -> world = roll, pitch, yaw -
-`Frames`), the feet stay put on the floor. Towards the target at 45 deg/s, each step as far as `isFeasible`
-allows (bisection, like a height change); roll and pitch together at most `maxTilt` = 20 deg (user). Reached
-with the robot's limits (simulator limits similar): 20 deg at 70-90 mm (the stand-up height 80), ~13 at
-50, ~9 at 110, ~4 at 120. **Stage 1 - only standing still with every foot down**: any motion (walking,
-height, posture) levels the body first (~0.4 s from 20 deg, unchecked - it goes back the way it came) and
-nothing else moves while it is tilted, because the rest of the planner (neutral points, footholds, swing
-paths, reach) assumes a level body - stage 2 (walking tilted, the IMU levelling on slopes) has to review
-that. A level body takes the old arithmetic (traces bit-identical). Driven by stick mode TILT
-(`controlUpdate.tilt`, `GaitDriver::tiltFromCommand`).
+`Frames`). Towards the target at 45 deg/s, each step as far as `isFeasible` allows; roll and pitch together
+at most `maxTilt` = 20 deg (user). Driven by stick mode TILT (`controlUpdate.tilt`,
+`GaitDriver::tiltFromCommand`): the right stick tilts, the left one walks and turns (user: either tilt or
+height / crab, never both).
+
+**The level body frame** (stage 2, 2026-10-20): the planner plans in `Frames` "level" - the body's position,
+height and yaw without its tilt, the floor at z = -height. Neutral points, footholds, swing paths (the lift
+stays vertical to the floor), the governor, `footBody` / `swingTarget` are all there, unchanged. The tilt
+comes in only where a real leg is concerned: the reach (`isReachableInLeg` takes level leg frame points and
+converts them, `levelLegToLeg`), the clearance between neighbours (legs hit each other in the body frame)
+and the output (`footLeg`). `Tilt` keeps the cosines / sines (`poseTilt`, `candidateTilt`; `reachTilt` is
+the one the reach checks use - the candidate's inside `isFeasible`). A level body takes the old arithmetic.
+- **The tilt has priority** (user): `tilt()` runs first every tick while STANDING, walking takes the reach
+  that is left. Lying down / standing up level the body first (step 0 waits for it).
+- Beyond the reach the body slides along its edge: the furthest feasible tilt on the ray from level to the
+  candidate (6 bisection steps), at most a step from the current tilt and only as far as feasible on the way.
+- **Levelling is checked** too (stage 1 trusted it - nothing could have moved): the feet may have stepped
+  while tilted. A stance leg that blocks it (`tiltBlockingLeg`, from `isFeasible`'s `infeasibleLeg`) steps
+  to its neutral point - a settling step standing still, the most urgent leg walking. Without that the robot
+  could stay 2 deg tilted forever before lying down (random test).
+- A tilt step turns the body under a swing foot (it stays put in the level frame): the foot and its swing
+  start (the joint space fallback of `swingPosition`) must stay reachable.
+- The neutral points (the middle of the reach on the floor - further out on the low side) and the governor's
+  limit follow the tilt, recomputed per degree; a ray with no reachable floor while tilted falls back to the
+  level point. Standing with the stick tilting the body the feet don't settle (they'd shuffle).
+- The centre of mass is taken at the body centre, which the tilt does not move (it rotates about it).
+
+Sweep (`TILT=`, `TILT_AXIS=`; robot limits, 2026-10-20; stuck cases of 6400 / mean speed at 80 mm/s):
+
+| tilt | 20-90 mm | 20-120 mm |
+|---|---|---|
+| 0 | 0, 0.95 | 0 |
+| roll 10 | 10, 0.83 | 867 (110-120 mm: no reach left) |
+| pitch 10 | 16, 0.87 | 799 |
+| roll 20 | 687 (80-90 mm), 0.48 | 2607 |
+| pitch 20 | 21, 0.58 | 1930 |
+
+Up to 90 mm 10 deg costs speed only (shorter strokes); high up the tilt eats the reach the steps need and
+with the tilt's priority the robot stands. ESP32: worst tick 10.8 ms walking tilted (`docs/firmware.md`).
 
 ### Body height
 `maxBodyHeight` (120 mm since 2026-10-19, user; was 110) caps the height when walking (`vz`) and `standUp`.

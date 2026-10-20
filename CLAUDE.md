@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 98 tests incl. randomized gait stress test
+cd sim && mvn test                     # 103 tests incl. randomized gait stress tests
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 92 tests; sim 98)
+cd firmware && pio test -e native               # host unit tests (no board, 92 tests; sim 103)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmware/blackbox (Wi-Fi or USB serial)
@@ -53,7 +53,7 @@ Done (details in `docs/`):
 - Cleanup: monorepo, Maven, Processing 4.5.7 from Maven Central, assets on classpath, error handling,
   DebugOverlay leak, single geometry definition in mm (`RobotGeometry`).
 - Free gait (Java, simulator default "Free") ported 1:1 to C++ (`firmware/src/gait`, bit-identical to Java
-  traces, 4.5/6.9 ms median/max per tick on the ESP32 while walking). **Keep Java and C++ in sync**, regenerate
+  traces, 2.3/10.8 ms mean/max per tick on the ESP32, 2026-10-20). **Keep Java and C++ in sync**, regenerate
   `test/test_gait/trace.csv` after planner changes. Smooth acceleration, feet return to neutral when idle,
   rest pose + standing up / lying down in stages (the feet never slide; user: "looks just right").
 - Firmware: Linux build, servo safety layer, fixed 50 Hz loop, WebSocket commands via a 1-slot queue with
@@ -126,14 +126,16 @@ Open (2026-10-19, in the proposed order):
    latency) -> command vs estimated angle in robotState / the black box. Later: real feedback (contact
    detection, stall / overheat protection, automatic limit calibration by gently finding the end stops).
    The model exists in Java (`ServoModel`, simulator) - port to C++ with the telemetry.
-14. Body roll / pitch: stage 1 done 2026-10-19 - standing still only (`docs/gait.md` Body tilt; stick mode TILT
-   in the web app above the right stick, in the simulator under it) - to try on the robot. Stage 2 (walking
-   tilted, IMU levelling) still open. The plan (user, 2026-10-19): BodyPose gets roll + pitch, Frames become full 3D; the planner assumes
+14. Body roll / pitch: stage 1 done 2026-10-19 - standing still (`docs/gait.md` Body tilt; stick mode TILT
+   in the web app above the right stick, in the simulator under it) - tested on the robot. Stage 2 walking
+   tilted done 2026-10-20 (the planner plans in the level body frame; the tilt has priority - user; sweep: fine
+   up to 90 mm, high up no reach left) - to try on the robot. IMU levelling on slopes still open. The plan (user, 2026-10-19): BodyPose gets roll + pitch, Frames become full 3D; the planner assumes
    the floor at z = -height in the body frame (neutral points, footholds, swing paths, reach) - all to review,
    Java + C++ + traces; stability: the centre of mass projection moves by height x sin(tilt). Control: a
    modifier (held button) turns the right stick into roll / pitch (web app + simulator). Base for the IMU
    levelling (8). Proposed after the black box, before the IMU; a standing-only version first is simpler.
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
-in `Hexapod.ino`); the client mode config on the SD card (`GALAKTYKA_KURVIX`) is ignored. Client mode, if
+in `Hexapod.ino`); the client mode config on the SD card (`/config.cf`) is ignored - and gone since the card
+died on 2026-10-20 (new 16 GB card, FAT32: the web app from `firmware/sdcard`, `gait/trace.csv`). Client mode, if
 re-enabled, falls back to the hotspot after 20 s.

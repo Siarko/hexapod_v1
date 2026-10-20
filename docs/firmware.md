@@ -399,10 +399,13 @@ cd sim && mvn test -Dtest=GaitTraceExport -Dgait.trace=../firmware/test/test_gai
 ```
 On the robot the float functions are used (`sinf`...; `::sin(float)` would silently use double).
 
-**ESP32 timing** (`gait-bench` env: replays the trace from the SD card, never drives servos):
-mean 2.1 ms, worst 11.4 ms per tick (budget 20 ms); float vs Java: no phase differences, feet within
-0.002 mm. Before the optimisations: mean 5 ms, worst 24 ms. The worst ticks are the neutral point
-recomputation (every 0.5 mm of height change, ~1300 IK); `timeToLimit` stops at `liftAheadTime`.
+**ESP32 timing** (`gait-bench` env: replays the trace from the SD card, never drives servos; prints the
+worst tick of each run, tilted or not):
+mean 2.3 ms, worst 10.8 ms per tick walking tilted, 7.9 ms level (budget 20 ms; 2026-10-20, the trace with
+walking tilted). Walking tilted first took 22.5 ms (level runs 18.6): `timeToLimit` bisected 12 steps (now 5),
+`isFeasible` computed every leg's clearance segment twice with an IK each (now once, from the reach check's
+IK), a blocked tilt step bisected 12 steps (now 6). Float vs Java: the ESP32 computes in float with FMA, the
+trace in double - the phases part after ~1000 ticks and each build's timing follows its own path a little.
 ```sh
 tools/sd.py put test/test_gait/trace.csv /gait/trace.csv
 pio run -e gait-bench -t upload && pio device monitor
