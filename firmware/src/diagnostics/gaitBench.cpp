@@ -31,6 +31,20 @@ namespace GaitBench {
         uint64_t totalUs = 0;
         float maxDiffBeforeMismatch = 0;
         float maxDiff = 0;
+        // per run (between resets): the worst tick, whether the body was tilted then, ticks over 10 ms
+        uint32_t runWorstUs = 0;
+        int runWorstTick = 0, runSlow = 0, runStart = 0;
+        bool runWorstTilted = false;
+        auto endRun = [&](){
+            if(resets > 0 && ticks > runStart){
+                Serial.printf("GAIT BENCH: run %d (ticks %d..%d): worst %u us at tick %d%s, %d ticks over 10 ms\n",
+                              resets, runStart + 1, ticks, (unsigned)runWorstUs, runWorstTick,
+                              runWorstTilted ? " (tilted)" : "", runSlow);
+            }
+            runWorstUs = 0;
+            runSlow = 0;
+            runStart = ticks;
+        };
         while(file.available()){
             size_t length = file.readBytesUntil('\n', line, sizeof(line) - 1);
             line[length] = 0;
@@ -42,6 +56,7 @@ namespace GaitBench {
                 fields[n++] = token;
             }
             if(fields[0][0] == 'R' || fields[0][0] == 'Z'){
+                endRun();
                 if(fields[0][0] == 'R'){
                     planner.reset(strtof(fields[1], nullptr));
                 }else{
@@ -78,6 +93,12 @@ namespace GaitBench {
                 worstUs = us;
             }
             ticks++;
+            if(us > runWorstUs){
+                runWorstUs = us;
+                runWorstTick = ticks;
+                runWorstTilted = !planner.getPose().isLevel();
+            }
+            runSlow += us > 10000;
 
             int phases = 0;
             for(int i = 0; i < planner.getLegCount(); i++){
@@ -106,6 +127,7 @@ namespace GaitBench {
             }
         }
         file.close();
+        endRun();
         Serial.printf("GAIT BENCH: %d ticks in %d runs\n", ticks, resets);
         Serial.printf("GAIT BENCH: tick time mean %.0f us, worst %u us (budget 20000 us)\n",
                       ticks > 0 ? (double)totalUs / ticks : 0.0, (unsigned)worstUs);
