@@ -15,7 +15,6 @@
 
 #include "util/Config.h"
 #include "hardware/servo.h"
-#include "hardware/joystick.h"
 #include "hardware/imu/imu.h"
 #include "web/websocket.h"
 #include "web/fileApi.h"
@@ -39,8 +38,6 @@
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
 
-#define RXD2 16
-#define TXD2 17
 
 #define SERVO_FREQ 50
 
@@ -62,7 +59,6 @@ U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
 Imu imu;
 Config configManager;
 
-Joystick joystick;
 BoardUi boardUi;
 /** FreeRTOS priority of loop() - above the network tasks (AsyncTCP 10 is pinned to core 0 anyway) */
 const UBaseType_t CONTROL_LOOP_PRIORITY = 12;
@@ -100,7 +96,6 @@ const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
 /** For now the robot always starts its own access point, the client mode config on the SD card is ignored */
 const bool ALWAYS_HOTSPOT = true;
 
-char joystickValue = 'N';
 
 size_t split(const std::string &txt, std::vector<std::string> &strs, char ch)
 {
@@ -150,7 +145,6 @@ void setup() {
   pinMode(LED_GREEN_2, OUTPUT);
   pinMode(LED_YELLOW, OUTPUT);
 
-  joystick.init();
 
   digitalWrite(LED_RED, HIGH);
 

@@ -25,7 +25,7 @@ First build downloads the toolchain (~1.5 GB into `~/.platformio`, ~10 min).
 | `hexapod-16mb` | `esp32dev`, `flash_size = 16MB` | `partitions_16mb.csv` - 14 MB app |
 | `servo-test` | as `hexapod` + `-D SERVO_TEST_MODE` | |
 | `gait-bench` | as `hexapod` + `-D GAIT_BENCH` | gait planner timing on the ESP32, no servos |
-| `native` | host gcc + Unity | builds `src/math/` and `src/gait/` (double math); tests include headers directly |
+| `native` | host gcc + Unity | builds `src/gait/` (double math); tests include headers directly |
 
 Default partition tables keep two ~1.25 MB OTA app slots - that was the "flash locked at ~1 MB" the
 user remembered; the custom tables drop OTA. Firmware is ~0.95 MB.
@@ -46,8 +46,8 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `hardware/hardware.h` | pins, leg lengths, servo channels, calibration offsets, `INVERT_*` flags |
 | `hardware/servo.*` | 16 servos on PCA9685 (I2C 0x40) + 2 on ESP32 LEDC (servo 16 -> GPIO 25, 17 -> GPIO 26), 50 Hz |
 | `hardware/servoMath.h` | angle -> pulse -> 12-bit ticks; range check (host tested) |
-| `leg/leg.*`, `leg/legMath.h` | IK -> servo angles with per-servo offsets; rejects the whole move if invalid |
-| `math/` | vectors, IK (same formulas as the simulator) |
+| `leg/legMath.h` | geometric joint angles -> servo angles with per-servo offsets; rejects the whole move if invalid |
+| `math/` | `Vector3F` (the IMU's angles) |
 | `hardware/imu/` | MPU6050 with DMP (yaw/pitch/roll) |
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
 | `web/` | AsyncWebServer: WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
@@ -383,17 +383,13 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
 
 ## Known issues / to do
 
-- The old `Leg` class / `math/kinematics/IK` (0.1 mm units, `*_LENGTH_DMM` in `hardware.h`) is no longer
-  used by the main loop - the gait computes IK itself (`gait/`).
 - **On-board joystick inputs are high impedance.** Pins 36, 39, 35, 34 are input-only with no internal
   pull resistors (`INPUT_PULLDOWN` does nothing there), 32 is also touch pad T9. The board's pull-downs are
   weak or missing: touching the pins can register a press (known to the user, hardware issue). Buttons read
   1 only while pressed (verified with the servo test), so polarity is right. GPIO 36/39 also have an ESP32
-  silicon erratum (spurious short pulses while Wi-Fi/ADC is active) that affects the interrupt-based
-  `Joystick` class; `BoardUi` polls with a 30 ms debounce instead. A touch would have to last 1.5 s to
+  silicon erratum (spurious short pulses while Wi-Fi/ADC is active) - interrupts would see them (the old
+  interrupt `Joystick` class, removed 2026-10-20); `BoardUi` polls with a 30 ms debounce instead. A touch would have to last 1.5 s to
   leave the walk mode. Hardware fix: ~10 k pull-downs.
-- `RXD2/TXD2` (16/17) are Maestro leftovers and collide with LED pins 16/17 - unused.
-- `util/GString.h` is GPL v3 and unused (only included in `websocket.cpp`).
 - Packet ID constants defined in headers (`TokenInfoPacket.h`, `AdminRetransmissionPacket.h`) - fine
   while included in one translation unit only.
 - `lib_deps` dropped `rene-mt/SH1106` and Adafruit MPU6050 (unused; display uses U8g2, IMU uses

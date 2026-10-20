@@ -110,8 +110,8 @@ Open (2026-10-19, in the proposed order):
 8. IMU (MPU6050 initialised, unused): tilt / centre of mass correction.
 9. Hardware (user): ~10 k pull-downs on the joystick pins; the board is behind a USB hub on the PC
    (GenesysLogic 05e3:0610, EPROTO errors -> first upload often fails, the second works).
-10. Cleanup: fewer `JSON:` serial logs while driving (20 lines/s); dead code: old `Leg` class + `math/kinematics/IK`,
-   `util/GString.h` (GPL, unused), interrupt `Joystick` class, Maestro `RXD2/TXD2`.
+10. Cleanup: fewer `JSON:` serial logs while driving (20 lines/s). Dead code removed 2026-10-20 (old `Leg`
+   class + IK, vectors, `GString.h`, interrupt `Joystick` class, `RXD2/TXD2`).
 11. `BODY_REST_HEIGHT` (20 mm) - user: rest height looks right; measure only if needed.
 12. Servo limit calibration (user, 2026-10-19 - to discuss first): today only the zero of each joint is
    calibrated; the planner's only limit is the servo's travel. Calibrating each joint's safe mechanical

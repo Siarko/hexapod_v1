@@ -3,7 +3,7 @@
 
 #include "../../src/hardware/servoMath.h"
 #include "../../src/leg/legMath.h"
-#include "../../src/math/kinematics/IK.h"
+#include "../../src/gait/legKinematics.h"
 
 void setUp(void){}
 void tearDown(void){}
@@ -91,32 +91,27 @@ void test_nan_rejects_whole_move(void){
     TEST_ASSERT_FALSE(LegMath::toServoAngles(0, NAN, 0, calibration(70, 80, 20), out));
 }
 
-/* --- IK + LegMath: what Leg::move does --- */
+/* --- the gait's leg kinematics + LegMath: the path to the servos --- */
 
-static IK legIK(){
-    IK ik;
-    ik.setCoxaLength(COXA_LENGTH_DMM);
-    ik.setFemurLength(FEMUR_LENGTH_DMM);
-    ik.setTibiaLength(TIBIA_LENGTH_DMM);
-    return ik;
+static Gait::LegKinematics legIK(){
+    return Gait::LegKinematics(Gait::RobotGeometry::COXA_LENGTH, Gait::RobotGeometry::FEMUR_LENGTH,
+                               Gait::RobotGeometry::TIBIA_LENGTH);
 }
 
 void test_unreachable_target_is_rejected(void){
-    IK ik = legIK();
-    IKResult r = ik.calculate(Vector3F(COXA_LENGTH_DMM + FEMUR_LENGTH_DMM + TIBIA_LENGTH_DMM + 100.0f, 0.0f, 0.0f));
-    TEST_ASSERT_TRUE(isnan(r.getAngleTibia()));
+    Gait::JointAngles a;
+    TEST_ASSERT_FALSE(legIK().inverse(Gait::RobotGeometry::MAX_LEG_LENGTH + 10.0f, 0.0f, 0.0f, a));
+    TEST_ASSERT_TRUE(isnan(a.tibia));
     ServoAngles out;
-    TEST_ASSERT_FALSE(LegMath::toServoAngles(r.getAngleCoxa(), r.getAngleFemur(), r.getAngleTibia(),
-                                             calibration(73, 85, 25), out));
+    TEST_ASSERT_FALSE(LegMath::toServoAngles(a.coxa, a.femur, a.tibia, calibration(73, 85, 25), out));
 }
 
-void test_default_firmware_pose_is_accepted(void){
-    // the target loop() uses with the joystick centred, with leg 1 calibration
-    IK ik = legIK();
-    IKResult r = ik.calculate(Vector3F(1350.0f, 0.0f, -450.0f));
+void test_a_standing_pose_is_accepted(void){
+    // a foot 135 mm out, 45 mm below the coxa axis, with leg 1 calibration
+    Gait::JointAngles a;
+    TEST_ASSERT_TRUE(legIK().inverse(135.0f, 0.0f, -45.0f, a));
     ServoAngles out;
-    TEST_ASSERT_TRUE(LegMath::toServoAngles(r.getAngleCoxa(), r.getAngleFemur(), r.getAngleTibia(),
-                                            calibration(73, 85, 25), out));
+    TEST_ASSERT_TRUE(LegMath::toServoAngles(a.coxa, a.femur, a.tibia, calibration(73, 85, 25), out));
 }
 
 int main(int argc, char **argv){
@@ -132,6 +127,6 @@ int main(int argc, char **argv){
     RUN_TEST(test_any_joint_out_of_travel_rejects_whole_move);
     RUN_TEST(test_nan_rejects_whole_move);
     RUN_TEST(test_unreachable_target_is_rejected);
-    RUN_TEST(test_default_firmware_pose_is_accepted);
+    RUN_TEST(test_a_standing_pose_is_accepted);
     return UNITY_END();
 }

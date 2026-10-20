@@ -5,10 +5,6 @@
 #define JOY_RIGHT 35
 #define JOY_PRESS 34 
 
-// leg lengths in 0.1 mm (old Leg class); the gait code uses Gait::RobotGeometry (mm)
-#define COXA_LENGTH_DMM 270
-#define FEMUR_LENGTH_DMM 425
-#define TIBIA_LENGTH_DMM 890
 //Servo pulses => 750 - 2250 us
 //Value of 4 is 1 us
 #define SERVO_MIN 750
