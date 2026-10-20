@@ -11,7 +11,9 @@
 // Options (environment): SIM=1 simulator servo limits, HMAX=110 highest height, HSTEP=10,
 // JOINT_SPEED=deg/s joint speed limit (0 = none; default: the planner's), CENTER=mm stroke centring limit
 // (0 = off; default: the planner's), GOVERNOR=k speed governor (stance >= k swings; 0 = off; default: the
-// planner's), KNEE=deg lowest stance knee bend (0 = off; default: the planner's), LIST=1 every stuck case to stderr.
+// planner's), KNEE=deg lowest stance knee bend (0 = off; default: the planner's), LIST=1 every stuck case to stderr,
+// TILT=deg body tilt held while walking (set standing first; TILT_AXIS=deg its direction: 0 = roll, the right
+// side down, 90 = pitch, the front up) - the last line: the mean tilt reached while walking.
 #include <initializer_list>
 #include <math.h>
 #include <stdio.h>
@@ -48,6 +50,10 @@ int main(){
     float center = option("CENTER", -1);
     float knee = option("KNEE", -1);
     float governor = option("GOVERNOR", -1);
+    float tiltDeg = option("TILT", 0), tiltAxis = option("TILT_AXIS", 0) * DEG;
+    float tiltRoll = tiltDeg * DEG * cosf(tiltAxis), tiltPitch = tiltDeg * DEG * sinf(tiltAxis);
+    double tiltSum = 0;
+    long tiltTicks = 0;
     LegKinematics kinematics(RobotGeometry::COXA_LENGTH, RobotGeometry::FEMUR_LENGTH, RobotGeometry::TIBIA_LENGTH);
     JointLimits limits[6];
     for(int i = 0; i < 6; i++){
@@ -84,6 +90,12 @@ int main(){
                         if(!planner.reset(height)){
                             continue;
                         }
+                        if(tiltDeg != 0){
+                            planner.setBodyTilt(tiltRoll, tiltPitch);
+                            for(int t = 0; t < 50; t++){
+                                planner.tick(0.02f, 0, 0, 0, 0);
+                            }
+                        }
                         for(int t = 0; t < 100; t++){
                             planner.tick(0.02f, vx, vy, 0, yawRate);
                         }
@@ -97,6 +109,8 @@ int main(){
                             planner.tick(0.02f, vx, vy, 0, yawRate);
                             braking += planner.getSpeedScale() < 0.95f;
                             ticks++;
+                            tiltSum += hypotf(planner.getPose().roll, planner.getPose().pitch) / DEG;
+                            tiltTicks++;
                             px[t % (WINDOW + 1)] = planner.getPose().x;
                             py[t % (WINDOW + 1)] = planner.getPose().y;
                             if(t >= WINDOW){
@@ -125,5 +139,8 @@ int main(){
         printf("\n");
     }
     printf("total stuck: %d\n", total);
+    if(tiltDeg != 0){
+        printf("tilt %.0f deg (axis %.0f): mean reached %.1f deg\n", tiltDeg, tiltAxis / DEG, tiltSum / tiltTicks);
+    }
     return 0;
 }
