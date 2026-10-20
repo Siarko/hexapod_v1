@@ -47,7 +47,10 @@ class SerialLink:
             ready, _, _ = select.select([self.fd], [], [], timeout)
             if not ready:
                 return
-            self.buffer += os.read(self.fd, 65536)
+            try:
+                self.buffer += os.read(self.fd, 65536)
+            except BlockingIOError:
+                continue                               # ready but nothing to read (another reader of the port took it)
 
     def request(self, message, answer_type, timeout=5):
         """Send a message, wait for the JSON: line of answer_type -> its data"""
