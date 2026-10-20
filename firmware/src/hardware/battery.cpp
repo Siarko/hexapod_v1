@@ -24,8 +24,13 @@ namespace BatterySense {
         // as analogReadMilliVolts(): ADC1 (pin 33), 12 bits, default Vref 1100 mV when the eFuse has none
         esp_adc_cal_characterize(ADC_UNIT_1, attenuation, ADC_WIDTH_BIT_12, 1100, &adcCharacteristics);
         update(millis());
-        Serial.printf("Battery -> %dS, pin %.0f mV, %.2f V\n", BATTERY_CELLS,
-                      batteryMonitor.getLastPinMv(), batteryMonitor.getVolts());
+        if(batteryMonitor.isBelowRange()){
+            // the pin reads nothing (no battery, or under the zener's offset): the volts would be a constant
+            Serial.printf("Battery -> %dS, below range (< %.1f V or not connected)\n", BATTERY_CELLS, BATTERY_OFFSET_V);
+        }else{
+            Serial.printf("Battery -> %dS, pin %.0f mV, %.2f V\n", BATTERY_CELLS,
+                          batteryMonitor.getLastPinMv(), batteryMonitor.getVolts());
+        }
     }
 
     void update(uint32_t nowMs){
