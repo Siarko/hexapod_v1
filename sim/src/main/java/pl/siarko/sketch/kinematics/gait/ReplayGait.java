@@ -2,6 +2,7 @@ package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLoad;
 import pl.siarko.sketch.io.BlackboxFile;
 import processing.core.PApplet;
 import processing.core.PVector;
@@ -121,6 +122,11 @@ public class ReplayGait implements IGait {
             servos.renderTrails(sketch);
             servos.renderPlannedLegs(sketch);
         }
+    }
+
+    @Override
+    public JointLoad getJointLoad() {
+        return servos.getLoad();
     }
 
     public ServoMonitor getServos() {

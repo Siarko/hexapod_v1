@@ -164,7 +164,7 @@
                             </children>
                         </container>
                     </child>
-                    <child size="135">
+                    <child size="155">
                         <container type="FlatContainer">
                             <id>freeGaitControls</id>
                             <direction>vertical</direction>
@@ -237,6 +237,12 @@
                                 <child size="20">
                                     <element type="Label">
                                         <id>servoLanding</id>
+                                        <text>-</text>
+                                    </element>
+                                </child>
+                                <child size="20">
+                                    <element type="Label">
+                                        <id>servoLoad</id>
                                         <text>-</text>
                                     </element>
                                 </child>

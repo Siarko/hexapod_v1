@@ -3,6 +3,7 @@ package pl.siarko.sketch.models;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.di.InstanceType;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLoad;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
@@ -191,6 +192,13 @@ public class HexLeg extends DrawableModel {
         setClamped(coxa, angles.coxa);
         setClamped(femur, angles.femur);
         setClamped(tibia, angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET);
+    }
+
+    /** The joints' static load (shown as the colour of their axes), null = not known */
+    public void setLoad(JointLoad load, int leg) {
+        coxa.setLoad(load == null ? -1 : load.getShare(leg, 0));
+        femur.setLoad(load == null ? -1 : load.getShare(leg, 1));
+        tibia.setLoad(load == null ? -1 : load.getShare(leg, 2));
     }
 
     /** The joints as drawn, geometric angles */

@@ -44,9 +44,18 @@ public class LegPartModel extends DrawableModel {
             if(this.segment.getRotationAxis().z == 1){ sketch.rotateX(PApplet.radians(90));}
             if(this.segment.getRotationAxis().x == 1){ sketch.rotateZ(PApplet.radians(90));}
             //this.joint.draw();
-            this.sketch.stroke(255, 10, 10);
-            this.sketch.strokeWeight(3);
-            this.sketch.line(0, -20, 0, 20);
+            float load = this.segment.getLoad();
+            if(load < 0){
+                this.sketch.stroke(255, 10, 10);
+                this.sketch.strokeWeight(3);
+            }else{
+                // static load: green (none) -> yellow (35 % of the stall torque) -> red (70 % and more), thicker
+                float t = Math.min(load / 0.7f, 1);
+                this.sketch.stroke(t < 0.5f ? 510 * t : 255, t < 0.5f ? 220 : 220 * (2 - 2 * t), 20);
+                this.sketch.strokeWeight(5 + 7 * t);
+            }
+            float half = load < 0 ? 20 : 32;   // sticks out of the model when it shows the load
+            this.sketch.line(0, -half, 0, half);
             this.sketch.strokeWeight(1);
             sketch.popMatrix();
 

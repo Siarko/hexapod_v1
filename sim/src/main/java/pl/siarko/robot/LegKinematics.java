@@ -18,6 +18,18 @@ public final class LegKinematics {
         this.tibia = tibiaLength;
     }
 
+    public float getCoxa() {
+        return coxa;
+    }
+
+    public float getFemur() {
+        return femur;
+    }
+
+    public float getTibia() {
+        return tibia;
+    }
+
     /**
      * @return false if the point is out of reach - angles are NaN then
      */

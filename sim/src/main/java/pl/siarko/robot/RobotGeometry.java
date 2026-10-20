@@ -39,6 +39,15 @@ public final class RobotGeometry {
 
     public static final int LEG_COUNT = LEGS.length;
 
+    /** The whole robot with its battery, kg (weighed by the user 2026-10-20) */
+    public static final float MASS_KG = 0.715f;
+
+    /** HD-1810MG stall torque at 6 V: 3.9 kg cm, N m */
+    public static final float SERVO_STALL_TORQUE = 3.9f * 9.81f / 100;
+
+    /** Body height lying on the floor (the planner's default rest height): below it the legs carry nothing, mm */
+    public static final float BODY_REST_HEIGHT = 20f;
+
     /** Initial foot position in each leg's frame */
     public static final float INITIAL_FOOT_DISTANCE = 120f;
 }

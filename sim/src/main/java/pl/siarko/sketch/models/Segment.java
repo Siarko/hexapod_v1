@@ -17,6 +17,8 @@ public class Segment {
     private float maxTopRotation = -RobotGeometry.SERVO_RANGE/2;
     private float maxBottomRotation = RobotGeometry.SERVO_RANGE/2;
     private float rotationOffset = 0;
+    /** Static load, share of the servo's stall torque; -1 = not known */
+    private float load = -1;
 
     public Segment(PVector origin, float length, PApplet sketch){
         this.origin = origin;
@@ -42,6 +44,14 @@ public class Segment {
         sketch.stroke(255);
         sketch.line(0,0, 0, end.x, end.y, end.z);
 
+    }
+
+    public float getLoad() {
+        return load;
+    }
+
+    public void setLoad(float load) {
+        this.load = load;
     }
 
     public boolean isAngleInRange(float angle){

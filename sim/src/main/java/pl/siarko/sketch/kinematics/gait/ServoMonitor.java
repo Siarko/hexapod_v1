@@ -3,6 +3,7 @@ package pl.siarko.sketch.kinematics.gait;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLoad;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.robot.ServoModel;
@@ -53,6 +54,12 @@ public class ServoMonitor {
     /** Of the last finished swing: plan / model foot height, how late the model landed (s) */
     private final float[] lastPlanPeak, lastModelPeak, lastLandingDelay;
     private final boolean[] hasLast;
+
+    /** The static joint load of the commanded pose (the plan, not the model - the servos hold the plan) */
+    private final JointLoad load = JointLoad.robot();
+    /** The largest load share over the last 2 s and its joint */
+    private final float[] loadWindow = new float[LAG_WINDOW];
+    private final int[] loadJointWindow = new int[LAG_WINDOW];
 
     private final JointAngles angles = new JointAngles();
     private final float[] foot = new float[3];
@@ -143,6 +150,10 @@ public class ServoMonitor {
         }
         lagWindow[lagHead] = worstLag;
         lagJointWindow[lagHead] = worstJoint;
+        load.compute(commanded, swinging, pose.z, pose.roll, pose.pitch);
+        int loaded = load.getWorstJoint();
+        loadWindow[lagHead] = load.getShare(loaded / 3, loaded % 3);
+        loadJointWindow[lagHead] = loaded;
         lagHead = (lagHead + 1) % LAG_WINDOW;
     }
 
@@ -196,6 +207,11 @@ public class ServoMonitor {
         Frames.legToWorld(pose, RobotGeometry.LEGS[i], foot[0], foot[1], foot[2], out);
     }
 
+    /** The static joint load of the last tick's commanded pose */
+    public JointLoad getLoad() {
+        return load;
+    }
+
     /** The body pose of the last tick */
     public BodyPose getPose() {
         return pose;
@@ -208,7 +224,8 @@ public class ServoMonitor {
 
     /**
      * Three lines: the largest joint lag over the last 2 s; the step height planned / reached (mean over the
-     * legs' last steps, the lowest); how late the feet land (mean, worst)
+     * legs' last steps, the lowest); how late the feet land (mean, worst); the largest static joint load over
+     * the last 2 s (% of the servo's stall torque)
      */
     public String describe() {
         float worstLag = 0;
@@ -233,11 +250,20 @@ public class ServoMonitor {
             }
         }
         String lag = String.format("Lag %.0f deg (leg %d %s)", worstLag * DEG, worstJoint / 3 + 1, joints[worstJoint % 3]);
+        float worstLoad = 0;
+        int loadJoint = 0;
+        for (int k = 0; k < LAG_WINDOW; k++) {
+            if (loadWindow[k] > worstLoad) {
+                worstLoad = loadWindow[k];
+                loadJoint = loadJointWindow[k];
+            }
+        }
+        String loadLine = String.format("\nLoad %.0f %% of stall (leg %d %s)", worstLoad * 100, loadJoint / 3 + 1, joints[loadJoint % 3]);
         if (n == 0) {
-            return lag + "\nStep: -\nLanding: -";
+            return lag + "\nStep: -\nLanding: -" + loadLine;
         }
         return lag + String.format("\nStep %.0f -> %.0f mm (min %.0f)\nLanding +%.0f ms (max %.0f)",
-                plan / n, reached / n, lowest, late / n * 1000, latest * 1000);
+                plan / n, reached / n, lowest, late / n * 1000, latest * 1000) + loadLine;
     }
 
     /** Foot trails in the world frame: the plan thin, the model thick */

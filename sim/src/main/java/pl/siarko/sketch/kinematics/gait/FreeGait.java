@@ -3,6 +3,7 @@ package pl.siarko.sketch.kinematics.gait;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLoad;
 import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.robot.gait.SupportPolygon;
 import pl.siarko.sketch.Config;
@@ -169,6 +170,11 @@ public class FreeGait implements IGait {
 
     public GaitPlanner getPlanner() {
         return planner;
+    }
+
+    @Override
+    public JointLoad getJointLoad() {
+        return servos.getLoad();
     }
 
     public ServoMonitor getServos() {

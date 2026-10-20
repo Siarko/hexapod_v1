@@ -2,6 +2,7 @@ package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLoad;
 import pl.siarko.sketch.io.RobotLink;
 import processing.core.PApplet;
 import processing.core.PVector;
@@ -129,6 +130,11 @@ public class RobotGait implements IGait {
                 servos.renderLegLines(sketch, pose, target, Color.WHITE);
             }
         }
+    }
+
+    @Override
+    public JointLoad getJointLoad() {
+        return servos.getLoad();
     }
 
     public ServoMonitor getServos() {

@@ -29,7 +29,7 @@ public class GaitControls extends AbstractUiConfigurator{
     private RobotLink robotLink;
 
     private boolean showAllLegLimits = false;
-    private Label servoLag, servoStep, servoLanding;
+    private Label servoLag, servoStep, servoLanding, servoLoad;
     /** Mode list: walking (a gait from the gait list), every leg by hand, black box recordings */
     public enum Mode { WALK, MANUAL, BLACKBOX }
 
@@ -250,6 +250,7 @@ public class GaitControls extends AbstractUiConfigurator{
         servoLag = gui.getById(Label.class, "servoLag");
         servoStep = gui.getById(Label.class, "servoStep");
         servoLanding = gui.getById(Label.class, "servoLanding");
+        servoLoad = gui.getById(Label.class, "servoLoad");
     }
 
     /** Every frame: the servo model statistics (refreshed a few times a second - readable) */
@@ -259,13 +260,15 @@ public class GaitControls extends AbstractUiConfigurator{
         }
         framesToStats = 15;
         IGait active = gaitController.getActiveGait();
-        ServoMonitor servos = active instanceof RobotGait robot ? robot.getServos() : freeGait().getServos();
+        ServoMonitor servos = active instanceof RobotGait robot ? robot.getServos()
+                : active instanceof ReplayGait replay ? replay.getServos() : freeGait().getServos();
         String[] lines = servos.describe().split("\n");
         // the planner's speed governor (local free gait; the robot's is in the status line)
         float governor = active instanceof FreeGait free ? free.getPlanner().getGovernorScale() : 1;
         servoLag.set(lines[0] + (governor < 0.97f ? String.format(" | gov %.0f%%", governor * 100) : ""));
         servoStep.set(lines[1]);
         servoLanding.set(lines[2]);
+        servoLoad.set(lines[3]);
     }
 
     private void resetPlaneSelection(){

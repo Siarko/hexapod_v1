@@ -1,6 +1,7 @@
 package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.robot.BodyPose;
+import pl.siarko.robot.JointLoad;
 import processing.core.PApplet;
 import processing.core.PVector;
 
@@ -23,6 +24,13 @@ public interface IGait {
      * @return body position in the world if this gait moves the body, null otherwise
      */
     default BodyPose getBodyPose() {
+        return null;
+    }
+
+    /**
+     * @return the static joint load of the pose shown, null if this gait does not know which feet carry
+     */
+    default JointLoad getJointLoad() {
         return null;
     }
 
