@@ -126,6 +126,23 @@ formula fits all legs, provided a growing servo command turns the coxa counter-c
 On the robot it turns **clockwise** (servo test 2026-10-18), so `INVERT_COXA_1..6 = true` - all legs, not
 one side. Offsets are unaffected (inversion does nothing at angle 0, which is all the old firmware used).
 
+## Serial link (2026-10-20, `web/serialLink.*`)
+The remote protocol over the USB serial port too - steadier than Wi-Fi on the desk (user). **921600 Bd**
+(robotState + telemetry are ~12 KB/s, more than 115200 carries; `monitor_speed` too). A line starting with
+`{` is a message, handled exactly like a WebSocket text frame (`Websocket::handleMessage`, one mutex for both
+tasks): the serial port is one more client (`SERIAL_CLIENT`) - control token, takeControl, controlUpdate,
+setMode, manualPose, telemetry, mark, testReset. The robot answers with lines `JSON:{...}` (tokenInfo,
+robotState, telemetry), but only after the first message came over the serial port - a plain monitor gets
+no flood; its own logs stay plain lines in between. Writes never wait: a line that does not fit into the
+4 KB TX buffer is dropped (and counted). Before the change the firmware never read the serial port and the
+simulator sent no newline - serial control could not work (user). Opening the port (termios, jSerialComm)
+does not reset the board (checked 2026-10-20).
+Serial only: `{type:"blackboxList"}` -> `JSON:{type:"blackboxList", data:[...]}` (like `/api/blackbox`);
+`{type:"fileGet", data:{path}}` -> `FILE:BEGIN <size>`, `FILE:<base64 of 192 bytes>` lines, `FILE:END <size>
+<crc32>` (or `FILE:ERROR <reason>`), nothing else in between. ~65 KB/s (7.3 MB in 114 s, byte-identical to
+the Wi-Fi download). `tools/serial_link.py` (standard library, termios), `tools/blackbox.py list|pull --serial
+[port]` ($HEXAPOD_SERIAL or /dev/ttyUSB0; pull skips files already here with the same size).
+
 ## Black box (2026-10-19, `blackbox/`)
 A flight recorder of the walking sessions on the SD card, for diagnosis (stalls, "the legs lose strength").
 - **When**: one file per boot, `/blackbox/NNNNN.hbb`, created when walk or manual mode first begins (just

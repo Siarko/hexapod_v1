@@ -9,6 +9,7 @@
 #include "dataPacketTypes/ControllUpdatePacket.h"
 #include "dataPacketTypes/AdminRetransmissionPacket.h"
 #include "../blackbox/blackbox.h"
+#include "serialLink.h"
 
 /** Received packets echoed to the serial port (JSON:...) at most this often, ms */
 static const uint32_t SERIAL_LOG_INTERVAL_MS = 500;
@@ -57,6 +58,10 @@ int Websocket::sendTelemetry(const char* text, size_t length){
     portEXIT_CRITICAL(&telemetryLock);
     int sent = 0;
     for(int i = 0; i < MAX_TELEMETRY_CLIENTS; i++){
+        if(ids[i] == SERIAL_CLIENT){
+            sent += SerialLink::sendJson(text, length);
+            continue;
+        }
         AsyncWebSocketClient* client = ids[i] ? Websocket::getServer()->client(ids[i]) : nullptr;
         // a slow client misses messages instead of filling the memory
         if(client != nullptr && client->canSend() && client->text(text, length)){
@@ -101,8 +106,21 @@ AbstractDataPacket* Websocket::getPacketById(String packetId){
 void Websocket::send(AsyncWebSocketClient *client, AbstractDataPacket* packet){
     client->text(packet->createJson());
 }
+void Websocket::sendTo(uint32_t clientId, AbstractDataPacket* packet){
+    String json = packet->createJson();
+    if(clientId == SERIAL_CLIENT){
+        SerialLink::sendJson(json.c_str(), json.length());
+        return;
+    }
+    AsyncWebSocketClient* client = Websocket::getServer()->client(clientId);
+    if(client != nullptr){
+        client->text(json);
+    }
+}
 void Websocket::send(AbstractDataPacket* packet){
-    Websocket::getServer()->textAll(packet->createJson());
+    String json = packet->createJson();
+    Websocket::getServer()->textAll(json);
+    SerialLink::sendJson(json.c_str(), json.length());
 }
 void Websocket::sendTokenInfoToAll(){
     TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
@@ -111,6 +129,10 @@ void Websocket::sendTokenInfoToAll(){
             tokenPacket->setRequestingClient(client.id());
             Websocket::send(&client, tokenPacket);
         }
+    }
+    if(SerialLink::isActive()){
+        tokenPacket->setRequestingClient(SERIAL_CLIENT);
+        Websocket::sendTo(SERIAL_CLIENT, tokenPacket);
     }
 }
 void Websocket::passPacketToAdmin(AbstractDataPacket* dataPacket){
@@ -186,15 +208,27 @@ void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *clien
 }
 void Websocket::onError(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){}
 void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){
+    Websocket::handleMessage(client->id(), client->remoteIP().toString().c_str(), (char*)data);
+}
+
+void Websocket::handleMessage(uint32_t clientId, const char* who, char* data){
+    // the AsyncTCP task (WebSocket) and the web task (serial) share the packets and the token
+    static SemaphoreHandle_t lock = xSemaphoreCreateMutex();
+    xSemaphoreTake(lock, portMAX_DELAY);
+    handleMessageLocked(clientId, who, data);
+    xSemaphoreGive(lock);
+}
+
+void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* data){
     StaticJsonDocument<JSON_OBJECT_SIZE(40)> doc;
-    DeserializationError err = deserializeJson(doc, (char*)data);
+    DeserializationError err = deserializeJson(doc, data);
     if(err){
         Serial.printf("JSON Deserialization error: %s\n", err.c_str());
         return;
     }
     // read-only, anyone may watch (the simulator as an observer) - before the token is granted
     if(doc["type"] == "telemetry"){
-        Websocket::setTelemetry(client->id(), doc["data"]["on"] | false);
+        Websocket::setTelemetry(clientId, doc["data"]["on"] | false);
         return;
     }
     // a software reset to test the black box (menu only - no servo is driven); nothing is flushed first
@@ -215,26 +249,26 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
     // the sender becomes the controller (the simulator's "Control robot"): the other remotes' commands are
     // ignored from now on; it gives the token back with tokenFree, then the next remote to send takes it
     if(doc["type"] == "takeControl"){
-        tokenPacket->setToken(client->id());
+        tokenPacket->setToken(clientId);
         Websocket::sendTokenInfoToAll();
-        Serial.printf("WEB -> control token taken by %s\n", client->remoteIP().toString().c_str());
+        Serial.printf("WEB -> control token taken by %s\n", who);
         return;
     }
-    tokenPacket->setRequestingClient(client->id());
-    bool isAdmin = Websocket::getClientType(client->id());
+    tokenPacket->setRequestingClient(clientId);
+    bool isAdmin = Websocket::getClientType(clientId);
     //no one is authorized - grant perms to first user that sends packets 
     if(tokenPacket->isFree()){
-        tokenPacket->setToken(client->id()+1);
+        tokenPacket->setToken(clientId+1);
         Websocket::send(tokenPacket);
-        tokenPacket->setToken(client->id());
-        Websocket::send(client, tokenPacket);
-        Serial.printf("Usage token granted to %s\n", client->remoteIP().toString().c_str());
+        tokenPacket->setToken(clientId);
+        Websocket::sendTo(clientId, tokenPacket);
+        Serial.printf("Usage token granted to %s\n", who);
     }
 
 
     //self authorization - for admin
     if(doc["type"] == "setSelfAdmin"){
-        Websocket::setClientType(client->id(), true);
+        Websocket::setClientType(clientId, true);
         return;
     }
     //client is authorized and is dumping token
@@ -244,7 +278,7 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
         return;
     }
     //client not authorized and not admin - ignore packet
-    if(!tokenPacket->isAuthorized() && !Websocket::getClientType(client->id())){
+    if(!tokenPacket->isAuthorized() && !Websocket::getClientType(clientId)){
         return;
     }
 
@@ -256,13 +290,13 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
             packet->deserialize(variant);
             Websocket::executePacketHandler(requestType, packet);
             //if not admin packet then retransmit to admins
-            if(!Websocket::getClientType(client->id())){
+            if(!Websocket::getClientType(clientId)){
                 Websocket::passPacketToAdmin(packet);
             }
             // for a computer on the serial port; at most a few per second - a line takes ~9 ms at 115200 Bd
             // and the remote sends 20 packets/s
             static uint32_t lastLogMs = 0;
-            if(Serial && millis() - lastLogMs >= SERIAL_LOG_INTERVAL_MS){
+            if(Serial && !SerialLink::isActive() && millis() - lastLogMs >= SERIAL_LOG_INTERVAL_MS){
                 lastLogMs = millis();
                 AdminRetransmissionPacket* retransmissionPacket = (AdminRetransmissionPacket*)Websocket::getPacketById(AdminRetransmissionPacket::ID);
                 retransmissionPacket->encapsulate(packet);

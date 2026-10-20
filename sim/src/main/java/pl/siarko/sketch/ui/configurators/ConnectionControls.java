@@ -141,6 +141,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
 
         connectionManager.setConnectHandler((type, data) -> {
             String message = (String) data;
+            // Wi-Fi or serial alike: telemetry only - any other first message would take the control token
+            robotLink.onConnected();
             connect.getStyleContainer().addParentStyleClassName("red");
             connect.setText("Disconnect ("+message+")");
             ipInput.addFlag(Element.FLAG_DISABLED);
@@ -154,16 +156,6 @@ public class ConnectionControls extends AbstractUiConfigurator{
             String message = (String) data;
         }));
 
-        Websocket websocketConnection = (Websocket) connectionManager.getConnectionRawObject(Websocket.CONNECTION_ID);
-        websocketConnection.onEvent(new IConnectionEvent() {
-            @Override
-            public void onEvent(EventType type, Object data) {
-                if(type.equals(EventType.CONNECT)){
-                    // telemetry only: any other first message would take the control token from the phone
-                    robotLink.onConnected();
-                }
-            }
-        });
 
         // tokenInfo, robotState, telemetry: RobotLink (the token is shown in the status line)
         connectionManager.setJsonMessageHandler((object, port) -> robotLink.handle(object));

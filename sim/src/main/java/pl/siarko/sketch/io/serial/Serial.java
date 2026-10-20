@@ -15,6 +15,8 @@ import java.util.HashMap;
 public class Serial implements SerialPortMessageListener, IConnection {
 
     private final String UART_STRING = "CP2102";
+    /** firmware src/web/serialLink.h */
+    public static final int BAUD = 921600;
     public static final String CONNECTION_ID = "serial";
 
     public SerialPort activePort = null;
@@ -31,7 +33,7 @@ public class Serial implements SerialPortMessageListener, IConnection {
                 System.out.println("Found valid hexapod serial port -> " + port.getSystemPortName());
                 SerialPort p = SerialPort.getCommPort(port.getSystemPortName());
                 if (!p.isOpen()) {
-                    p.setComPortParameters(115200, 8, SerialPort.ONE_STOP_BIT, SerialPort.NO_PARITY);
+                    p.setComPortParameters(BAUD, 8, SerialPort.ONE_STOP_BIT, SerialPort.NO_PARITY);
                     p.setComPortTimeouts(SerialPort.TIMEOUT_NONBLOCKING, 1000, 1000);
                     if (p.openPort()) {
                         this.activePort = p;
@@ -78,16 +80,14 @@ public class Serial implements SerialPortMessageListener, IConnection {
         return (this.activePort != null && this.activePort.isOpen());
     }
 
+    /** One message per line (the robot reads lines, firmware src/web/serialLink.h) */
     public void sendText(String data) {
         if (this.activePort != null) {
-            byte[] bytes = data.getBytes();
+            byte[] bytes = (data.endsWith("\n") ? data : data + "\n").getBytes();
             int written = this.activePort.writeBytes(bytes, bytes.length);
             if (written != bytes.length) {
                 this.emit(EventType.ERROR, "Could not send data to UART: written " + written + " of " + bytes.length + " bytes");
-                return;
             }
-            System.out.println("Sent " + bytes.length + " bytes to " + this.activePort.getSystemPortName());
-            System.out.println("Serial: "+data);
         } else {
             this.emit(EventType.ERROR, "Could not send data to UART, connection not active");
         }
@@ -123,7 +123,10 @@ public class Serial implements SerialPortMessageListener, IConnection {
                     message.append((char) newDatum);
                 }
             }
-            System.out.println("RECV: "+message.toString());
+            // the robot's own log lines (its messages are "JSON:..." - 15 a second)
+            if (getJsonDataPrefix() == null || !message.toString().startsWith(getJsonDataPrefix())) {
+                System.out.println("ROBOT: " + message);
+            }
             // Runs on jSerialComm's thread - an exception here would silently stop the listener
             try {
                 this.executeJsonDataHandler(message.toString(), activePort);

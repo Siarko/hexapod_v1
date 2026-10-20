@@ -17,7 +17,19 @@ class Websocket{
 
     static AbstractDataPacket* getPacketById(String packetId);
 
+    /** The serial port as a client (web/serialLink.h) - AsyncWebSocket counts its clients from 1 up */
+    static const uint32_t SERIAL_CLIENT = 0x80000000u;
+
+    /**
+     * A message from a client - a WebSocket text frame or a serial line, the same handling (control token,
+     * packets). Any task: serialised by a mutex. data is parsed in place.
+     */
+    static void handleMessage(uint32_t clientId, const char* who, char* data);
+
     static void send(AsyncWebSocketClient *client, AbstractDataPacket* packet);
+    /** To one client, WebSocket or serial */
+    static void sendTo(uint32_t clientId, AbstractDataPacket* packet);
+    /** To every client, the serial one too (once it has spoken) */
     static void send(AbstractDataPacket* packet);
     static void passPacketToAdmin(AbstractDataPacket* packet);
     /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
@@ -59,6 +71,7 @@ class Websocket{
     static void onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client);
     static void onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client);
     static void onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data);
+    static void handleMessageLocked(uint32_t clientId, const char* who, char* data);
     static void onError(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data);
 };
 

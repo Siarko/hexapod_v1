@@ -19,6 +19,7 @@
 #include "hardware/imu/imu.h"
 #include "web/websocket.h"
 #include "web/fileApi.h"
+#include "web/serialLink.h"
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
 #include "web/dataPacketTypes/RobotStatePacket.h"
 #include "web/dataPacketTypes/ModeRequestPacket.h"
@@ -138,8 +139,8 @@ void startGait(){
 void setup() {
   // a log line is copied into the buffer instead of waiting for the UART (~9 ms per line at 115200 Bd,
   // which stalled the control loop - e.g. the battery log every 5 s)
-  Serial.setTxBufferSize(2048);
-  Serial.begin(115200);
+  Serial.setTxBufferSize(SerialLink::TX_BUFFER);
+  Serial.begin(SerialLink::BAUD);   // the remote protocol over USB too (web/serialLink.h)
   // initialize digital pin LED_BUILTIN as an output.
   display.begin();
   Serial.println("==== HEX INIT ====");
@@ -746,6 +747,7 @@ void webLoop(){
   static uint32_t lastStateMs = 0, lastTelemetryMs = 0;
   uint32_t now = millis();
   AsyncWebSocket* ws = Websocket::getServer();
+  SerialLink::poll();   // the serial remote: its messages, a file going out
   if(ws == nullptr){
     return;
   }
@@ -759,7 +761,7 @@ void webLoop(){
   lastStateMs = now;
   ws->cleanupClients();
   Control::RobotState state;
-  if(ws->count() > 0 && stateMailbox.read(state)){
+  if((ws->count() > 0 || SerialLink::isActive()) && stateMailbox.read(state)){
     statePacket.set(state);
     Websocket::send(&statePacket);
   }

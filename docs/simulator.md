@@ -47,7 +47,11 @@ walks - the local free gait and, controlling it, the robot (`controlUpdate.tilt`
 `Hex.draw` flips y after the camera rotation. Before, the simulator was the robot's mirror image (user: the
 real right front leg moved, the simulated left front) and the stick x was negated to look right.
 
-## The robot over Wi-Fi (2026-10-19)
+## The robot over Wi-Fi or serial (2026-10-19 / -20)
+Serial (connection list: Serial; the first CP2102 port, 921600 Bd) does exactly what Wi-Fi does - the same
+messages, one per line (firmware `docs/firmware.md` Serial link); the robot's log lines appear on the
+console as `ROBOT: ...`.
+
 The PC joins the robot's hotspot `H2S_HEX` (internet by cable); WiFi + `192.168.4.1/ws` (defaults) ->
 Connect. Control robot, Mark in log (an event in the robot's black box) and the status line (REC #marks
 while the black box records) are shown only while connected; the STAND UP / LIE DOWN button

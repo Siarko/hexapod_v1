@@ -7,6 +7,9 @@
   tools/blackbox.py summary <file.hbb>        what happened: modes, postures, stalls, slow ticks, battery, marks
   tools/blackbox.py csv <file.hbb> [out]      every tick as CSV (default <file>.csv), events as <out>-events.csv
 
+  --serial [port] with list / pull: over the USB serial port instead of Wi-Fi ($HEXAPOD_SERIAL or
+  /dev/ttyUSB0; firmware src/web/serialLink.h) - slower (~60 KB/s), pull skips files already here
+
 Python standard library only.
 """
 import csv
@@ -287,15 +290,28 @@ def human(size):
         size /= 1024
 
 
-def list_recordings(readable):
-    """The robot's /api/blackbox: start time and length from the headers (firmware since 2026-10-19)"""
-    host = os.environ.get("HEXAPOD_HOST", "192.168.4.1")
-    try:
-        with urllib.request.urlopen(f"http://{host}/api/blackbox", timeout=10) as response:
-            files = json.loads(response.read())
-    except Exception as e:   # older firmware or no robot: the plain file list
-        print(f"(no /api/blackbox: {e} - plain list)", file=sys.stderr)
-        return sd(*(["-h"] if readable else []), "ls", "/blackbox")
+def serial_link(port):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from serial_link import SerialLink
+    return SerialLink(port) if port else SerialLink()
+
+
+def list_recordings(readable, port=None):
+    """The robot's /api/blackbox (or blackboxList over serial): start time and length from the headers"""
+    if port is not None:
+        link = serial_link(port)
+        try:
+            files = link.request({"type": "blackboxList"}, "blackboxList")
+        finally:
+            link.close()
+    else:
+        host = os.environ.get("HEXAPOD_HOST", "192.168.4.1")
+        try:
+            with urllib.request.urlopen(f"http://{host}/api/blackbox", timeout=10) as response:
+                files = json.loads(response.read())
+        except Exception as e:   # older firmware or no robot: the plain file list
+            print(f"(no /api/blackbox: {e} - plain list)", file=sys.stderr)
+            return sd(*(["-h"] if readable else []), "ls", "/blackbox")
     if not files:
         print("no recordings")
         return 0
@@ -311,6 +327,31 @@ def list_recordings(readable):
     return 0
 
 
+def pull_serial(port, directory):
+    """The recordings over the serial port; a file already here with the same size is skipped"""
+    link = serial_link(port)
+    try:
+        files = link.request({"type": "blackboxList"}, "blackboxList")
+        os.makedirs(directory, exist_ok=True)
+        for f in sorted(files, key=lambda f: f["name"]):
+            local = os.path.join(directory, f["name"])
+            if not f["recording"] and os.path.exists(local) and os.path.getsize(local) == f["size"]:
+                print(f"{f['name']}: already here")
+                continue
+
+            def progress(done, total, seconds):
+                rate = done / seconds / 1024 if seconds > 0 else 0
+                print(f"\r{f['name']}: {done * 100 // total:3d} % ({human(done)}, {rate:.0f} KB/s)", end="", flush=True)
+
+            data = link.get_file("/blackbox/" + f["name"], progress)
+            with open(local, "wb") as out:
+                out.write(data)
+            print(f"\r{f['name']}: {human(len(data))} -> {local}" + " " * 20)
+    finally:
+        link.close()
+    return 0
+
+
 def sd(*args):
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sd.py")
     return subprocess.call([sys.executable, "-I", tool, *args])
@@ -321,9 +362,16 @@ def main(argv):
         print(__doc__)
         return 0
     command, args = argv[1], argv[2:]
+    port = None
+    if "--serial" in args:
+        k = args.index("--serial")
+        port = args[k + 1] if k + 1 < len(args) and args[k + 1].startswith("/dev/") else ""
+        args = args[:k] + args[k + 1 + (1 if port else 0):]
     if command == "list":
-        return list_recordings("-h" in args)
+        return list_recordings("-h" in args, port)
     if command == "pull":
+        if port is not None:
+            return pull_serial(port, args[0] if args else LOCAL_DIR)
         return sd("pull", "/blackbox", args[0] if args else LOCAL_DIR)
     if command == "summary" and args:
         summary(args[0])
