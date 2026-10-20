@@ -166,7 +166,20 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   64 MB for the new one, or the card has under 10 % free (8 GB card). Other files are never touched.
 - **Mark in log**: `{type:"mark", data:{text}}` from any client (web app button, simulator button) - an
   event to find the moment later; `robotState.blackbox.marks` counts them (the buttons confirm with it).
-- `robotState.blackbox`: `{state: noCard / idle / recording / failed, file, kb, dropped, marks}`, `heapKb`;
+- **Write errors** (2026-10-20): on the new 16 GB card the file's size on the card stops after 5-90 s (lying
+  still, on the battery or USB alone - not the servos' load) while the writes still "succeeded" (Arduino's
+  `File::flush()` ignores `fsync`'s result) until a later write failed. Not today's firmware: yesterday's
+  build (623b7ed, fine on the old card this morning) fails the same with this card. Not the card's flash:
+  1 GB written and verified in the PC without an error. Not a slow card: the slowest block write 15-40 ms,
+  flush 30-90 ms (the SPI driver gives up at 500). The driver (`CORE_DEBUG_LEVEL=2`) reports `token error
+  [13] 0x11 / 0x23` - garbled SEND_STATUS answers after a multi-block write; 1 MHz instead of 4 MHz is no
+  better. Open: the old card on today's firmware, the 3.3 V rail, the IDF SDSPI driver instead of Arduino's. After every
+  flush the writer compares the size on the card with what it wrote; on a mismatch or a write error it
+  closes the file, remounts the card after 3 s (`SD.end()` + `SD.begin()`, again every 3 s until it works)
+  and goes on in the next file, which starts with a text event "continues 00001.hbb after a write error".
+  The records in between are lost; `robotState.blackbox.errors` counts the errors; the error line gives
+  the file's slowest block write and flush. `Blackbox::SD_SPI_HZ`: the card's SPI clock (4 MHz).
+- `robotState.blackbox`: `{state: noCard / idle / recording / failed, file, kb, dropped, marks, errors}`, `heapKb`;
   OLED: REC.
 - **Start time**: the robot has no clock; the remote's Unix time (`controlUpdate.time`) is remembered and the
   header gets `startUnixMs` - also afterwards if the remote connects later (the writer patches the header at

@@ -155,7 +155,7 @@ void setup() {
   digitalWrite(LED_RED, HIGH);
 
   Serial.print("SD card -> ");
-  if(SD.begin()){
+  if(SD.begin(SS, SPI, Blackbox::SD_SPI_HZ)){
     configManager.setStorageAvailable(true);
     configManager.load();
     digitalWrite(LED_GREEN_1, HIGH);
@@ -526,6 +526,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxBytes = blackbox.bytes;
   state.blackboxDropped = blackbox.dropped;
   state.blackboxMarks = blackbox.marks;
+  state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
   stateMailbox.post(state);
 }

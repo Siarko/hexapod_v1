@@ -11,11 +11,15 @@
  * task: marks, the remote's clock); a full queue drops the record and counts it. A low priority task on
  * core 0 writes the queue to /blackbox/NNNNN.hbb in 4 KB blocks and flushes every second (a power loss
  * costs at most that). One file per boot, created when start() is first called (walk / manual began).
- * Without a card, or after a write error, everything is dropped quietly - the robot works as usual.
+ * Without a card everything is dropped quietly - the robot works as usual. After a write error (checked: the
+ * file's size on the card after every flush) the card is remounted and the recording goes on in a new file.
  */
 namespace Blackbox {
 
     enum State : uint8_t { NO_CARD, IDLE, RECORDING, FAILED };
+
+    /** The SD card's SPI clock (SD.begin, also the remount) - the library's default is 4 MHz */
+    const uint32_t SD_SPI_HZ = 4000000;
 
     struct Status{
         State state = NO_CARD;
@@ -23,6 +27,7 @@ namespace Blackbox {
         uint32_t bytes = 0;         // written to the file so far
         uint32_t dropped = 0;       // records lost (the queue was full) since boot
         uint32_t marks = 0;         // "Mark in log" received
+        uint32_t errors = 0;        // write errors since boot (each: card remounted, a new file)
     };
 
     /** After SD.begin() - nothing is recorded without a card */
@@ -44,7 +49,7 @@ namespace Blackbox {
      */
     void clock(uint32_t ms, int64_t remoteMs);
     /**
-     * The recordings, JSON: [{name, size, start (Unix ms, 0 = unknown), seconds, recording}] - from their
+     * The recordings, JSON: [{name, size, start (Unix ms, 0 = unknown), seconds, id, recording}] - from their
      * headers and last records, nothing downloaded. Any task (the SD card is locked by FatFs).
      */
     String listJson();

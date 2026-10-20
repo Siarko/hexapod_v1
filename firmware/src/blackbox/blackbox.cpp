@@ -14,6 +14,8 @@ namespace Blackbox {
     /** Written in blocks of this many bytes (whole sectors) */
     static const int BLOCK = 4096;
     static const uint32_t FLUSH_MS = 1000;
+    /** After a write error: the card is remounted and the recording goes on in a new file, tried this often */
+    static const uint32_t RETRY_MS = 3000;
     /** Below the web task (6) and the Wi-Fi / AsyncTCP tasks; core 0, away from the control loop */
     static const UBaseType_t PRIORITY = 2;
     static const uint32_t STACK = 8192;
@@ -43,6 +45,7 @@ namespace Blackbox {
     static std::atomic<uint32_t> bytes(0);
     static std::atomic<uint32_t> dropped(0);
     static std::atomic<uint32_t> marks(0);
+    static std::atomic<uint32_t> errors(0);
 
     static uint8_t block[BLOCK];
 
@@ -160,12 +163,42 @@ namespace Blackbox {
         return true;
     }
 
+    /** millis() of the last failure - the writer remounts the card RETRY_MS later */
+    static uint32_t failedAt = 0;
+    /** The file the last failure cut short (0 = none) - the next file says it continues it */
+    static uint32_t failedSession = 0;
+    /** The slowest block write and flush of the current file, ms (a card busy for long - the SPI driver gives up at 500) */
+    static uint32_t slowestWriteMs = 0;
+    static uint32_t slowestFlushMs = 0;
+
     static void fail(File& file, const char* why){
-        Serial.printf("BLACKBOX -> %s - recording stopped\n", why);
+        Serial.printf("BLACKBOX -> %s - remounting the card in %u s (slowest write %u ms, flush %u ms)\n", why,
+                      (unsigned)(RETRY_MS / 1000), (unsigned)slowestWriteMs, (unsigned)slowestFlushMs);
         if(file){
             file.close();
         }
+        errors++;
+        failedSession = session;
+        failedAt = millis();
         state = FAILED;
+    }
+
+    /**
+     * After a failure: the card mounted again (the SPI card can get stuck after an error, e.g. a power dip)
+     * -> IDLE, the writer opens the next file. Records meanwhile are dropped (log() takes none).
+     */
+    static void remount(){
+        if(millis() - failedAt < RETRY_MS){
+            return;
+        }
+        failedAt = millis();
+        SD.end();
+        if(SD.begin(SS, SPI, SD_SPI_HZ)){
+            Serial.println("BLACKBOX -> card mounted again");
+            state = IDLE;
+        }else{
+            Serial.println("BLACKBOX -> card not mounted - trying again");
+        }
     }
 
     static void writerTask(void*){
@@ -179,24 +212,39 @@ namespace Blackbox {
             recovered = nullptr;
         }
         for(;;){
+            if(state == FAILED && started){
+                remount();
+            }
             if(state == IDLE && started){
+                used = 0;
+                slowestWriteMs = slowestFlushMs = 0;
                 if(openFile(file)){
                     state = RECORDING;
                     lastFlush = millis();
+                    if(failedSession != 0){
+                        char text[64];
+                        snprintf(text, sizeof(text), "continues %05u.hbb after a write error", (unsigned)failedSession);
+                        Event e = event(EV_TEXT, millis(), (int32_t)failedSession, (int32_t)errors.load(), text);
+                        memcpy(block, &e, sizeof(e));
+                        used = sizeof(e);
+                    }
                 }else{
                     fail(file, "no file");
                 }
             }
             bool got = xQueueReceive(queue, record, pdMS_TO_TICKS(100)) == pdTRUE;
             if(state != RECORDING){
-                continue;   // not started yet (nothing is queued then) or failed: dropped
+                continue;   // not started yet (nothing is queued then) or failed: dropped (none queued since)
             }
             if(got){
                 int first = BLOCK - used < RECORD_SIZE ? BLOCK - used : RECORD_SIZE;
                 memcpy(block + used, record, first);
                 used += first;
                 if(used == BLOCK){
-                    if(file.write(block, BLOCK) != BLOCK){
+                    uint32_t began = millis();
+                    size_t written = file.write(block, BLOCK);
+                    slowestWriteMs = max(slowestWriteMs, (uint32_t)(millis() - began));
+                    if(written != BLOCK){
                         fail(file, "write error (card full or removed?)");
                         continue;
                     }
@@ -227,7 +275,17 @@ namespace Blackbox {
                     bytes += used;
                     used = 0;
                 }
+                uint32_t began = millis();
                 file.flush();
+                slowestFlushMs = max(slowestFlushMs, (uint32_t)(millis() - began));
+                // Arduino's flush() ignores fsync's result: a failed sync left the file's size on the card
+                // behind while the writes still "succeeded" (2026-10-20: stuck at 7 s of 26) - check the size
+                size_t onCard = file.size();
+                if(onCard != bytes){
+                    char why[64];
+                    snprintf(why, sizeof(why), "sync failed (%u of %u bytes on the card)", (unsigned)onCard, (unsigned)bytes.load());
+                    fail(file, why);
+                }
             }
         }
     }
@@ -350,6 +408,7 @@ namespace Blackbox {
         s.bytes = bytes;
         s.dropped = dropped;
         s.marks = marks;
+        s.errors = errors;
         return s;
     }
 

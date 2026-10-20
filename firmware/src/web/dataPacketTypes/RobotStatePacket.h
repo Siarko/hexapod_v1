@@ -16,7 +16,7 @@
  * tilt, degrees (walk mode; roll > 0 = the right side down, pitch > 0 = the front up);
  * battery: volts or null if unknown; partsUs: longest battery read, board UI, gait planner, servo writes,
  * display drawing, display send (I2C) over the last display frame (17 ticks), microseconds;
- * blackbox: {state: noCard / idle / recording / failed, file, kb, dropped, marks}; heapKb: free heap.
+ * blackbox: {state: noCard / idle / recording / failed, file, kb, dropped, marks, errors}; heapKb: free heap.
  * Include in one translation unit only (Hexapod.ino) - it defines ID.
  */
 class RobotStatePacket : public AbstractDataPacket{
@@ -84,6 +84,7 @@ class RobotStatePacket : public AbstractDataPacket{
         blackbox["kb"] = state.blackboxBytes / 1024;
         blackbox["dropped"] = state.blackboxDropped;
         blackbox["marks"] = state.blackboxMarks;
+        blackbox["errors"] = state.blackboxErrors;
         object["heapKb"] = state.freeHeap / 1024;
     }
 
