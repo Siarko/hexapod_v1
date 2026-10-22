@@ -103,8 +103,8 @@ Open (2026-10-19, in the proposed order):
    (user 2026-10-19: no point, the robot works very well as it is; with the governor 400 deg/s would cap it
    at ~70 mm/s). Body height capped at 120 mm (turning stalls up there), feet >= 47 mm from the
    coxa axis, knee bent >= 1 deg. Tested on the robot 2026-10-19 (user).
-6. Legs sometimes "lose strength" for a moment under load - suspected 2S battery sag + UBEC dropout;
-   check with the battery minimum on the OLED (the black box will show it too); plan: 3S battery (user).
+6. Legs sometimes "lose strength" for a moment under load - done 2026-10-22: with another 2S battery the
+   problem is gone (user) - it was the old battery's voltage; plan: 3S battery anyway (user).
 7. Gait tuning ("movements look unusual but sensible" - user): step height, swing time, longer steps for
    speed (160 mm/s straight reaches 81 %: the stroke is ~95 mm).
 8. IMU (MPU6050 initialised, unused): tilt / centre of mass correction.
@@ -129,7 +129,8 @@ Open (2026-10-19, in the proposed order):
 14. Body roll / pitch: stage 1 done 2026-10-19 - standing still (`docs/gait.md` Body tilt; stick mode TILT
    in the web app above the right stick, in the simulator under it) - tested on the robot. Stage 2 walking
    tilted done 2026-10-20 (the planner plans in the level body frame; the tilt has priority - user; sweep: fine
-   up to 90 mm, high up no reach left) - to try on the robot. IMU levelling on slopes still open. The plan (user, 2026-10-19): BodyPose gets roll + pitch, Frames become full 3D; the planner assumes
+   up to 90 mm, high up no reach left) - tested on the robot 2026-10-22: "walks tilted very nicely" (user).
+   IMU levelling on slopes still open. The plan (user, 2026-10-19): BodyPose gets roll + pitch, Frames become full 3D; the planner assumes
    the floor at z = -height in the body frame (neutral points, footholds, swing paths, reach) - all to review,
    Java + C++ + traces; stability: the centre of mass projection moves by height x sin(tilt). Control: a
    modifier (held button) turns the right stick into roll / pitch (web app + simulator). Base for the IMU
