@@ -134,6 +134,13 @@ Open (2026-10-19, in the proposed order):
    Java + C++ + traces; stability: the centre of mass projection moves by height x sin(tilt). Control: a
    modifier (held button) turns the right stick into roll / pitch (web app + simulator). Base for the IMU
    levelling (8). Proposed after the black box, before the IMU; a standing-only version first is simpler.
+15. Quadruped mode (user, 2026-10-22): front legs up and forward, crawl on four (`docs/gait.md` Quadruped mode).
+   Java done and liked in the simulator ("works nicely") - walks every way at 40-100 mm. Now: port to the robot
+   (C++ planner + traces, protocol, robotState, web app button "4 LEGS"). Later: use the raised legs (waving,
+   reaching onto an obstacle), the real centre of mass with the legs up (two scales), 2-leg gaits (IMU?).
+16. Faster standing up and lying down (user, 2026-10-22).
+17. Code cleanup (user, 2026-10-22): `GaitPlanner` is >3000 lines - "not good code"; split it into readable,
+   logically sensible pieces (Java and C++ alike, traces stay bit-identical).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
