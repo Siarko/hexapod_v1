@@ -10,7 +10,6 @@ import pl.siarko.sketch.io.handlers.EventType;
 import pl.siarko.sketch.io.handlers.IConnectionEvent;
 import processing.data.JSONObject;
 
-import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class Serial implements SerialPortMessageListener, IConnection {
@@ -27,7 +26,6 @@ public class Serial implements SerialPortMessageListener, IConnection {
     private final AtomicReference<SerialPort> activePort = new AtomicReference<>();
 
     private IConnectionEvent eventHandler = null;
-    private HashMap<String, IJSONDataHandler> jsonDataHandlers = new HashMap<>();
     private String JsonDataPrefix = null;
 
     public boolean findAndConnect() {
@@ -45,6 +43,7 @@ public class Serial implements SerialPortMessageListener, IConnection {
                         result = true;
                         p.addDataListener(this);
                         System.out.println("Connected to hexapod on " + port.getSystemPortName());
+                        break;      // one port - more CP2102 adapters would stay open and listening
                     } else {
                         String error = "Could not open " + p.getSystemPortName()
                                 + " (error code " + p.getLastErrorCode() + ", location " + p.getLastErrorLocation() + ")";
@@ -162,19 +161,11 @@ public class Serial implements SerialPortMessageListener, IConnection {
     }
 
 
-    public void onJsonMessage(String messageType, IJSONDataHandler handler){
-        this.jsonDataHandlers.put(messageType, handler);
-    }
-
     private boolean executeJsonDataHandler(String message, SerialPort port){
         if(getJsonDataPrefix() == null){return false;}
         if(getJsonDataPrefix().length() == 0 || message.startsWith(getJsonDataPrefix())){
             String msg = message.substring(getJsonDataPrefix().length());
             JSONObject json = JSONObject.parse(msg);
-            String type = json.getString("type");
-            if(this.jsonDataHandlers.containsKey(type)){
-                this.jsonDataHandlers.get(type).handle(json, port);
-            }
             this.emit(EventType.MESSAGE_JSON, json);
             return true;
         }

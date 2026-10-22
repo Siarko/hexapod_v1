@@ -215,7 +215,7 @@ public class Hex extends PApplet {
 
     @Override
     public void stop() {
-        serialConnection.close();
+        connectionManager.close();
         super.stop();
     }
 

@@ -7,13 +7,10 @@ import pl.siarko.sketch.io.ConnectionManager;
 import pl.siarko.sketch.io.IConnection;
 import pl.siarko.sketch.io.handlers.EventType;
 import pl.siarko.sketch.io.handlers.IConnectionEvent;
-import pl.siarko.sketch.io.serial.IJSONDataHandler;
-import pl.siarko.sketch.io.serial.Serial;
 import processing.data.JSONObject;
 
 import java.net.URI;
 import java.util.ArrayDeque;
-import java.util.HashMap;
 
 public class Websocket implements IConnection {
 
@@ -23,7 +20,6 @@ public class Websocket implements IConnection {
     private volatile WsClient client = null;
 
     ArrayDeque<IConnectionEvent> connectionEventHandlers = new ArrayDeque<>();
-    private HashMap<String, IJSONDataHandler> jsonDataHandlers = new HashMap<>();
 
     @Override
     public void connect(ConnectionManager.ConnectionConfig config) {
@@ -31,12 +27,15 @@ public class Websocket implements IConnection {
             executeEventHandlers(EventType.ERROR, "WebSocket target address not set");
             return;
         }
-        if(this.client != null){
-            this.client.close();
+        // the new client first: closing an unopened one may call its onClose right here - it must already be stale
+        WsClient old = this.client;
+        WsClient fresh = new WsClient(config.getTarget());
+        fresh.setTcpNoDelay(true);
+        this.client = fresh;
+        if(old != null){
+            old.close();
         }
-        this.client = new WsClient(config.getTarget());
-        this.client.setTcpNoDelay(true);
-        this.client.connect();
+        fresh.connect();
     }
 
     @Override
@@ -71,10 +70,6 @@ public class Websocket implements IConnection {
         }
     }
 
-    public void onJsonMessage(String messageType, IJSONDataHandler handler){
-        this.jsonDataHandlers.put(messageType, handler);
-    }
-
     void executeEventHandlers(EventType type, Object data){
         for (IConnectionEvent e : this.connectionEventHandlers) {
             e.onEvent(type, data);
@@ -87,18 +82,24 @@ public class Websocket implements IConnection {
             super(serverUri);
         }
 
+        /** A replaced client's late callbacks (closing, an error) don't count */
+        private boolean isCurrent() {
+            return this == client;
+        }
+
         @Override
         public void onOpen(ServerHandshake handshakedata) {
-            if(connectionEventHandlers != null){
+            if(isCurrent()){
                 executeEventHandlers(EventType.CONNECT, "WS");
             }
         }
 
         @Override
         public void onMessage(String message) {
-            if(connectionEventHandlers != null){
-                executeEventHandlers(EventType.MESSAGE, message);
+            if(!isCurrent()){
+                return;
             }
+            executeEventHandlers(EventType.MESSAGE, message);
             JSONObject json;
             try{
                 json = JSONObject.parse(message);
@@ -108,12 +109,7 @@ public class Websocket implements IConnection {
             }
             // Handler errors are real bugs - don't swallow them like non-JSON messages
             try{
-                String type = json.getString("type", null);
                 executeEventHandlers(EventType.MESSAGE_JSON, json);
-                if(type == null || !jsonDataHandlers.containsKey(type)){
-                    return;
-                }
-                jsonDataHandlers.get(type).handle(json, null);
             }catch (RuntimeException e){
                 System.err.println("Failed to handle WebSocket message '" + message + "': " + e);
                 e.printStackTrace();
@@ -123,14 +119,14 @@ public class Websocket implements IConnection {
 
         @Override
         public void onClose(int code, String reason, boolean remote) {
-            if(connectionEventHandlers != null){
+            if(isCurrent()){
                 executeEventHandlers(EventType.DISCONNECT, reason);
             }
         }
 
         @Override
         public void onError(Exception ex) {
-            if(connectionEventHandlers != null){
+            if(isCurrent()){
                 executeEventHandlers(EventType.ERROR, ex.getMessage());
             }
         }

@@ -57,6 +57,20 @@ class RobotLinkTest {
     }
 
     @Test
+    void disconnectingForgetsTheRobot() {
+        RobotLink link = new RobotLink(new ConnectionManager());
+        link.handle(JSONObject.parse("{\"type\":\"robotState\",\"data\":{\"mode\":\"walk\"}}"));
+        link.handle(JSONObject.parse("{\"type\":\"tokenInfo\",\"data\":{\"token\":1}}"));
+        link.handle(telemetry(0, 5));
+        assertTrue(link.isStateFresh());
+        assertTrue(link.hasControl());
+        link.onDisconnected();
+        assertFalse(link.isStateFresh());
+        assertFalse(link.hasControl());
+        assertNull(link.pollSample());
+    }
+
+    @Test
     void notConnectedNeverAccepts() {
         RobotLink link = new RobotLink(new ConnectionManager());
         link.handle(JSONObject.parse("{\"type\":\"robotState\",\"data\":{\"mode\":\"walk\",\"accepts\":true,"

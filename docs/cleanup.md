@@ -39,7 +39,8 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
-| 2026-10-22 | B7 Simulator: network threads | (this commit) | polled, not queued: GUI follows isConnected() in update(); freshState(); Serial AtomicReference + synchronized sendText; WS volatile + safe send; errors shown (no-port error checked live) |
+| 2026-10-22 | B11 Simulator: connection event wiring | (this commit) | events of non-active connections ignored, switching closes the old one + reports the disconnect, WS stale client check + swap before close, serial one port, RobotLink.onDisconnected, onJsonMessage removed; ConnectionManagerTest; serial connect checked live |
+| 2026-10-22 | B7 Simulator: network threads | c8d92a7 | polled, not queued: GUI follows isConnected() in update(); freshState(); Serial AtomicReference + synchronized sendText; WS volatile + safe send; errors shown (no-port error checked live) |
 | 2026-10-22 | B6 Simulator: telemetry backlog | 09c0280 | queue capped (500, newest kept), discarded while the robot is not shown, RobotGait.resync when shown again (no stale Manual start); live check by the user |
 | 2026-10-22 | B12 Simulator: small ones | e5246fc | initialized set; System.exit -> IllegalStateException; parableSize goes with D1 |
 | 2026-10-22 | B8 Simulator: PlaneSelectionManager | 0dd0cec | direct Processing registration removed (the MouseEventManager chain stays); live Ctrl-drag check still to do by the user |
@@ -94,7 +95,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   the 3D vector incl. height to length 1; the firmware (`gaitDriver.h` `fromCommand`) caps only the horizontal speed
   (height independent), dead zone 5, speed limit 20..160. Walking while raising the body is slower in the simulator;
   no dead zone. Fixed properly by S-STICKS.
-- [ ] **B11 Simulator: connection event wiring.** `ConnectionManager.onEvent` doesn't check the event's source;
+- [x] **B11 Simulator: connection event wiring.** `ConnectionManager.onEvent` doesn't check the event's source;
   `Websocket.connect` closes the old client asynchronously (an old `onClose` after a new `onOpen` -> button shows
   Connect while connected); disconnect doesn't reset RobotLink (old token / state); error / general handlers never set
   (open errors only on stderr); `Serial.findAndConnect` may open several CP2102 ports and leak them; `Serial.close`

@@ -101,6 +101,14 @@ public class RobotLink {
         }
     }
 
+    /** The connection went away: nothing of the robot's is current (the checkboxes - controlling, active - stay) */
+    public void onDisconnected() {
+        state = null;
+        token = -1;
+        samples.clear();
+        manualReady = false;
+    }
+
     /** A JSON message from the robot */
     public void handle(JSONObject json) {
         String type = json.getString("type", "");

@@ -191,7 +191,10 @@ public class ConnectionControls extends AbstractUiConfigurator{
             // Wi-Fi or serial alike: telemetry only - any other first message would take the control token
             robotLink.onConnected();
         });
-        connectionManager.setDisconnectHandler(((type, data) -> connectedName = null));
+        connectionManager.setDisconnectHandler((type, data) -> {
+            connectedName = null;
+            robotLink.onDisconnected();
+        });
         connectionManager.setErrorHandler((type, data) -> {
             lastError = String.valueOf(data);
             System.err.println("Connection: " + data);
