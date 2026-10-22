@@ -138,32 +138,6 @@
                             </children>
                         </container>
                     </child>
-                    <child size="25">
-                        <container type="FlatContainer">
-                            <id>gaitRow</id>
-                            <direction>horizontal</direction>
-                            <styles>
-                                <Margin bottom="5" up="5"/>
-                            </styles>
-                            <children>
-                                <child size="30%">
-                                    <element type="Label">
-                                        <text>Gait</text>
-                                    </element>
-                                </child>
-                                <child>
-                                    <element type="DropdownList">
-                                        <id>gaitSelect</id>
-                                        <options>
-                                            <option default="1" value="FREE">Free</option>
-                                            <option value="TRIPOD">Tripod (unfinished)</option>
-                                            <option value="QUAD">Quad (unfinished)</option>
-                                        </options>
-                                    </element>
-                                </child>
-                            </children>
-                        </container>
-                    </child>
                     <child size="205">
                         <container type="FlatContainer">
                             <id>freeGaitControls</id>
@@ -354,29 +328,6 @@
                                             </child>
                                         </children>
                                     </container>
-                                </child>
-                            </children>
-                        </container>
-                    </child>
-                    <child size="30">
-                        <container type="FlatContainer">
-                            <direction>horizontal</direction>
-                            <id>parableSizeControls</id>
-                            <styles>
-                                <Margin up="5"/>
-                            </styles>
-                            <children>
-                                <child size="70%">
-                                    <element type="Label">
-                                        <text>Parable size</text>
-                                    </element>
-                                </child>
-                                <child size="30%">
-                                    <element type="Input">
-                                        <id>parableSize</id>
-                                        <validator>^[0-9]+$</validator>
-                                        <text>10</text>
-                                    </element>
                                 </child>
                             </children>
                         </container>

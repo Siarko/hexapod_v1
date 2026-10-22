@@ -94,8 +94,6 @@ public class Hex extends PApplet {
         size(1200, 800, P3D);
         smooth(5);
 
-        gaitController.registerGait(TripodGait.class);
-        gaitController.registerGait(QuadGait.class);
         gaitController.registerGait(ManualControlGait.class);
         gaitController.registerGait(FreeGait.class);
         gaitController.registerGait(RobotGait.class);

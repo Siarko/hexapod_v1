@@ -68,11 +68,6 @@ public class FreeGait implements IGait {
     }
 
     @Override
-    public boolean usesParableWalk() {
-        return false;
-    }
-
-    @Override
     public void advance(PVector direction, float rotation, MovementController movementController) {
         long now = System.nanoTime();
         float dt = lastTickNanos == 0 ? 0 : Math.min(MAX_DT, (now - lastTickNanos) / 1e9f);

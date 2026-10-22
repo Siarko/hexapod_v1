@@ -48,47 +48,4 @@ class LegMovementAreaResolverTest {
             assertTrue(fromFemur <= FEMUR_LENGTH + TIBIA_LENGTH + EPS, "z=" + z + " max=" + max);
         }
     }
-
-    @Test
-    void borderStraightOutwardIsOuterArc() {
-        PVector bounds = resolver.getLengthBounds(-30);
-        PVector target = new PVector((bounds.x + bounds.y) / 2, 0);
-        PVector border = resolver.getBorderByVector(bounds, new PVector(1, 0), target);
-        assertNotNull(border);
-        assertEquals(bounds.y, border.x, EPS);
-        assertEquals(0, border.y, EPS);
-    }
-
-    @Test
-    void borderStraightInwardIsInnerArc() {
-        PVector bounds = resolver.getLengthBounds(-30);
-        PVector target = new PVector((bounds.x + bounds.y) / 2, 0);
-        PVector border = resolver.getBorderByVector(bounds, new PVector(-1, 0), target);
-        assertNotNull(border);
-        assertEquals(bounds.x, border.x, EPS);
-        assertEquals(0, border.y, EPS);
-    }
-
-    @Test
-    void sidewaysBorderHitsOuterArcWithinAngleLimit() {
-        PVector bounds = resolver.getLengthBounds(-30);
-        PVector target = new PVector((bounds.x + bounds.y) / 2, 0);
-        PVector border = resolver.getBorderByVector(bounds, new PVector(0, 1), target);
-        assertNotNull(border);
-        assertEquals(target.x, border.x, EPS);
-        assertTrue(border.y > 0);
-        assertEquals(bounds.y, border.mag(), EPS);
-        assertTrue(Math.atan2(border.y, border.x) < SERVO_RANGE / 2);
-    }
-
-    @Test
-    void inLineChecksSegmentBounds() {
-        PVector a = new PVector(0, 0);
-        PVector b = new PVector(10, 0);
-        assertTrue(resolver.inLine(a, b, new PVector(5, 0)));
-        assertTrue(resolver.inLine(a, b, new PVector(0, 0)));
-        assertTrue(resolver.inLine(a, b, new PVector(10, 0)));
-        assertFalse(resolver.inLine(a, b, new PVector(11, 0)));
-        assertFalse(resolver.inLine(a, b, new PVector(-1, 0)));
-    }
 }

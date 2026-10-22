@@ -8,8 +8,6 @@ import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.kinematics.IK;
-import pl.siarko.sketch.kinematics.LegMovementAreaResolver;
-import pl.siarko.sketch.kinematics.gait.MovementService;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
 import pl.siarko.sketch.ui.configurators.GaitControls;
 import processing.core.PApplet;
@@ -36,10 +34,6 @@ public class HexLeg extends DrawableModel {
     private Color BBColor = new Color(0xFFFFFF);
     private Color BBDarkerColor = BBColor.darker();
 
-    @AutoDependency
-    private LegMovementAreaResolver legMovementAreaResolver;
-    @AutoDependency(instanceType = InstanceType.NEW, injectParent = true)
-    private MovementService movementService;
     @AutoDependency(instanceType = InstanceType.NEW, injectParent = true)
     private LegLimitsRenderer legLimitsRenderer;
 
@@ -217,41 +211,6 @@ public class HexLeg extends DrawableModel {
         return this.coxa.isAngleInRange(angles.getAngleCoxa()) &&
                 this.femur.isAngleInRange(angles.getAngleFemur()) &&
                 this.tibia.isAngleInRange(angles.getAngleTibia());
-    }
-
-    public PVector getBorderFromDirection(PVector directionVector, float height, float topOffset) {
-        PVector border = this.legMovementAreaResolver.getLengthBounds(height, topOffset);
-        PVector originPoint = new PVector((border.y - border.x) / 2 + border.x, 0);
-        PVector result = this.legMovementAreaResolver.getBorderByVector(border, directionVector.normalize(), originPoint, this.coxa.getMaxTopRotation(), this.coxa.getMaxBottomRotation());
-        if (result == null) {
-            return this.getTarget();
-        }
-        result.z = height;
-        return result;
-    }
-
-    public PVector getBorderFromDirection(PVector directionVector, float height, float topOffset, float sideOffsets) {
-        PVector border = this.legMovementAreaResolver.getLengthBounds(height, topOffset);
-        border.x += sideOffsets;
-        border.y -= sideOffsets;
-        //PVector originPoint = new PVector((border.y - border.x) / 2 + border.x, 0);
-        PVector originPoint = new PVector(this.getTarget().x, this.getTarget().y);
-        PVector result = this.legMovementAreaResolver.getBorderByVector(
-                border,
-                directionVector.normalize(),
-                originPoint,
-                this.coxa.getMaxTopRotation()+PApplet.radians(sideOffsets),
-                this.coxa.getMaxBottomRotation()-PApplet.radians(sideOffsets)
-        );
-        if (result == null) {
-            return this.getTarget();
-        }
-        result.z = height;
-        return result;
-    }
-
-    public MovementService getWalkerService(){
-        return this.movementService;
     }
 
     @Override

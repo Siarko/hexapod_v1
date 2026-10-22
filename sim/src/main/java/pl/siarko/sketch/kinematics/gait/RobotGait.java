@@ -46,11 +46,6 @@ public class RobotGait implements IGait {
     }
 
     @Override
-    public boolean usesParableWalk() {
-        return false;
-    }
-
-    @Override
     public void advance(PVector direction, float rotation, MovementController movementController) {
         double now = System.nanoTime() / 1e6;
         while (true) {

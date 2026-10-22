@@ -37,11 +37,6 @@ public class ReplayGait implements IGait {
         return GaitController.GAIT_ID.REPLAY;
     }
 
-    @Override
-    public boolean usesParableWalk() {
-        return false;
-    }
-
     public void load(BlackboxFile file) {
         this.file = file;
         playing = false;

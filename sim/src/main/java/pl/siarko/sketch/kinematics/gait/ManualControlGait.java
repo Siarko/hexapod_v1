@@ -49,11 +49,6 @@ public class ManualControlGait implements IGait {
         return GaitController.GAIT_ID.MANUAL;
     }
 
-    @Override
-    public boolean usesParableWalk() {
-        return false;
-    }
-
     /** Start from the legs as they are drawn now and the given body pose (null = keep) */
     public void startFromLegs(BodyPose bodyPose) {
         for (int i = 0; i < legCount; i++) {

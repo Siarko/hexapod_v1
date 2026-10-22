@@ -10,11 +10,6 @@ public interface IGait {
     GaitController.GAIT_ID getId();
 
     /**
-     * @return if WalkService is used for this gait (parable settings etc)
-     */
-    boolean usesParableWalk();
-
-    /**
      * @param direction requested body movement, each component in -1..1
      * @param rotation  requested body rotation, -1..1 (positive = counter-clockwise seen from above)
      */

@@ -390,7 +390,6 @@ of ~200 IK calls with the same result.
 - CoM = geometric body centre; leg masses ignored. IMU will replace this (project CoM along gravity,
   level the body).
 - Leg collision check is top view only (conservative: a leg passing above another counts as a collision).
-- Old gaits (`TripodGait`, `QuadGait`, `MovementService`) are unfinished leftovers.
 
 ## Stalls when walking fast and turning
 Sweep: `firmware/tools/gait_sweep.cpp` (how to build in the file, ~30 s; `JOINT_SPEED=deg/s` to compare).

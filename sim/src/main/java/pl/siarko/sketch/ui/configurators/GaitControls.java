@@ -31,13 +31,12 @@ public class GaitControls extends AbstractUiConfigurator{
     private boolean showAllLegLimits = false;
     private Label servoLag, servoStep, servoLanding, servoLoad;
     private Checkbox quadruped;
-    /** Mode list: walking (a gait from the gait list), every leg by hand, black box recordings */
+    /** Mode list: walking (the free gait), every leg by hand, black box recordings */
     public enum Mode { WALK, MANUAL, BLACKBOX }
 
     private Mode mode = Mode.WALK;
-    /** The gait list (walk mode) */
-    private GaitController.GAIT_ID walkGait = GaitController.GAIT_ID.FREE;
-    private FlatContainer gaitRow;
+    /** The gait walk mode simulates (the old Tripod / Quad gaits were removed - 2026-10-22) */
+    private final GaitController.GAIT_ID walkGait = GaitController.GAIT_ID.FREE;
     @AutoDependency
     private RobotGait robotGait;
     private int framesToStats = 0;
@@ -49,7 +48,6 @@ public class GaitControls extends AbstractUiConfigurator{
     @Override
     public void configure() {
         FlatContainer manualGaitControls = (FlatContainer) gui.getById("manualGaitControls");
-        FlatContainer parableSizeControls = (FlatContainer) gui.getById("parableSizeControls");
         FlatContainer legControlCheckboxes = (FlatContainer) gui.getById("legCheckboxes");
         FlatContainer freeGaitControls = (FlatContainer) gui.getById("freeGaitControls");
         configureFreeGait();
@@ -64,17 +62,11 @@ public class GaitControls extends AbstractUiConfigurator{
 
         this.manualGaitControls = manualGaitControls;
         this.freeGaitControls = freeGaitControls;
-        this.parableSizeControls = parableSizeControls;
-        this.gaitRow = (FlatContainer) gui.getById("gaitRow");
         gui.getById(DropdownList.class, "modeSelect").onOptionSelect(event -> {
             DropdownListOption option = (DropdownListOption) event.getInitiator();
             selectMode(Mode.valueOf(option.getValue()));
         });
-        gui.getById(DropdownList.class, "gaitSelect").onOptionSelect(event -> {
-            DropdownListOption option = (DropdownListOption) event.getInitiator();
-            selectWalkGait(GaitController.GAIT_ID.valueOf(option.getValue()));
-        });
-        refresh();   // the panels for the mode and gait selected at startup
+        refresh();   // the panels for the mode selected at startup
 
         // the selected leg's joints, degrees: coxa from the leg's mount direction, femur from level, tibia bend
         float half = (float) Math.toDegrees(RobotGeometry.SERVO_RANGE / 2);
@@ -91,19 +83,6 @@ public class GaitControls extends AbstractUiConfigurator{
                 jointSliders[j].setValue((float) Math.toDegrees(manualControlGait.getJoint(j) - (j == 0 ? coxaCenter() : 0)));
             }
         });
-
-        Input parableSizeInput = gui.getById(Input.class, "parableSize");
-        parableSizeInput.addElementEventReceiver(Input.class, Input.EVENT.TEXT_UPDATE, new AbstractEventReceiverElement() {
-            @Override
-            public boolean receive(ElementEvent event) {
-                String v = ((Input)event.getEmitter()).get();
-                int value = Integer.parseInt(v.length() > 0 ? v : "0");
-                MovementService.setParableHeight(value);
-                return false;
-            }
-        });
-        MovementService.setParableHeight(Float.parseFloat(parableSizeInput.get()));
-
 
         for(int i = 0; i < RobotGeometry.LEG_COUNT; i++){
             FlatContainer legCheckbox = new FlatContainer();
@@ -139,7 +118,7 @@ public class GaitControls extends AbstractUiConfigurator{
 
     }
 
-    private FlatContainer manualGaitControls, freeGaitControls, parableSizeControls;
+    private FlatContainer manualGaitControls, freeGaitControls;
 
     /**
      * Walk / Manual: what is simulated, and connected + controlling also the robot's mode (walk / manual).
@@ -158,21 +137,13 @@ public class GaitControls extends AbstractUiConfigurator{
         refresh();
     }
 
-    /** The gait list (walk mode) */
-    public void selectWalkGait(GaitController.GAIT_ID gait) {
-        walkGait = gait;
-        refresh();
-    }
-
     private void refresh() {
         GaitController.GAIT_ID selected = getSelectedGait();
         if (!robotLink.isConnected() || selected == GaitController.GAIT_ID.REPLAY) {
             gaitController.setActiveGait(selected);
         }
-        gaitRow.setActive(mode == Mode.WALK);
         manualGaitControls.setActive(mode == Mode.MANUAL);
-        freeGaitControls.setActive(mode == Mode.WALK && walkGait == GaitController.GAIT_ID.FREE);
-        parableSizeControls.setActive(mode == Mode.WALK && gaitController.getGaitById(walkGait).usesParableWalk());
+        freeGaitControls.setActive(mode == Mode.WALK);
     }
 
     public Mode getMode() {

@@ -12,7 +12,7 @@ or open `sim/pom.xml` in IntelliJ and use the shared `Main` run configuration (`
 | `pl.siarko.di` | own small DI container (`ObjectManager`, `@AutoDependency`); errors -> `DependencyInjectionException` |
 | `pl.siarko.sketch` | Processing app: `Hex` (PApplet), `Config` (app settings + leg colours) |
 | `sketch.kinematics` | `HexModel`, old `IK`/`FK` (delegate to `LegKinematics`), `LegMovementAreaResolver` |
-| `sketch.kinematics.gait` | `IGait` implementations: `FreeGait` (default), `ManualControlGait`, unfinished `TripodGait`/`QuadGait` |
+| `sketch.kinematics.gait` | `IGait` implementations: `FreeGait` (default), `ManualControlGait`, `RobotGait`, `ReplayGait` |
 | `sketch.models` | rendering: `HexLeg`, `HexBody`, STL loading (assets on the classpath) |
 | `sketch.uiLib` | own GUI library loaded from `assets/gui/gui.xml` via XStream - **work in progress, don't restructure** |
 | `sketch.io` | gamepad (jinput), serial, WebSocket client |
@@ -90,8 +90,8 @@ from the menu and the robot stayed there - user). In manual the simulator first 
 always; white lines = where the simulator wants the legs (the robot follows at 120 deg/s). Back to Free: the
 robot steps its legs back to the frozen gait's pose, one at a time, and walks on (`docs/firmware.md`).
 
-## Mode and gait lists (2026-10-19)
-**Mode**: Walk (a gait from the **Gait** list below it: Free; Tripod and Quad are old and unfinished), Manual
+## Mode list (2026-10-19)
+**Mode**: Walk (the free gait; the old Tripod / Quad gaits and their Gait list were removed 2026-10-22), Manual
 (every leg by hand), Blackbox (recordings). Connected and controlling, Walk / Manual also switch the robot;
 Blackbox leaves the robot as it is (the sticks send zeros meanwhile) and shows the recording even while
 connected.
@@ -176,7 +176,5 @@ driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % bloc
   46k frames); remaining leak when disabled fixed.
 
 ## Legacy / leftovers
-- `TripodGait` only moves the first leg (`break`), `MovementService.advance()` returns the current target,
-  `QuadGait` empty - superseded by `FreeGait`.
 - Unused classes outside uiLib: `Oscilator`, `Cone2D`, `StartPositionNotSet`, `ITargetUpdated`.
 - `Element.clone()` always failed (not `Cloneable`), now throws explicitly; `@AutoCollectionPopulate` unimplemented.
