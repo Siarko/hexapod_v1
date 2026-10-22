@@ -24,6 +24,7 @@ namespace GaitMath {
     inline GaitReal atan2(GaitReal y, GaitReal x){ return ::atan2(y, x); }
     inline GaitReal acos(GaitReal x){ return ::acos(x); }
     inline GaitReal sqrt(GaitReal x){ return ::sqrt(x); }
+    inline GaitReal hypot(GaitReal x, GaitReal y){ return ::hypot(x, y); }
 #else
     // the f variants explicitly - ::sin(float) may still call the double function
     inline GaitReal sin(GaitReal x){ return sinf(x); }
@@ -31,6 +32,7 @@ namespace GaitMath {
     inline GaitReal atan2(GaitReal y, GaitReal x){ return atan2f(y, x); }
     inline GaitReal acos(GaitReal x){ return acosf(x); }
     inline GaitReal sqrt(GaitReal x){ return sqrtf(x); }
+    inline GaitReal hypot(GaitReal x, GaitReal y){ return hypotf(x, y); }
 #endif
 
     inline float minf(float a, float b){ return a <= b ? a : b; }

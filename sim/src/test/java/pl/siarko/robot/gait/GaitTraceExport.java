@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -23,9 +24,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * U,bodyHeight                       standUp
  * D                                  lieDown
  * B,roll,pitch                       setBodyTilt (rad)
- * T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin, phases, 6x foot in leg frame (x,y,z)
+ * Q,0|1                              setQuadruped
+ * T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin, swing,raised, 6x foot in leg frame (x,y,z)
  * </pre>
- * phases: bit i set = leg i in swing. Floats in Java's shortest round-trip form (strtof gives the same float).
+ * swing / raised: bit i set = leg i in SWING / RAISED. Floats in Java's shortest round-trip form (strtof gives
+ * the same float).
  */
 class GaitTraceExport {
 
@@ -121,6 +124,40 @@ class GaitTraceExport {
             lieDown();
             run(6, 0, 0, 0, 0);
 
+            // quadruped mode: in, crawling every way (diagonal, backwards, turning, height change), settling, out
+            reset(80);
+            run(0.5f, 0, 0, 0, 0);
+            quadruped(true);
+            untilStanding(true, 30);
+            run(4, 0, SPEED, 0, 0);
+            run(4, SPEED * 0.7f, SPEED * 0.7f, 0, 0);
+            run(3, SPEED, 0, 0, 0);
+            run(4, 0, -SPEED, 0, 0);
+            run(3, 0, 0, 0, YAW);
+            run(3, 0, SPEED, 0, -YAW * 0.5f);
+            run(2.5f, 0, 0, -HEIGHT_RATE, 0);   // down to quadMinHeight
+            run(3, -SPEED * 0.7f, SPEED * 0.7f, 0, 0);
+            run(2, 0, 0, HEIGHT_RATE, 0);
+            run(2.5f, 0, 0, 0, 0);              // the feet settle
+            quadruped(false);
+            untilStanding(false, 30);
+            run(1, 0, 0, 0, 0);
+            // lying down from the quadruped mode: the legs down first; changing the mind on the way in
+            reset(HEIGHT);
+            quadruped(true);
+            run(2, 0, 0, 0, 0);
+            quadruped(false);       // the way in finishes, then the way out
+            untilStanding(true, 30);
+            run(1, 0, 0, 0, 0);
+            quadruped(true);        // the same: the way out finishes, then in again
+            untilStanding(true, 40);
+            run(3, -SPEED, SPEED * 0.3f, 0, 0);
+            lieDown();
+            for (int k = 0; k < Math.round(40 / DT) && planner.getPosture() != GaitPlanner.Posture.RESTING; k++) {
+                run(DT, 0, 0, 0, 0);
+            }
+            assertTrue(planner.getPosture() == GaitPlanner.Posture.RESTING, "lying down from four legs");
+
             // joystick-like random driving, as in GaitPlannerTest.randomDrivingKeepsAllInvariants
             for (long seed = 1; seed <= 2; seed++) {
                 reset(HEIGHT);
@@ -164,6 +201,22 @@ class GaitTraceExport {
         out.println("D");
     }
 
+    private void quadruped(boolean on) {
+        planner.setQuadruped(on);
+        out.println("Q," + (on ? 1 : 0));
+    }
+
+    /** Idle ticks until STANDING in (or out of) the quadruped mode, at most maxSeconds */
+    private void untilStanding(boolean quadruped, float maxSeconds) {
+        for (int k = 0; k < Math.round(maxSeconds / DT); k++) {
+            if (planner.getPosture() == GaitPlanner.Posture.STANDING && planner.isQuadruped() == quadruped) {
+                return;
+            }
+            run(DT, 0, 0, 0, 0);
+        }
+        assertTrue(false, "not standing " + (quadruped ? "on four" : "on six") + " legs after " + maxSeconds + " s");
+    }
+
     private void tilt(float rollDeg, float pitchDeg) {
         float roll = (float) Math.toRadians(rollDeg), pitch = (float) Math.toRadians(pitchDeg);
         planner.setBodyTilt(roll, pitch);
@@ -177,13 +230,15 @@ class GaitTraceExport {
             append(line, vx, vy, vz, yaw);
             append(line, planner.getPose().x, planner.getPose().y, planner.getPose().z, planner.getPose().yaw);
             append(line, planner.getSpeedScale(), planner.getStabilityMargin());
-            int phases = 0;
+            int swing = 0, raised = 0;
             for (int i = 0; i < planner.getLegCount(); i++) {
                 if (planner.getPhase(i) == GaitPlanner.Phase.SWING) {
-                    phases |= 1 << i;
+                    swing |= 1 << i;
+                } else if (planner.getPhase(i) == GaitPlanner.Phase.RAISED) {
+                    raised |= 1 << i;
                 }
             }
-            line.append(',').append(phases);
+            line.append(',').append(swing).append(',').append(raised);
             for (int i = 0; i < planner.getLegCount(); i++) {
                 float[] foot = planner.getFootInLegFrame(i);
                 append(line, foot[0], foot[1], foot[2]);

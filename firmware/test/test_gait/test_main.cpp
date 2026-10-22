@@ -9,6 +9,9 @@
 /*
  * Replays trace.csv, recorded from the Java GaitPlanner (sim: GaitTraceExport), and expects the same
  * output every tick. Run from the firmware directory (pio test does).
+ * Rows (format: GaitTraceExport.java): R,height reset / Z resetResting / U,height standUp / D lieDown /
+ * B,roll,pitch setBodyTilt / Q,0|1 setQuadruped / T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin,
+ * swing,raised (bit i = leg i in SWING / RAISED), 6x foot in the leg frame - a tick and its expected output.
  */
 
 using namespace Gait;
@@ -70,24 +73,31 @@ void test_planner_matches_the_java_traces(void){
             planner->setBodyTilt(strtof(f[1], nullptr), strtof(f[2], nullptr));
             continue;
         }
-        TEST_ASSERT_EQUAL_MESSAGE(1 + 4 + 4 + 2 + 1 + 18, n, "malformed trace line");
+        if(f[0][0] == 'Q'){
+            planner->setQuadruped(atoi(f[1]) != 0);
+            continue;
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(1 + 4 + 4 + 2 + 2 + 18, n, "malformed trace line");
         TEST_ASSERT_NOT_NULL(planner);
         float v[32];
         for(int k = 1; k < n; k++){
-            v[k] = strtof(f[k], nullptr);
+            v[k] = strtof(f[k], nullptr);   // (the masks too, unused)
         }
         planner->tick(DT, v[1], v[2], v[3], v[4]);
         ticks++;
 
         char where[96];
         snprintf(where, sizeof(where), "trace line %d (tick %d)", line_no, ticks);
-        int phases = 0;
+        int swing = 0, raised = 0;
         for(int i = 0; i < planner->getLegCount(); i++){
             if(planner->getPhase(i) == GaitPlanner::SWING){
-                phases |= 1 << i;
+                swing |= 1 << i;
+            }else if(planner->getPhase(i) == GaitPlanner::RAISED){
+                raised |= 1 << i;
             }
         }
-        TEST_ASSERT_EQUAL_INT_MESSAGE(atoi(f[11]), phases, where);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(atoi(f[11]), swing, where);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(atoi(f[12]), raised, where);
         const BodyPose& pose = planner->getPose();
         const float expectedPose[4] = {v[5], v[6], v[7], v[8]};
         const float actualPose[4] = {pose.x, pose.y, pose.z, pose.yaw};
@@ -99,7 +109,7 @@ void test_planner_matches_the_java_traces(void){
         for(int i = 0; i < planner->getLegCount(); i++){
             const float* foot = planner->getFootInLegFrame(i);
             for(int k = 0; k < 3; k++){
-                float expected = v[12 + i * 3 + k];
+                float expected = v[13 + i * 3 + k];
                 maxError = fmaxf(maxError, fabsf(foot[k] - expected));
                 TEST_ASSERT_FLOAT_WITHIN_MESSAGE(TOLERANCE_MM, expected, foot[k], where);
             }
