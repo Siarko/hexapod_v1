@@ -115,6 +115,19 @@ namespace Gait {
         /** The stability margin in force, mm: on four legs quadStabilityMargin, else minStabilityMargin */
         float getMinStabilityMargin() const { return requiredMargin(); }
 
+        /**
+         * Dance: turn the joints of raised leg i from the raised pose (rad: coxa counter-clockwise, femur down, tibia
+         * bent more) - followed at raisedOffsetSpeed, within the servo travel, only while standing on four legs
+         */
+        void setRaisedOffset(int i, float coxa, float femur, float tibia){
+            raisedOffsetWanted[i][0] = coxa;
+            raisedOffsetWanted[i][1] = femur;
+            raisedOffsetWanted[i][2] = tibia;
+        }
+        /** Dance: the body this far above (+) / below its height, mm - followed standing still, as far as reachable */
+        void setHeightBob(float dz){ heightBobWanted = dz; }
+        float getHeightBob() const { return heightBob; }
+
         GaitPlanner& setSwingDuration(float value){ swingDuration = value; return *this; }
         GaitPlanner& setStepHeight(float value){ stepHeight = value; return *this; }
         float getStepHeight() const { return stepHeight; }
@@ -221,6 +234,9 @@ namespace Gait {
         float quadLiftAheadTime = 1.5f;
         /** How long raising or lowering a leg takes, s */
         float raiseDuration = 1.2f;
+        /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */
+        float raisedOffsetSpeed = 4.0f;
+        float heightBobSpeed = 100.0f;
         /** Raising a leg first lifts the foot straight up this much (lowering: puts it down from there), mm */
         float raiseLift = 20.0f;
 
@@ -284,6 +300,13 @@ namespace Gait {
         float raiseLifted[MAX_LEGS][3];
         /** RAISED legs: joint angles at raiseLifted (coxa, femur, tibia) - the path turns them to the raised pose */
         float raiseFrom[MAX_LEGS][3];
+        /**
+         * Dance (setRaisedOffset, setHeightBob): the raised legs' joints turned from the raised pose (rad) - wanted
+         * and now (rate limited) - and the body height moved from its base (mm), wanted and now
+         */
+        float raisedOffsetWanted[MAX_LEGS][3];
+        float raisedOffset[MAX_LEGS][3];
+        float heightBobWanted = 0, heightBob = 0;
 
         float commandVx = 0, commandVy = 0, commandYawRate = 0;
         /** How long no motion has been commanded, s */
@@ -456,6 +479,8 @@ namespace Gait {
         void jointSpaceSwingPosition(int i, float s, float* out);
         void startRaise(int i, const float* ground, int direction);
         void advanceRaised(float dt);
+        bool hasRaisedOffset(int i) const;
+        void moveHeightBob(float dt);
         void raisedAngles(int i, JointAngles& out) const;
         void raisedFoot(int i);
         void liftLegs(float dt);

@@ -165,7 +165,10 @@ public class Hex extends PApplet {
         // the robot's mapping (firmware GaitDriver, web app): left = forward/back + turn, right = sideways + height;
         // stick mode TILT: the right stick's deflection is the body's tilt (right = the right side down,
         // forward = the front down) instead of sideways + height; the left stick walks and turns as always
-        boolean tilt = uiMovementControls.isTiltMode();
+        // dancing (four legs): the right stick always tilts, no walking (FreeGait / the robot ignore the sticks' walk)
+        boolean dancing = gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait danceGait
+                && danceGait.isDancing();
+        boolean tilt = uiMovementControls.isTiltMode() || dancing;
         hexModel.setMoveDirection(new PVector(
                 tilt ? 0 : joyRight.getValueX(),
                 joyLeft.getValueY(),

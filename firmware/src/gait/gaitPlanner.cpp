@@ -102,6 +102,7 @@ namespace Gait {
                 footWorld[i][k] = footBody[i][k] = footLeg[i][k] = 0;
                 swingStart[i][k] = swingTarget[i][k] = neutral[i][k] = 0;
                 raiseGround[i][k] = raiseLifted[i][k] = raiseFrom[i][k] = 0;
+                raisedOffsetWanted[i][k] = raisedOffset[i][k] = 0;
             }
         }
         // the quadruped mode raises the front pair: the largest mount y
@@ -120,6 +121,12 @@ namespace Gait {
         posture = STANDING;
         quadWanted = quad = quadNeutral = lieDownPending = swayHold = false;
         swayLeg = crawlLast = -1;
+        heightBob = heightBobWanted = 0;
+        for(int i = 0; i < legCount; i++){
+            for(int j = 0; j < 3; j++){
+                raisedOffset[i][j] = raisedOffsetWanted[i][j] = 0;
+            }
+        }
         bodyShiftX = bodyShiftY = 0;
         neutralSpecHeight = NAN;
         neutralBlend = 1;
@@ -219,6 +226,9 @@ namespace Gait {
         heightLimited = false;
         if(heightSpeed != 0){
             moveHeight(dt * heightSpeed);
+        }
+        if(heightBob != 0 || heightBobWanted != 0){
+            moveHeightBob(dt);
         }
         moveBody(dt);
         advanceSwings(dt);
@@ -628,6 +638,10 @@ namespace Gait {
                 return false;
             }
             neutralPoint(i, nextSwing);
+            // down from the raised pose itself (the dance's offsets back to none first: the path starts there)
+            if(hasRaisedOffset(i)){
+                return false;
+            }
             if(isFootAllowed(i, nextSwing[0], nextSwing[1], nextSwing[2])){
                 startRaise(i, nextSwing, -1);
             }
@@ -1090,6 +1104,14 @@ namespace Gait {
     /** Raising / lowering legs move on; a lowered leg lands (STANCE) */
     void GaitPlanner::advanceRaised(float dt){
         for(int i = 0; i < legCount; i++){
+            if(phase[i] == RAISED && raiseDirection[i] == 0){
+                // held up: the dance's joint offsets, rate limited; back to none outside the four legs stance
+                bool dancing = quad && posture == STANDING;
+                for(int j = 0; j < 3; j++){
+                    raisedOffset[i][j] = approach(raisedOffset[i][j], dancing ? raisedOffsetWanted[i][j] : 0,
+                                                  raisedOffsetSpeed * dt);
+                }
+            }
             if(phase[i] != RAISED || raiseDirection[i] == 0){
                 continue;
             }
@@ -1116,9 +1138,29 @@ namespace Gait {
         const JointLimits& l = limits[i];
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float h0 = l.half[0] - SERVO_MARGIN, h1 = l.half[1] - SERVO_MARGIN, h2 = l.half[2] - SERVO_MARGIN;
-        out.set(clampf(mount.coxaCenter + side * raisedCoxaTurn, l.center[0] - h0, l.center[0] + h0),
-                clampf(-raisedFemur, l.center[1] - h1, l.center[1] + h1),
-                clampf(raisedTibia, l.center[2] - h2, l.center[2] + h2));
+        const float* offset = raisedOffset[i];
+        out.set(clampf(mount.coxaCenter + side * raisedCoxaTurn + offset[0], l.center[0] - h0, l.center[0] + h0),
+                clampf(-raisedFemur + offset[1], l.center[1] - h1, l.center[1] + h1),
+                clampf(raisedTibia + offset[2], l.center[2] - h2, l.center[2] + h2));
+    }
+
+    bool GaitPlanner::hasRaisedOffset(int i) const {
+        return raisedOffset[i][0] != 0 || raisedOffset[i][1] != 0 || raisedOffset[i][2] != 0;
+    }
+
+    /**
+     * Dance: the body height moves towards its base + heightBobWanted at heightBobSpeed, as far as feasible - only
+     * standing still (otherwise back to the base). The neutral points stay those of the base height (no stepping).
+     */
+    void GaitPlanner::moveHeightBob(float dt){
+        float wanted = posture == STANDING && !isMovingCommanded() ? heightBobWanted : 0;
+        float step = approach(heightBob, wanted, heightBobSpeed * dt) - heightBob;
+        float before = pose.z;
+        moveHeight(step);
+        heightBob += pose.z - before;
+        if(fabsf(heightBob) < EPSILON && wanted == 0){
+            heightBob = 0;
+        }
     }
 
     /** RAISED leg i: its foot in its real frame (footLeg) and in the level body frame (footBody) */
@@ -2025,7 +2067,7 @@ namespace Gait {
         // posture transitions: for a given height, coxa direction blend and reach position
         bool followHeight = isnan(neutralSpecHeight);
         bool stale = followHeight
-            ? !isnan(neutralCachedSpec) || fabsf(neutralHeight - pose.z) > 0.5f
+            ? !isnan(neutralCachedSpec) || fabsf(neutralHeight - (pose.z - heightBob)) > 0.5f
             : neutralCachedSpec != neutralSpecHeight;
         stale = stale || neutralCachedTransition != neutralTransition
             || (neutralTransition && !(neutralCachedFrom == neutralSpecFrom));
@@ -2033,7 +2075,8 @@ namespace Gait {
         stale = stale || !(fabsf(neutralRoll - pose.roll) < SAME_TILT && fabsf(neutralPitch - pose.pitch) < SAME_TILT);
         stale = stale || neutralCachedQuad != quadNeutral;
         if(stale || isnan(neutralHeight) || neutralCachedBlend != neutralBlend){
-            float height = followHeight ? pose.z : neutralSpecHeight;
+            // the dance's height bob does not move them (the feet would step to its beat)
+            float height = followHeight ? pose.z - heightBob : neutralSpecHeight;
             // on failure (Java: exception) keep the old points, don't retry before the spec changes again
             neutralError = !updateNeutralPoints(height, poseTilt);
             neutralHeight = height;

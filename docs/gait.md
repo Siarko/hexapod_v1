@@ -295,6 +295,19 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   Choosing the leg freely (urgency, slack, cost, furthest behind) failed every way: the body waiting for a shift
   changes the urgencies, it swung between two legs for good or one leg stepped on the spot.
 
+- **Dance** (user 2026-10-22, "a bit like crab rave", variant: automatic moves + the remote's tilt leaning them):
+  `Dance` (Java `pl.siarko.robot.gait.Dance`, C++ `gait/dance.h`, fed by FreeGait / GaitDriver) drives two planner
+  inputs: `setRaisedOffset(leg, coxa, femur, tibia)` - the held raised legs' joints from the raised pose, followed
+  at `raisedOffsetSpeed` (4 rad/s), clamped to the servo travel, back to none outside the four legs stance (the
+  legs go down only from the plain pose); `setHeightBob(dz)` - the body height around its base, followed at
+  `heightBobSpeed` (100 mm/s) through `moveHeight` (feasibility checked), only standing still; the neutral points
+  stay those of the base height (`pose.z - heightBob`) so the feet don't step to the beat. The moves per beat
+  (tempo 60-160 bpm): the claws wave up and down +-15 deg around the raised pose one after the other (one wave per
+  two beats; the robot's front femurs reach ~58 deg up, the raised pose is 45), the knees snap +-12 deg on every
+  beat, both coxas sway +-10 deg with the wave, the body dips 8 mm on every beat; leaning (roll) raises the claw on
+  the lowered side up to 15 deg more. Dancing is on the spot: no walking, the right stick always tilts. Traces:
+  rows `N,bpm` (Dance.tick) and `S` (stop) - the C++ dance is bit-identical too.
+
 **State (2026-10-22)**: raising / lowering, standing, lying down from the mode, walking every way: 21-37 mm/s at
 40 mm/s commanded, 40-100 mm high (backwards fastest: the middle legs have room that way), turning in place
 0.09 rad/s at 0.4. The real centre of mass with the front legs up (their mass ahead of the body) is not modelled

@@ -6,6 +6,7 @@
 #include "telemetry.h"
 #include "../gait/gaitPlanner.h"
 #include "../gait/servoLimits.h"
+#include "../gait/dance.h"
 #include "../leg/legMath.h"
 
 /*
@@ -35,6 +36,8 @@ namespace GaitDriver {
     /** Foot lift the remote can set, mm (the planner lowers it where the servos don't allow it) */
     const float MIN_STEP_HEIGHT = 10.0f;
     const float MAX_STEP_HEIGHT = 40.0f;
+    /** DANCE tempo when the remote sends none, beats per minute */
+    const float DEFAULT_TEMPO = 120.0f;
     /** How often the highest possible lift is recomputed, ticks (~80 IK calls) */
     const int MAX_STEP_HEIGHT_PERIOD = 10;
     const float MAX_HEIGHT_RATE = 20.0f;   // mm/s
@@ -176,16 +179,31 @@ namespace GaitDriver {
                     }
                 }
                 Velocity v = fromCommand(command);
-                if(command.tilt){
+                // DANCE on four legs: on the spot, the right stick always tilts (Dance; the simulator's FreeGait alike)
+                bool dance = command.dance && planner.isQuadruped();
+                if(command.tilt || dance){
                     // stick mode TILT: the right stick's deflection is the body's tilt (no crab, no height),
                     // the left stick walks and turns as always (user 2026-10-20: walking tilted)
                     Tilt t = tiltFromCommand(command);
                     planner.setBodyTilt(t.roll, t.pitch);
                     v.vx = 0;
                     v.vz = 0;
-                    v.vy = axis(command.leftY) * speedLimit(command);
+                    v.vy = dance ? 0 : axis(command.leftY) * speedLimit(command);
+                    if(dance){
+                        v.yawRate = 0;
+                    }
                 }else{
                     planner.setBodyTilt(0, 0);
+                }
+                if(dance){
+                    danceMoves.tick(planner, Gait::RobotGeometry::LEGS, dt,
+                                    command.tempo > 0 ? (float)command.tempo : DEFAULT_TEMPO,
+                                    planner.getPose().roll / planner.getMaxTilt());
+                    dancing = true;
+                }else if(dancing){
+                    Gait::Dance::stop(planner);
+                    danceMoves.restart();
+                    dancing = false;
                 }
                 planner.tick(dt, v.vx, v.vy, v.vz, v.yawRate);
                 if(++ticksSinceMaxStep >= MAX_STEP_HEIGHT_PERIOD && planner.getPosture() == Gait::GaitPlanner::STANDING){
@@ -229,6 +247,8 @@ namespace GaitDriver {
         }
 
         const Gait::GaitPlanner& getPlanner() const { return planner; }
+        /** Dancing on four legs (the remote's DANCE) */
+        bool isDancing() const { return dancing; }
         bool isStarted() const { return started; }
         /** All legs in the start pose, the planner follows the commands */
         bool isRunning() const { return started && posedLegs >= LEG_COUNT; }
@@ -278,6 +298,9 @@ namespace GaitDriver {
         Gait::LegKinematics kinematics;
         Gait::JointLimits limits[LEG_COUNT];
         Gait::GaitPlanner planner;
+        /** DANCE: the moves, and whether they ran in the last tick */
+        Gait::Dance danceMoves;
+        bool dancing = false;
         bool started = false;
         uint32_t startMs = 0;
         int posedLegs = 0;

@@ -17,6 +17,12 @@
         <button id="enableButton" class="inactive">STAND UP</button>
         <!-- the front legs up, walking on the other four (firmware Gait quadruped mode) -->
         <button id="quadButton">4 LEGS</button>
+        <!-- on four legs: the claws and the body to the tempo, the right stick tilts (firmware Gait::Dance) -->
+        <div class="dance" id="danceControls">
+            <button id="danceButton">DANCE</button>
+            <label for="tempoSlider">Tempo <span id="tempoValue">120</span> bpm</label>
+            <input type="range" id="tempoSlider" min="60" max="160" step="2" value="120">
+        </div>
         <div class="speed">
             <label for="speedSlider">Max speed <span id="speedValue">80</span> mm/s</label>
             <div class="note" id="speedNote"></div>

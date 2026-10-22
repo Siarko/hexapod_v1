@@ -4,6 +4,8 @@ import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.JointLoad;
+import pl.siarko.robot.RobotGeometry;
+import pl.siarko.robot.gait.Dance;
 import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.robot.gait.SupportPolygon;
 import pl.siarko.sketch.Config;
@@ -40,6 +42,10 @@ public class FreeGait implements IGait {
     /** The legs are drawn where the servo model says, the plan as thin lines */
     private boolean showServoModel = true;
     private final float[] point = new float[3];
+    /** Dance on four legs (the Dance checkbox): wanted, tempo, and whether it ran in the last tick */
+    private boolean danceWanted = false, dancing = false;
+    private float tempo = 120;
+    private final Dance dance = new Dance();
     private final JointAngles angles = new JointAngles();
 
     public FreeGait() {
@@ -79,11 +85,23 @@ public class FreeGait implements IGait {
             servos.advance(TICK - covered);
             covered = 0;
             sinceTick -= TICK;
-            planner.tick(TICK,
-                    direction.x * maxSpeed,
-                    direction.y * maxSpeed,
-                    direction.z * MAX_HEIGHT_SPEED,
-                    rotation * MAX_YAW_RATE);
+            if (isDancing()) {
+                // dancing on the spot: no walking, the tilt (stick mode TILT) leans the dance
+                dance.tick(planner, RobotGeometry.LEGS, TICK, tempo, planner.getPose().roll / planner.getMaxTilt());
+                dancing = true;
+                planner.tick(TICK, 0, 0, 0, 0);
+            } else {
+                if (dancing) {
+                    Dance.stop(planner);
+                    dance.restart();
+                    dancing = false;
+                }
+                planner.tick(TICK,
+                        direction.x * maxSpeed,
+                        direction.y * maxSpeed,
+                        direction.z * MAX_HEIGHT_SPEED,
+                        rotation * MAX_YAW_RATE);
+            }
             servos.afterTick(planner, TICK);
         }
         servos.advance(sinceTick - covered);
@@ -209,6 +227,24 @@ public class FreeGait implements IGait {
                         a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1, 0.3f);
             }
         }
+    }
+
+    /** Dancing now: wanted and standing on four legs */
+    public boolean isDancing() {
+        return danceWanted && planner.isQuadruped();
+    }
+
+    public void setDance(boolean on) {
+        danceWanted = on;
+    }
+
+    /** @param tempo beats per minute */
+    public void setTempo(float tempo) {
+        this.tempo = tempo;
+    }
+
+    public float getTempo() {
+        return tempo;
     }
 
     public GaitPlanner getPlanner() {

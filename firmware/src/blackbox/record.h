@@ -31,6 +31,7 @@ namespace Blackbox {
         FLAG_BATTERY_LOW = 16,
         FLAG_GAIT_STARTED = 32,
         FLAG_QUADRUPED = 64,        // the remote's 4 LEGS: on
+        FLAG_DANCE = 128,           // dancing (four legs, the remote's DANCE)
     };
 
     /** EVENT codes - a and b depend on the code */

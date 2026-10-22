@@ -68,7 +68,9 @@ because the new library has ambiguous overloads (still derived from the file ext
   `robotState` (walk mode) has `roll` / `pitch` in degrees. `quadruped` (2026-10-22, missing = no): the front
   legs up, walking on the other four (`docs/gait.md` Quadruped mode) - applied once standing, LIE DOWN leaves it
   (the legs go down first); like `active` a state, sent with every command (web app button 4 LEGS / 6 LEGS,
-  simulator checkbox Four legs while controlling; both take the robot's state over when they start).
+  simulator checkbox Four legs while controlling; both take the robot's state over when they start). `dance` +
+  `tempo` (bpm, 60-160, missing = 120): on four legs the claws and the body move to the beat on the spot, the
+  right stick tilts (`docs/gait.md` Quadruped mode, Dance); `robotState.dancing`; black box flag 128.
   The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
   centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
 - `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):

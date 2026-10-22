@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * D                                  lieDown
  * B,roll,pitch                       setBodyTilt (rad)
  * Q,0|1                              setQuadruped
+ * N,bpm                              Dance.tick before the next tick (roll share from the pose), the dance of this
+ *                                    scenario (a new one after R / Z)
+ * S                                  Dance.stop (and the dance restarts from its first beat)
  * T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin, swing,raised, 6x foot in leg frame (x,y,z)
  * </pre>
  * swing / raised: bit i set = leg i in SWING / RAISED. Floats in Java's shortest round-trip form (strtof gives
@@ -40,6 +43,7 @@ class GaitTraceExport {
 
     private PrintWriter out;
     private GaitPlanner planner;
+    private Dance dance = new Dance();
 
     @Test
     void export() throws IOException {
@@ -158,6 +162,21 @@ class GaitTraceExport {
             }
             assertTrue(planner.getPosture() == GaitPlanner.Posture.RESTING, "lying down from four legs");
 
+            // dancing on four legs: claws and body to the beat, leaning with the tilt, two tempos; then out
+            reset(80);
+            quadruped(true);
+            untilStanding(true, 30);
+            danceRun(3, 120);
+            tilt(10, 0);
+            danceRun(3, 120);
+            tilt(-8, 6);
+            danceRun(3, 160);
+            tilt(0, 0);
+            danceStop();
+            run(2, 0, 0, 0, 0);
+            quadruped(false);
+            untilStanding(false, 30);
+
             // joystick-like random driving, as in GaitPlannerTest.randomDrivingKeepsAllInvariants
             for (long seed = 1; seed <= 2; seed++) {
                 reset(HEIGHT);
@@ -181,12 +200,14 @@ class GaitTraceExport {
 
     private void reset(float height) {
         planner = new GaitPlanner();
+        dance = new Dance();
         planner.reset(height);
         out.println("R," + height);
     }
 
     private void restingReset() {
         planner = new GaitPlanner();
+        dance = new Dance();
         planner.resetResting();
         out.println("Z");
     }
@@ -223,8 +244,29 @@ class GaitTraceExport {
         out.println("B," + roll + "," + pitch);
     }
 
+    /** Standing still, dancing at the tempo */
+    private void danceRun(float seconds, float bpm) {
+        for (int k = 0; k < Math.round(seconds / DT); k++) {
+            dance.tick(planner, pl.siarko.robot.RobotGeometry.LEGS, DT, bpm, planner.getPose().roll / planner.getMaxTilt());
+            out.println("N," + bpm);
+            tickAndWrite(0, 0, 0, 0);
+        }
+    }
+
+    private void danceStop() {
+        Dance.stop(planner);
+        dance.restart();
+        out.println("S");
+    }
+
     private void run(float seconds, float vx, float vy, float vz, float yaw) {
         for (int k = 0; k < Math.round(seconds / DT); k++) {
+            tickAndWrite(vx, vy, vz, yaw);
+        }
+    }
+
+    private void tickAndWrite(float vx, float vy, float vz, float yaw) {
+        {
             planner.tick(DT, vx, vy, vz, yaw);
             StringBuilder line = new StringBuilder("T");
             append(line, vx, vy, vz, yaw);

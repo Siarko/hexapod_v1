@@ -238,6 +238,20 @@ public class GaitControls extends AbstractUiConfigurator{
             gait.getPlanner().setQuadruped(on);
             robotLink.setQuadruped(on);
         });
+        // dance on four legs: the claws and the body to the tempo, the right stick tilts (the robot too)
+        Checkbox dance = gui.getById(Checkbox.class, "dance");
+        dance.setOnChange(event -> {
+            boolean on = ((Checkbox) event.getInitiator()).isChecked();
+            gait.setDance(on);
+            robotLink.setDance(on);
+        });
+        Slider tempo = gui.getById(Slider.class, "tempoSlider");
+        tempo.setValue(gait.getTempo());
+        tempo.setChangeHandler(event -> {
+            gait.setTempo(tempo.getValue());
+            robotLink.setTempo(tempo.getValue());
+        });
+        robotLink.setTempo(tempo.getValue());
 
         Slider speed = gui.getById(Slider.class, "speedSlider");
         speed.setMouseWheelResolution(10);

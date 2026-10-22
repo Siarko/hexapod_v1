@@ -271,6 +271,9 @@ public class GaitPlanner {
     private float quadMinHeight = 40f, quadMaxHeight = 100f;
     /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
     private float quadLiftAheadTime = 1.5f;
+    /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */
+    private float raisedOffsetSpeed = 4f;
+    private float heightBobSpeed = 100f;
     /** How long raising or lowering a leg takes, s */
     private float raiseDuration = 1.2f;
     /** Raising a leg first lifts the foot straight up this much (lowering: puts it down from there), mm */
@@ -331,6 +334,13 @@ public class GaitPlanner {
     private final float[] crawlKey = new float[4];
     private final float[] crawlSide = new float[4];
     private final int[] crawlOrder = new int[4];
+    /**
+     * Dance (setRaisedOffset, setHeightBob): the raised legs' joints turned from the raised pose (rad, coxa / femur /
+     * tibia) - wanted and now (rate limited) - and the body height moved from its base (mm), wanted and now
+     */
+    private final float[][] raisedOffsetWanted;
+    private final float[][] raisedOffset;
+    private float heightBobWanted = 0, heightBob = 0;
     /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
     private float bodyShiftX, bodyShiftY;
     /** RAISED legs: 0 = on the ground .. 1 = held up; direction +1 raising, -1 lowering, 0 still */
@@ -505,6 +515,8 @@ public class GaitPlanner {
         this.raiseGround = new float[legCount][3];
         this.raiseLifted = new float[legCount][3];
         this.raiseFrom = new float[legCount][3];
+        this.raisedOffsetWanted = new float[legCount][3];
+        this.raisedOffset = new float[legCount][3];
         float front = -Float.MAX_VALUE;
         for (LegMount mount : legs) {
             front = Math.max(front, mount.y);
@@ -532,6 +544,12 @@ public class GaitPlanner {
         posture = Posture.STANDING;
         quadWanted = quad = quadNeutral = lieDownPending = swayHold = false;
         swayLeg = crawlLast = -1;
+        heightBob = heightBobWanted = 0;
+        for (int i = 0; i < legCount; i++) {
+            for (int j = 0; j < 3; j++) {
+                raisedOffset[i][j] = raisedOffsetWanted[i][j] = 0;
+            }
+        }
         bodyShiftX = bodyShiftY = 0;
         neutralSpecHeight = Float.NaN;
         neutralBlend = 1;
@@ -652,6 +670,9 @@ public class GaitPlanner {
         heightLimited = false;
         if (heightSpeed != 0) {
             moveHeight(dt * heightSpeed);
+        }
+        if (heightBob != 0 || heightBobWanted != 0) {
+            moveHeightBob(dt);
         }
         moveBody(dt);
         advanceSwings(dt);
@@ -1060,6 +1081,10 @@ public class GaitPlanner {
                 return false;
             }
             neutralPoint(i, nextSwing);
+            // down from the raised pose itself (the dance's offsets back to none first: the path starts there)
+            if (hasRaisedOffset(i)) {
+                return false;
+            }
             if (isFootAllowed(i, nextSwing[0], nextSwing[1], nextSwing[2])) {
                 startRaise(i, nextSwing, -1);
             }
@@ -1559,6 +1584,14 @@ public class GaitPlanner {
     /** Raising / lowering legs move on; a lowered leg lands (STANCE) */
     private void advanceRaised(float dt) {
         for (int i = 0; i < legCount; i++) {
+            if (phase[i] == Phase.RAISED && raiseDirection[i] == 0) {
+                // held up: the dance's joint offsets, rate limited; back to none outside the four legs stance
+                boolean dancing = quad && posture == Posture.STANDING;
+                for (int j = 0; j < 3; j++) {
+                    raisedOffset[i][j] = approach(raisedOffset[i][j], dancing ? raisedOffsetWanted[i][j] : 0,
+                            raisedOffsetSpeed * dt);
+                }
+            }
             if (phase[i] != Phase.RAISED || raiseDirection[i] == 0) {
                 continue;
             }
@@ -1576,14 +1609,53 @@ public class GaitPlanner {
         }
     }
 
+    private boolean hasRaisedOffset(int i) {
+        return raisedOffset[i][0] != 0 || raisedOffset[i][1] != 0 || raisedOffset[i][2] != 0;
+    }
+
+    /**
+     * Dance: the body height moves towards its base + heightBobWanted at heightBobSpeed, as far as feasible - only
+     * standing still (otherwise back to the base). The neutral points stay those of the base height (no stepping).
+     */
+    private void moveHeightBob(float dt) {
+        float wanted = posture == Posture.STANDING && !isMovingCommanded() ? heightBobWanted : 0;
+        float step = approach(heightBob, wanted, heightBobSpeed * dt) - heightBob;
+        float before = pose.z;
+        moveHeight(step);
+        heightBob += pose.z - before;
+        if (Math.abs(heightBob) < EPSILON && wanted == 0) {
+            heightBob = 0;
+        }
+    }
+
+    /**
+     * Dance: turn the joints of raised leg i from the raised pose (rad: coxa counter-clockwise, femur down, tibia
+     * bent more) - followed at raisedOffsetSpeed, within the servo travel, only while standing on four legs
+     */
+    public void setRaisedOffset(int i, float coxa, float femur, float tibia) {
+        raisedOffsetWanted[i][0] = coxa;
+        raisedOffsetWanted[i][1] = femur;
+        raisedOffsetWanted[i][2] = tibia;
+    }
+
+    /** Dance: the body this far above (+) / below its height, mm - followed standing still, as far as reachable */
+    public void setHeightBob(float dz) {
+        heightBobWanted = dz;
+    }
+
+    public float getHeightBob() {
+        return heightBob;
+    }
+
     /** The raised pose of leg i (planner joint angles), within the servo limits */
     private void raisedAngles(int i, JointAngles out) {
         LegMount mount = legs[i];
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float half = RobotGeometry.SERVO_RANGE / 2 - SERVO_MARGIN;
-        out.set(clamp(mount.coxaCenter + side * raisedCoxaTurn, mount.coxaCenter - half, mount.coxaCenter + half),
-                clamp(-raisedFemur, -half, half),
-                clamp(raisedTibia, RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
+        float[] offset = raisedOffset[i];
+        out.set(clamp(mount.coxaCenter + side * raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
+                clamp(-raisedFemur + offset[1], -half, half),
+                clamp(raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
     }
 
     private static float clamp(float value, float min, float max) {
@@ -2479,7 +2551,7 @@ public class GaitPlanner {
         // posture transitions: for a given height and coxa direction blend
         boolean followHeight = Float.isNaN(neutralSpecHeight);
         boolean stale = followHeight
-                ? !Float.isNaN(neutralCachedSpec) || Math.abs(neutralHeight - pose.z) > 0.5f
+                ? !Float.isNaN(neutralCachedSpec) || Math.abs(neutralHeight - (pose.z - heightBob)) > 0.5f
                 : neutralCachedSpec != neutralSpecHeight;
         // the tilt moves the floor closer to some legs, further from others (NaN: never computed)
         stale |= !(Math.abs(neutralRoll - pose.roll) < SAME_TILT && Math.abs(neutralPitch - pose.pitch) < SAME_TILT);
@@ -2487,7 +2559,8 @@ public class GaitPlanner {
                 || neutralTransition && Float.compare(neutralCachedFrom, neutralSpecFrom) != 0;
         stale |= neutralCachedQuad != quadNeutral;
         if (stale || Float.isNaN(neutralHeight) || neutralCachedBlend != neutralBlend) {
-            float height = followHeight ? pose.z : neutralSpecHeight;
+            // the dance's height bob does not move them (the feet would step to its beat)
+            float height = followHeight ? pose.z - heightBob : neutralSpecHeight;
             // for the body's tilt, also when called for a candidate pose (isFeasible)
             Tilt saved = reachTilt;
             reachTilt = poseTilt;

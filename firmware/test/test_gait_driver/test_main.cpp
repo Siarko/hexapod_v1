@@ -269,6 +269,25 @@ void test_four_legs_with_the_real_calibration(void){
         TEST_ASSERT_TRUE_MESSAGE(moved > 0.4f * 40 * 8, message);
         TEST_ASSERT_TRUE(planner.isQuadruped());
     }
+    // DANCE with the right stick leaning right: valid commands every tick (the claws within this calibration's
+    // travel), the body bobs, no foot steps
+    drive(driver, now, 3, Control::fromPacket(0, 0, 0, 0, 0, 40, true, 0, false, true));   // the feet settle
+    float low = 1e9f, high = -1e9f;
+    for(int k = 0; k < 300; k++){
+        drive(driver, now, DT, Control::fromPacket(0, 0, 60, 0, 0, 40, true, 0, false, true, true, 140));
+        TEST_ASSERT_TRUE(driver.isDancing());
+        for(int i = 0; i < LEG_COUNT; i++){
+            TEST_ASSERT_NOT_EQUAL(Gait::GaitPlanner::SWING, planner.getPhase(i));
+        }
+        low = fminf(low, planner.getPose().z);
+        high = fmaxf(high, planner.getPose().z);
+    }
+    TEST_ASSERT_TRUE(high - low > 6);
+    TEST_ASSERT_TRUE(planner.getPose().roll > 0.1f);
+    // DANCE off: back to the plain pose
+    drive(driver, now, 2, Control::fromPacket(0, 0, 0, 0, 0, 40, true, 0, false, true));
+    TEST_ASSERT_FALSE(driver.isDancing());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, planner.getHeightBob());
     // OFF: the legs come down, then it lies down
     drive(driver, now, 25, Control::fromPacket(0, 0, 0, 0, 0, 40, false, 0, false, true));
     TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, planner.getPosture());

@@ -17,6 +17,9 @@ class ControllUpdatePacket : public AbstractDataPacket{
     bool tilt = false;
     /** 4 LEGS button: the front legs up, walking on four; missing = six legs */
     bool quadruped = false;
+    /** DANCE button and the tempo slider (bpm); missing = no dance */
+    bool dance = false;
+    int tempo = 0;
 
     public:
     long long timestamp = 0;
@@ -34,6 +37,8 @@ class ControllUpdatePacket : public AbstractDataPacket{
         this->stepHeight = data["stepHeight"] | 0;
         this->tilt = data["tilt"] | false;
         this->quadruped = data["quadruped"] | false;
+        this->dance = data["dance"] | false;
+        this->tempo = data["tempo"] | 0;
     }
 
     void serialize(JsonObject object){
@@ -47,6 +52,8 @@ class ControllUpdatePacket : public AbstractDataPacket{
         object["stepHeight"] = this->stepHeight;
         object["tilt"] = this->tilt;
         object["quadruped"] = this->quadruped;
+        object["dance"] = this->dance;
+        object["tempo"] = this->tempo;
     }
 
     virtual String getID(){
@@ -79,6 +86,12 @@ class ControllUpdatePacket : public AbstractDataPacket{
     }
     bool isQuadruped(){
         return this->quadruped;
+    }
+    bool isDance(){
+        return this->dance;
+    }
+    int getTempo(){
+        return this->tempo;
     }
 };
 

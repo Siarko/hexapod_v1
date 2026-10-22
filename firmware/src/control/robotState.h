@@ -27,6 +27,8 @@ namespace Control {
         Gait::GaitPlanner::Posture posture = Gait::GaitPlanner::RESTING;
         /** WALK: the front legs are up, walking on four (Gait quadruped mode) */
         bool quadruped = false;
+        /** WALK: dancing on four legs */
+        bool dancing = false;
         float bodyHeight = 0;
         /** Foot lift of the steps now and the highest one possible at this height, mm */
         float stepHeight = 0;

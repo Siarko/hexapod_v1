@@ -228,7 +228,8 @@ void updateControls(AbstractDataPacket* p){
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
                                             packet->getRightX(), packet->getRightY(), millis(),
                                             packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight(),
-                                            packet->isTilt(), packet->isQuadruped()));
+                                            packet->isTilt(), packet->isQuadruped(), packet->isDance(),
+                                            packet->getTempo()));
 }
 
 /** WebSocket (AsyncTCP task) -> control loop */
@@ -374,7 +375,7 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   const Battery::Monitor& battery = BatterySense::monitor();
   bool batteryValid = battery.hasReading() && !battery.isBelowRange();
   t.flags = (fresh ? Blackbox::FLAG_COMMAND_FRESH : 0) | (command.active ? Blackbox::FLAG_ACTIVE : 0)
-      | (command.quadruped ? Blackbox::FLAG_QUADRUPED : 0)
+      | (command.quadruped ? Blackbox::FLAG_QUADRUPED : 0) | (gaitDriver.isDancing() ? Blackbox::FLAG_DANCE : 0)
       | (manualDriver.isActive() ? Blackbox::FLAG_MANUAL_DRIVER : 0)
       | (batteryValid ? Blackbox::FLAG_BATTERY_VALID : 0) | (battery.isLow() ? Blackbox::FLAG_BATTERY_LOW : 0)
       | (gaitDriver.isStarted() ? Blackbox::FLAG_GAIT_STARTED : 0);
@@ -500,6 +501,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
   state.posture = planner.getPosture();
   state.quadruped = planner.isQuadruped();
+  state.dancing = gaitDriver.isDancing();
   state.bodyHeight = planner.getPose().z;
   state.speedScale = planner.getSpeedScale();
   state.governorScale = planner.getGovernorScale();

@@ -137,7 +137,9 @@ Open (2026-10-19, in the proposed order):
 15. Quadruped mode (user, 2026-10-22): front legs up and forward, crawl on four (`docs/gait.md` Quadruped mode).
    Java done and liked in the simulator ("works nicely") - walks every way at 40-100 mm. Ported 2026-10-22: C++
    planner (traces bit-identical incl. quadruped scenarios), `controlUpdate.quadruped`, robotState posture /
-   `quadruped`, web app button 4 LEGS / 6 LEGS, simulator checkbox sends it - to try on the robot. Later: use the raised legs (waving,
+   `quadruped`, web app button 4 LEGS / 6 LEGS, simulator checkbox sends it - tried on the robot 2026-10-22: "works
+   exactly as I wanted" (sways a bit, servos work harder, the centre of mass not ideal). Dance on four legs done
+   2026-10-22 (claws + body to a tempo, the tilt leans it; web app DANCE + tempo) - to try on the robot. Later: use the raised legs (waving,
    reaching onto an obstacle), the real centre of mass with the legs up (two scales), 2-leg gaits (IMU?).
 16. Faster standing up and lying down (user, 2026-10-22).
 18. Dance mode on six legs too (user, 2026-10-22) - after the four legs one (body moving to the beat, tilt).

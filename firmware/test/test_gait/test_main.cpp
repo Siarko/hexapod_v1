@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "../../src/gait/gaitPlanner.h"
+#include "../../src/gait/dance.h"
 
 /*
  * Replays trace.csv, recorded from the Java GaitPlanner (sim: GaitTraceExport), and expects the same
@@ -45,6 +46,7 @@ void test_planner_matches_the_java_traces(void){
     TEST_ASSERT_NOT_NULL_MESSAGE(file, "trace.csv not found - run the tests from firmware/");
 
     GaitPlanner* planner = nullptr;
+    Dance dance;
     static char line[2048];
     char* f[64];
     int ticks = 0, line_no = 0;
@@ -58,6 +60,7 @@ void test_planner_matches_the_java_traces(void){
         if(f[0][0] == 'R' || f[0][0] == 'Z'){
             delete planner;
             planner = new GaitPlanner(kinematics, RobotGeometry::LEGS, limits, RobotGeometry::LEG_COUNT);
+            dance = Dance();
             TEST_ASSERT_TRUE(f[0][0] == 'R' ? planner->reset(strtof(f[1], nullptr)) : planner->resetResting());
             continue;
         }
@@ -75,6 +78,16 @@ void test_planner_matches_the_java_traces(void){
         }
         if(f[0][0] == 'Q'){
             planner->setQuadruped(atoi(f[1]) != 0);
+            continue;
+        }
+        if(f[0][0] == 'N'){
+            dance.tick(*planner, RobotGeometry::LEGS, DT, strtof(f[1], nullptr),
+                       planner->getPose().roll / planner->getMaxTilt());
+            continue;
+        }
+        if(f[0][0] == 'S'){
+            Dance::stop(*planner);
+            dance.restart();
             continue;
         }
         TEST_ASSERT_EQUAL_MESSAGE(1 + 4 + 4 + 2 + 2 + 18, n, "malformed trace line");

@@ -23,6 +23,9 @@ let stepValue;
 let controlEnabled = false;
 /** 4 LEGS: the front legs up, walking on the other four (taken over from the robot when the controls unlock) */
 let quadMode = false;
+/** DANCE (four legs only): claws and body to the tempo, the right stick tilts the body */
+let danceMode = false;
+const TEMPO_KEY = 'hexapod.tempo';
 /** The right stick tilts the body (roll / pitch) instead of walking sideways and changing the height */
 let tiltMode = false;
 const TILT_KEY = "hexapod.tiltMode";
@@ -32,6 +35,22 @@ function setQuadMode(on) {
     let button = document.getElementById('quadButton');
     button.textContent = on ? "6 LEGS" : "4 LEGS";
     button.classList.toggle("on", on);
+}
+
+function setDanceMode(on) {
+    danceMode = on;
+    let button = document.getElementById('danceButton');
+    button.textContent = on ? "STOP DANCE" : "DANCE";
+    button.classList.toggle("on", on);
+}
+
+/** DANCE only on four legs: the controls show then, and the dance stops when the legs go down */
+function showDance() {
+    let onFour = robotState !== null && robotState.mode === 'walk' && robotState.quadruped === true && quadMode;
+    document.getElementById('danceControls').classList.toggle("shown", onFour);
+    if (!onFour && danceMode) {
+        setDanceMode(false);
+    }
 }
 
 function setTiltMode(on) {
@@ -211,10 +230,11 @@ function updateLock() {
         let battery = batteryText(robotState);
         showMark();
         showGovernor();
+        showDance();
         if (robotState.mode === 'walk') {
             let tilt = robotState.roll !== undefined && (Math.abs(robotState.roll) >= 0.5 || Math.abs(robotState.pitch) >= 0.5)
                 ? " · tilt " + robotState.roll.toFixed(0) + "° / " + robotState.pitch.toFixed(0) + "°" : "";
-            let legs = robotState.quadruped && robotState.posture === 'standing' ? " on four" : "";
+            let legs = robotState.dancing ? " dancing" : robotState.quadruped && robotState.posture === 'standing' ? " on four" : "";
             status.innerHTML = (POSTURES[robotState.posture] || robotState.posture) + legs + " · "
                 + robotState.height.toFixed(0) + " mm" + tilt + recordingText(robotState) + "<br>" + battery;
         } else {
@@ -274,6 +294,19 @@ function onLoad(event) {
     document.getElementById('quadButton').addEventListener('click', function () {
         setQuadMode(!quadMode);
     });
+    document.getElementById('danceButton').addEventListener('click', function () {
+        setDanceMode(!danceMode);
+    });
+    let tempoSlider = document.getElementById('tempoSlider');
+    try {
+        let saved = localStorage.getItem(TEMPO_KEY);
+        if (saved !== null) { tempoSlider.value = saved; }
+    } catch (e) {}
+    document.getElementById('tempoValue').textContent = tempoSlider.value;
+    tempoSlider.addEventListener('input', function () {
+        document.getElementById('tempoValue').textContent = tempoSlider.value;
+        try { localStorage.setItem(TEMPO_KEY, tempoSlider.value); } catch (e) {}
+    });
     document.getElementById('stickModeButton').addEventListener('click', function () {
         setTiltMode(!tiltMode);
     });
@@ -332,6 +365,9 @@ function onLoad(event) {
                 tilt: tiltMode,
                 // the front legs up, walking on four (applied once standing; lying down leaves it)
                 quadruped: quadMode,
+                // on four legs: dance on the spot to the tempo (bpm), the right stick tilts
+                dance: danceMode,
+                tempo: Number(document.getElementById('tempoSlider').value),
                 time: Date.now()
             }
         }

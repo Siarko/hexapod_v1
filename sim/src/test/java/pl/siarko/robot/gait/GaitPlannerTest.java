@@ -681,7 +681,8 @@ class GaitPlannerTest {
             if ((FRONT & (1 << i)) != 0) {
                 assertEquals(GaitPlanner.Phase.RAISED, planner.getPhase(i), "leg " + i);
                 float height = planner.getFootInBodyFrame(i)[2] + planner.getPose().z;
-                assertTrue(height > planner.getPose().z, "raised foot " + i + " only " + height + " mm above the floor");
+                // well above the floor (the dance waves it down to a little below the body)
+                assertTrue(height > planner.getPose().z / 2, "raised foot " + i + " only " + height + " mm above the floor");
             } else {
                 assertNotEquals(GaitPlanner.Phase.RAISED, planner.getPhase(i), "leg " + i);
             }
@@ -786,6 +787,43 @@ class GaitPlannerTest {
         // only the safety (every tick, step()): backwards, sideways and diagonally it hardly moves yet
         System.out.printf("on four, random driving: %.1f mm/s on average, blocked %.0f %% of the moving time%n",
                 distance / time, 100f * blocked / moving);
+    }
+
+    @Test
+    void dancesOnFourLegs() {
+        planner.reset(80);
+        planner.setQuadruped(true);
+        runUntilQuadruped(true, 20);
+        float base = planner.getPose().z;
+        Dance dance = new Dance();
+        int liftsBefore = lifts;
+        float low = Float.MAX_VALUE, high = -Float.MAX_VALUE, femurLow = Float.MAX_VALUE, femurHigh = -Float.MAX_VALUE;
+        JointAngles a = new JointAngles();
+        for (int t = 0; t < 10 / DT; t++) {
+            // leaning right half way for the second half
+            planner.setBodyTilt(t > 5 / DT ? planner.getMaxTilt() / 2 : 0, 0);
+            dance.tick(planner, RobotGeometry.LEGS, DT, 120, planner.getPose().roll / planner.getMaxTilt());
+            step(0, 0, 0, 0);
+            assertOnFour();
+            low = Math.min(low, planner.getPose().z);
+            high = Math.max(high, planner.getPose().z);
+            float[] f = planner.getFootInLegFrame(0);
+            assertTrue(LegKinematics.DEFAULT.inverse(f[0], f[1], f[2], a));
+            femurLow = Math.min(femurLow, a.femur);
+            femurHigh = Math.max(femurHigh, a.femur);
+        }
+        System.out.printf("dance: body %.1f..%.1f mm (base %.1f), left claw femur %.0f..%.0f deg%n", low, high, base,
+                Math.toDegrees(femurLow), Math.toDegrees(femurHigh));
+        assertEquals(liftsBefore, lifts, "the feet stay put while dancing");
+        assertTrue(high - low > 6, "the body bobs " + (high - low) + " mm");
+        assertTrue(Math.toDegrees(femurHigh - femurLow) > 20, "the claw waves");
+        // stop: back to the plain pose, then the legs can go down
+        Dance.stop(planner);
+        planner.setBodyTilt(0, 0);
+        run(2, 0, 0, 0, 0);
+        assertEquals(base, planner.getPose().z, 0.1f);
+        planner.setQuadruped(false);
+        runUntilQuadruped(false, 20);
     }
 
     @Test
