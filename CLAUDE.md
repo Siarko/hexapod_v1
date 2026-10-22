@@ -140,6 +140,7 @@ Open (2026-10-19, in the proposed order):
    `quadruped`, web app button 4 LEGS / 6 LEGS, simulator checkbox sends it - to try on the robot. Later: use the raised legs (waving,
    reaching onto an obstacle), the real centre of mass with the legs up (two scales), 2-leg gaits (IMU?).
 16. Faster standing up and lying down (user, 2026-10-22).
+18. Dance mode on six legs too (user, 2026-10-22) - after the four legs one (body moving to the beat, tilt).
 17. Code cleanup (user, 2026-10-22): `GaitPlanner` is >3000 lines - "not good code"; split it into readable,
    logically sensible pieces (Java and C++ alike, traces stay bit-identical).
 
