@@ -39,6 +39,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
+| 2026-10-22 | B9 Simulator: floor grid | (this commit) | one loop: 100 lines instead of 2550; screenshot visually identical |
 
 ---
 
@@ -83,7 +84,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 - [ ] **B8 Simulator: PlaneSelectionManager gets every mouse event twice** - `registerMethod("mouseEvent", this)` and
   `MouseEventManager` (`Hex.java`); the direct one bypasses the GUI's event consumption: Ctrl / Alt + click on a panel in
   Manual mode also moves the foot. Fix: remove the direct registration.
-- [ ] **B9 Simulator: floor grid draws 2500 lines instead of 50** (`models/Environment.java`: vertical lines inside the
+- [x] **B9 Simulator: floor grid draws 2500 lines instead of 50** (`models/Environment.java`: vertical lines inside the
   inner loop). Same picture.
 - [ ] **B10 Simulator: sticks mapped differently from the robot.** `HexModel.setMoveDirection` -> `scaleVector` scales
   the 3D vector incl. height to length 1; the firmware (`gaitDriver.h` `fromCommand`) caps only the horizontal speed

@@ -1,8 +1,6 @@
 package pl.siarko.sketch.models;
 
 import pl.siarko.sketch.render.IRenderJob;
-import pl.siarko.sketch.util.events.EventController;
-import pl.siarko.sketch.util.events.IEventReceiver;
 import processing.core.PApplet;
 import processing.core.PVector;
 
@@ -27,11 +25,9 @@ public class Environment implements IRenderJob {
         sketch.strokeWeight(1);
         sketch.stroke(50,50,50);
         sketch.translate(-translationSide, -translationSide, translationZ);
-        for(int y = 0; y < size; y++){
-            for(int x = 0; x < size; x++){
-                sketch.line(x*spacing,y*spacing,0, x*(spacing), (size-1)*spacing, 0);
-            }
-            sketch.line(0,y*spacing,0, (size-1)*spacing, y*spacing, 0);
+        for(int i = 0; i < size; i++){
+            sketch.line(i*spacing, 0, 0, i*spacing, (size-1)*spacing, 0);
+            sketch.line(0, i*spacing, 0, (size-1)*spacing, i*spacing, 0);
         }
         sketch.pop();
     }
