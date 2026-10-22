@@ -55,10 +55,9 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
     private boolean verticalSelection = false, horizontalSelection = false;
     private final int markerLength = 30;
 
+    /** Mouse events come through the MouseEventManager chain (after the GUI) - registered in Hex.setup */
     public PlaneSelectionManager(PApplet sketch) {
         this.sketch = sketch;
-
-        sketch.registerMethod("mouseEvent", this);
     }
 
     /**

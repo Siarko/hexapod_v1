@@ -39,7 +39,8 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
-| 2026-10-22 | B9 Simulator: floor grid | (this commit) | one loop: 100 lines instead of 2550; screenshot visually identical |
+| 2026-10-22 | B8 Simulator: PlaneSelectionManager | (this commit) | direct Processing registration removed (the MouseEventManager chain stays); live Ctrl-drag check still to do by the user |
+| 2026-10-22 | B9 Simulator: floor grid | b2a627a | one loop: 100 lines instead of 2550; screenshot visually identical |
 
 ---
 
@@ -81,7 +82,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   `Serial.sendText` called from the control timer, the UI and the IO thread without synchronisation (lines can
   interleave); `ConnectionManager.activeConnection` not volatile. Direction: IO events queued and handled in
   `draw()`; `isStateFresh` on the copy; `sendText` synchronized.
-- [ ] **B8 Simulator: PlaneSelectionManager gets every mouse event twice** - `registerMethod("mouseEvent", this)` and
+- [x] **B8 Simulator: PlaneSelectionManager gets every mouse event twice** - `registerMethod("mouseEvent", this)` and
   `MouseEventManager` (`Hex.java`); the direct one bypasses the GUI's event consumption: Ctrl / Alt + click on a panel in
   Manual mode also moves the foot. Fix: remove the direct registration.
 - [x] **B9 Simulator: floor grid draws 2500 lines instead of 50** (`models/Environment.java`: vertical lines inside the
