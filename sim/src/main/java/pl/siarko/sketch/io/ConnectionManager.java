@@ -38,8 +38,10 @@ public class ConnectionManager implements IConnectionEvent{
     public void connect(String connectionId, ConnectionConfig config) {
         if(connections.containsKey(connectionId)){
             IConnection connection = connections.get(connectionId);
-            connection.connect(config);
+            // active before connecting: the serial port reports CONNECT from inside connect(), and the connect
+            // handler sends the telemetry request at once - it went nowhere, the model never moved (2026-10-22)
             this.activeConnection = connection;
+            connection.connect(config);
         }
     }
 
