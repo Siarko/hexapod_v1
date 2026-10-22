@@ -144,6 +144,12 @@ public class GaitPlanner {
     /** Required distance of the centre of mass from the support polygon edge, mm */
     private float minStabilityMargin = 10f;
     /**
+     * minStabilityMargin on four legs, mm - every lift there needs a body shift of about this much (user 2026-10-22:
+     * 10 made the body step back before every middle leg; "I want to see what happens" - the real centre of mass
+     * with the front legs up is not measured yet)
+     */
+    private float quadStabilityMargin = 5f;
+    /**
      * A stance leg is lifted when it would run out of reach within this time, s.
      * Must be well over 2x swingDuration: a leg may first have to wait for a neighbour's whole swing,
      * then needs its own - lifting later makes the body stop and wait (measured: ~2.5x gives full speed
@@ -1244,7 +1250,7 @@ public class GaitPlanner {
         }
         // Lift-off decisions predict where the body goes; if the command changes mid-swing the
         // prediction is wrong - never let the body move closer to tipping over than this
-        float floor = minStabilityMargin / 2;
+        float floor = requiredMargin() / 2;
         float before = polygon.margin(pose.x, pose.y);
         float after = polygon.margin(candidatePose.x, candidatePose.y);
         return after >= floor || after >= before - EPSILON;
@@ -1644,6 +1650,11 @@ public class GaitPlanner {
         }
     }
 
+    /** The stability margin in force: quadStabilityMargin with legs raised, else minStabilityMargin, mm */
+    private float requiredMargin() {
+        return hasRaisedLegs() ? quadStabilityMargin : minStabilityMargin;
+    }
+
     private boolean hasRaisedLegs() {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.RAISED) {
@@ -1865,7 +1876,7 @@ public class GaitPlanner {
                 swayY = ex / length;
             }
         }
-        return minStabilityMargin + SWAY_EXTRA - worst;
+        return requiredMargin() + SWAY_EXTRA - worst;
     }
 
     /**
@@ -2686,7 +2697,7 @@ public class GaitPlanner {
             }
         }
         polygon.build();
-        if (polygon.margin(pose.x, pose.y) < minStabilityMargin) {
+        if (polygon.margin(pose.x, pose.y) < requiredMargin()) {
             return false;
         }
         // Where the centre of mass will be when the leg lands
@@ -2694,7 +2705,7 @@ public class GaitPlanner {
         float sin = (float) Math.sin(pose.yaw);
         float dx = commandVx * swingDuration;
         float dy = commandVy * swingDuration;
-        return polygon.margin(pose.x + dx * cos - dy * sin, pose.y + dx * sin + dy * cos) >= minStabilityMargin;
+        return polygon.margin(pose.x + dx * cos - dy * sin, pose.y + dx * sin + dy * cos) >= requiredMargin();
     }
 
     private float currentStabilityMargin() {
@@ -2913,7 +2924,7 @@ public class GaitPlanner {
                 return String.format("legs %d-%d clearance %.1f -> %.1f", i, j, before, after);
             }
         }
-        float floor = minStabilityMargin / 2;
+        float floor = requiredMargin() / 2;
         float before = polygon.margin(pose.x, pose.y);
         float after = polygon.margin(next.x, next.y);
         if (after < floor && after < before - EPSILON) {
@@ -2936,7 +2947,7 @@ public class GaitPlanner {
     }
 
     public float getMinStabilityMargin() {
-        return minStabilityMargin;
+        return requiredMargin();
     }
 
     public GaitPlanner setMaxAcceleration(float maxAcceleration) {

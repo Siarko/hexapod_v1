@@ -284,12 +284,15 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   every middle leg (user: "a strange little step back after every second step"), now ~3 mm (it is already
   past by the time the rear leg goes up - removing that needs a look two steps ahead); forward 26 -> 23 mm/s.
   Going sideways instead of back was ~2x as far: 30 mm side to side, 3 mm/s - dropped. The simulator draws
-  the next leg's triangle (`getCrawlNext`, dashed light blue). `quadLiftAheadTime` 1.5 s, `quadGovernorK` 8.
+  the next leg's triangle (`getCrawlNext`, dashed light blue).
+  `quadStabilityMargin` 5 mm on four legs (minStabilityMargin 10 elsewhere - user: "I want to see what happens";
+  the real centre of mass with the front legs up is not measured yet): backwards in 20 s 41 -> 3.5 mm, forward
+  23 -> 26.5 mm/s, sideways band 4.6..9.8 mm. `quadLiftAheadTime` 1.5 s, `quadGovernorK` 8.
   Choosing the leg freely (urgency, slack, cost, furthest behind) failed every way: the body waiting for a shift
   changes the urgencies, it swung between two legs for good or one leg stepped on the spot.
 
-**State (2026-10-22)**: raising / lowering, standing, lying down from the mode: fine. Forward 23 mm/s at 40
-commanded (body sways in a 9 mm band beside the line), turning in place 0.09 rad/s. **Backwards, sideways, diagonally it gets stuck** - a
+**State (2026-10-22)**: raising / lowering, standing, lying down from the mode: fine. Forward 26.5 mm/s at 40
+commanded (body sways in a 5 mm band beside the line), turning in place 0.09 rad/s. **Backwards, sideways, diagonally it gets stuck** - a
 leg reaches its limit before its turn (backwards: a middle leg's knee straightens, its quadruped point is at the
 front of its reach after the centring move; sideways: a rear leg). Not a matter of speed (governor 8 / 12 / 16),
 height (50 / 60 / 80) or the stance turns (30 / 20, 45 / 35, 40 / 40, 50 / 40 - only worse). Safety holds
