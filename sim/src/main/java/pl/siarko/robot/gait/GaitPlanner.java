@@ -1689,16 +1689,22 @@ public class GaitPlanner {
         // the body could not follow the command (not waiting for a shift: speedScale is 0 then)
         boolean blocked = !swayHold && speedScale <= BLOCKED_SCALE;
         swayHold = false;
+        int next = crawlNext();
+        swayLeg = next;
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.SWING) {
+                // While a leg is in the air the body does not run past the edge of the next leg's triangle (its
+                // landing point counts): it would have to come back before that leg (user, 2026-10-22: "a strange
+                // little step back after every second step" - the middle legs, ~13 mm). It stops instead.
+                if (next >= 0 && swayNeed(next) > -SWAY_EXTRA && isAgainstMotion(swayX, swayY)) {
+                    swayHold = true;
+                }
                 return;
             }
         }
-        int next = crawlNext();
         if (next < 0) {
             return;
         }
-        swayLeg = next;
         boolean due = blocked;
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.STANCE) {
@@ -1726,7 +1732,7 @@ public class GaitPlanner {
     private int crawlNext() {
         int count = 0;
         for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.STANCE) {
+            if (phase[i] != Phase.RAISED) {
                 crawlLegs[count++] = i;
             }
         }
@@ -1794,6 +1800,20 @@ public class GaitPlanner {
         return -1;
     }
 
+    /** Whether the direction (world frame) is against the commanded motion of the body */
+    private boolean isAgainstMotion(float dx, float dy) {
+        float cos = (float) Math.cos(pose.yaw), sin = (float) Math.sin(pose.yaw);
+        return dx * (commandVx * cos - commandVy * sin) + dy * (commandVx * sin + commandVy * cos) < 0;
+    }
+
+    /**
+     * On four legs: the leg the crawl lifts next (-1: none, not on four legs) - its support triangle is the other
+     * three feet (a leg in the air: where it lands). For the simulator's floor overlay.
+     */
+    public int getCrawlNext() {
+        return hasRaisedLegs() && swayLeg >= 0 && phase[swayLeg] != Phase.RAISED ? swayLeg : -1;
+    }
+
     /** How far behind its neutral point the foot of stance leg i is along the foot's motion, mm */
     private float behindNeutral(int i) {
         neutralPoint(i, point2);
@@ -1814,6 +1834,10 @@ public class GaitPlanner {
         for (int i = 0; i < legCount; i++) {
             if (i != lifted && phase[i] == Phase.STANCE) {
                 polygon.add(footWorld[i][0], footWorld[i][1]);
+            } else if (i != lifted && phase[i] == Phase.SWING) {
+                // where it lands
+                Frames.levelToWorld(pose, swingTarget[i][0], swingTarget[i][1], 0, point2);
+                polygon.add(point2[0], point2[1]);
             }
         }
         polygon.build();

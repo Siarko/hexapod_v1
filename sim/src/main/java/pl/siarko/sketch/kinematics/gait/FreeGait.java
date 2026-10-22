@@ -132,6 +132,7 @@ public class FreeGait implements IGait {
         sketch.endShape(PApplet.CLOSE);
 
         BodyPose pose = planner.getPose();
+        renderCrawlTriangle(sketch, pose);
         sketch.noStroke();
         sketch.fill(255, 255, 255);
         sketch.push();
@@ -165,6 +166,48 @@ public class FreeGait implements IGait {
         if (showServoModel) {
             servos.renderTrails(sketch);
             servos.renderPlannedLegs(sketch);
+        }
+    }
+
+    /**
+     * On four legs: the support of the leg the crawl lifts next (dashed, light blue) - the other three feet, a leg in
+     * the air where it lands. The body shifts into it (minStabilityMargin inside) before that leg goes up.
+     */
+    private void renderCrawlTriangle(PApplet sketch, BodyPose pose) {
+        int next = planner.getCrawlNext();
+        if (next < 0) {
+            return;
+        }
+        float[][] corners = new float[3][];
+        int n = 0;
+        for (int i = 0; i < planner.getLegCount() && n < 3; i++) {
+            GaitPlanner.Phase phase = planner.getPhase(i);
+            if (i == next || phase == GaitPlanner.Phase.RAISED) {
+                continue;
+            }
+            if (phase == GaitPlanner.Phase.STANCE) {
+                corners[n++] = planner.getFootWorld(i).clone();
+            } else {
+                float[] target = planner.getSwingTarget(i);
+                float[] world = new float[3];
+                Frames.levelToWorld(pose, target[0], target[1], target[2], world);
+                corners[n++] = world;
+            }
+        }
+        if (n < 3) {
+            return;
+        }
+        sketch.stroke(90, 170, 255);
+        sketch.strokeWeight(2);
+        for (int k = 0; k < 3; k++) {
+            float[] a = corners[k], b = corners[(k + 1) % 3];
+            float length = (float) Math.hypot(b[0] - a[0], b[1] - a[1]);
+            int dashes = Math.max(1, (int) (length / 12));
+            for (int d = 0; d < dashes; d += 2) {
+                float t0 = (float) d / dashes, t1 = (float) Math.min(d + 1, dashes) / dashes;
+                sketch.line(a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0, 0.3f,
+                        a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1, 0.3f);
+            }
         }
     }
 
