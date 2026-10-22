@@ -57,6 +57,8 @@ public class RobotLink {
     private volatile int maxSpeed = 80, stepHeight = 15;
     /** Stick mode TILT: the right stick tilts the body (the firmware maps it) */
     private volatile boolean tilt = false;
+    /** 4 LEGS: the front legs up, walking on four (firmware since 2026-10-22) */
+    private volatile boolean quadruped = false;
     /** The simulator's Manual gait is selected: the robot should be in its manual mode */
     private volatile boolean manual = false;
     /** The robot follows the simulator's mode (walk / manual) - not while the simulator shows recordings */
@@ -153,7 +155,8 @@ public class RobotLink {
 
     private boolean isUp(JSONObject s) {
         String posture = s.getString("posture", "");
-        return posture.equals("standing") || posture.equals("standingUp");
+        return posture.equals("standing") || posture.equals("standingUp") || posture.equals("raisingLegs")
+                || posture.equals("loweringLegs");
     }
 
     /**
@@ -163,6 +166,7 @@ public class RobotLink {
     public void setControlling(boolean on) {
         JSONObject s = state;
         active = s != null && isUp(s);
+        quadruped = s != null && s.getBoolean("quadruped", false);
         controlling = on;
         if (!isConnected()) {
             return;
@@ -289,6 +293,15 @@ public class RobotLink {
         this.tilt = tilt;
     }
 
+    public void setQuadruped(boolean quadruped) {
+        this.quadruped = quadruped;
+    }
+
+    /** What is sent: 4 LEGS on (taken over from the robot when control starts) */
+    public boolean isQuadruped() {
+        return quadruped;
+    }
+
     public void setMaxSpeed(float maxSpeed) {
         this.maxSpeed = Math.round(maxSpeed);
     }
@@ -320,8 +333,8 @@ public class RobotLink {
             }
             connection.sendText(String.format(
                     "{\"type\":\"controlUpdate\",\"data\":{\"joyLeft\":{\"x\":%d,\"y\":%d},\"joyRight\":{\"x\":%d,\"y\":%d},"
-                            + "\"maxSpeed\":%d,\"stepHeight\":%d,\"active\":%b,\"tilt\":%b,\"time\":%d}}",
-                    leftX, leftY, rightX, rightY, maxSpeed, stepHeight, active, tilt, System.currentTimeMillis()));
+                            + "\"maxSpeed\":%d,\"stepHeight\":%d,\"active\":%b,\"tilt\":%b,\"quadruped\":%b,\"time\":%d}}",
+                    leftX, leftY, rightX, rightY, maxSpeed, stepHeight, active, tilt, quadruped, System.currentTimeMillis()));
         } catch (RuntimeException e) {
             // the timer thread must survive a failed send
             System.err.println("controlUpdate not sent: " + e);

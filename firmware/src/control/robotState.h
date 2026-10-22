@@ -25,6 +25,8 @@ namespace Control {
         /** WALK: the gait found a start pose and drives the legs */
         bool gaitStarted = false;
         Gait::GaitPlanner::Posture posture = Gait::GaitPlanner::RESTING;
+        /** WALK: the front legs are up, walking on four (Gait quadruped mode) */
+        bool quadruped = false;
         float bodyHeight = 0;
         /** Foot lift of the steps now and the highest one possible at this height, mm */
         float stepHeight = 0;
@@ -80,6 +82,8 @@ namespace Control {
             case Gait::GaitPlanner::STANDING_UP: return "standingUp";
             case Gait::GaitPlanner::STANDING: return "standing";
             case Gait::GaitPlanner::LYING_DOWN: return "lyingDown";
+            case Gait::GaitPlanner::RAISING_LEGS: return "raisingLegs";
+            case Gait::GaitPlanner::LOWERING_LEGS: return "loweringLegs";
         }
         return "unknown";
     }

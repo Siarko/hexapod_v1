@@ -21,9 +21,18 @@ let stepValue;
  * floor (and gets centred joysticks)
  */
 let controlEnabled = false;
+/** 4 LEGS: the front legs up, walking on the other four (taken over from the robot when the controls unlock) */
+let quadMode = false;
 /** The right stick tilts the body (roll / pitch) instead of walking sideways and changing the height */
 let tiltMode = false;
 const TILT_KEY = "hexapod.tiltMode";
+
+function setQuadMode(on) {
+    quadMode = on;
+    let button = document.getElementById('quadButton');
+    button.textContent = on ? "6 LEGS" : "4 LEGS";
+    button.classList.toggle("on", on);
+}
 
 function setTiltMode(on) {
     tiltMode = on;
@@ -110,7 +119,8 @@ function lockReason() {
     }
 }
 
-const POSTURES = {resting: "Lying", standingUp: "Standing up...", standing: "Standing", lyingDown: "Lying down..."};
+const POSTURES = {resting: "Lying", standingUp: "Standing up...", standing: "Standing", lyingDown: "Lying down...",
+    raisingLegs: "Raising the front legs...", loweringLegs: "Lowering the front legs..."};
 
 /**
  * The robot's speed governor (firmware GaitPlanner::governor): when it slows the walk down, say so under the
@@ -189,7 +199,9 @@ function updateLock() {
         }
     } else if (wasLocked) {
         // walk mode just became active: the button shows what the robot does
-        setControlEnabled(robotState.posture === 'standing' || robotState.posture === 'standingUp');
+        setControlEnabled(robotState.posture === 'standing' || robotState.posture === 'standingUp'
+            || robotState.posture === 'raisingLegs' || robotState.posture === 'loweringLegs');
+        setQuadMode(robotState.quadruped === true);
     }
     wasLocked = locked;
 
@@ -202,7 +214,8 @@ function updateLock() {
         if (robotState.mode === 'walk') {
             let tilt = robotState.roll !== undefined && (Math.abs(robotState.roll) >= 0.5 || Math.abs(robotState.pitch) >= 0.5)
                 ? " · tilt " + robotState.roll.toFixed(0) + "° / " + robotState.pitch.toFixed(0) + "°" : "";
-            status.innerHTML = (POSTURES[robotState.posture] || robotState.posture) + " · "
+            let legs = robotState.quadruped && robotState.posture === 'standing' ? " on four" : "";
+            status.innerHTML = (POSTURES[robotState.posture] || robotState.posture) + legs + " · "
                 + robotState.height.toFixed(0) + " mm" + tilt + recordingText(robotState) + "<br>" + battery;
         } else {
             status.innerHTML = battery;
@@ -258,6 +271,9 @@ function onLoad(event) {
         setControlEnabled(!controlEnabled);
     });
     document.getElementById('markButton').addEventListener('click', markInLog);
+    document.getElementById('quadButton').addEventListener('click', function () {
+        setQuadMode(!quadMode);
+    });
     document.getElementById('stickModeButton').addEventListener('click', function () {
         setTiltMode(!tiltMode);
     });
@@ -314,6 +330,8 @@ function onLoad(event) {
                 active: enabled,
                 // the right stick tilts the body (the firmware maps it: x roll, y pitch, full = 20 deg)
                 tilt: tiltMode,
+                // the front legs up, walking on four (applied once standing; lying down leaves it)
+                quadruped: quadMode,
                 time: Date.now()
             }
         }

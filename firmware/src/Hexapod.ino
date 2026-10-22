@@ -228,7 +228,7 @@ void updateControls(AbstractDataPacket* p){
     commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
                                             packet->getRightX(), packet->getRightY(), millis(),
                                             packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight(),
-                                            packet->isTilt()));
+                                            packet->isTilt(), packet->isQuadruped()));
 }
 
 /** WebSocket (AsyncTCP task) -> control loop */
@@ -298,13 +298,14 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   if(!gaitDriver.isStarted()){
     snprintf(line, sizeof(line), LegConfig::isLegMapValid() ? "GAIT: no start pose" : "GAIT: set LEG_* map");
   }else{
-    // legs in the planner's order around the body, '^' = in the air
+    // legs in the planner's order around the body, '^' = stepping, '"' = raised (four legs mode)
     char legs[GaitDriver::LEG_COUNT + 1];
     for(int i = 0; i < GaitDriver::LEG_COUNT; i++){
-      legs[i] = planner.getPhase(i) == Gait::GaitPlanner::SWING ? '^' : '_';
+      legs[i] = planner.getPhase(i) == Gait::GaitPlanner::SWING ? '^'
+          : planner.getPhase(i) == Gait::GaitPlanner::RAISED ? '"' : '_';
     }
     legs[GaitDriver::LEG_COUNT] = 0;
-    static const char* POSTURES[] = {"REST", "UP..", "WALK", "DOWN"};
+    static const char* POSTURES[] = {"REST", "UP..", "WALK", "DOWN", "4UP.", "4DN."};
     snprintf(line, sizeof(line), "%s h%2.0f %s %3.0f%%%s", POSTURES[planner.getPosture()], planner.getPose().z, legs,
              planner.getSpeedScale() * 100, gaitDriver.getInvalidLegs() ? "!" : "");
   }
@@ -373,6 +374,7 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   const Battery::Monitor& battery = BatterySense::monitor();
   bool batteryValid = battery.hasReading() && !battery.isBelowRange();
   t.flags = (fresh ? Blackbox::FLAG_COMMAND_FRESH : 0) | (command.active ? Blackbox::FLAG_ACTIVE : 0)
+      | (command.quadruped ? Blackbox::FLAG_QUADRUPED : 0)
       | (manualDriver.isActive() ? Blackbox::FLAG_MANUAL_DRIVER : 0)
       | (batteryValid ? Blackbox::FLAG_BATTERY_VALID : 0) | (battery.isLow() ? Blackbox::FLAG_BATTERY_LOW : 0)
       | (gaitDriver.isStarted() ? Blackbox::FLAG_GAIT_STARTED : 0);
@@ -497,6 +499,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.gaitStarted = gaitDriver.isStarted();
   const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
   state.posture = planner.getPosture();
+  state.quadruped = planner.isQuadruped();
   state.bodyHeight = planner.getPose().z;
   state.speedScale = planner.getSpeedScale();
   state.governorScale = planner.getGovernorScale();

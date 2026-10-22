@@ -30,6 +30,7 @@ namespace Blackbox {
         FLAG_BATTERY_VALID = 8,
         FLAG_BATTERY_LOW = 16,
         FLAG_GAIT_STARTED = 32,
+        FLAG_QUADRUPED = 64,        // the remote's 4 LEGS: on
     };
 
     /** EVENT codes - a and b depend on the code */

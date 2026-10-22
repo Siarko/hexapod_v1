@@ -19,12 +19,12 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 108 tests incl. randomized gait stress tests
+cd sim && mvn test                     # 113 tests incl. randomized gait stress tests
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 92 tests; sim 108)
+cd firmware && pio test -e native               # host unit tests (no board, 93 tests; sim 113)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmware/blackbox (Wi-Fi or USB serial)
@@ -135,8 +135,9 @@ Open (2026-10-19, in the proposed order):
    modifier (held button) turns the right stick into roll / pitch (web app + simulator). Base for the IMU
    levelling (8). Proposed after the black box, before the IMU; a standing-only version first is simpler.
 15. Quadruped mode (user, 2026-10-22): front legs up and forward, crawl on four (`docs/gait.md` Quadruped mode).
-   Java done and liked in the simulator ("works nicely") - walks every way at 40-100 mm. Now: port to the robot
-   (C++ planner + traces, protocol, robotState, web app button "4 LEGS"). Later: use the raised legs (waving,
+   Java done and liked in the simulator ("works nicely") - walks every way at 40-100 mm. Ported 2026-10-22: C++
+   planner (traces bit-identical incl. quadruped scenarios), `controlUpdate.quadruped`, robotState posture /
+   `quadruped`, web app button 4 LEGS / 6 LEGS, simulator checkbox sends it - to try on the robot. Later: use the raised legs (waving,
    reaching onto an obstacle), the real centre of mass with the legs up (two scales), 2-leg gaits (IMU?).
 16. Faster standing up and lying down (user, 2026-10-22).
 17. Code cleanup (user, 2026-10-22): `GaitPlanner` is >3000 lines - "not good code"; split it into readable,

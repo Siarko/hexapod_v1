@@ -100,6 +100,19 @@ button[disabled]{
     font-weight: bold;
     font-size: 20px;
 }
+#quadButton{
+    margin-top: 10px;
+    width: 100%;
+    border: none;
+    padding: 10px;
+    color: white;
+    background-color: #4a4a6a;
+    font-weight: bold;
+    font-size: 16px;
+}
+#quadButton.on{
+    background-color: #8a6a2e;
+}
 #markButton{
     margin-top: 24px;
     width: 100%;
@@ -192,6 +205,11 @@ button[disabled]{
         margin-bottom: 4px;
         padding: 6px 10px;
         font-size: 13px;
+    }
+    #quadButton{
+        margin-top: 4px;
+        padding: 6px;
+        font-size: 14px;
     }
     #markButton{
         margin-top: 8px;

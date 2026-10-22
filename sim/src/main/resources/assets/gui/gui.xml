@@ -190,7 +190,7 @@
                                         <children>
                                             <child>
                                                 <element type="Label">
-                                                    <text>Four legs (simulator only)</text>
+                                                    <text>Four legs</text>
                                                 </element>
                                             </child>
                                             <child size="20">

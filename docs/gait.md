@@ -250,7 +250,7 @@ stand up to 30..80 mm and lie down from up to +60 mm higher - none stuck. Tests:
 `standsUpToAnyHeight`, `liesDownFromAnyHeight`, `changingTheMindHalfWay`, `randomPostureChangesWhileDriving`
 (all invariants every tick incl. "stance feet never move"). Simulator: key **R** toggles.
 
-## Quadruped mode (2026-10-22, Java only so far)
+## Quadruped mode (2026-10-22, Java + C++)
 User's idea: the two front legs up and forward (free for other things later - waving, reaching onto an obstacle),
 walking on the other four, one leg in the air at a time. `setQuadruped(true / false)`, `isQuadruped()`; the six
 legs behaviour is untouched (traces bit-identical) - everything below runs only while a leg is `RAISED`.

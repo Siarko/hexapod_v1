@@ -239,6 +239,43 @@ void test_walks_turns_and_changes_height_with_the_real_calibration(void){
     walksTurnsAndChangesHeight(IDENTITY);
 }
 
+/**
+ * 4 LEGS with the real calibration and the robot's leg map: the front legs go up (valid servo commands every tick -
+ * the raised pose within this calibration's travel), the crawl walks every way, LIE DOWN leaves the mode
+ */
+void test_four_legs_with_the_real_calibration(void){
+    static Driver* driverPtr;
+    driverPtr = new Driver(IDS, CAL, ROBOT_MAP, REST, STAND);
+    Driver& driver = *driverPtr;
+    uint32_t now = 0;
+    driver.begin(now);
+    drive(driver, now, 8, Control::fromPacket(0, 0, 0, 0, 0, 40, true));                // stand up
+    drive(driver, now, 10, Control::fromPacket(0, 0, 0, 0, 0, 40, true, 0, false, true)); // 4 LEGS
+    const Gait::GaitPlanner& planner = driver.getPlanner();
+    TEST_ASSERT_TRUE(planner.isQuadruped());
+    Control::TelemetrySample sample;
+    driver.fillTelemetry(sample, now);
+    TEST_ASSERT_EQUAL(0b100001, sample.swinging & 0b100001);   // the front legs count as in the air
+    // every 45 deg: left stick forward / back, right stick sideways
+    const int sticks[8][2] = {{0, 100}, {70, 70}, {100, 0}, {70, -70}, {0, -100}, {-70, -70}, {-100, 0}, {-70, 70}};
+    char message[48];
+    for(int k = 0; k < 8; k++){
+        Control::Command c = Control::fromPacket(0, sticks[k][1], sticks[k][0], 0, 0, 40, true, 0, false, true);
+        drive(driver, now, 3, c);   // the turn to the new direction (a step or two)
+        float x = planner.getPose().x, y = planner.getPose().y;
+        drive(driver, now, 8, c);
+        float moved = sqrtf((planner.getPose().x - x) * (planner.getPose().x - x) + (planner.getPose().y - y) * (planner.getPose().y - y));
+        snprintf(message, sizeof(message), "direction %d deg: %.0f mm in 8 s", k * 45, moved);
+        TEST_ASSERT_TRUE_MESSAGE(moved > 0.4f * 40 * 8, message);
+        TEST_ASSERT_TRUE(planner.isQuadruped());
+    }
+    // OFF: the legs come down, then it lies down
+    drive(driver, now, 25, Control::fromPacket(0, 0, 0, 0, 0, 40, false, 0, false, true));
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, planner.getPosture());
+    TEST_ASSERT_FALSE(planner.isQuadruped());
+    delete driverPtr;
+}
+
 void test_same_with_the_robot_leg_map(void){
     walksTurnsAndChangesHeight(ROBOT_MAP);
     // planner leg 0 (left front) drives firmware leg 6
@@ -411,6 +448,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
     RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
     RUN_TEST(test_telemetry_is_what_was_commanded);
+    RUN_TEST(test_four_legs_with_the_real_calibration);
     RUN_TEST(test_tilt_mode_tilts_with_the_right_stick_and_walks_with_the_left);
     RUN_TEST(test_walks_turns_and_changes_height_with_the_real_calibration);
     RUN_TEST(test_same_with_the_robot_leg_map);

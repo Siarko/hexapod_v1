@@ -38,8 +38,9 @@ TICK_RECORD = {1: struct.Struct("<BBBBIBB4bBBHh4f18hHHHH"),    # version 1: drop
 EVENT_RECORD = struct.Struct("<BBHIii64s")
 
 MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"]
-POSTURES = ["resting", "standingUp", "standing", "lyingDown"]
-FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted"}
+POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"]
+FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",
+         64: "quadruped"}
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
           7: "invalidLegs", 8: "text", 9: "RESET"}
 RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",

@@ -52,6 +52,7 @@ class RobotStatePacket : public AbstractDataPacket{
         if(state.mode == BoardMode::WALK){
             object["gaitStarted"] = state.gaitStarted;
             object["posture"] = Control::postureName(state.posture);
+            object["quadruped"] = state.quadruped;
             object["height"] = serialized(format(0, state.bodyHeight, 1));
             object["speedScale"] = serialized(format(1, state.speedScale, 2));
             object["governor"] = serialized(format(7, state.governorScale, 2));

@@ -65,14 +65,18 @@ because the new library has ambiguous overloads (still derived from the file ext
   mode TILT (2026-10-19): the right stick's deflection is the body's roll (x: right = the right side down) and
   pitch (y: forward = the front down), full = 20 deg, released = level; the left stick does nothing then; the
   body tilts only standing still with every foot down, any motion levels it first - `docs/gait.md`).
-  `robotState` (walk mode) has `roll` / `pitch` in degrees.
+  `robotState` (walk mode) has `roll` / `pitch` in degrees. `quadruped` (2026-10-22, missing = no): the front
+  legs up, walking on the other four (`docs/gait.md` Quadruped mode) - applied once standing, LIE DOWN leaves it
+  (the legs go down first); like `active` a state, sent with every command (web app button 4 LEGS / 6 LEGS,
+  simulator checkbox Four legs while controlling; both take the robot's state over when they start).
   The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
   centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
 - `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):
   `{mode, accepts, startsInMs?, gaitStarted?, posture?, height?, speedScale?, control?, battery,
   batteryMin?, batteryLow?, loopMs, overruns}`. mode: `menu` / `walkStarting` / `walk` / `calibration` /
   `servoTest`; `accepts` = the remote's sticks and STAND UP / LIE DOWN do something (walk mode, gait
-  started); posture: `resting` / `standingUp` / `standing` / `lyingDown` (walk mode only); `stepHeight` /
+  started); posture: `resting` / `standingUp` / `standing` / `lyingDown` / `raisingLegs` / `loweringLegs` (walk mode
+  only), `quadruped` - the front legs are up (walk mode); `stepHeight` /
   `maxStepHeight`: foot lift now and the highest the servos allow at this body height (walk mode, updated
   every 10 ticks while standing); `governor` - the speed governor's share of the command (walk mode,
   1 = not limited; the web app says "limited to ~N mm/s - the legs can't keep up" under the speed slider);
@@ -91,7 +95,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 - `telemetry` (2026-10-19, for the simulator): a client sends `{type:"telemetry", data:{on:true}}` (false =
   stop; anyone may, it does not take the control token) and gets every 100 ms
   `{dropped, samples:[[ms, swinging, driven, x, y, z, yaw, j0..j17, roll, pitch], ...]}` - every control tick:
-  the robot's millis(), bit masks of the planner legs in the air / commanded this tick, the body pose in the
+  the robot's millis(), bit masks of the planner legs in the air (stepping, or raised in the four legs mode) / commanded this tick, the body pose in the
   world (x, y, z in 0.1 mm, yaw / roll / pitch in 0.001 rad; roll and pitch at the end since 2026-10-19) and
   the planned geometric joint angles (planner legs LF, LM, LB,
   RB, RM, RF; coxa, femur, tibia; 0.1 deg) - before the calibration, so the client needs none. The control

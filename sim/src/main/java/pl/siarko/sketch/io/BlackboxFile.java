@@ -24,7 +24,7 @@ public class BlackboxFile {
     private static final byte[] MAGIC = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
 
     public static final String[] MODES = {"menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"};
-    public static final String[] POSTURES = {"resting", "standingUp", "standing", "lyingDown"};
+    public static final String[] POSTURES = {"resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"};
     public static final String[] RESET_REASONS = {"unknown", "power on", "external pin", "software", "panic",
             "interrupt watchdog", "task watchdog", "other watchdog", "deep sleep", "BROWNOUT", "SDIO"};
 

@@ -15,6 +15,8 @@ class ControllUpdatePacket : public AbstractDataPacket{
     bool active = false;
     /** Stick mode: the right stick tilts the body (roll / pitch) instead of sideways / height; missing = no */
     bool tilt = false;
+    /** 4 LEGS button: the front legs up, walking on four; missing = six legs */
+    bool quadruped = false;
 
     public:
     long long timestamp = 0;
@@ -31,6 +33,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         this->active = data["active"] | false;
         this->stepHeight = data["stepHeight"] | 0;
         this->tilt = data["tilt"] | false;
+        this->quadruped = data["quadruped"] | false;
     }
 
     void serialize(JsonObject object){
@@ -43,6 +46,7 @@ class ControllUpdatePacket : public AbstractDataPacket{
         object["active"] = this->active;
         object["stepHeight"] = this->stepHeight;
         object["tilt"] = this->tilt;
+        object["quadruped"] = this->quadruped;
     }
 
     virtual String getID(){
@@ -72,6 +76,9 @@ class ControllUpdatePacket : public AbstractDataPacket{
     }
     bool isTilt(){
         return this->tilt;
+    }
+    bool isQuadruped(){
+        return this->quadruped;
     }
 };
 

@@ -28,6 +28,8 @@ namespace Control {
         bool active = false;
         /** The remote's stick mode: the right stick tilts the body (roll / pitch) instead of sideways / height */
         bool tilt = false;
+        /** The remote's 4 LEGS: the front legs up, walking on the other four (Gait quadruped mode) */
+        bool quadruped = false;
         /** millis() when it arrived */
         uint32_t receivedMs = 0;
     };
@@ -41,9 +43,10 @@ namespace Control {
      * passed on as is (negative -> 0) - the gait driver clamps them to its own ranges.
      */
     inline Command fromPacket(int leftX, int leftY, int rightX, int rightY, uint32_t nowMs, int maxSpeed = 0,
-                              bool active = true, int stepHeight = 0, bool tilt = false){
+                              bool active = true, int stepHeight = 0, bool tilt = false, bool quadruped = false){
         Command command;
         command.tilt = tilt;
+        command.quadruped = quadruped;
         command.maxSpeed = maxSpeed > 0 ? maxSpeed : 0;
         command.stepHeight = stepHeight > 0 ? stepHeight : 0;
         command.active = active;

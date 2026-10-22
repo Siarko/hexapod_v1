@@ -167,6 +167,8 @@ namespace GaitDriver {
                     if(stepHeight(command) > 0){
                         planner.setStepHeight(stepHeight(command));
                     }
+                    // 4 LEGS before ON/OFF: lying down from the four legs mode leaves it (puts the legs down first)
+                    planner.setQuadruped(command.quadruped);
                     if(command.active){
                         planner.standUp(standHeight);
                     }else{
@@ -248,7 +250,8 @@ namespace GaitDriver {
             sample.swinging = 0;
             sample.driven = 0;
             for(int i = 0; i < LEG_COUNT; i++){
-                if(planner.getPhase(i) == Gait::GaitPlanner::SWING){
+                // in the air: stepping or raised (four legs mode)
+                if(planner.getPhase(i) != Gait::GaitPlanner::STANCE){
                     sample.swinging |= 1 << i;
                 }
                 if(started && i < posedLegs && !(invalidLegs & (1 << i))){

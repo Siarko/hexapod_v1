@@ -30,6 +30,7 @@ public class GaitControls extends AbstractUiConfigurator{
 
     private boolean showAllLegLimits = false;
     private Label servoLag, servoStep, servoLanding, servoLoad;
+    private Checkbox quadruped;
     /** Mode list: walking (a gait from the gait list), every leg by hand, black box recordings */
     public enum Mode { WALK, MANUAL, BLACKBOX }
 
@@ -229,10 +230,14 @@ public class GaitControls extends AbstractUiConfigurator{
         Checkbox servoModel = gui.getById(Checkbox.class, "servoModel");
         servoModel.setChecked(gait.isShowServoModel());
         servoModel.setOnChange(event -> gait.setShowServoModel(((Checkbox) event.getInitiator()).isChecked()));
-        // the front legs up, walking on four (planner only - the robot does not have it yet)
-        Checkbox quadruped = gui.getById(Checkbox.class, "quadruped");
+        // the front legs up, walking on four: the local gait and the robot (sent while controlling it)
+        quadruped = gui.getById(Checkbox.class, "quadruped");
         quadruped.setChecked(gait.getPlanner().isQuadrupedWanted());
-        quadruped.setOnChange(event -> gait.getPlanner().setQuadruped(((Checkbox) event.getInitiator()).isChecked()));
+        quadruped.setOnChange(event -> {
+            boolean on = ((Checkbox) event.getInitiator()).isChecked();
+            gait.getPlanner().setQuadruped(on);
+            robotLink.setQuadruped(on);
+        });
 
         Slider speed = gui.getById(Slider.class, "speedSlider");
         speed.setMouseWheelResolution(10);
@@ -259,6 +264,10 @@ public class GaitControls extends AbstractUiConfigurator{
 
     /** Every frame: the servo model statistics (refreshed a few times a second - readable) */
     public void update() {
+        // controlling the robot: the checkbox shows what is sent (taken over from the robot when control starts)
+        if (quadruped != null && robotLink.isControlling() && quadruped.isChecked() != robotLink.isQuadruped()) {
+            quadruped.setChecked(robotLink.isQuadruped());
+        }
         if (--framesToStats > 0 || servoLag == null) {
             return;
         }
