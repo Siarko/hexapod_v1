@@ -412,7 +412,7 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
 
 **Verification**: `GaitTraceExport` (sim test, run on request) records commands + full output per tick to
 `test/test_gait/trace.csv`; `test_gait` replays it. The native env uses double math functions like Java
-(`GAIT_DOUBLE_MATH`, `-ffp-contract=off`) -> **bit-identical**, 2639 ticks. Regenerate the trace whenever the
+(`GAIT_DOUBLE_MATH`, `-ffp-contract=off`) -> **bit-identical**, 8907 ticks (since 2026-10-22 incl. the quadruped mode: row `Q,0|1`, T rows with swing and raised masks). Regenerate the trace whenever the
 planner changes:
 ```sh
 cd sim && mvn test -Dtest=GaitTraceExport -Dgait.trace=../firmware/test/test_gait/trace.csv
