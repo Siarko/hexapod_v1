@@ -240,8 +240,15 @@ public class GaitPlanner {
     private float maxAcceleration = 200f;
     private float maxYawAcceleration = 2f;
     private float maxHeightAcceleration = 40f;
-    /** Body height speed when lying down / standing up, mm/s */
-    private float postureHeightSpeed = 15f;
+    /**
+     * Lying down / standing up (and the four legs transitions): body height speed (mm/s), its acceleration
+     * (mm/s^2) and the steps' duration (s) - user 2026-10-22 "faster standing up and lying down": 15 mm/s,
+     * 40 mm/s^2 and 0.5 s took 6.3 s from the floor to 50 mm, 8.8 s to 80 (the body mostly speeding up and slowing
+     * down in each ~20 mm stage); now 3.7 / 4.9 s. 150 mm/s^2 is 0.015 g, the steps as long as walking ones.
+     */
+    private float postureHeightSpeed = 40f;
+    private float postureHeightAcceleration = 150f;
+    private float postureSwingDuration = 0.3f;
     /** Body (coxa plane) height when lying on the belly, mm - a property of the robot */
     private float restHeight = 20f;
     /** At rest the feet are this far above the floor - the weight is on the belly, mm */
@@ -665,7 +672,8 @@ public class GaitPlanner {
             governorScale = 1;
         }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
-        heightSpeed = approach(heightSpeed, standing ? vz : postureHeightSpeed(), maxHeightAcceleration * dt);
+        heightSpeed = approach(heightSpeed, standing ? vz : postureHeightSpeed(),
+                (standing ? maxHeightAcceleration : postureHeightAcceleration) * dt);
 
         heightLimited = false;
         if (heightSpeed != 0) {
@@ -804,7 +812,7 @@ public class GaitPlanner {
         if (Math.abs(distance) < HEIGHT_TOLERANCE) {
             return 0;
         }
-        float speed = Math.min(postureHeightSpeed, (float) Math.sqrt(2 * maxHeightAcceleration * Math.abs(distance)));
+        float speed = Math.min(postureHeightSpeed, (float) Math.sqrt(2 * postureHeightAcceleration * Math.abs(distance)));
         return distance > 0 ? speed : -speed;
     }
 
@@ -2161,7 +2169,7 @@ public class GaitPlanner {
             swingTarget[best][0] = nextSwing[0];
             swingTarget[best][1] = nextSwing[1];
             swingTarget[best][2] = nextSwing[2];
-            startSwing(best, settleSwingDuration, Math.max(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
+            startSwing(best, settleDuration(), Math.max(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
             stanceCount--;
         }
     }
@@ -2220,7 +2228,12 @@ public class GaitPlanner {
         swingTarget[best][0] = nextSwing[0];
         swingTarget[best][1] = nextSwing[1];
         swingTarget[best][2] = nextSwing[2];
-        startSwing(best, settleSwingDuration, Math.max(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
+        startSwing(best, settleDuration(), Math.max(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
+    }
+
+    /** Settling steps standing (slow - nothing is in a hurry) or in a posture transition (as walking steps) */
+    private float settleDuration() {
+        return posture == Posture.STANDING ? settleSwingDuration : postureSwingDuration;
     }
 
     /** Horizontal distance of leg i's foot from its neutral point (body frame), mm */

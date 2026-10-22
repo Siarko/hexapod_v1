@@ -204,8 +204,13 @@ namespace Gait {
         float maxAcceleration = 200.0f;
         float maxYawAcceleration = 2.0f;
         float maxHeightAcceleration = 40.0f;
-        /** Body height speed when lying down / standing up, mm/s */
-        float postureHeightSpeed = 15.0f;
+        /**
+         * Lying down / standing up (and the four legs transitions): body height speed (mm/s), its acceleration
+         * (mm/s^2), the steps' duration (s) - faster since 2026-10-22 (user): 6.3 -> 3.7 s from the floor to 50 mm
+         */
+        float postureHeightSpeed = 40.0f;
+        float postureHeightAcceleration = 150.0f;
+        float postureSwingDuration = 0.3f;
         float restHeight = 20.0f;
         /** At rest the feet are this far above the floor, mm */
         float restFootLift = 2.0f;
@@ -480,6 +485,8 @@ namespace Gait {
         void startRaise(int i, const float* ground, int direction);
         void advanceRaised(float dt);
         bool hasRaisedOffset(int i) const;
+        /** Settling steps standing (slow) or in a posture transition (as walking steps), s */
+        float settleDuration() const { return posture == STANDING ? settleSwingDuration : postureSwingDuration; }
         void moveHeightBob(float dt);
         void raisedAngles(int i, JointAngles& out) const;
         void raisedFoot(int i);

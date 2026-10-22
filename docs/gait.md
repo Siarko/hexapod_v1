@@ -243,6 +243,10 @@ kept stepping (stage footholds at a fraction of the reach put the feet under the
 the knees came close to the neighbours, lowering was blocked, the retry chose the same footholds). And
 standing up to 70 mm stopped at the last stage (the walking middle at 70 mm, ~69 mm out, wasn't clear).
 
+**Faster since 2026-10-22** (user): `postureHeightSpeed` 15 -> 40 mm/s, `postureHeightAcceleration` 40 -> 150 mm/s^2
+(own, the stick's height change keeps `maxHeightAcceleration`), posture steps `postureSwingDuration` 0.3 s (as
+walking; idle settling keeps 0.5 s): 20 -> 50 mm 6.3 -> 3.7 s, -> 80 mm 8.8 -> 4.9 s, lying down from 80 mm
+8.7 -> 4.8 s; most of the time had been the body speeding up and slowing down in each stage. Before that:
 Measured with the robot's calibration (C++): standing up 20 -> 50 mm 6.3 s - corner legs turn 45 deg and
 pull in while still on the belly, then every loaded step is 8-16 mm, 2 per foot; lying down 6.7 s,
 2 loaded steps per foot (6-14 mm) + spreading out on the belly. Robot calibration (C++, native test `test_postures_with_the_real_calibration_at_every_height`):

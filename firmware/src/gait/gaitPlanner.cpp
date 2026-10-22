@@ -221,7 +221,8 @@ namespace Gait {
             governorScale = 1;
         }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
-        heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(), maxHeightAcceleration * dt);
+        heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(),
+                               (standing ? maxHeightAcceleration : postureHeightAcceleration) * dt);
 
         heightLimited = false;
         if(heightSpeed != 0){
@@ -366,7 +367,7 @@ namespace Gait {
         if(fabsf(distance) < HEIGHT_TOLERANCE){
             return 0;
         }
-        float speed = GaitMath::minf(postureHeightSpeed, (float)GaitMath::sqrt(2 * maxHeightAcceleration * fabsf(distance)));
+        float speed = GaitMath::minf(postureHeightSpeed, (float)GaitMath::sqrt(2 * postureHeightAcceleration * fabsf(distance)));
         return distance > 0 ? speed : -speed;
     }
 
@@ -1668,7 +1669,7 @@ namespace Gait {
                 continue;
             }
             copy3(nextSwing, swingTarget[best]);
-            startSwing(best, settleSwingDuration, GaitMath::maxf(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
+            startSwing(best, settleDuration(), GaitMath::maxf(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
             stanceCount--;
         }
     }
@@ -1726,7 +1727,7 @@ namespace Gait {
             return;
         }
         copy3(nextSwing, swingTarget[best]);
-        startSwing(best, settleSwingDuration, GaitMath::maxf(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
+        startSwing(best, settleDuration(), GaitMath::maxf(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
     }
 
     /** Horizontal distance of leg i's foot from its neutral point (body frame), mm */
