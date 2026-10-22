@@ -147,6 +147,11 @@ the largest over the last 2 s.
 
 (the most loaded leg standing still, `JointLoadTest.printsTheTripodTable`). Walking at 50 mm: up to ~55 %.
 
+## Four legs (2026-10-22)
+Checkbox **Four legs (simulator only)** under Servo model: the local Free gait raises the front legs and
+walks on the other four (`docs/gait.md` Quadruped mode - forward and turning work, backwards / sideways get
+stuck); unticked it puts them down again. The robot does not have the mode yet.
+
 ## Tests
 `mvn test` - 92 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.

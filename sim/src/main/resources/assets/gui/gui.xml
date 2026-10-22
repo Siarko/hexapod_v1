@@ -164,7 +164,7 @@
                             </children>
                         </container>
                     </child>
-                    <child size="155">
+                    <child size="180">
                         <container type="FlatContainer">
                             <id>freeGaitControls</id>
                             <direction>vertical</direction>
@@ -180,6 +180,21 @@
                                             </child>
                                             <child size="20">
                                                 <element type="Checkbox" id="servoModel"/>
+                                            </child>
+                                        </children>
+                                    </container>
+                                </child>
+                                <child size="25">
+                                    <container type="FlatContainer">
+                                        <direction>horizontal</direction>
+                                        <children>
+                                            <child>
+                                                <element type="Label">
+                                                    <text>Four legs (simulator only)</text>
+                                                </element>
+                                            </child>
+                                            <child size="20">
+                                                <element type="Checkbox" id="quadruped"/>
                                             </child>
                                         </children>
                                     </container>

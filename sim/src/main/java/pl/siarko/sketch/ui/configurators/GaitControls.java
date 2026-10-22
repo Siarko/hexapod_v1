@@ -229,6 +229,10 @@ public class GaitControls extends AbstractUiConfigurator{
         Checkbox servoModel = gui.getById(Checkbox.class, "servoModel");
         servoModel.setChecked(gait.isShowServoModel());
         servoModel.setOnChange(event -> gait.setShowServoModel(((Checkbox) event.getInitiator()).isChecked()));
+        // the front legs up, walking on four (planner only - the robot does not have it yet)
+        Checkbox quadruped = gui.getById(Checkbox.class, "quadruped");
+        quadruped.setChecked(gait.getPlanner().isQuadrupedWanted());
+        quadruped.setOnChange(event -> gait.getPlanner().setQuadruped(((Checkbox) event.getInitiator()).isChecked()));
 
         Slider speed = gui.getById(Slider.class, "speedSlider");
         speed.setMouseWheelResolution(10);
