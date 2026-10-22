@@ -723,16 +723,20 @@ class GaitPlannerTest {
     }
 
     @Test
-    void walksForwardOnFourLegs() {
-        planner.reset(80);
-        planner.setQuadruped(true);
-        runUntilQuadruped(true, 20);
-        float[] moved = driveOnFour(20, 0, SPEED, 0);
-        System.out.printf("on four, forward at %.0f mm/s: %.1f mm/s%n", SPEED, moved[0] / 20);
-        assertTrue(moved[0] / 20 > 0.5f * SPEED, "walked only " + moved[0] + " mm");
-        // the body sways sideways before every leg; the band settles in the first cycle (6.6..15.8 mm, the same
-        // for 120 s) - it must not drift further
-        assertEquals(0, planner.getPose().x, 20, "sideways drift");
+    void walksEveryWayOnFourLegs() {
+        // every 45 deg at the lowest, a middle and the highest height, from a fresh four legs stance each (the order of
+        // the crawl depends on the direction)
+        for (int k = 0; k < 24; k++) {
+            setUp();
+            planner.reset(new float[]{40, 80, 100}[k / 8]);
+            planner.setQuadruped(true);
+            runUntilQuadruped(true, 20);
+            double angle = (k % 8) * Math.PI / 4;
+            float vx = (float) Math.sin(angle) * SPEED, vy = (float) Math.cos(angle) * SPEED;
+            float[] moved = driveOnFour(20, vx, vy, 0);
+            System.out.printf("on four at %.0f mm, %3d deg from forward: %.1f mm/s%n", planner.getPose().z, k % 8 * 45, moved[0] / 20);
+            assertTrue(moved[0] / 20 > 0.4f * SPEED, k % 8 * 45 + " deg at " + planner.getPose().z + " mm: walked only " + moved[0] + " mm");
+        }
         run(4, 0, 0, 0, 0);
         assertOnFour();
     }

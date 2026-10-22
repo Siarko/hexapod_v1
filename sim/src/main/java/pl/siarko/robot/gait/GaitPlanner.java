@@ -116,6 +116,8 @@ public class GaitPlanner {
     private static final float SWAY_EXTRA = 3;
     /** Below this body speed (mm/s) the crawl order is the one for turning in place */
     private static final float CRAWL_MIN_SPEED = 2;
+    /** sin 45 deg: |sin 2 x direction| above it = within 22.5 deg of a diagonal */
+    private static final float DIAGONAL_SIN = 0.7071f;
     /** Speed scale below this: the body is blocked, waiting for the legs */
     private static final float BLOCKED_SCALE = 0.05f;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
@@ -250,7 +252,7 @@ public class GaitPlanner {
      * quadRearTurn - and then move together so that their centre is under the centre of mass, rad
      */
     private float quadMiddleTurn = (float) Math.toRadians(30);
-    private float quadRearTurn = (float) Math.toRadians(20);
+    private float quadRearTurn = (float) Math.toRadians(40);
     /** The raised legs' pose: coxa turned towards the front from its centre, femur up from level, knee bend, rad */
     private float raisedCoxaTurn = (float) Math.toRadians(20);
     private float raisedFemur = (float) Math.toRadians(45);
@@ -262,6 +264,11 @@ public class GaitPlanner {
      */
     private float quadShiftSpeed = 40f;
     private float quadGovernorK = 8f;
+    /**
+     * Body height range on four legs, mm (the way in moves the body into it). Sweep 2026-10-22, every 45 deg, 40 mm/s:
+     * 40-100 every way (20-37 mm/s); 110 only sideways, 30 and 120 can't raise the legs.
+     */
+    private float quadMinHeight = 40f, quadMaxHeight = 100f;
     /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
     private float quadLiftAheadTime = 1.5f;
     /** How long raising or lowering a leg takes, s */
@@ -787,6 +794,8 @@ public class GaitPlanner {
                 return postureStep == 2 ? stageHeight() : postureStep == 3 ? restHeight - restFootLift : Float.NaN;
             case STANDING_UP:
                 return postureStep == 2 ? stageHeight() : Float.NaN;
+            case RAISING_LEGS:
+                return postureStep == 0 ? quadEntryHeight() : Float.NaN;
             default:
                 return Float.NaN;
         }
@@ -964,7 +973,8 @@ public class GaitPlanner {
                 }
                 break;
             case RAISING_LEGS:
-                if (postureStep == 0 && isStill()) {
+                // (0) into the four legs height range on six legs first
+                if (postureStep == 0 && isAtHeight(quadEntryHeight()) && isStill()) {
                     quadNeutral = true;
                     setStep(1);
                 } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
@@ -992,6 +1002,11 @@ public class GaitPlanner {
             default:
                 break;
         }
+    }
+
+    /** The height the way into the quadruped mode moves the body to: the current one within the range */
+    private float quadEntryHeight() {
+        return clamp(pose.z, quadMinHeight, Math.min(maxBodyHeight, quadMaxHeight));
     }
 
     /** The body stopped, level, no leg stepping */
@@ -1108,8 +1123,12 @@ public class GaitPlanner {
     }
 
     private void moveHeight(float dz) {
-        if (dz > 0 && pose.z + dz > maxBodyHeight) {
-            dz = Math.max(0, maxBodyHeight - pose.z);
+        float top = quad ? Math.min(maxBodyHeight, quadMaxHeight) : maxBodyHeight;
+        if (dz > 0 && pose.z + dz > top) {
+            dz = Math.max(0, top - pose.z);
+        }
+        if (quad && dz < 0 && pose.z + dz < quadMinHeight) {
+            dz = Math.min(0, quadMinHeight - pose.z);
         }
         currentStabilityMargin(); // builds the support polygon used by isFeasible
         float lo = 0, hi = 1;
@@ -1779,9 +1798,12 @@ public class GaitPlanner {
         // the sequence: hind A, the fore leg on its side, hind B, the other fore leg
         boolean sameSide = crawlSide[0] * crawlSide[2] > 0;
         crawlOrder[0] = crawlLegs[0];
-        crawlOrder[1] = sameSide ? crawlLegs[2] : crawlLegs[3];
+        // walking diagonally (within 22.5 deg of 45 deg): the diagonal order - hind A, the fore leg on the other side
+        boolean diagonal = Math.abs(2 * mx * my) > DIAGONAL_SIN;
+        boolean firstFore2 = sameSide != diagonal;
+        crawlOrder[1] = firstFore2 ? crawlLegs[2] : crawlLegs[3];
         crawlOrder[2] = crawlLegs[1];
-        crawlOrder[3] = sameSide ? crawlLegs[3] : crawlLegs[2];
+        crawlOrder[3] = firstFore2 ? crawlLegs[3] : crawlLegs[2];
         int last = indexIn(crawlOrder, crawlLast);
         if (last < 0) {
             // start with the hind leg further behind its neutral point

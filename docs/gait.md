@@ -260,15 +260,18 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   `raisedFemur` 45 deg up, `raisedTibia` 40 deg bend - clamped to the servo travel), the body tilt turns them with it.
   Raising (`raiseDuration` 1.2 s): the foot straight up `raiseLift` (20 mm, as high as reachable), then the joints
   turn to the raised pose; lowering is the same path back, down onto a foothold.
-- **Postures** `RAISING_LEGS`: (0) body stopped and level, (1) the quadruped neutral points, every foot steps there,
+- **Postures** `RAISING_LEGS`: (0) body stopped and level, within `quadMinHeight`..`quadMaxHeight` (40..100 mm; the
+  height command stays limited to it on four legs), (1) the quadruped neutral points, every foot steps there,
   (2) the front legs go up one after the other, each once the rest keep the centre of mass inside (body shifted
   before if not). `LOWERING_LEGS`: (1) the raised legs down one after the other onto their six legs neutral
   points (waiting while a neighbour is in the way), (2) every foot to the six legs points. `lieDown()` in the
-  mode puts the legs down first. Commands are ignored meanwhile, like in the other transitions. 80 mm: up 5.0 s,
+  mode puts the legs down first. Commands are ignored meanwhile, like in the other transitions. 80 mm: up 4.5 s,
   down 4.0 s.
 - **Quadruped neutral points**: the middle legs turned `quadMiddleTurn` (30 deg) towards the front, the rear ones
-  `quadRearTurn` (20 deg), then all four moved together so that their centre is under the centre of mass (as far
-  as reachable): at 80 mm (+-128, 76) and (+-118, -76).
+  `quadRearTurn` (40 deg - nearly straight out), then all four moved together so that their centre is under the
+  centre of mass (as far as reachable). With 20 deg for the rear legs the stance was long, the centring put the
+  middle feet at the front of their reach and only forwards / sideways worked; sweep (every 45 deg, 40 mm/s,
+  middle 10-30, rear 20-40, 60-75 mm): 30 / 40 and 20 / 30 walk every way, 30 / 40 from 40 to 100 mm.
 - **Settling with body shifts** (`settleShifting`, also for the six legs step into the quadruped stance): one leg at
   a time, the body shifts before a leg that can't be lifted otherwise, the feet are judged against their neutral
   points moved by those shifts (`bodyShift`), and the body moves back at the end. Judging them against the mean
@@ -276,7 +279,8 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
 - **The crawl** (`liftLegsOnFour`): on four legs every lift needs a body shift - the other three's triangle has the
   middle on its edge. Order fixed (`crawlNext`): a hind leg, the fore leg on its side, the other hind leg, the other
   fore leg (hind / fore along the motion; forward that is left rear, left middle, right rear, right middle);
-  turning in place: around the body. The body shifts for the next leg at once (`swayFor`: straight away from the
+  within 22.5 deg of a diagonal the fore leg on the other side (diagonal order - the lateral one got stuck there,
+  the diagonal one straight); turning in place: around the body. A next leg whose shift is impossible is skipped. The body shifts for the next leg at once (`swayFor`: straight away from the
   nearest edge of its triangle, as little as needed - `minStabilityMargin` + 3 mm, now and at the end of a swing;
   `quadShiftSpeed` 40 mm/s; towards the triangle's centre it was ~45 mm and ate the legs' reach), waits for it
   once the leg is due (`swayHold`), lifts the leg when stable. While a leg is in the air the body stops instead
@@ -291,16 +295,12 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   Choosing the leg freely (urgency, slack, cost, furthest behind) failed every way: the body waiting for a shift
   changes the urgencies, it swung between two legs for good or one leg stepped on the spot.
 
-**State (2026-10-22)**: raising / lowering, standing, lying down from the mode: fine. Forward 26.5 mm/s at 40
-commanded (body sways in a 5 mm band beside the line), turning in place 0.09 rad/s. **Backwards, sideways, diagonally it gets stuck** - a
-leg reaches its limit before its turn (backwards: a middle leg's knee straightens, its quadruped point is at the
-front of its reach after the centring move; sideways: a rear leg). Not a matter of speed (governor 8 / 12 / 16),
-height (50 / 60 / 80) or the stance turns (30 / 20, 45 / 35, 40 / 40, 50 / 40 - only worse). Safety holds
-anyway: `randomDrivingOnFourLegsKeepsAllInvariants` (stance feet never slide, centre of mass inside, one leg in
-the air). Cause: the four supporting coxas' centre is 35 mm behind the centre of mass (the raised front legs'
-mass moves it further forward - ignored so far), so centring the stance puts the middle feet at the front of
-their reach. Tests: `raisesTheFrontLegsAndPutsThemDownAgain`, `walksForwardOnFourLegs`, `turnsOnFourLegs`,
-`randomDrivingOnFourLegsKeepsAllInvariants`, `liesDownFromFourLegs`.
+**State (2026-10-22)**: raising / lowering, standing, lying down from the mode, walking every way: 21-37 mm/s at
+40 mm/s commanded, 40-100 mm high (backwards fastest: the middle legs have room that way), turning in place
+0.09 rad/s at 0.4. The real centre of mass with the front legs up (their mass ahead of the body) is not modelled
+yet. Tests: `raisesTheFrontLegsAndPutsThemDownAgain`, `walksEveryWayOnFourLegs` (8 directions x 40 / 80 / 100 mm),
+`turnsOnFourLegs`, `randomDrivingOnFourLegsKeepsAllInvariants` (stance feet never slide, centre of mass inside, one
+leg in the air), `liesDownFromFourLegs`.
 
 ## Tuning (defaults)
 
