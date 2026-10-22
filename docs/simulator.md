@@ -176,5 +176,4 @@ driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % bloc
   46k frames); remaining leak when disabled fixed.
 
 ## Legacy / leftovers
-- Unused classes outside uiLib: `Oscilator`, `Cone2D`, `StartPositionNotSet`, `ITargetUpdated`.
 - `Element.clone()` always failed (not `Cloneable`), now throws explicitly; `@AutoCollectionPopulate` unimplemented.

@@ -39,7 +39,8 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
-| 2026-10-22 | D1 Simulator old gaits | (this commit) | Tripod / Quad / MovementService / exceptions / usesParableWalk / parable input / gait row removed; Geometry (only parabola + line helpers left, used only by its test) and getBorderByVector removed with their tests |
+| 2026-10-22 | D2 Simulator unreferenced | (this commit) | Oscilator, Cone2D, ITargetUpdated removed; IK / FK part moved to S-IK |
+| 2026-10-22 | D1 Simulator old gaits | 9e064a5 | Tripod / Quad / MovementService / exceptions / usesParableWalk / parable input / gait row removed; Geometry (only parabola + line helpers left, used only by its test) and getBorderByVector removed with their tests |
 | 2026-10-22 | B11 Simulator: connection event wiring | 2c50095 | events of non-active connections ignored, switching closes the old one + reports the disconnect, WS stale client check + swap before close, serial one port, RobotLink.onDisconnected, onJsonMessage removed; ConnectionManagerTest; serial connect checked live |
 | 2026-10-22 | B7 Simulator: network threads | c8d92a7 | polled, not queued: GUI follows isConnected() in update(); freshState(); Serial AtomicReference + synchronized sendText; WS volatile + safe send; errors shown (no-port error checked live) |
 | 2026-10-22 | B6 Simulator: telemetry backlog | 09c0280 | queue capped (500, newest kept), discarded while the robot is not shown, RobotGait.resync when shown again (no stale Manual start); live check by the user |
@@ -216,10 +217,11 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `MovementService` (154 lines; private methods unused: `advanceLine`, `advanceParable`, `generateTarget`,
   `invertVector`; static `parableHeight` fed by the `parableSize` input). With them: `IGait.usesParableWalk`,
   `parableSizeControls`, `exception/*`, `HexLeg.getBorderFromDirection` x2, `getWalkerService`.
-- [ ] **D2 Simulator unreferenced**: `util/Oscilator`, `models/Cone2D`, `exception/StartPositionNotSet`,
+- [x] **D2 Simulator unreferenced**: `util/Oscilator`, `models/Cone2D`, `exception/StartPositionNotSet`,
   `models/event/ITargetUpdated`; `kinematics/FK` + `AbstractKinematicModel` (only `IKTest`); `sketch/kinematics/IK`
   duplicates `robot/LegKinematics` (`HexLeg.move` uses IK, `setAngles` uses LegKinematics) -> unify on LegKinematics.
-  uiLib (note only): `IView`, `text/Selection`, `ISetHandler`, `IGetHandler`.
+  uiLib (note only): `IView`, `text/Selection`, `ISetHandler`, `IGetHandler`. Done: the three unreferenced classes;
+  the IK / FK / AbstractKinematicModel part is a refactor -> **S-IK** below.
 - [ ] **D3 Simulator unused members**: `IConnection.onJsonMessage` + per-type handler maps in Serial / Websocket;
   `ConnectionManager.getConnectionRawObject`; no-op MESSAGE handler in `ConnectionControls`;
   `GaitController.setGaitToPrevious` / `previousGaitId`; `Serial.getActivePort` (public `activePort`);
@@ -267,6 +269,9 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   FreeGait `TICK`, `ReplayGait`, `RobotGait`; governor display threshold 0.97 twice; status refresh counters 15 / 5
   frames; dead zones 0.1 / 0.08 / 5; gamepad buttons `_3/_4/_5`; mutable public statics `Environment.size / spacing /
   translationZ`, `Config.MODEL_DEBUG`; camera start values.
+- [ ] **S-IK**: `sketch/kinematics/IK` + `FK` + `AbstractKinematicModel` duplicate `robot/LegKinematics` (IK is a thin wrapper
+  with offsets; `HexLeg.move` / `isInRangeOfMotion` use it, `setAngles` uses LegKinematics; FK only `IKTest`) -> unify on
+  LegKinematics (from D2).
 - [ ] **S-UILIB (targeted)**: three `catch (Exception e)` in the XML converters swallow layout errors.
 
 ## F - firmware outside the planner
