@@ -23,11 +23,7 @@ import processing.core.PVector;
 import processing.event.KeyEvent;
 import processing.event.MouseEvent;
 
-import java.awt.*;
 
-import static processing.core.PConstants.PI;
-import static pl.siarko.sketch.Config.*;
-import static processing.core.PConstants.OPEN;
 
 public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IKeyEventHandler {
 

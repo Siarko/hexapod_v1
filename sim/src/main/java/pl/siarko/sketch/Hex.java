@@ -28,7 +28,6 @@ import pl.siarko.sketch.models.Environment;
 
 public class Hex extends PApplet {
 
-    public static final float RUMBLE_OFF = 0.500009f;
 
     public static final ObjectManager objectManager = ObjectManager.getInstance();
 

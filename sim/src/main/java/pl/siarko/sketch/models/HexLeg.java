@@ -8,10 +8,7 @@ import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.kinematics.IK;
-import pl.siarko.sketch.ui.PlaneSelectionManager;
-import pl.siarko.sketch.ui.configurators.GaitControls;
 import processing.core.PApplet;
-import processing.core.PConstants;
 import processing.core.PVector;
 import pl.siarko.sketch.models.modelLoader.ModelLoader;
 import pl.siarko.sketch.models.set.ModelSet;
@@ -230,18 +227,6 @@ public class HexLeg extends DrawableModel {
 
 
 
-    public void rotate(float angle, Joint joint) {
-        if (joint.equals(Joint.COXA)) {
-            coxa.rotate(angle);
-        }
-        if (joint.equals(Joint.FEMUR)) {
-            femur.rotate(angle);
-        }
-        if (joint.equals(Joint.TIBIA)) {
-            tibia.rotate(angle);
-        }
-    }
-
     public void setRotation(float angle, Joint joint) {
         if (joint.equals(Joint.COXA)) {
             coxa.setRotation(angle);
@@ -265,36 +250,6 @@ public class HexLeg extends DrawableModel {
             return tibia.getRotation();
         }
         return 0;
-    }
-
-    /**
-     * Transforms given position to leg's local frame of reference
-     *
-     * @param absolutePosition
-     * @return position transformed to leg's frame of reference
-     */
-    public PVector getRelativePosition(PVector absolutePosition) {
-        PVector position = new PVector().set(absolutePosition);
-        position.sub(this.mountPosition);
-        float z = position.z;
-        position.rotate(-this.mount.frameAngle);
-        position.z = z;
-        return position;
-    }
-
-    /**
-     * Transforms given position to absolute (global) frame of reference
-     *
-     * @param relativePosition
-     * @return
-     */
-    public PVector getAbsolutePosition(PVector relativePosition) {
-        PVector position = new PVector().set(relativePosition);
-        float z = position.z;
-        position.rotate(this.mount.frameAngle);
-        position.z = z;
-        position.add(this.mountPosition);
-        return position;
     }
 
     /**

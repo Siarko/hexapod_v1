@@ -2,13 +2,10 @@ package pl.siarko.sketch.ui.configurators;
 
 import pl.siarko.di.AutoDependency;
 import pl.siarko.robot.gait.GaitPlanner;
-import pl.siarko.sketch.Config;
 import pl.siarko.sketch.kinematics.gait.FreeGait;
 import pl.siarko.sketch.kinematics.gait.GaitController;
 import pl.siarko.sketch.io.ConnectionManager;
 import pl.siarko.sketch.io.RobotLink;
-import pl.siarko.sketch.io.handlers.EventType;
-import pl.siarko.sketch.io.handlers.IConnectionEvent;
 import pl.siarko.sketch.io.ws.Websocket;
 import pl.siarko.sketch.uiLib.GUI;
 import pl.siarko.sketch.uiLib.element.*;
@@ -199,9 +196,6 @@ public class ConnectionControls extends AbstractUiConfigurator{
             lastError = String.valueOf(data);
             System.err.println("Connection: " + data);
         });
-        connectionManager.setMessageHandler(((type, data) -> {
-            String message = (String) data;
-        }));
 
 
         // tokenInfo, robotState, telemetry: RobotLink (the token is shown in the status line)

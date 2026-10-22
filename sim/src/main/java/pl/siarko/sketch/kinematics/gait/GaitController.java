@@ -2,9 +2,6 @@ package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.di.AutoDependency;
 import pl.siarko.di.ObjectManager;
-import pl.siarko.sketch.Config;
-import pl.siarko.sketch.models.HexLeg;
-import processing.core.PApplet;
 import processing.core.PVector;
 
 import java.util.ArrayDeque;
@@ -13,7 +10,6 @@ public class GaitController {
 
     private ArrayDeque<IGait> gaitSet = new ArrayDeque<>();
     private IGait activeGait = null;
-    private GAIT_ID previousGaitId = null;
 
     @AutoDependency
     private MovementController movementController;
@@ -35,17 +31,7 @@ public class GaitController {
         this.gaitSet.add(gait);
     }
     public void setActiveGait(GaitController.GAIT_ID gaitId){
-        if(this.activeGait != null){
-            this.previousGaitId = this.activeGait.getId();
-        }
         this.activeGait = this.getGaitById(gaitId);
-    }
-    public boolean setGaitToPrevious(){
-        if(this.previousGaitId == null){
-            return false;
-        }
-        this.setActiveGait(this.previousGaitId);
-        return true;
     }
     public IGait getActiveGait(){
         return this.activeGait;

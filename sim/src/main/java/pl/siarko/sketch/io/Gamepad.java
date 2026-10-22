@@ -3,14 +3,12 @@ package pl.siarko.sketch.io;
 import net.java.games.input.*;
 
 import java.util.HashMap;
-import java.util.concurrent.PriorityBlockingQueue;
 
 public class Gamepad {
 
     private Controller gamepad = null;
 
     private HashMap<Component.Identifier, IGamepadEventHandler> handlers = new HashMap<>();
-    private PriorityBlockingQueue<Event> eventQueue = new PriorityBlockingQueue<>();
     private HashMap<Component.Identifier, Float> valueHistory = new HashMap<>();
     private boolean initialized = false;
 

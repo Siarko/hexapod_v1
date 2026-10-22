@@ -97,10 +97,6 @@ public class Segment {
         return this.rotation;
     }
 
-    public void rotate(float value){
-        this.setRotation(this.rotation+value);
-    }
-
     public boolean hasParent(){
         return this.parent != null;
     }

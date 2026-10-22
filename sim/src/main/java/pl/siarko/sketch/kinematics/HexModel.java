@@ -8,7 +8,6 @@ import pl.siarko.sketch.models.HexLeg;
 import pl.siarko.sketch.render.IRenderJob;
 import pl.siarko.sketch.util.Shape;
 import processing.core.PApplet;
-import processing.core.PConstants;
 import processing.core.PVector;
 
 public class HexModel implements IRenderJob {
@@ -31,10 +30,6 @@ public class HexModel implements IRenderJob {
 
     public void loadModels(){
         this.bodyModel.loadModels();
-    }
-
-    public void setModelPosition(PVector position){
-        this.modelRenderPosition.set(position);
     }
 
     public PVector getMoveDirection(){

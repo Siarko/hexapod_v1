@@ -1,6 +1,5 @@
 package pl.siarko.sketch.io;
 
-import javax.print.attribute.HashAttributeSet;
 import java.util.ArrayDeque;
 
 public abstract class AbstractEventManager<HandlerType, EventType> {

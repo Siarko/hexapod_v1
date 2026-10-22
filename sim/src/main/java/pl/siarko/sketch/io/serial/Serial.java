@@ -64,10 +64,6 @@ public class Serial implements SerialPortMessageListener, IConnection {
         return result;
     }
 
-    public SerialPort getActivePort() {
-        return activePort.get();
-    }
-
     /** Not synchronized with sendText: a blocked write must not stall a disconnect */
     public void close() {
         release(activePort.getAndSet(null));

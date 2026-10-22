@@ -6,7 +6,6 @@ import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.RobotGeometry;
-import pl.siarko.sketch.kinematics.gait.event.ILegMovedEvent;
 import pl.siarko.sketch.models.HexLeg;
 import processing.core.PVector;
 
@@ -41,7 +40,6 @@ public class ManualControlGait implements IGait {
     @AutoDependency
     MovementController movementController;
 
-    private final ArrayDeque<ILegMovedEvent> legMovedEventHandlers = new ArrayDeque<>();
     private final ArrayDeque<Runnable> jointsChangedHandlers = new ArrayDeque<>();
 
     @Override
@@ -153,19 +151,12 @@ public class ManualControlGait implements IGait {
         if (LegKinematics.DEFAULT.inverse(target.x, target.y, target.z, angles)) {
             setLeg(activeLegId, angles);
             jointsChanged();
-            for (ILegMovedEvent handler : legMovedEventHandlers) {
-                handler.handle(target);
-            }
         }
     }
 
     /**
      * @param handler gets new successful selected target
      */
-    public void registerLegMovedEventHandler(ILegMovedEvent handler) {
-        this.legMovedEventHandlers.add(handler);
-    }
-
     /** The angles changed (sliders follow them) */
     public void onJointsChanged(Runnable handler) {
         jointsChangedHandlers.add(handler);

@@ -29,13 +29,6 @@ public class ConnectionManager {
         return this;
     }
 
-    public IConnection getConnectionRawObject(String id){
-        if(connections.containsKey(id)){
-            return connections.get(id);
-        }
-        return null;
-    }
-
     public void connect(String connectionId, ConnectionConfig config) {
         if(connections.containsKey(connectionId)){
             IConnection connection = connections.get(connectionId);
