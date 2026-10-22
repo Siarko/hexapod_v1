@@ -39,7 +39,8 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
-| 2026-10-22 | B8 Simulator: PlaneSelectionManager | (this commit) | direct Processing registration removed (the MouseEventManager chain stays); live Ctrl-drag check still to do by the user |
+| 2026-10-22 | B12 Simulator: small ones | (this commit) | initialized set; System.exit -> IllegalStateException; parableSize goes with D1 |
+| 2026-10-22 | B8 Simulator: PlaneSelectionManager | 0dd0cec | direct Processing registration removed (the MouseEventManager chain stays); live Ctrl-drag check still to do by the user |
 | 2026-10-22 | B9 Simulator: floor grid | b2a627a | one loop: 100 lines instead of 2550; screenshot visually identical |
 
 ---
@@ -96,7 +97,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   Connect while connected); disconnect doesn't reset RobotLink (old token / state); error / general handlers never set
   (open errors only on stderr); `Serial.findAndConnect` may open several CP2102 ports and leak them; `Serial.close`
   emits DISCONNECT but keeps `activePort` and its listener. (Same class as the fixed 96146db.)
-- [ ] **B12 Simulator: small ones.** `MovementController.initialize` never sets `initialized = true`;
+- [~] **B12 Simulator: small ones.** `MovementController.initialize` never sets `initialized = true`;
   `MovementControls.initializeGamepad` calls `System.exit(1)`; `parableSize` input `Integer.parseInt` unguarded
   (goes with D1).
 - [ ] **B13 Firmware: black box `log()` drops records silently while FAILED** (not counted in `dropped`).

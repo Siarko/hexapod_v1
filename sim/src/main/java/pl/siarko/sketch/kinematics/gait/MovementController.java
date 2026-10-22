@@ -4,10 +4,8 @@ import pl.siarko.di.ObjectManager;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.models.HexLeg;
-import processing.core.PApplet;
 import processing.core.PVector;
 
-import java.awt.*;
 
 public class MovementController {
 
@@ -27,6 +25,7 @@ public class MovementController {
                 this.legs[i].setMount(RobotGeometry.LEGS[i]);
                 this.legs[i].move(new PVector(RobotGeometry.INITIAL_FOOT_DISTANCE, 0, 0));
             }
+            initialized = true;
         }
     }
 

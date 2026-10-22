@@ -58,8 +58,8 @@ public class MovementControls extends AbstractUiConfigurator {
 
     public void initializeGamepad(){
         if(!gamepad.isInitialized() || joyLeft == null || joyRight == null){
-            System.err.println("Something was not initialized correctly (UiMovementControls)");
-            System.exit(1);
+            // only with a broken gui.xml (no joyLeft / joyRight)
+            throw new IllegalStateException("Gamepad or joysticks not initialized (MovementControls)");
         }
         // button 3 (Y on an Xbox-style pad): the right stick tilts the body / walks sideways + height
         gamepad.setOnEvent(Component.Identifier.Button._3, (event, value) -> {
