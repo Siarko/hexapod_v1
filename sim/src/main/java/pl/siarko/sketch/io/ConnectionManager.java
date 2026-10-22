@@ -13,7 +13,8 @@ public class ConnectionManager implements IConnectionEvent{
 
     private HashMap<String, IConnection> connections = new HashMap<>();
 
-    private IConnection activeConnection = null;
+    /** Read by the robot-control timer thread too */
+    private volatile IConnection activeConnection = null;
 
     private IConnectionEvent connectHandler = null;
     private IConnectionEvent disconnectHandler = null;

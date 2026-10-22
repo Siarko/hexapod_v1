@@ -30,9 +30,20 @@ public class ConnectionControls extends AbstractUiConfigurator{
     private Element robotControlRow;
     private Button markButton;
     private boolean robotRowsShown = true;
+    private boolean robotStatusShown = true;
     private boolean postureButtonShown = true;
     private Button postureButton;
     private int framesToStatus = 0;
+    private Button connectButton;
+    private Input ipInput;
+    /**
+     * Set by the connection's own thread (WebSocket, jSerialComm - or the draw thread for serial): what connected, the
+     * last error. The GUI is changed only in update(), on the draw thread (uiLib is not thread safe).
+     */
+    private volatile String connectedName = null;
+    private volatile String lastError = null;
+    /** What the connect button shows now: the connection's name, null = Connect */
+    private String shownName = "";
 
     public ConnectionControls(GUI gui, ConnectionManager connectionManager, RobotLink robotLink){
         this.gui = gui;
@@ -46,11 +57,18 @@ public class ConnectionControls extends AbstractUiConfigurator{
             return;
         }
         boolean connected = robotLink.isConnected();
+        updateConnectButton(connected);
+        String error = lastError;
         if (connected != robotRowsShown) {
             robotRowsShown = connected;
             robotControlRow.setActive(connected);
-            robotStatus.setActive(connected);
             markButton.setActive(connected);
+        }
+        // the status line: connected, or the last connection error (shown while disconnected)
+        boolean statusShown = connected || error != null;
+        if (statusShown != robotStatusShown) {
+            robotStatusShown = statusShown;
+            robotStatus.setActive(statusShown);
         }
         // the posture button acts on the local gait, or on the robot when controlling it - connected without
         // control, or replaying a recording, it would do nothing
@@ -64,6 +82,13 @@ public class ConnectionControls extends AbstractUiConfigurator{
             return;
         }
         framesToStatus = 15;
+        if (!connected) {
+            if (error != null) {
+                robotStatus.set("Error: " + error);
+            }
+            postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
+            return;
+        }
         String line = robotLink.describe() + robotLink.describeBlackbox();
         if (robotLink.isControlling() && robotLink.isConnected()) {
             if (!robotLink.hasControl()) {
@@ -76,6 +101,24 @@ public class ConnectionControls extends AbstractUiConfigurator{
         }
         robotStatus.set(line);
         postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
+    }
+
+    /** The connect button and the address field follow the connection (polled - the events come from other threads) */
+    private void updateConnectButton(boolean connected) {
+        String name = connected ? (connectedName != null ? connectedName : "") : null;
+        if (java.util.Objects.equals(name, shownName)) {
+            return;
+        }
+        shownName = name;
+        if (name != null) {
+            connectButton.getStyleContainer().addParentStyleClassName("red");
+            connectButton.setText(name.isEmpty() ? "Disconnect" : "Disconnect (" + name + ")");
+            ipInput.addFlag(Element.FLAG_DISABLED);
+        } else {
+            connectButton.getStyleContainer().removeParentStyleClassName("red");
+            connectButton.setText("Connect");
+            ipInput.removeFlag(Element.FLAG_DISABLED);
+        }
     }
 
     /** Standing (or getting up): the robot when controlling it, else the local free gait */
@@ -104,6 +147,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
     public void configure() {
         Button connect = (Button) gui.getById("connectBtn");
         Input ipInput = (Input) gui.getById("ipInput");
+        this.connectButton = connect;
+        this.ipInput = ipInput;
         robotStatus = gui.getById(Label.class, "robotStatus");
         robotControlRow = gui.getById("robotControlRow");
         markButton = gui.getById(Button.class, "markBtn");
@@ -139,19 +184,18 @@ public class ConnectionControls extends AbstractUiConfigurator{
             connectionManager.connect(connectionType.getValue(), config);
         });
 
+        // these run on the connection's thread: no GUI here (update() follows the connection)
         connectionManager.setConnectHandler((type, data) -> {
-            String message = (String) data;
+            connectedName = (String) data;
+            lastError = null;
             // Wi-Fi or serial alike: telemetry only - any other first message would take the control token
             robotLink.onConnected();
-            connect.getStyleContainer().addParentStyleClassName("red");
-            connect.setText("Disconnect ("+message+")");
-            ipInput.addFlag(Element.FLAG_DISABLED);
         });
-        connectionManager.setDisconnectHandler(((type, data) -> {
-            connect.getStyleContainer().removeParentStyleClassName("red");
-            connect.setText("Connect");
-            ipInput.removeFlag(Element.FLAG_DISABLED);
-        }));
+        connectionManager.setDisconnectHandler(((type, data) -> connectedName = null));
+        connectionManager.setErrorHandler((type, data) -> {
+            lastError = String.valueOf(data);
+            System.err.println("Connection: " + data);
+        });
         connectionManager.setMessageHandler(((type, data) -> {
             String message = (String) data;
         }));

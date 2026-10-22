@@ -111,8 +111,9 @@ public class RobotLink {
         if (type.equals("tokenInfo")) {
             token = data.getInt("token", -1);
         } else if (type.equals("robotState")) {
-            state = data;
+            // time first: a reader seeing the new state (volatile) sees its time too
             stateReceivedMs = System.currentTimeMillis();
+            state = data;
         } else if (type.equals("telemetry")) {
             dropped = data.getLong("dropped", 0);
             JSONArray list = data.getJSONArray("samples");
@@ -159,15 +160,24 @@ public class RobotLink {
         return connection.isConnected();
     }
 
+    /**
+     * The last robotState if it arrived recently, else null - one read of `state` (another thread sets it: reading it
+     * twice could give null the second time... or not null after a null check)
+     */
+    private JSONObject freshState() {
+        JSONObject s = state;
+        return s != null && System.currentTimeMillis() - stateReceivedMs < STATE_TIMEOUT_MS ? s : null;
+    }
+
     /** robotState arrived recently */
     public boolean isStateFresh() {
-        return state != null && System.currentTimeMillis() - stateReceivedMs < STATE_TIMEOUT_MS;
+        return freshState() != null;
     }
 
     /** The robot takes the sticks and STAND UP / LIE DOWN (walk mode, gait started) */
     public boolean accepts() {
-        JSONObject s = state;
-        return isConnected() && isStateFresh() && s.getBoolean("accepts", false);
+        JSONObject s = freshState();
+        return isConnected() && s != null && s.getBoolean("accepts", false);
     }
 
     private boolean isUp(JSONObject s) {
@@ -227,14 +237,14 @@ public class RobotLink {
 
     /** The robot's mode (robotState), "" if unknown */
     public String getMode() {
-        JSONObject s = state;
-        return s == null || !isStateFresh() ? "" : s.getString("mode", "");
+        JSONObject s = freshState();
+        return s == null ? "" : s.getString("mode", "");
     }
 
     /** The robot is in manual mode and holds its legs (posed) - its pose can be taken over */
     public boolean isRobotHolding() {
-        JSONObject s = state;
-        return getMode().equals("manual") && s.getBoolean("holding", false);
+        JSONObject s = freshState();
+        return s != null && s.getString("mode", "").equals("manual") && s.getBoolean("holding", false);
     }
 
     public boolean isManualReady() {
@@ -268,8 +278,8 @@ public class RobotLink {
 
     /** The black box: "REC 42 #3" (recording file 42, 3 marks), "" if not recording */
     public String describeBlackbox() {
-        JSONObject s = state;
-        if (s == null || !isStateFresh() || !s.hasKey("blackbox")) {
+        JSONObject s = freshState();
+        if (s == null || !s.hasKey("blackbox")) {
             return "";
         }
         JSONObject b = s.getJSONObject("blackbox");
@@ -372,8 +382,8 @@ public class RobotLink {
         if (!isConnected()) {
             return "Robot: not connected";
         }
-        JSONObject s = state;
-        if (!isStateFresh()) {
+        JSONObject s = freshState();
+        if (s == null) {
             return "Robot: no state";
         }
         StringBuilder sb = new StringBuilder(s.getString("mode", "?"));

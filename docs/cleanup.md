@@ -39,7 +39,8 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
-| 2026-10-22 | B6 Simulator: telemetry backlog | (this commit) | queue capped (500, newest kept), discarded while the robot is not shown, RobotGait.resync when shown again (no stale Manual start); live check by the user |
+| 2026-10-22 | B7 Simulator: network threads | (this commit) | polled, not queued: GUI follows isConnected() in update(); freshState(); Serial AtomicReference + synchronized sendText; WS volatile + safe send; errors shown (no-port error checked live) |
+| 2026-10-22 | B6 Simulator: telemetry backlog | 09c0280 | queue capped (500, newest kept), discarded while the robot is not shown, RobotGait.resync when shown again (no stale Manual start); live check by the user |
 | 2026-10-22 | B12 Simulator: small ones | e5246fc | initialized set; System.exit -> IllegalStateException; parableSize goes with D1 |
 | 2026-10-22 | B8 Simulator: PlaneSelectionManager | 0dd0cec | direct Processing registration removed (the MouseEventManager chain stays); live Ctrl-drag check still to do by the user |
 | 2026-10-22 | B9 Simulator: floor grid | b2a627a | one loop: 100 lines instead of 2550; screenshot visually identical |
@@ -78,7 +79,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   `RobotGait.advance`, which `Hex.draw` skips while connected in Blackbox mode -> samples pile up (50/s); back in
   Robot view `RobotGait` resyncs on the oldest sample and the drawn robot lags reality by the whole time spent in
   Blackbox mode; memory grows. Fix: drain when RobotGait is not active / cap / resync to the newest.
-- [ ] **B7 Simulator: network threads touch GUI and state.** Connect / disconnect handlers
+- [x] **B7 Simulator: network threads touch GUI and state.** Connect / disconnect handlers
   (`ConnectionControls.configure`) change uiLib elements on the WebSocket / jSerialComm thread; `RobotLink.describe()`
   / `accepts()` copy `state` then call `isStateFresh()` which reads `state` again (NPE window);
   `Serial.sendText` called from the control timer, the UI and the IO thread without synchronisation (lines can

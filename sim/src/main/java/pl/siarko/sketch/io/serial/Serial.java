@@ -11,6 +11,7 @@ import pl.siarko.sketch.io.handlers.IConnectionEvent;
 import processing.data.JSONObject;
 
 import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class Serial implements SerialPortMessageListener, IConnection {
 
@@ -19,7 +20,11 @@ public class Serial implements SerialPortMessageListener, IConnection {
     public static final int BAUD = 921600;
     public static final String CONNECTION_ID = "serial";
 
-    public SerialPort activePort = null;
+    /**
+     * The open port, null if none. Set on the draw thread, cleared by close() or by jSerialComm's thread when the port
+     * goes away (whoever clears it closes the port and reports DISCONNECT, once); every use reads it once.
+     */
+    private final AtomicReference<SerialPort> activePort = new AtomicReference<>();
 
     private IConnectionEvent eventHandler = null;
     private HashMap<String, IJSONDataHandler> jsonDataHandlers = new HashMap<>();
@@ -36,12 +41,11 @@ public class Serial implements SerialPortMessageListener, IConnection {
                     p.setComPortParameters(BAUD, 8, SerialPort.ONE_STOP_BIT, SerialPort.NO_PARITY);
                     p.setComPortTimeouts(SerialPort.TIMEOUT_NONBLOCKING, 1000, 1000);
                     if (p.openPort()) {
-                        this.activePort = p;
+                        this.activePort.set(p);
                         result = true;
                         p.addDataListener(this);
                         System.out.println("Connected to hexapod on " + port.getSystemPortName());
                     } else {
-                        this.activePort = null;
                         String error = "Could not open " + p.getSystemPortName()
                                 + " (error code " + p.getLastErrorCode() + ", location " + p.getLastErrorLocation() + ")";
                         System.err.println(error);
@@ -52,22 +56,33 @@ public class Serial implements SerialPortMessageListener, IConnection {
                 }
             }
         }
-        if(result){
-            this.emit(EventType.CONNECT, this.activePort.getSystemPortName());
+        SerialPort open = this.activePort.get();
+        if(result && open != null){
+            this.emit(EventType.CONNECT, open.getSystemPortName());
+        }else if(!result){
+            this.emit(EventType.ERROR, "No hexapod serial port (" + UART_STRING + ") found");
         }
         return result;
     }
 
     public SerialPort getActivePort() {
-        return activePort;
+        return activePort.get();
     }
 
+    /** Not synchronized with sendText: a blocked write must not stall a disconnect */
     public void close() {
-        if (this.activePort != null) {
-            this.activePort.closePort();
-            if(this.eventHandler != null){
-                this.eventHandler.onEvent(EventType.DISCONNECT, this.activePort.getSystemPortName());
-            }
+        release(activePort.getAndSet(null));
+    }
+
+    /** Close a port this thread took out of activePort and report it - null: someone else already did */
+    private void release(SerialPort port) {
+        if (port == null) {
+            return;
+        }
+        port.removeDataListener();
+        port.closePort();
+        if(this.eventHandler != null){
+            this.eventHandler.onEvent(EventType.DISCONNECT, port.getSystemPortName());
         }
     }
 
@@ -77,14 +92,17 @@ public class Serial implements SerialPortMessageListener, IConnection {
     }
 
     public boolean isConnected(){
-        return (this.activePort != null && this.activePort.isOpen());
+        SerialPort port = this.activePort.get();
+        return port != null && port.isOpen();
     }
 
     /** One message per line (the robot reads lines, firmware src/web/serialLink.h) */
-    public void sendText(String data) {
-        if (this.activePort != null) {
+    /** Synchronized: the robot-control timer, the draw and the IO threads send - whole lines, never interleaved */
+    public synchronized void sendText(String data) {
+        SerialPort port = this.activePort.get();
+        if (port != null) {
             byte[] bytes = (data.endsWith("\n") ? data : data + "\n").getBytes();
-            int written = this.activePort.writeBytes(bytes, bytes.length);
+            int written = port.writeBytes(bytes, bytes.length);
             if (written != bytes.length) {
                 this.emit(EventType.ERROR, "Could not send data to UART: written " + written + " of " + bytes.length + " bytes");
             }
@@ -129,7 +147,7 @@ public class Serial implements SerialPortMessageListener, IConnection {
             }
             // Runs on jSerialComm's thread - an exception here would silently stop the listener
             try {
-                this.executeJsonDataHandler(message.toString(), activePort);
+                this.executeJsonDataHandler(message.toString(), activePort.get());
             } catch (RuntimeException e) {
                 System.err.println("Failed to handle serial message '" + message + "': " + e);
                 e.printStackTrace();
@@ -137,11 +155,8 @@ public class Serial implements SerialPortMessageListener, IConnection {
             }
             this.emit(EventType.MESSAGE, message.toString());
         }
-        if(serialPortEvent.getEventType() == SerialPort.LISTENING_EVENT_PORT_DISCONNECTED && this.activePort != null){
-            this.emit(EventType.DISCONNECT, this.activePort.getSystemPortName());
-            this.activePort.removeDataListener();
-            this.activePort.closePort();
-            this.activePort = null;
+        if(serialPortEvent.getEventType() == SerialPort.LISTENING_EVENT_PORT_DISCONNECTED){
+            release(activePort.getAndSet(null));
         }
 
     }

@@ -1,6 +1,7 @@
 package pl.siarko.sketch.io.ws;
 
 import org.java_websocket.client.WebSocketClient;
+import org.java_websocket.exceptions.WebsocketNotConnectedException;
 import org.java_websocket.handshake.ServerHandshake;
 import pl.siarko.sketch.io.ConnectionManager;
 import pl.siarko.sketch.io.IConnection;
@@ -18,7 +19,8 @@ public class Websocket implements IConnection {
 
     public static final String CONNECTION_ID = "wifi";
 
-    private WsClient client = null;
+    /** Replaced on the draw thread, used by the timer / IO threads */
+    private volatile WsClient client = null;
 
     ArrayDeque<IConnectionEvent> connectionEventHandlers = new ArrayDeque<>();
     private HashMap<String, IJSONDataHandler> jsonDataHandlers = new HashMap<>();
@@ -56,11 +58,17 @@ public class Websocket implements IConnection {
 
     @Override
     public void sendText(String message) {
-        if(!this.isConnected()){
+        WsClient c = this.client;
+        if(c == null || !c.isOpen()){
             executeEventHandlers(EventType.ERROR, "Could not send data over WebSocket, connection not active");
             return;
         }
-        this.client.send(message);
+        try{
+            c.send(message);
+        }catch (WebsocketNotConnectedException closedMeanwhile){
+            // closed between the check and the send (callers on the draw thread don't catch)
+            executeEventHandlers(EventType.ERROR, "Could not send data over WebSocket, connection closed");
+        }
     }
 
     public void onJsonMessage(String messageType, IJSONDataHandler handler){
