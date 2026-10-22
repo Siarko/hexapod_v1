@@ -138,7 +138,10 @@ Open (2026-10-19, in the proposed order):
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
 Robot state: the left middle leg's tibia servo died (2026-10-20: drives only towards smaller angles - one
-half of its H-bridge, the pot and motor work; on a flat floor, no load - probably a faulty unit). Static
+half of its H-bridge). Cause found by the user: a second horn screw, too long, screwed into the servo case
+and loaded every move (one direction drew 0.5 A vs 0.2 A, burned the P-MOSFETs). Replaced 2026-10-22 and
+recalibrated; the user then re-seated horns on other legs too (end positions differed between legs) - much
+better. **Horn screws must not reach the servo case.** Static
 torques (computed per kg of robot at the walking neutral points, 3 feet down): femur 2.1-3.5 kg cm, tibia 0.7-2.4 kg cm
 at 80-30 mm height vs 3.9 kg cm stall at 6 V - femur has little margin, tibia plenty. Spare servos ordered
 (the same HD-1810MG, or Savox SV-1232MG - same size, same torque at 6 V; more torque only with HV supply ->
@@ -154,7 +157,23 @@ The old card's recordings are in `firmware/blackbox/card1/`, the new card's (000
    remounted, the recording goes on in a new file; the cause was the new card (docs/firmware.md Black box).
 3. Done 2026-10-20: joint load (static torque, % of stall) in the simulator only - computed from the
    telemetry / black box data (user: no point loading the ESP32); `docs/simulator.md` Joint load.
-4. Mechanical limit calibration (item 12) - a plan to discuss first (neighbouring legs can hit each other).
+4. Mechanical limit calibration (item 12) - postponed (user 2026-10-22: re-seating the horns fixed what
+   prompted it). The plan for later, discussed 2026-10-22:
+   - Servo model today: `servo = offset + direction * angle`, one scale for all 18 servos (145 deg over
+     750-2250 us); the zero calibration fixes one point only. A servo whose real scale differs is right at
+     the reference pose and wrong towards the ends. The PCA9685's internal oscillator (25 MHz nominal,
+     23-27 real, never measured / corrected with `setOscillatorFrequency`) scales all its pulses the same;
+     coxa + tibia of firmware leg 6 run on the ESP32 LEDC (exact clock). Test: `ref` / femur +-30 / tibia
+     +-30 poses in manual mode, phone inclinometer, scale = difference / 60 deg.
+   - If the scale differs: two-point calibration per joint (offset + scale; known angles with a template /
+     inclinometer), a third point shows non-linearity.
+   - Then limits: min / max per joint in geometric angles (survive a re-zero), stored as the contact
+     point, a margin in code; intersected with the servo travel; used by the planner and manual mode;
+     in NVS, the black box header, the simulator. Coxa: own limit with the neighbours swung away;
+     neighbour-neighbour collisions = a pair constraint in the planner, later.
+   - UI: OLED mode "Servo limits" (L/R joint, U/D jog slowly, PRESS marks the limit on that side) and a
+     simulator calibration mode (click a joint in 3D; zero, scale, limits; arcs of the allowed range;
+     robot-side checks of every command), logic shared in `calibrationLogic.h`.
 5. Done 2026-10-20: cleanup (item 10).
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
