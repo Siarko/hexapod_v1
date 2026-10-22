@@ -39,7 +39,8 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
-| 2026-10-22 | B12 Simulator: small ones | (this commit) | initialized set; System.exit -> IllegalStateException; parableSize goes with D1 |
+| 2026-10-22 | B6 Simulator: telemetry backlog | (this commit) | queue capped (500, newest kept), discarded while the robot is not shown, RobotGait.resync when shown again (no stale Manual start); live check by the user |
+| 2026-10-22 | B12 Simulator: small ones | e5246fc | initialized set; System.exit -> IllegalStateException; parableSize goes with D1 |
 | 2026-10-22 | B8 Simulator: PlaneSelectionManager | 0dd0cec | direct Processing registration removed (the MouseEventManager chain stays); live Ctrl-drag check still to do by the user |
 | 2026-10-22 | B9 Simulator: floor grid | b2a627a | one loop: 100 lines instead of 2550; screenshot visually identical |
 
@@ -73,7 +74,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 - [ ] **B5 Firmware: serial-only boot.** If Wi-Fi fails, `Websocket::init()` never runs: a serial message
   dereferences a null `TokenInfoPacket` (`getPacketById` returns nullptr) and robotState is never sent over serial
   (`webLoop` returns early when `ws == nullptr`).
-- [ ] **B6 Simulator: telemetry backlog.** `RobotLink.samples` is an unbounded `ConcurrentLinkedQueue`, drained only by
+- [x] **B6 Simulator: telemetry backlog.** `RobotLink.samples` is an unbounded `ConcurrentLinkedQueue`, drained only by
   `RobotGait.advance`, which `Hex.draw` skips while connected in Blackbox mode -> samples pile up (50/s); back in
   Robot view `RobotGait` resyncs on the oldest sample and the drawn robot lags reality by the whole time spent in
   Blackbox mode; memory grows. Fix: drain when RobotGait is not active / cap / resync to the newest.

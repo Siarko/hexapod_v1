@@ -32,6 +32,30 @@ class RobotLinkTest {
         assertNull(link.pollSample());
     }
 
+    /** A telemetry message with `count` samples, millis from `firstMs` on */
+    private static JSONObject telemetry(int firstMs, int count) {
+        StringBuilder text = new StringBuilder("{\"type\":\"telemetry\",\"data\":{\"dropped\":0,\"samples\":[");
+        for (int k = 0; k < count; k++) {
+            text.append(k == 0 ? "" : ",").append('[').append(firstMs + 20 * k);
+            for (int v = 1; v < 27; v++) {
+                text.append(",0");
+            }
+            text.append(']');
+        }
+        return JSONObject.parse(text.append("]}}").toString());
+    }
+
+    @Test
+    void theQueueKeepsTheNewestSamples() {
+        RobotLink link = new RobotLink(new ConnectionManager());
+        for (int k = 0; k < 12; k++) {
+            link.handle(telemetry(k * 1000, 50));   // 600 samples, nothing plays them
+        }
+        assertEquals(12000 - RobotLink.MAX_QUEUED_SAMPLES * 20, link.pollSample().ms, "the oldest kept");
+        link.discardSamples();
+        assertNull(link.pollSample());
+    }
+
     @Test
     void notConnectedNeverAccepts() {
         RobotLink link = new RobotLink(new ConnectionManager());

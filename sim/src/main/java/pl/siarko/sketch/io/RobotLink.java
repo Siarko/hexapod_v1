@@ -3,7 +3,7 @@ package pl.siarko.sketch.io;
 import processing.data.JSONArray;
 import processing.data.JSONObject;
 
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +27,8 @@ public class RobotLink {
     private static final long CONTROL_PERIOD_MS = 50;
     /** No robotState for this long: the robot is gone (it sends every 200 ms), ms */
     private static final long STATE_TIMEOUT_MS = 1000;
+    /** Telemetry samples kept until played: 10 s at the robot's 50 Hz */
+    static final int MAX_QUEUED_SAMPLES = 500;
 
     /** One control tick of the robot (telemetry) */
     public static final class Sample {
@@ -43,7 +45,11 @@ public class RobotLink {
     }
 
     private final ConnectionManager connection;
-    private final ConcurrentLinkedQueue<Sample> samples = new ConcurrentLinkedQueue<>();
+    /**
+     * Telemetry not played yet - at most MAX_QUEUED_SAMPLES (the oldest dropped): nothing plays them while the robot
+     * is not shown (Blackbox mode), they piled up and the model lagged by that time afterwards
+     */
+    private final LinkedBlockingQueue<Sample> samples = new LinkedBlockingQueue<>(MAX_QUEUED_SAMPLES);
     private volatile JSONObject state;
     private volatile long stateReceivedMs;
     private volatile long dropped;
@@ -111,7 +117,10 @@ public class RobotLink {
             dropped = data.getLong("dropped", 0);
             JSONArray list = data.getJSONArray("samples");
             for (int k = 0; k < list.size(); k++) {
-                samples.add(parseSample(list.getJSONArray(k)));
+                Sample sample = parseSample(list.getJSONArray(k));
+                while (!samples.offer(sample)) {
+                    samples.poll();
+                }
                 samplesReceived++;
             }
         }
@@ -139,6 +148,11 @@ public class RobotLink {
     /** The next telemetry sample in order, null if none */
     public Sample pollSample() {
         return samples.poll();
+    }
+
+    /** Drop the samples not played yet - while the robot is not shown nothing plays them */
+    public void discardSamples() {
+        samples.clear();
     }
 
     public boolean isConnected() {

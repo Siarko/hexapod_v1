@@ -104,6 +104,16 @@ public class RobotGait implements IGait {
         any = true;
     }
 
+    /**
+     * Start again from the next sample: when the robot is shown again (it was not, e.g. Blackbox mode) - its first
+     * sample is played now, and nothing counts as driven until then (Manual must not start from old angles)
+     */
+    public void resync() {
+        offset = Long.MIN_VALUE;
+        pending = null;
+        any = false;
+    }
+
     @Override
     public BodyPose getBodyPose() {
         return pose;

@@ -194,7 +194,14 @@ public class Hex extends PApplet {
         GaitController.GAIT_ID shown = robotLink.isConnected() && selected != GaitController.GAIT_ID.REPLAY
                 ? GaitController.GAIT_ID.ROBOT : selected;
         if (gaitController.getActiveGait().getId() != shown) {
+            if (shown == GaitController.GAIT_ID.ROBOT
+                    && gaitController.getGaitById(GaitController.GAIT_ID.ROBOT) instanceof RobotGait robotGait) {
+                robotGait.resync();
+            }
             gaitController.setActiveGait(shown);
+        }
+        if (shown != GaitController.GAIT_ID.ROBOT) {
+            robotLink.discardSamples();   // nothing plays them
         }
         // manual: the left stick moves the selected foot in the body's horizontal plane, the right one up / down
         uiGaitControls.updateManual(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueY());
