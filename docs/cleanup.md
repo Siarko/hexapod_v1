@@ -35,11 +35,16 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 7. Shared constants / formats across firmware, simulator, tools, web app (X-*).
 
 ## Progress log
+Newest first.
+
+**Live checks still to do (user, in the simulator)**: B6 - Mode Blackbox for ~20 s while connected, back to Walk:
+the robot's model is not delayed, Manual starts from the robot's real pose; B8 - Manual mode, Ctrl / Alt + drag in the
+3D view moves the foot, Ctrl + click on a panel does not.
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
 | 2026-10-22 | (review) | - | this list |
-| 2026-10-22 | D3 Simulator unused members | (this commit) | all listed members + ILegMovedEvent + unused imports (onJsonMessage / WS null checks already in B11); startup checked |
+| 2026-10-22 | D3 Simulator unused members | 20d876f | all listed members + ILegMovedEvent + unused imports (onJsonMessage / WS null checks already in B11); startup checked |
 | 2026-10-22 | D2 Simulator unreferenced | 79bbf56 | Oscilator, Cone2D, ITargetUpdated removed; IK / FK part moved to S-IK |
 | 2026-10-22 | D1 Simulator old gaits | 9e064a5 | Tripod / Quad / MovementService / exceptions / usesParableWalk / parable input / gait row removed; Geometry (only parabola + line helpers left, used only by its test) and getBorderByVector removed with their tests |
 | 2026-10-22 | B11 Simulator: connection event wiring | 2c50095 | events of non-active connections ignored, switching closes the old one + reports the disconnect, WS stale client check + swap before close, serial one port, RobotLink.onDisconnected, onJsonMessage removed; ConnectionManagerTest; serial connect checked live |
@@ -103,7 +108,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   Connect while connected); disconnect doesn't reset RobotLink (old token / state); error / general handlers never set
   (open errors only on stderr); `Serial.findAndConnect` may open several CP2102 ports and leak them; `Serial.close`
   emits DISCONNECT but keeps `activePort` and its listener. (Same class as the fixed 96146db.)
-- [~] **B12 Simulator: small ones.** `MovementController.initialize` never sets `initialized = true`;
+- [x] **B12 Simulator: small ones.** `MovementController.initialize` never sets `initialized = true`;
   `MovementControls.initializeGamepad` calls `System.exit(1)`; `parableSize` input `Integer.parseInt` unguarded
   (goes with D1).
 - [ ] **B13 Firmware: black box `log()` drops records silently while FAILED** (not counted in `dropped`).
