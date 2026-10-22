@@ -12,7 +12,7 @@ The user talks in Polish; code, comments, commits and docs are in English.
 | `sim/src/main/java/pl/siarko/sketch/` | Processing app: rendering, GUI (`uiLib`), input, old gaits |
 | `firmware/` | Robot control board firmware: ESP32 (custom board, WROOM-32D), Arduino framework, PlatformIO |
 | `hardware/` | PCB fabrication files (Gerber, NC drill), board photos. `boards/**` kept byte-for-byte (`-text`) |
-| `docs/` | Detailed docs: `gait.md`, `firmware.md`, `simulator.md` |
+| `docs/` | Detailed docs: `gait.md`, `firmware.md`, `simulator.md`; `cleanup.md` = the cleanup working list |
 
 ## Commands
 
@@ -146,7 +146,9 @@ Open (2026-10-19, in the proposed order):
 16. Faster standing up and lying down (user, 2026-10-22): done 2026-10-22 - 20 -> 50 mm 6.3 -> 3.7 s, -> 80 mm
    8.8 -> 4.9 s (`docs/gait.md` Postures) - to try on the robot.
 17. Code cleanup (user, 2026-10-22): `GaitPlanner` is >3000 lines - "not good code"; split it into readable,
-   logically sensible pieces (Java and C++ alike, traces stay bit-identical).
+   logically sensible pieces (Java and C++ alike, traces stay bit-identical). Whole-code review done 2026-10-22:
+   **`docs/cleanup.md`** is the working list (findings with ids, rules, plan, progress log) - read it first and update
+   it with every cleanup commit. Order: bugs, dead code, parity harness, planner split, simulator app, firmware.
 18. Dance mode on six legs too (user, 2026-10-22) - after the four legs one (body moving to the beat, tilt).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)

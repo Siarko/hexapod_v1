@@ -1,0 +1,321 @@
+# Code cleanup (started 2026-10-22)
+
+User, 2026-10-22: "GaitPlanner has >3000 lines, not good code - split it into readable, logically sensible pieces";
+"not only GaitPlanner - analyse the whole code for architecture: big classes, cognitively complex constructs,
+tech debt. The simulator first, then the firmware - plan for parity with the robot's firmware". This file is the
+working list across sessions: every finding has an id, a status and the files it concerns. Update it with every
+cleanup commit (status + commit id); add findings found on the way.
+
+Source: three read-only reviews (2026-10-22) - portable core + parity, simulator app, firmware outside the planner.
+Line numbers are from that day (`HEAD` 96146db) - they drift; search for the names.
+
+Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
+
+## Rules for every cleanup step
+
+- **Behaviour stays identical** unless the item says otherwise (bugs). Six legs traces bit-identical.
+- **Java first, then C++** for anything in the portable core / planner; one logical step per commit; after each step
+  regenerate `firmware/test/test_gait/trace.csv` from the refactored Java and check it is unchanged
+  (`git diff --exit-code firmware/test/test_gait/trace.csv`), then port and run `pio test -e native`.
+- Core rules stay: no allocations in `tick()`, plain float math, deterministic, fixed arrays (`MAX_LEGS`), no
+  lambdas / interfaces in hot paths (a capturing lambda allocates in Java).
+- Keep the order of float operations and of side effects on scratch buffers when moving code (see P-HIDDEN).
+- `sketch/uiLib` is the user's work in progress: targeted fixes only.
+- Tests: `cd sim && mvn test` (114), `cd firmware && pio test -e native` (93) after every step; screenshots for
+  rendering changes (`docs/simulator.md`).
+
+## Plan (agreed order)
+
+1. Bugs (B-*) - small separate commits.
+2. Dead code (D-*).
+3. Harden the Java / C++ parity harness (T-PARITY) - before any planner split.
+4. Planner split (P-*), step by step in the order of P-SPLIT.
+5. Simulator app structure (S-*).
+6. Firmware outside the planner (F-*).
+7. Shared constants / formats across firmware, simulator, tools, web app (X-*).
+
+## Progress log
+
+| Date | Item | Commit | Note |
+|---|---|---|---|
+| 2026-10-22 | (review) | - | this list |
+
+---
+
+## B - bugs found by the review (fix first)
+
+- [ ] **B1 Firmware: `adminClientIds` grows on every WebSocket disconnect.** `web/websocket.cpp` `setClientType(id,
+  false)` falls into the `else` branch and `push_back`s the id when it is not in the list; `freeClient()` runs on every
+  disconnect -> every disconnected client becomes an "admin"; the vector grows without limit and
+  `passPacketToAdmin` walks it on every controlUpdate (20 Hz). `setSelfAdmin` lets anyone become admin. Nothing
+  (web app, simulator, tools) sends `setSelfAdmin` or reads `adminRetransmission` -> delete the whole admin /
+  retransmission path (~60 lines + `AdminRetransmissionPacket.h`); fixes the bug too.
+- [ ] **B2 Firmware: control token state touched from two tasks without the mutex.** `handleMessage` takes a mutex
+  (WebSocket on the AsyncTCP task, serial on the web task), but `onConnect` / `onDisconnect` change the
+  `TokenInfoPacket` (its `requestingUser` / token) and `adminClientIds` without it. The token lives inside a packet
+  object that is also the serialisation buffer. Direction: a `ControlToken` class (owner id, take / free / isOwner, one
+  lock), token info serialised from it; every entry point through the lock. Also the grant hack in
+  `handleMessageLocked` (token set to `clientId+1` so the broadcast reads "someone else", then back) and "any message,
+  even junk, takes a free token" (F-TOKEN).
+- [ ] **B3 Firmware: serial output from several tasks interleaves.** `SerialLink::sendJson` writes `"JSON:"`, the
+  payload and `'\n'` as three writes (`serialLink.cpp`); `sendFile` the same per `FILE:` line; the control loop
+  (battery log every 5 s, mode changes), the black box task and AsyncTCP `Serial.printf` meanwhile -> a log line can
+  land inside a message (broken JSON, broken `FILE:` CRC). `blackboxList` may block. Direction: format each frame
+  into one buffer and write it once / one logger aware of the link.
+- [ ] **B4 Firmware: SD card shared by four tasks; `SD.end()` during remount.** Black box writer, AsyncTCP (file
+  API, static files, `/api/blackbox` listing), web task (serial `fileGet`, `blackboxList`). `Blackbox::remount()`
+  calls `SD.end()` / `SD.begin()` while a transfer may hold an open `File`; the file API can delete / overwrite the
+  file being recorded. Direction: an "SD owner" lock remount waits on; refuse writes / deletes of the current
+  recording.
+- [ ] **B5 Firmware: serial-only boot.** If Wi-Fi fails, `Websocket::init()` never runs: a serial message
+  dereferences a null `TokenInfoPacket` (`getPacketById` returns nullptr) and robotState is never sent over serial
+  (`webLoop` returns early when `ws == nullptr`).
+- [ ] **B6 Simulator: telemetry backlog.** `RobotLink.samples` is an unbounded `ConcurrentLinkedQueue`, drained only by
+  `RobotGait.advance`, which `Hex.draw` skips while connected in Blackbox mode -> samples pile up (50/s); back in
+  Robot view `RobotGait` resyncs on the oldest sample and the drawn robot lags reality by the whole time spent in
+  Blackbox mode; memory grows. Fix: drain when RobotGait is not active / cap / resync to the newest.
+- [ ] **B7 Simulator: network threads touch GUI and state.** Connect / disconnect handlers
+  (`ConnectionControls.configure`) change uiLib elements on the WebSocket / jSerialComm thread; `RobotLink.describe()`
+  / `accepts()` copy `state` then call `isStateFresh()` which reads `state` again (NPE window);
+  `Serial.sendText` called from the control timer, the UI and the IO thread without synchronisation (lines can
+  interleave); `ConnectionManager.activeConnection` not volatile. Direction: IO events queued and handled in
+  `draw()`; `isStateFresh` on the copy; `sendText` synchronized.
+- [ ] **B8 Simulator: PlaneSelectionManager gets every mouse event twice** - `registerMethod("mouseEvent", this)` and
+  `MouseEventManager` (`Hex.java`); the direct one bypasses the GUI's event consumption: Ctrl / Alt + click on a panel in
+  Manual mode also moves the foot. Fix: remove the direct registration.
+- [ ] **B9 Simulator: floor grid draws 2500 lines instead of 50** (`models/Environment.java`: vertical lines inside the
+  inner loop). Same picture.
+- [ ] **B10 Simulator: sticks mapped differently from the robot.** `HexModel.setMoveDirection` -> `scaleVector` scales
+  the 3D vector incl. height to length 1; the firmware (`gaitDriver.h` `fromCommand`) caps only the horizontal speed
+  (height independent), dead zone 5, speed limit 20..160. Walking while raising the body is slower in the simulator;
+  no dead zone. Fixed properly by S-STICKS.
+- [ ] **B11 Simulator: connection event wiring.** `ConnectionManager.onEvent` doesn't check the event's source;
+  `Websocket.connect` closes the old client asynchronously (an old `onClose` after a new `onOpen` -> button shows
+  Connect while connected); disconnect doesn't reset RobotLink (old token / state); error / general handlers never set
+  (open errors only on stderr); `Serial.findAndConnect` may open several CP2102 ports and leak them; `Serial.close`
+  emits DISCONNECT but keeps `activePort` and its listener. (Same class as the fixed 96146db.)
+- [ ] **B12 Simulator: small ones.** `MovementController.initialize` never sets `initialized = true`;
+  `MovementControls.initializeGamepad` calls `System.exit(1)`; `parableSize` input `Integer.parseInt` unguarded
+  (goes with D1).
+- [ ] **B13 Firmware: black box `log()` drops records silently while FAILED** (not counted in `dropped`).
+- [ ] **B14 Firmware: `Servo::setAngles`** looks up a `std::map` per servo per tick; an id < 0 reaches
+  `PCAPwm->setPWM(-1, ...)`. Fixed array, reject bad ids.
+
+## T - tests / parity harness
+
+- [ ] **T-PARITY (high, before P-*)**: `test_gait` compares with a 1e-3 mm tolerance and `speedScale` to 1e-3, parses
+  `stabilityMargin` but never asserts it, doesn't trace roll / pitch / `governorScale` / neutral points; only default
+  tuning (never `maxJointSpeed > 0`, governorK / minStanceKnee / maxCenteredStepOffset = 0, `setStepHeight` changes,
+  `maxStepHeight()`); `GaitTraceExport` creates a new planner on every reset while `GaitDriver` reuses one - `reset()`
+  leaves `governorLeg`, `governorCachedLimit`, `swingHeldTicks`, `postureStep` / `stage`, `reachHint` as they were
+  (untested path). Do: exact comparison (compare Java's printed text / `%a`), add the missing columns and scenarios
+  (incl. tuning variants and a reused planner).
+- [ ] **T-APP (simulator)**: outgoing protocol messages (after S-PROTOCOL), RobotGait timing (resync, backlog, restart,
+  undriven legs), ReplayGait seek / preroll / end, ConnectionManager routing with a fake `IConnection`, stick mapping
+  parity (S-STICKS), ManualControlGait stick -> foot -> IK, BlackboxFile v1 / v2 records + new flags.
+- [ ] **T-FW**: `Hexapod.ino` orchestration (after F-INO), web layer (token / dispatch, packet parsers' defaults,
+  `RobotStatePacket` JSON shape), `serialLink` framing / base64 / crc32 vs `tools/serial_link.py`, black box writer
+  (block split, fail / remount, header clock patch), `DisplayPager`, `Mailbox` / `Fifo`; Python tools; Java decoding of
+  the C-generated sample `.hbb` (`test_blackbox` writes `.pio/blackbox_sample.hbb`; the Java test reads a checked-in
+  copy).
+
+## P - portable core / planner (Java `sim/.../robot`, C++ `firmware/src/gait`)
+
+Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 tuning); `gaitPlanner.cpp` + `.h`
+2378 + 553; `GaitPlannerTest.java` 840. Methods > 45 lines: `updatePosture` 86, `isFeasibleTilted` 81, `tilt` 64,
+`swingPosition` 64, `liftLegs` 56, `crawlNext` 53, `settleShifting` 51, `settleLegs` 50, `tick` 48,
+`computeNeutralPoint` 48, `neutralPoint` 45, `describeBlock` 44, `liftLegsOnFour` 44, `swayNeed` 43, `governor` /
+`isLegFeasibleAt` / `isFootholdClear` 42.
+
+- [ ] **P-SPLIT** - decomposition (both languages): `GaitPlanner` stays the facade (public API + `tick()` order, ~400
+  lines); shared `PlannerState` (pose, phase, feet, command) referenced by member components (Java final fields, C++
+  by-value members), cross-calls through references, no interfaces / lambdas. Components and their state:
+  | Component | Members | Own state |
+  |---|---|---|
+  | Reach (tilt-aware queries) | `isReachableIn{Body,Leg,RealLeg}`, `levelLegToLeg` / `legToLevelLeg`, `isFootAllowed(By)`, `isClearOf`, `legDistance`, `reachAlongRay`, `reachRange` / `reachEdge` / `isReachableAtSample`, `maxStepHeight` | `reachTilt`, `reachHint[]`, `angles` (hidden output), `minFootRadius`, `minStanceKnee`, `legClearance` |
+  | NeutralPoints | `neutralPoint`, `computeNeutralPoint`, `centreQuadrupedNeutral`, `isQuadrupedShiftReachable`, `neutralOffset` | `neutral[][]`, spec + cache fields, `quadNeutral`, `raiseMask` |
+  | Feasibility | `isFeasible(Tilted)`, `infeasibleAt`, `isLegFeasibleAt`, `footAt`, `timeToLimit`, `stepPose` | `candidate`, `candidateTilt`, `candidateFoot`, `infeasibleLeg` |
+  | Stability | `currentStabilityMargin`, `isStableWithout`, `requiredMargin`, `swayNeed` | `polygon`, `stabilityMargin`, `swayX/Y` |
+  | BodyMotion | `accelerate`, `moveBody`, `moveHeight`, `moveHeightBob`, `shiftBody`, `tilt` | `commandV*`, `heightSpeed`, `heightLimited`, `speedScale`, `bodyShiftX/Y`, `tiltRoll/Pitch`, `tiltBlockingLeg` |
+  | Swing | `startSwing`, `advanceSwings`, `replanSwing`, `putDown`, `wouldGetCloser`, `swingPosition`, `jointSpaceSwingPosition`, `swingTimeFor` / `stepTimeFor`, `chooseFoothold`, `isFootholdClear`, `rememberLiftOffset` | 11 per-leg arrays |
+  | Governor (most self-contained) | `governor`, `governorLegLimit` | 17 `governor*` fields |
+  | LiftScheduler (six legs) | `liftLegs`, `lift`, `liftAheadFor`, `has{Swinging,Waiting}Neighbour`, `shiftBodyTowardsSupportWithout` | `urgency`, `considered`, `waiting` |
+  | Crawl (four legs) | `liftLegsOnFour`, `crawlNext`, `swap`, `indexIn`, `behindNeutral`, `swayFor`, `isAgainstMotion`, `getCrawlNext` | `swayHold`, `swayLeg`, `crawlLast`, `crawl*[4]` |
+  | Settler | `shouldSettle`, `settleLegs`, `settleShifting`, `settleDuration` | `idleTime` |
+  | RaisedLegs + dance hooks | `startRaise`, `advanceRaised`, `raisedFoot`, `raisedAngles`, `raiseNextLeg`, `lowerNextLeg`, `hasRaisedOffset`, `setRaisedOffset`, `setHeightBob` | `raise*`, `raisedOffset(Wanted)`, `heightBob(Wanted)` |
+  | PostureMachine | `updatePosture`, stage methods, `postureTargetHeight`, `postureHeightSpeed`, `isSteppingStuck`, `areFeetSettled`, `isStill`, `isAtHeight`, `standUp`, `lieDown`, `setQuadruped` | `posture`, `postureStep(Time)`, `stage*`, `standHeight`, `quad`, `quadWanted`, `lieDownPending` |
+
+  Extraction order (each its own commit pair Java -> C++, trace unchanged): (0) T-PARITY; (1) cosmetics P-NAMES /
+  P-COMMENTS; (2) P-CONFIG; (3) P-LEGSTRUCTS; (4) Governor; (5) NeutralPoints (with P-NEUTRALCACHE); (6) Reach (with
+  P-HIDDEN `reachTilt` as a parameter); (7) RaisedLegs; (8) Stability; (9) Swing; (10) Crawl + LiftScheduler; (11)
+  Settler; (12) PostureMachine (with P-FLAGS, P-STEPS).
+- [ ] **P-CONFIG**: the 45 tuning values -> `GaitConfig` (Java class with public fields, C++ POD); ~30 non-final fields
+  without setters are de facto constants; setters only used by tests / `tools/gait_sweep.cpp` / nothing
+  (`setSwingDuration`, `setLiftAheadTime`, `setFootholdFraction`, `setMinStabilityMargin`, `setMinFootRadius`,
+  `setMaxBodyHeight`, `setMaxAcceleration`) go through the config. Constants are declared in two places on each side
+  (Java top + middle of the class; C++ `.cpp` and `.h`) - one place.
+- [ ] **P-LEGSTRUCTS**: per-leg parallel arrays (swing, raise) -> arrays of structs (`SwingState swing[MAX_LEGS]`).
+- [ ] **P-HIDDEN (high)**: hidden channels - `reachTilt` swapped and restored in 3 places; `angles` an implicit IK output
+  read later (comment warns); `infeasibleLeg` side output read only by `tilt()`; `heightLimited` set in `moveHeight`,
+  read in `updatePosture`; `swayHold` set in `liftLegsOnFour`, read by `moveBody` next tick; `point2` overwritten by
+  `neutralPoint`; the polygon built by `currentStabilityMargin()` before `isFeasible` uses it. Make them explicit
+  parameters / return values where it doesn't change float results.
+- [ ] **P-FLAGS (high)**: mode flags overlap - `quad`, `quadWanted`, `quadNeutral`, `neutralCachedQuad`,
+  `hasRaisedLegs()` (from phases, 9 uses; true during RAISING step 2 while `quad` is false), RAISING / LOWERING
+  postures, `raiseMask`; `lieDown()` re-enters itself via `lieDownPending` from `updatePosture`. One clear model
+  (e.g. stance mode enum + transition) in the PostureMachine.
+- [ ] **P-NEUTRALCACHE (high)**: the neutral point cache key is a NaN sentinel (`neutralSpecHeight` NaN = follow
+  the height) + 4 spec fields + 4 cached copies + `neutralHeight/Roll/Pitch` + `neutralCachedQuad`; it misses
+  `posture == STANDING_UP` and `standHeight`, which `computeNeutralPoint` reads (works only because they change with
+  the spec); C++ `reset()` has a third copy of the staleness rule. -> a `NeutralSpec` value compared as one unit.
+- [ ] **P-SPECIALS**: `tiltBlockingLeg` override in 5 places; `governorCachedLimit = NaN` invalidation in 3.
+- [ ] **P-DUP (medium)**: `behindNeutral` == `rememberLiftOffset`'s formula; `describeBlock` an old drifted copy of
+  `isFeasibleTilted` (delete with D-PLANNER); two near-duplicate branches of `isLegFeasibleAt`; best-leg selection in
+  `settleLegs` and `settleShifting`; the polar swing arc midpoint in `swingPosition` and `isFootholdClear`; the
+  swing-start copy in `startSwing`, `replanSwing`, `putDown`; stage steps 1-2 same for LYING_DOWN and STANDING_UP;
+  predicted centre of mass (yaw x command x swingDuration) in `isStableWithout`, `swayNeed`, `isAgainstMotion`;
+  `(raiseMask & (1 << i)) == 0` x5; "skip RAISED" loops (RAISED appears 30x); neighbour loop `for k = -1..1 step 2` x4;
+  12 hand-written bisections (a helper needs a non-allocating predicate in Java - pre-built inner objects - or keep).
+  Careful: `neutralOffset` (sqrt) and `settleShifting` (`Math.hypot`) round differently - don't merge.
+- [ ] **P-STEPS**: posture steps 0-4 bare ints -> per-posture enums (same values); magic numbers 0.5f (cache step, reach
+  grid x3), 0.2f (foothold fraction step), 3 (min stance legs), 4 (crawl), `Float.MAX_VALUE` as a priority.
+- [ ] **P-COMMENTS**: comments telling history (dates, "before", "12 made the slowest ticks") -> `docs/gait.md`, keep a
+  one-line why. Stale: `.h` Posture doc says stages ~10 mm (STAGE_HEIGHT 20); `neutralSpecHeight` doc mentions a
+  non-existent field; `maxStepHeight` hard-codes "60"; Java orphan Javadoc before the governor; `getStepHeight` carries
+  `speedScale`'s doc.
+- [ ] **P-NAMES**: Java / C++ naming differences - `next` / `previous` vs `nextLeg` / `previousLeg`, `swap` vs
+  `swapCrawl`, `postureHeightSpeed()` vs `postureSpeed()`, `reachRange(.., float[] out)` vs `(.., float& first, float&
+  last)`, `centreQuadrupedNeutral` field vs parameter, locals `cos/sin` vs `c/s`; `setBodyTilt` returns `this` in Java,
+  `void` in C++. Unused params: `footVelocityX(x, y)` ignores x, `footVelocityY` ignores y; `stepTimeFor` ignores
+  `to[2]`.
+- [ ] **P-STRUCTDIFF (parity, medium)**: C++ only - `updateNeutralPoints` / `neutralError` (keeps old points where Java
+  throws); the `candidateEnd` / `segmentEndAt` IK reuse; trig caches in `BodyPose` / `LegMount`; per-leg `JointLimits`
+  (Java has only the symmetric model -> calibrated limits tested only by `test_gait_driver`, no parity check); `minf` /
+  `maxf` vs `Math.min/max` on NaN and +-0; `!(a == b)` vs `Float.compare` for `neutralCachedFrom` (safe only because
+  `from` is never NaN during a transition). Java only - `describe*`, `getSwingTarget`, `getNeighbourDistance`,
+  `getSupportPolygon`, `getLegClearance`, 4-arg `tick`. Direction: Java `JointLimits` mirroring C++ (P-LIMITS).
+- [ ] **P-LIMITS**: `LegKinematics.withinServoLimits(mount, ...)` static symmetric model + overloads without margin ->
+  Java `JointLimits` like C++, so Java tests can run the robot's calibration.
+- [ ] **P-OTHER**: `JointLoad` (simulator only) mixes double / float, flattens joints `leg*3+joint` where the rest uses
+  `[leg][3]`, re-derives forward kinematics instead of `LegKinematics`, one global stall torque - mark as outside the
+  port. `ServoModel`: a latency above the 16-slot queue applies commands early silently. `Frames.java` recomputes trig
+  where C++ caches (identical results). `LegClearance.java` takes coxa / femur lengths the kinematics already has.
+  `RobotGeometry.INITIAL_FOOT_DISTANCE` only used by the old `MovementController`.
+
+## D - dead code / legacy (delete, behaviour identical)
+
+- [ ] **D1 Simulator old gaits**: `TripodGait` (breaks after the first leg; `MovementService.advance` returns the
+  target -> does nothing), `QuadGait` (empty) - registered in `Hex.java`, listed in `gui.xml` as "unfinished".
+  `MovementService` (154 lines; private methods unused: `advanceLine`, `advanceParable`, `generateTarget`,
+  `invertVector`; static `parableHeight` fed by the `parableSize` input). With them: `IGait.usesParableWalk`,
+  `parableSizeControls`, `exception/*`, `HexLeg.getBorderFromDirection` x2, `getWalkerService`.
+- [ ] **D2 Simulator unreferenced**: `util/Oscilator`, `models/Cone2D`, `exception/StartPositionNotSet`,
+  `models/event/ITargetUpdated`; `kinematics/FK` + `AbstractKinematicModel` (only `IKTest`); `sketch/kinematics/IK`
+  duplicates `robot/LegKinematics` (`HexLeg.move` uses IK, `setAngles` uses LegKinematics) -> unify on LegKinematics.
+  uiLib (note only): `IView`, `text/Selection`, `ISetHandler`, `IGetHandler`.
+- [ ] **D3 Simulator unused members**: `IConnection.onJsonMessage` + per-type handler maps in Serial / Websocket;
+  `ConnectionManager.getConnectionRawObject`; no-op MESSAGE handler in `ConnectionControls`;
+  `GaitController.setGaitToPrevious` / `previousGaitId`; `Serial.getActivePort` (public `activePort`);
+  `HexModel.setModelPosition`; `HexLeg.rotate`, `getRelative/AbsolutePosition`; `Hex.RUMBLE_OFF`;
+  `ManualControlGait.registerLegMovedEventHandler`; shadowed `Gamepad.eventQueue`; unused imports (IDE warnings:
+  `AbstractEventManager` HashAttributeSet, Websocket Serial, ConnectionControls Config / EventType, HexLeg PConstants ...);
+  pointless `connectionEventHandlers != null` checks in Websocket.
+- [ ] **D-PLANNER**: `describeLegs` / `describeBlock` (no callers; `describeBlock` drifted) - keep a debugging aid only
+  if it is rewritten on top of `isFeasible`.
+- [ ] **D4 Firmware**: admin / retransmission path (B1); `Servo::setAngle` (only `setAngles` used); `split()` and
+  `SCREEN_WIDTH/HEIGHT` in `Hexapod.ino`; Maestro defines in `hardware.h`; `AbstractDataPacket::valid` / `setValid`
+  (never set, `ModeRequestPacket` shadows it); duplicate includes (`Wire.h` twice, `stdlib`, `string`); typos
+  "AcessPoint", "avilable"; `test/README` PlatformIO boilerplate; client Wi-Fi path (`connectToWifi`) unreachable while
+  `ALWAYS_HOTSPOT` (keep or delete - user decision); `Config::saveConfig` writes defaults on first boot. Keep (planned
+  IMU work, mark them): unused IMU fields (`mpuInterrupt`, `fifoCount`, `mpuIntStatus`), `getAngle`, `math/vector3F`.
+
+## S - simulator app structure (`sim/.../sketch`)
+
+- [ ] **S-VIEWSTATE (high)**: "which gait is shown" rebuilt in 5 places (`Hex.draw`, `GaitControls.refresh`,
+  `ConnectionControls.update` posture button, `ReplayControls.update`, `PlaneSelectionManager.isManual`), each with
+  its own `connected && != REPLAY` rule. -> one `AppMode` / `ViewState` object (mode, walk gait, connected) deriving the
+  active gait, follow mode, panel visibility; `Hex.draw` only input -> state -> render.
+- [ ] **S-STICKS (high)**: stick mapping in `Hex.draw` (local gait, RobotLink, Manual), tilt mapping a third copy; port
+  `axis` / `fromCommand` / `tiltFromCommand` from `gaitDriver.h` into the portable core (`robot/gait/StickCommand`),
+  use it from FreeGait (and the dance), pin it with a Java / C++ test (fixes B10).
+- [ ] **S-ROBOTLINK**: `RobotLink` (385 lines) = protocol + state cache + control timer + manual mode -> `RobotProtocol`
+  (build / parse), `RobotStateCache`, `ControlSender`; every instance starts a never-stopped timer thread (tests too).
+- [ ] **S-PROTOCOL**: JSON built by concatenation / `String.format`, telemetry layout hard-coded (`7 + j`, roll / pitch
+  at 25), posture strings copied from `robotState.h`. -> `Protocol` constants, messages via `JSONObject`, golden-string
+  test shared with `firmware/test/test_control`.
+- [ ] **S-DI**: `ObjectManager.create` matches constructor parameters by name; no `-parameters` -> names are `arg0`,
+  `injectParent`'s "parent" never matches; HexLeg's `MovementService` / `LegLimitsRenderer` get their leg only because
+  `create` registers the half-built leg before injecting; every `create` overwrites the class-name singleton
+  (`get(HexLeg.class)` = the last leg). Service locator on top: `GaitController.getInstance()` in GaitControls,
+  `Hex.objectManager` public static.
+- [ ] **S-LAYERS**: model layer depends on UI (`LegLimitsRenderer` injects `GaitControls`, `PlaneSelectionManager`);
+  `GaitControls.update` picks the ServoMonitor with an `instanceof` chain and splits `ServoMonitor.describe()` on "\n"
+  indexing [0..3]. -> `IGait.getServos()` default method, a stats record from ServoMonitor.
+- [ ] **S-BIG**: `GaitControls.configure` (~90 lines: joint sliders, legacy parable input, leg radios built in code),
+  `LegMovementAreaResolver.getBorderByVector` 89, `HexBody.loadModels` 71 / `HexLeg.loadModels` 64 (hard-coded STL
+  offsets -> data), `Hex.draw` 61, `ConnectionControls.configure` 58, `FreeGait.renderWorld` 58,
+  `GaitControls.configureFreeGait` 49, `MovementControls.initializeGamepad` 47. Biggest files: uiLib `Element` 469,
+  `HexLeg` 359, `Camera` 337, `ServoMonitor` 327, `GaitControls` 309, `FreeGait` 279, `BlackboxFile` 262.
+- [ ] **S-CONST**: leg count 6 in `RobotLink`, `ReplayGait`, `BlackboxFile` (use `RobotGeometry.LEG_COUNT`); 0.02 s tick in
+  FreeGait `TICK`, `ReplayGait`, `RobotGait`; governor display threshold 0.97 twice; status refresh counters 15 / 5
+  frames; dead zones 0.1 / 0.08 / 5; gamepad buttons `_3/_4/_5`; mutable public statics `Environment.size / spacing /
+  translationZ`, `Config.MODEL_DEBUG`; camera start values.
+- [ ] **S-UILIB (targeted)**: three `catch (Exception e)` in the XML converters swallow layout errors.
+
+## F - firmware outside the planner
+
+Sizes: `Hexapod.ino` 769, `tools/blackbox.py` 480, `test_gait_driver` 480, `blackbox.cpp` 424, `sdcard/.../main.js`
+381, `gaitDriver.h` 315, `websocket.cpp` 297. Good shape (Arduino-free, host-tested): command, robotState, telemetry,
+gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, servoMath.
+
+- [ ] **F-INO (high)**: `Hexapod.ino` (~35 globals) holds control orchestration (`loop()` 88 lines, `manualTick`,
+  `returnFromManualTick`, near-identical `controlTick` / `manualDriverTick`), black box record building (`logBlackbox` 65
+  lines, `startBlackbox`), the robotState snapshot (`postState`), two OLED screens (`drawStatus`, `drawManual`), Wi-Fi
+  bring-up + HTTP catch-all route, the web task loop + telemetry batching - none tested. Split: `control/robotController`
+  (mode state machine walk / manual / return, drivers, which driver fills the telemetry - Arduino-free, host-tested),
+  `blackbox/tickBuilder.h` (pure), `control/stateSnapshot.h` (pure), `ui/walkScreens.cpp`, `web/network.cpp`. Small:
+  telemetry sample computed twice per tick with both black box and telemetry on; `mode == MANUAL ? poseFresh : fresh`
+  repeated; ad hoc "driving" / manual-screen predicates; `hasReading() && !isBelowRange()` x3 (-> `Monitor::isValid()`);
+  `isActive && !isReturning && !isReturned` (-> `manualDriver.isHolding()`); global `walking` also covers manual.
+- [ ] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
+  get `AbstractDataPacket*` and cast C-style; IDs `static const String` in headers ("include in one TU only"),
+  `ControllUpdatePacket` (typo) with a 2-line `.cpp`; `std::map<String, fnptr>` lookup; `RobotStatePacket` magic slots
+  `text[10][12]` (`format(7, ...)`). -> dispatch table `{const char* type, bool (*parse)(JsonObjectConst, T&)}` producing the
+  existing POD types (`Control::Command`, `Manual::Pose`, `ModeRequest`) posted to the mailboxes; host-testable
+  (ArduinoJson is header-only); rename to `ControlUpdate`.
+- [ ] **F-TOKEN**: see B2 (token class, grant hack, any message takes a free token).
+- [ ] **F-BOARD (medium, reusable driver)**: board definition spread - `hardware.h` 6 legs x 9 per-leg `#define`s + `LEG_*`,
+  no include guard, Maestro defines; `legConfig.cpp` token-pastes them (`LEG_CALIBRATION(n)`); LED pins, `SERVO_FREQ`
+  (duplicates `SERVO_FREQUENCY`), PCA address 0x40 in `.ino` and again in `servo.h`; internal PWM servos 16 / 17 -> pins
+  25 / 26 as literals; `INTERRUPT_PIN 27` in `imu.h`; the I2C clock (400 kHz) set inside `Imu::begin()` (PCA + OLED bus
+  speed depends on IMU init; it also runs a blocking calibration at boot). -> one `boardConfig.h/.cpp` with `constexpr`
+  structs (`LegHardware{servo[3], offsetDeg[3], inverted[3]}` x 6, pins, PCA address / frequency); `printCalibration`
+  prints that format.
+- [ ] **F-DRIVERS**: `gaitDriver.h` / `manualDriver.h` duplicate the servo emission loop and the pose copy in
+  `fillTelemetry` -> `emitLeg(...)`, `fillPose(...)`.
+- [ ] **F-MAGIC**: `vTaskDelay(11)` (ticks, not ms), web task stack 10000 / priority 6, `% 50` (once a second), IMU offsets
+  hard-coded in `imu.cpp`; black box records straddling the 4096 B block boundary (correct but hard to read - 4080 B
+  blocks = 51 records would remove the split).
+- [ ] **F-WEBAPP**: `main.js` - ~15 page-level globals + `MODE='prod'` dev switches; localStorage try/catch load / save x4
+  (-> `persisted(slider, key)`); `updateLock()` mixes lock state, button sync, status HTML (runs every 250 ms + every
+  message) -> state + render; `joyleft` vs `joyRight`; status `innerHTML` with robot values; ignores `tokenInfo` (can't
+  say the simulator holds control).
+
+## X - shared constants / formats (firmware, simulator, tools, web app)
+
+- [ ] **X-ENUMS (high)**: mode / posture name tables in `robotState.h`, `tools/blackbox.py`, `BlackboxFile.java`, `main.js`
+  (+ `POSTURES[]` abbreviations in `Hexapod.ino`); `BoardMode::Mode` and `GaitPlanner::Posture` have no explicit values -
+  reordering silently breaks every recording decoder. -> explicit values marked as wire format + a native test pinning
+  them; Java `POSTURES` from `GaitPlanner.Posture`; `t.mode == 2 || t.mode == 4` magic in `ReplayControls` and
+  `blackbox.py`.
+- [ ] **X-BLACKBOX**: record layout coded three times (`record.h`, Python `struct` strings + hard-coded offset 160,
+  Java hand offsets + header offset 152); `BlackboxFile` lacks the newer flags (32 gaitStarted, 64 quadruped, 128
+  dance). Tilt mode isn't recorded (all 8 flag bits used) - `tools/blackbox.py commanded_speed` copies
+  `GaitDriver::fromCommand` and counts the right stick X as crab speed in tilt mode -> a v4 record with a second flags
+  byte (format change). Decode the C-generated sample in Python and Java tests.
+- [ ] **X-CONST**: leg count defined 5x in the firmware (`LegConfig::LEG_COUNT`, `GaitDriver::LEG_COUNT`,
+  `Control::TELEMETRY_LEGS`, `Blackbox::LEGS`, `Manual::`) -> `static_assert`s; 0.1 deg conversion in `telemetry.h`,
+  `record.h`, `ManualPosePacket.h` + Java; stick ranges and limits in `main.js` (STEP_MIN / MAX), `index.html` (speed
+  slider), `blackbox.py` (MAX_SPEED / MIN_SPEED_LIMIT / DEADZONE), `main.js showGovernor`, `Hex.java`; the "standing-ish
+  posture" predicate in `main.js` and `RobotLink.java`. Direction: send the limits in `robotState` / a one-off `hello` so
+  remotes don't hard-code them.
