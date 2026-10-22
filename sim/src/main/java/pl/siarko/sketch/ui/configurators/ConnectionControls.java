@@ -85,7 +85,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
         }
         if (gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait freeGait) {
             GaitPlanner.Posture posture = freeGait.getPlanner().getPosture();
-            return posture == GaitPlanner.Posture.STANDING || posture == GaitPlanner.Posture.STANDING_UP;
+            return posture != GaitPlanner.Posture.RESTING && posture != GaitPlanner.Posture.LYING_DOWN;
         }
         return false;
     }

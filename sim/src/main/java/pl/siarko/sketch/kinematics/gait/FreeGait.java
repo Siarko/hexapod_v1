@@ -49,7 +49,7 @@ public class FreeGait implements IGait {
     /** Lie down on the floor / stand up again (key R in the simulator, the ON/OFF button on the robot) */
     public void toggleRest() {
         GaitPlanner.Posture posture = planner.getPosture();
-        if (posture == GaitPlanner.Posture.STANDING || posture == GaitPlanner.Posture.STANDING_UP) {
+        if (posture != GaitPlanner.Posture.RESTING && posture != GaitPlanner.Posture.LYING_DOWN) {
             planner.lieDown();
         } else {
             planner.standUp(BODY_HEIGHT);
@@ -149,7 +149,7 @@ public class FreeGait implements IGait {
                 sketch.translate(foot[0], foot[1], 0);
                 sketch.ellipse(0, 0, 12, 12);
                 sketch.pop();
-            } else {
+            } else if (planner.getPhase(i) == GaitPlanner.Phase.SWING) {
                 float[] target = planner.getSwingTarget(i);
                 Frames.levelToWorld(pose, target[0], target[1], target[2], point);
                 sketch.noFill();

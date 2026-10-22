@@ -657,4 +657,140 @@ class GaitPlannerTest {
         run(5, SPEED, 0, 0, 0);
         assertTrue(planner.getPose().x > 0.6f * SPEED * 5, "walked only " + planner.getPose().x + " mm");
     }
+
+    // ---------------------------------------------------------------- quadruped mode
+
+    /** Planner legs left front and right front */
+    private static final int FRONT = 0b100001;
+
+    /** Ticks with no motion command until the quadruped mode is reached / left, s */
+    private float runUntilQuadruped(boolean on, float maxSeconds) {
+        float t = 0;
+        while ((planner.isQuadruped() != on || planner.getPosture() != GaitPlanner.Posture.STANDING) && t < maxSeconds) {
+            step(0, 0, 0, 0);
+            t += DT;
+        }
+        assertEquals(on, planner.isQuadruped(), "quadruped " + on + " not reached in " + maxSeconds + " s");
+        assertEquals(GaitPlanner.Posture.STANDING, planner.getPosture());
+        return t;
+    }
+
+    /** The front legs held up well above the floor, the other four on the ground or stepping */
+    private void assertOnFour() {
+        for (int i = 0; i < planner.getLegCount(); i++) {
+            if ((FRONT & (1 << i)) != 0) {
+                assertEquals(GaitPlanner.Phase.RAISED, planner.getPhase(i), "leg " + i);
+                float height = planner.getFootInBodyFrame(i)[2] + planner.getPose().z;
+                assertTrue(height > planner.getPose().z, "raised foot " + i + " only " + height + " mm above the floor");
+            } else {
+                assertNotEquals(GaitPlanner.Phase.RAISED, planner.getPhase(i), "leg " + i);
+            }
+        }
+    }
+
+    @Test
+    void raisesTheFrontLegsAndPutsThemDownAgain() {
+        planner.reset(80);
+        planner.setQuadruped(true);
+        float up = runUntilQuadruped(true, 20);
+        assertOnFour();
+        System.out.println("onto four legs: " + up + " s, " + lifts + " steps, margin " + planner.getStabilityMargin());
+        // standing on four stays put
+        int before = lifts;
+        run(3, 0, 0, 0, 0);
+        assertEquals(before, lifts);
+        assertTrue(planner.getStabilityMargin() >= planner.getMinStabilityMargin(), "margin " + planner.getStabilityMargin());
+
+        planner.setQuadruped(false);
+        float down = runUntilQuadruped(false, 20);
+        System.out.println("back onto six legs: " + down + " s");
+        assertSettled(6.5f);
+    }
+
+    /** On four legs for `seconds` with the command, one leg in the air at most; distance (mm) and turn (rad) */
+    private float[] driveOnFour(float seconds, float vx, float vy, float yawRate) {
+        float x = planner.getPose().x, y = planner.getPose().y, yaw = planner.getPose().yaw;
+        for (int t = 0; t < seconds / DT; t++) {
+            step(vx, vy, 0, yawRate);
+            assertOnFour();
+            int inAir = 0;
+            for (int i = 0; i < planner.getLegCount(); i++) {
+                inAir += planner.getPhase(i) == GaitPlanner.Phase.SWING ? 1 : 0;
+            }
+            assertTrue(inAir <= 1, inAir + " legs in the air");
+        }
+        return new float[]{(float) Math.hypot(planner.getPose().x - x, planner.getPose().y - y), planner.getPose().yaw - yaw};
+    }
+
+    @Test
+    void walksForwardOnFourLegs() {
+        planner.reset(80);
+        planner.setQuadruped(true);
+        runUntilQuadruped(true, 20);
+        float[] moved = driveOnFour(20, 0, SPEED, 0);
+        System.out.printf("on four, forward at %.0f mm/s: %.1f mm/s%n", SPEED, moved[0] / 20);
+        assertTrue(moved[0] / 20 > 0.5f * SPEED, "walked only " + moved[0] + " mm");
+        assertEquals(0, planner.getPose().x, 10, "sideways drift");
+        run(4, 0, 0, 0, 0);
+        assertOnFour();
+    }
+
+    @Test
+    void turnsOnFourLegs() {
+        planner.reset(80);
+        planner.setQuadruped(true);
+        runUntilQuadruped(true, 20);
+        float[] moved = driveOnFour(20, 0, 0, 0.4f);
+        System.out.printf("on four, turning at 0.4 rad/s: %.2f rad/s%n", moved[1] / 20);
+        assertTrue(moved[1] > 1, "turned only " + moved[1] + " rad");
+    }
+
+    @Test
+    void randomDrivingOnFourLegsKeepsAllInvariants() {
+        int moving = 0, blocked = 0;
+        float distance = 0, time = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            setUp();
+            planner.reset(80);
+            planner.setQuadruped(true);
+            runUntilQuadruped(true, 20);
+            java.util.Random random = new java.util.Random(seed);
+            float t = 0;
+            while (t < 60) {
+                float hold = 0.5f + random.nextFloat() * 2.5f;
+                float vx = (random.nextFloat() * 2 - 1) * SPEED;
+                float vy = (random.nextFloat() * 2 - 1) * SPEED;
+                float vz = random.nextFloat() < 0.2f ? (random.nextFloat() * 2 - 1) * 20 : 0;
+                float yaw = random.nextFloat() < 0.5f ? (random.nextFloat() * 2 - 1) * 0.6f : 0;
+                if (random.nextFloat() < 0.1f) {
+                    vx = vy = yaw = 0;
+                }
+                float x = planner.getPose().x, y = planner.getPose().y;
+                for (int k = 0; k < Math.round(hold / DT); k++) {
+                    step(vx, vy, vz, yaw);
+                    assertOnFour();
+                }
+                distance += (float) Math.hypot(planner.getPose().x - x, planner.getPose().y - y);
+                time += hold;
+                t += hold;
+            }
+            moving += movingTicks;
+            blocked += blockedTicks;
+        }
+        // only the safety (every tick, step()): backwards, sideways and diagonally it hardly moves yet
+        System.out.printf("on four, random driving: %.1f mm/s on average, blocked %.0f %% of the moving time%n",
+                distance / time, 100f * blocked / moving);
+    }
+
+    @Test
+    void liesDownFromFourLegs() {
+        planner.reset(80);
+        planner.setQuadruped(true);
+        runUntilQuadruped(true, 20);
+        run(2, SPEED, 0, 0, 0);
+        planner.lieDown();
+        runUntil(GaitPlanner.Posture.RESTING, 40);
+        assertResting();
+        assertFalse(planner.isQuadruped());
+    }
 }

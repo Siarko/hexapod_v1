@@ -105,7 +105,7 @@ public class ServoMonitor {
                 planned[i * 3 + 1] = angles.femur;
                 planned[i * 3 + 2] = angles.tibia;
             }
-            if (planner.getPhase(i) == GaitPlanner.Phase.SWING) {
+            if (planner.getPhase(i) != GaitPlanner.Phase.STANCE) {
                 swinging |= 1 << i;
             }
         }
