@@ -69,7 +69,7 @@ namespace LegConfig {
         }
         for(int i = 0; i < VALUE_COUNT; i++){
             if(!isfinite(degrees[i]) || fabsf(degrees[i]) > MAX_OFFSET_DEG){
-                Serial.println("Calibration: saved offsets are corrupt, using hardware.h");
+                Serial.print("Calibration: saved offsets are corrupt, using hardware.h\n");
                 return false;
             }
         }

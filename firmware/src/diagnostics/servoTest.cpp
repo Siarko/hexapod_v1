@@ -5,8 +5,8 @@
 static const char BUTTON_LABELS[Buttons::COUNT] = {'P', 'U', 'D', 'L', 'R'};
 
 void ServoTestMode::enter(){
-    Serial.println("==== SERVO TEST MODE ====");
-    Serial.println("L/R: leg, U/D: joint, PRESS: start/stop sweep, hold PRESS: menu");
+    Serial.print("==== SERVO TEST MODE ====\n");
+    Serial.print("L/R: leg, U/D: joint, PRESS: start/stop sweep, hold PRESS: menu\n");
 }
 
 void ServoTestMode::leave(){

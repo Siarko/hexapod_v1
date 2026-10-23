@@ -28,13 +28,13 @@ bool Imu::begin(bool callibrate)
             mpuIntStatus = mpu.getIntStatus();
 
             // set our DMP Ready flag so the main loop() function knows it's okay to use it
-            Serial.println(F("DMP ready! Waiting for first interrupt..."));
+            Serial.print("DMP ready! Waiting for first interrupt...\n");
             dmpReady = true;
 
             // get expected DMP packet size for later comparison
             packetSize = mpu.dmpGetFIFOPacketSize();
         }else{
-            Serial.println("DMP INIT FAILED");
+            Serial.print("DMP INIT FAILED\n");
         }
     }
     return dmpReady;

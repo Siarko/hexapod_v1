@@ -14,6 +14,10 @@
  * {"type":"fileGet","data":{"path":"/blackbox/00003.hbb"}} -> "FILE:<base64 of up to 192 bytes>" lines, then
  * "FILE:END <size> <crc32 hex>" (or "FILE:ERROR <reason>"); while a file goes out nothing else is sent.
  * Writes never wait: a line that does not fit into the TX buffer is dropped (and counted).
+ *
+ * Every output on Serial, in any task, is whole lines in ONE write - Serial.printf("...\n") or Serial.print of a
+ * string ending in "\n", never print + println (println is two writes): a single write is atomic (the core's
+ * UART lock), so a log line can't land inside a JSON: / FILE: line, which the hosts would then skip or fail.
  */
 namespace SerialLink {
 

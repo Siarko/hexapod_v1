@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B3 Firmware: serial whole lines | (next) | JSON: / FILE: frames built in one buffer, one write; every log line one printf / print ending in \\n (~50 println sites); rule in serialLink.h; driver log_e not covered |
 | 2026-10-23 | B5 Firmware: serial-only boot | (next) | packets + Websocket::init() always (no network needed), only the HTTP server under Wi-Fi success; webLoop never skips |
 | 2026-10-23 | B2 Firmware: ControlToken | (next) | web/controlToken.h (atomic owner, host test); no token on connect (it stole the serial client's / a watching simulator kept the phone out); only commands take a free token; no clientId+1 hack. Residual: sendTokenInfoToAll from the serial path walks the library's client list without its lock (as before; rare) |
 | 2026-10-23 | B1 Firmware: admin path | (next) | setSelfAdmin / adminRetransmission / adminClientIds deleted (nothing used them; every disconnected client became an admin); the admin part of D4 |
@@ -75,7 +76,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   lock), token info serialised from it; every entry point through the lock. Also the grant hack in
   `handleMessageLocked` (token set to `clientId+1` so the broadcast reads "someone else", then back) and "any message,
   even junk, takes a free token" (F-TOKEN).
-- [ ] **B3 Firmware: serial output from several tasks interleaves.** `SerialLink::sendJson` writes `"JSON:"`, the
+- [x] **B3 Firmware: serial output from several tasks interleaves.** `SerialLink::sendJson` writes `"JSON:"`, the
   payload and `'\n'` as three writes (`serialLink.cpp`); `sendFile` the same per `FILE:` line; the control loop
   (battery log every 5 s, mode changes), the black box task and AsyncTCP `Serial.printf` meanwhile -> a log line can
   land inside a message (broken JSON, broken `FILE:` CRC). `blackboxList` may block. Direction: format each frame

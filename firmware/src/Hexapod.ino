@@ -121,12 +121,12 @@ size_t split(const std::string &txt, std::vector<std::string> &strs, char ch)
 /** Gait from the start pose; it uses the current calibration (hardware.h defaults or saved in NVS) */
 void startGait(){
   if(!LegConfig::isLegMapValid()){
-    Serial.println("GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven");
+    Serial.print("GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven\n");
     return;
   }
   startBlackbox();   // before its first event
   bool started = gaitDriver.begin(millis());
-  Serial.println(started ? "GAIT -> rest pose (remote ON stands up)" : "GAIT -> rest pose not reachable - legs are not driven");
+  Serial.print(started ? "GAIT -> rest pose (remote ON stands up)\n" : "GAIT -> rest pose not reachable - legs are not driven\n");
   Blackbox::logEvent(Blackbox::EV_GAIT_START, millis(), started);
 }
 
@@ -138,7 +138,7 @@ void setup() {
   Serial.begin(SerialLink::BAUD);   // the remote protocol over USB too (web/serialLink.h)
   // initialize digital pin LED_BUILTIN as an output.
   display.begin();
-  Serial.println("==== HEX INIT ====");
+  Serial.print("==== HEX INIT ====\n");
   
   pinMode(LED_RED, OUTPUT);
   pinMode(LED_GREEN_1, OUTPUT);
@@ -148,27 +148,21 @@ void setup() {
 
   digitalWrite(LED_RED, HIGH);
 
-  Serial.print("SD card -> ");
   if(SD.begin(SS, SPI, Blackbox::SD_SPI_HZ)){
     configManager.setStorageAvailable(true);
     configManager.load();
     digitalWrite(LED_GREEN_1, HIGH);
-    Serial.println("OK");
+    Serial.print("SD card -> OK\n");
   }else{
     configManager.setStorageAvailable(false);
     digitalWrite(LED_GREEN_1, LOW);
-    Serial.println("Error");
+    Serial.print("SD card -> Error\n");
   }
 
-  Serial.print("[IMU]...");
-  if(imu.begin()){
-    Serial.println("OK");
-  }else{
-    Serial.println("ERR");
-  }
+  Serial.print(imu.begin() ? "[IMU]...OK\n" : "[IMU]...ERR\n");
 
  
-  Serial.println("WEB -> Registering web thread");
+  Serial.print("WEB -> Registering web thread\n");
 
   commandMailbox.begin();   // before the web task can post
   stateMailbox.begin();
@@ -183,8 +177,7 @@ void setup() {
 
   BatterySense::begin();
 
-  Serial.print("Servo calibration -> ");
-  Serial.println(LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (hardware.h)");
+  Serial.printf("Servo calibration -> %s\n", LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (hardware.h)");
 
   pwm.begin();
   pwm.setPWMFreq(SERVO_FREQ);
@@ -199,7 +192,7 @@ void setup() {
   GaitBench::run();
 #endif
 
-  Serial.println("==== MAIN SETUP COMPLETE ====");
+  Serial.print("==== MAIN SETUP COMPLETE ====\n");
 
   digitalWrite(LED_YELLOW, HIGH);
 
@@ -443,7 +436,7 @@ bool manualTick(uint32_t now){
     Gait::JointAngles start[GaitDriver::LEG_COUNT];
     gaitJoints(start);
     manualDriver.begin(start);
-    Serial.println("MANUAL -> holding the pose, the simulator sets the legs");
+    Serial.print("MANUAL -> holding the pose, the simulator sets the legs\n");
   }else if(manualDriver.isReturning() || manualDriver.isReturned()){
     // back to manual while stepping back to the gait: hold where the legs are now
     Gait::JointAngles here[GaitDriver::LEG_COUNT];
@@ -465,12 +458,12 @@ void returnFromManualTick(const Control::Command& command, bool fresh, uint32_t 
     Gait::JointAngles to[GaitDriver::LEG_COUNT];
     gaitJoints(to);
     manualDriver.startReturn(to);
-    Serial.println("WALK -> legs step back to the gait's pose");
+    Serial.print("WALK -> legs step back to the gait's pose\n");
     Blackbox::logEvent(Blackbox::EV_MANUAL_RETURN, now);
   }
   if(manualDriver.isReturned()){
     manualDriver.stop();
-    Serial.println("WALK -> the gait goes on");
+    Serial.print("WALK -> the gait goes on\n");
     controlTick(command, fresh, now);
     return;
   }
@@ -557,7 +550,7 @@ void loop() {
     BoardMode::Mode wanted = request.manual ? BoardMode::MANUAL : BoardMode::WALK;
     bool accepted = boardUi.requestMode(wanted, now);
     if(!accepted){
-      Serial.println("REMOTE -> mode change refused (calibration or servo test running)");
+      Serial.print("REMOTE -> mode change refused (calibration or servo test running)\n");
     }else{
       startBlackbox();
     }
@@ -594,7 +587,7 @@ void loop() {
   }else if(walking){
     walking = false;
     manualDriver.stop();
-    Serial.println("WALK -> stopped, servos hold their position");
+    Serial.print("WALK -> stopped, servos hold their position\n");
   }
 
   postState(mode, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
@@ -621,8 +614,7 @@ void loop() {
 }
 
 void webTaskCode(void * pvParameters){
-  Serial.print("WEB -> thread running on core ");
-  Serial.println(xPortGetCoreID());
+  Serial.printf("WEB -> thread running on core %d\n", xPortGetCoreID());
   webSetup();
   for(;;){
     webLoop();
@@ -633,11 +625,10 @@ void webTaskCode(void * pvParameters){
 /** Access point with the hotspot config. @return true if it started */
 bool startHotspot(){
   if(WiFi.softAP(configManager.hotspotSSID.c_str(), configManager.hotspotPassword.c_str())){
-    Serial.print("WEB -> AcessPoint => active, ip: ");
-    Serial.println(WiFi.softAPIP());
+    Serial.printf("WEB -> AcessPoint => active, ip: %s\n", WiFi.softAPIP().toString().c_str());
     return true;
   }
-  Serial.println("WEB -> AcessPoint => ERROR");
+  Serial.print("WEB -> AcessPoint => ERROR\n");
   return false;
 }
 
@@ -652,7 +643,7 @@ bool connectToWifi(){
       Serial.printf("WEB -> WiFi => Connected, ip:%s\n", WiFi.localIP().toString().c_str());
       return true;
     }else if(WiFi.status() == WL_CONNECT_FAILED){
-      Serial.println("WEB -> WiFi => Connection failed");
+      Serial.print("WEB -> WiFi => Connection failed\n");
       return false;
     }else if(lastStatus != WiFi.status()){
       Serial.printf("WEB -> WiFi => %d\n", WiFi.status());
@@ -660,7 +651,7 @@ bool connectToWifi(){
     lastStatus = WiFi.status();
     vTaskDelay(11);
   }
-  Serial.println("WEB -> WiFi => Timeout");
+  Serial.print("WEB -> WiFi => Timeout\n");
   return false;
 }
 
@@ -675,7 +666,7 @@ void webSetup(){
     success = connectToWifi();
     if(!success){
       // the configured network is out of reach - make the robot reachable anyway
-      Serial.println("WEB -> WiFi => falling back to the hotspot");
+      Serial.print("WEB -> WiFi => falling back to the hotspot\n");
       WiFi.disconnect(true);
       success = startHotspot();
     }
@@ -722,7 +713,7 @@ void webSetup(){
     server.begin();
   }
 
-  Serial.println("WEB -> Initialization complete");
+  Serial.print("WEB -> Initialization complete\n");
 }
 
 /** Web task: the queued telemetry samples to the clients that asked, a few ticks per message */

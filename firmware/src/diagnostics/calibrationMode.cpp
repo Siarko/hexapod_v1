@@ -8,14 +8,14 @@ static const char* GOALS[3] = {"coxa straight out", "femur level", "tibia vertic
 void CalibrationMode::enter(uint32_t nowMs){
     logic.start(nowMs);
     message = nullptr;
-    Serial.println("==== SERVO CALIBRATION ====");
-    Serial.println("Reference pose: coxa straight out, femur level, tibia vertical (femur before tibia)");
-    Serial.println("L/R: joint, U/D: move 0.5 deg, PRESS: save + print, hold PRESS: menu");
+    Serial.print("==== SERVO CALIBRATION ====\n");
+    Serial.print("Reference pose: coxa straight out, femur level, tibia vertical (femur before tibia)\n");
+    Serial.print("L/R: joint, U/D: move 0.5 deg, PRESS: save + print, hold PRESS: menu\n");
 }
 
 void CalibrationMode::leave(){
     if(logic.isDirty()){
-        Serial.println("CAL: left with UNSAVED offsets - used until reboot");
+        Serial.print("CAL: left with UNSAVED offsets - used until reboot\n");
     }
 }
 
@@ -30,7 +30,7 @@ void CalibrationMode::onButton(Buttons::Button button, uint32_t nowMs){
                       ServoCal::jointName(logic.getJoint()), logic.getOffsetDeg(), logic.getServo(),
                       logic.getCommandDeg());
     }else if(logic.isAtLimit()){
-        Serial.println("CAL: end of the servo travel - re-seat the horn by one tooth");
+        Serial.print("CAL: end of the servo travel - re-seat the horn by one tooth\n");
     }
 }
 
@@ -38,10 +38,10 @@ void CalibrationMode::save(uint32_t nowMs){
     if(LegConfig::saveCalibration()){
         logic.markSaved();
         message = "SAVED";
-        Serial.println("==== CALIBRATION SAVED (NVS) ====");
+        Serial.print("==== CALIBRATION SAVED (NVS) ====\n");
     }else{
         message = "SAVE FAILED";
-        Serial.println("==== CALIBRATION SAVE FAILED ====");
+        Serial.print("==== CALIBRATION SAVE FAILED ====\n");
     }
     messageMs = nowMs;
     LegConfig::printCalibration(Serial);

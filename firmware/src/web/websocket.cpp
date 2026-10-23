@@ -194,10 +194,10 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
     // a software reset to test the black box (menu only - no servo is driven); nothing is flushed first
     if(doc["type"] == "testReset"){
         if(Websocket::testResetAllowed){
-            Serial.println("WEB -> test reset");
+            Serial.print("WEB -> test reset\n");
             esp_restart();
         }
-        Serial.println("WEB -> test reset refused (only in the menu)");
+        Serial.print("WEB -> test reset refused (only in the menu)\n");
         return;
     }
     // "Mark in log": anyone may - it only writes into the black box

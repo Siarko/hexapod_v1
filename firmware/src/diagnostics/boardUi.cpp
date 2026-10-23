@@ -11,7 +11,7 @@ void BoardUi::begin(){
         // pressed = HIGH. GPIO 34-39 have no internal pull resistors, the board must provide them
         pinMode(PINS[i], INPUT_PULLDOWN);
     }
-    Serial.println("MENU -> pick a mode with the on-board joystick (servos off until then)");
+    Serial.print("MENU -> pick a mode with the on-board joystick (servos off until then)\n");
 }
 
 BoardMode::Mode BoardUi::update(uint32_t now){
@@ -63,19 +63,19 @@ void BoardUi::changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t now)
     buttons.setRepeating(to == BoardMode::CALIBRATION ? Buttons::mask(Buttons::UP) | Buttons::mask(Buttons::DOWN) : 0);
     switch(to){
         case BoardMode::MENU:
-            Serial.println("MENU");
+            Serial.print("MENU\n");
             break;
         case BoardMode::WALK_STARTING:
-            Serial.println("MENU -> walk mode in 1 s");
+            Serial.print("MENU -> walk mode in 1 s\n");
             break;
         case BoardMode::WALK:
-            Serial.println("WALK -> hold PRESS for the menu");
+            Serial.print("WALK -> hold PRESS for the menu\n");
             break;
         case BoardMode::MANUAL_STARTING:
-            Serial.println("MENU -> manual mode in 1 s");
+            Serial.print("MENU -> manual mode in 1 s\n");
             break;
         case BoardMode::MANUAL:
-            Serial.println("MANUAL -> the simulator sets the legs, hold PRESS for the menu");
+            Serial.print("MANUAL -> the simulator sets the legs, hold PRESS for the menu\n");
             break;
         case BoardMode::CALIBRATION:
             calibration.enter(now);

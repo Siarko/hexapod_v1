@@ -23,7 +23,7 @@ namespace GaitBench {
             Serial.printf("GAIT BENCH: %s not found - upload it: tools/sd.py put test/test_gait/trace.csv %s\n", TRACE, TRACE);
             return;
         }
-        Serial.println("GAIT BENCH: replaying the Java trace...");
+        Serial.print("GAIT BENCH: replaying the Java trace...\n");
         char line[1024];
         char* fields[40];
         int ticks = 0, phaseMismatches = 0, firstMismatch = -1, resets = 0;

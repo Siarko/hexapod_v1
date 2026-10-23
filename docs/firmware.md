@@ -146,6 +146,10 @@ no flood; its own logs stay plain lines in between. Writes never wait: a line th
 4 KB TX buffer is dropped (and counted). Before the change the firmware never read the serial port and the
 simulator sent no newline - serial control could not work (user). Opening the port (termios, jSerialComm)
 does not reset the board (checked 2026-10-20).
+Whole lines, one write each (2026-10-23, cleanup B3): every frame and every log line in any task is a single
+`Serial.write` / `printf` ending in `\n` (the core locks each write) - before, `JSON:` + payload + newline were three
+writes and logs used print + println, so a log from another task could cut a message. Not covered: the core / ESP-IDF
+driver logs (`log_e`, e.g. the SD driver) - the hosts skip a broken line (JSON parse, FILE CRC).
 Serial only: `{type:"blackboxList"}` -> `JSON:{type:"blackboxList", data:[...]}` (like `/api/blackbox`);
 `{type:"fileGet", data:{path}}` -> `FILE:BEGIN <size>`, `FILE:<base64 of 192 bytes>` lines, `FILE:END <size>
 <crc32>` (or `FILE:ERROR <reason>`), nothing else in between. ~65 KB/s (7.3 MB in 114 s, byte-identical to

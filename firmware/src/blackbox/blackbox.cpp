@@ -103,7 +103,7 @@ namespace Blackbox {
     /** Make room (retention.h) and create the next file with its header and the session event */
     static bool openFile(File& file){
         if(!SD.exists(DIRECTORY) && !SD.mkdir(DIRECTORY)){
-            Serial.println("BLACKBOX -> can't create /blackbox");
+            Serial.print("BLACKBOX -> can't create /blackbox\n");
             return false;
         }
         static FileInfo files[MAX_FILES];
@@ -194,10 +194,10 @@ namespace Blackbox {
         failedAt = millis();
         SD.end();
         if(SD.begin(SS, SPI, SD_SPI_HZ)){
-            Serial.println("BLACKBOX -> card mounted again");
+            Serial.print("BLACKBOX -> card mounted again\n");
             state = IDLE;
         }else{
-            Serial.println("BLACKBOX -> card not mounted - trying again");
+            Serial.print("BLACKBOX -> card not mounted - trying again\n");
         }
     }
 

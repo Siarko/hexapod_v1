@@ -70,21 +70,37 @@ namespace SerialLink {
         return true;
     }
 
+    /** One frame = one Serial.write: whole lines never mix with another task's output (each write is atomic) */
+    static char frame[TX_BUFFER];
+
     bool sendJson(const char* json, size_t length){
-        if(!active || sending || !room(length + 6)){
+        if(!active || sending){
             return false;
         }
-        Serial.write("JSON:", 5);
-        Serial.write((const uint8_t*)json, length);
-        Serial.write('\n');
-        return true;
+        if(length + 6 > sizeof(frame)){
+            droppedLines++;
+            return false;
+        }
+        // the web task (robotState, telemetry) and AsyncTCP (tokenInfo) share the frame buffer
+        static SemaphoreHandle_t lock = xSemaphoreCreateMutex();
+        xSemaphoreTake(lock, portMAX_DELAY);
+        bool sent = room(length + 6);
+        if(sent){
+            memcpy(frame, "JSON:", 5);
+            memcpy(frame + 5, json, length);
+            frame[5 + length] = '\n';
+            Serial.write((const uint8_t*)frame, length + 6);
+        }
+        xSemaphoreGive(lock);
+        return sent;
     }
 
     /** The next parts of the file going out, as many as the TX buffer takes now */
     static void sendFile(){
         static uint8_t chunk[FILE_CHUNK];
-        static char text[FILE_CHUNK / 3 * 4 + 8];
-        while(sending && (size_t)Serial.availableForWrite() > sizeof(text) + 8){
+        // "FILE:" + base64 + "\n" in one buffer, one write (web task only)
+        static char text[5 + FILE_CHUNK / 3 * 4 + 8] = "FILE:";
+        while(sending && (size_t)Serial.availableForWrite() > sizeof(text)){
             int n = sending.read(chunk, FILE_CHUNK);
             if(n <= 0){
                 char end[48];
@@ -95,10 +111,9 @@ namespace SerialLink {
             }
             crc = crc32Update(crc, chunk, n);
             sentBytes += n;
-            size_t length = base64(chunk, n, text);
-            Serial.write("FILE:", 5);
+            size_t length = 5 + base64(chunk, n, text + 5);
+            text[length++] = '\n';
             Serial.write((const uint8_t*)text, length);
-            Serial.write('\n');
         }
     }
 
@@ -115,19 +130,19 @@ namespace SerialLink {
         // the message is read-only: ArduinoJson copies its strings into the document (the path: up to ~100 chars)
         StaticJsonDocument<JSON_OBJECT_SIZE(4) + 256> doc;
         if(deserializeJson(doc, message)){
-            Serial.println("FILE:ERROR bad request");
+            Serial.print("FILE:ERROR bad request\n");
             return true;
         }
         const char* path = doc["data"]["path"] | "";
         if(sending){
-            Serial.println("FILE:ERROR busy");
+            Serial.print("FILE:ERROR busy\n");
         }else if(!SdPath::isSafe(path)){
-            Serial.println("FILE:ERROR invalid path");
+            Serial.print("FILE:ERROR invalid path\n");
         }else if(!(sending = SD.open(path, FILE_READ)) || sending.isDirectory()){
             if(sending){
                 sending.close();
             }
-            Serial.println("FILE:ERROR not found");
+            Serial.print("FILE:ERROR not found\n");
         }else{
             sentBytes = 0;
             crc = 0;
@@ -152,7 +167,7 @@ namespace SerialLink {
             }
             line[lineLength] = 0;
             if(lineTooLong){
-                Serial.println("SERIAL -> line too long, ignored");
+                Serial.print("SERIAL -> line too long, ignored\n");
             }else if(lineLength > 0 && line[0] == '{'){
                 active = true;
                 if(!handleOwn(line)){
