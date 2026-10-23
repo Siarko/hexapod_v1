@@ -4,6 +4,8 @@
 #include "sdPath.h"
 #include "../blackbox/blackbox.h"
 #include "../hardware/sdCard.h"
+#include "sdFiles.h"
+#include "serialUpload.h"
 #include <ArduinoJson.h>
 
 namespace SerialLink {
@@ -23,17 +25,6 @@ namespace SerialLink {
     static File sending;
     static uint32_t sentBytes = 0;
     static uint32_t crc = 0;
-
-    static uint32_t crc32Update(uint32_t c, const uint8_t* data, size_t length){
-        c = ~c;
-        for(size_t i = 0; i < length; i++){
-            c ^= data[i];
-            for(int k = 0; k < 8; k++){
-                c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
-            }
-        }
-        return ~c;
-    }
 
     static size_t base64(const uint8_t* in, size_t length, char* out){
         static const char* TABLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -111,7 +102,7 @@ namespace SerialLink {
                 SdCard::streamClosed();
                 return;
             }
-            crc = crc32Update(crc, chunk, n);
+            crc = SerialUpload::crc32Update(crc, chunk, n);
             sentBytes += n;
             size_t length = 5 + base64(chunk, n, text + 5);
             text[length++] = '\n';
@@ -119,27 +110,46 @@ namespace SerialLink {
         }
     }
 
-    /** Serial only messages; @return true if handled */
-    static bool handleOwn(const char* message){
-        if(strstr(message, "\"blackboxList\"") != nullptr){
-            String json = "{\"type\":\"blackboxList\",\"data\":" + Blackbox::listJson() + "}";
-            Serial.printf("JSON:%s\n", json.c_str());   // an answer asked for: may wait for room
-            return true;
+    /** A file coming in (filePut .. filePutEnd): written to <path>.part */
+    static File receiving;
+    static String receivingPath;
+    static SerialUpload::State upload;
+
+    /** An answer asked for: "JSON:" + doc + "\n" in one write (may wait for room in the TX buffer) */
+    static void answer(const JsonDocument& doc){
+        String text = "JSON:";
+        serializeJson(doc, text);
+        text += '\n';
+        Serial.write((const uint8_t*)text.c_str(), text.length());
+    }
+
+    /** {"type":"fileResult","data":{"op":..,"path":..,"ok":..,"error":..}} */
+    static void fileResult(const char* op, const String& path, SdFiles::Outcome outcome){
+        StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(4)> doc;
+        doc["type"] = "fileResult";
+        JsonObject data = doc.createNestedObject("data");
+        data["op"] = op;
+        data["path"] = path.c_str();
+        data["ok"] = outcome.ok();
+        data["error"] = outcome.ok() ? "" : outcome.message;
+        answer(doc);
+    }
+
+    static void abortUpload(const char* why){
+        if(!upload.isActive()){
+            return;
         }
-        if(strstr(message, "\"fileGet\"") == nullptr){
-            return false;
-        }
-        // the message is read-only: ArduinoJson copies its strings into the document (the path: up to ~100 chars)
-        StaticJsonDocument<JSON_OBJECT_SIZE(4) + 256> doc;
-        if(deserializeJson(doc, message)){
-            Serial.print("FILE:ERROR bad request\n");
-            return true;
-        }
-        const char* path = doc["data"]["path"] | "";
+        SdFiles::abortPart(receivingPath, receiving);
+        upload.end();
+        SdCard::streamClosed();
+        Serial.printf("FILES: upload of %s aborted (%s)\n", receivingPath.c_str(), why);
+    }
+
+    static void fileGet(const String& path){
         SdCard::Guard guard;
-        if(sending){
+        if(sending || upload.isActive()){
             Serial.print("FILE:ERROR busy\n");
-        }else if(!SdPath::isSafe(path)){
+        }else if(!SdPath::isSafe(path.c_str())){
             Serial.print("FILE:ERROR invalid path\n");
         }else if(!(sending = SD.open(path, FILE_READ)) || sending.isDirectory()){
             if(sending){
@@ -151,6 +161,148 @@ namespace SerialLink {
             sentBytes = 0;
             crc = 0;
             Serial.printf("FILE:BEGIN %u\n", (unsigned)sending.size());
+        }
+    }
+
+    static void fileList(const String& path){
+        String entries;
+        SdFiles::Outcome outcome = SdFiles::list(path, entries);
+        StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(4)> doc;
+        doc["type"] = "fileList";
+        JsonObject data = doc.createNestedObject("data");
+        data["path"] = path.c_str();
+        data["ok"] = outcome.ok();
+        if(outcome.ok()){
+            data["entries"] = serialized(entries.c_str(), entries.length());   // not copied: alive until sent
+        }else{
+            data["error"] = outcome.message;
+        }
+        answer(doc);
+    }
+
+    static void filePut(const String& path, long size){
+        if(sending || upload.isActive()){
+            fileResult("put", path, {SdFiles::FAILED, "busy"});
+            return;
+        }
+        if(size < 0){
+            fileResult("put", path, {SdFiles::INVALID_PATH, "missing size"});
+            return;
+        }
+        SdFiles::Outcome outcome = SdFiles::openPart(path, receiving);
+        if(outcome.ok()){
+            receivingPath = path;
+            upload.begin((uint32_t)size, millis());
+            SdCard::streamOpened();   // until filePutEnd or the abort
+        }
+        fileResult("put", path, outcome);
+    }
+
+    /**
+     * A part of the upload. A damaged line (a byte lost on the way: bad base64, its CRC wrong) or one at another
+     * offset than the robot has (a resent part) is not written - the ack says where the robot is and the host
+     * sends from there; a line lost whole gets no answer and the host resends it.
+     */
+    static void fileData(uint32_t offset, const char* text, uint32_t partCrc){
+        static uint8_t chunk[SerialUpload::MAX_CHUNK];
+        if(!upload.isActive()){
+            fileResult("put", "", {SdFiles::FAILED, "no upload"});
+            return;
+        }
+        int n = SerialUpload::base64Decode(text, strlen(text), chunk, sizeof(chunk));
+        bool intact = n >= 0 && SerialUpload::crc32Update(0, chunk, n) == partCrc;
+        SerialUpload::State::Check check = intact ? upload.check(offset, n) : SerialUpload::State::WRONG_OFFSET;
+        const char* error = nullptr;
+        if(check == SerialUpload::State::PAST_THE_END){
+            error = "more than the size";
+        }else if(check == SerialUpload::State::ACCEPT && receiving.write(chunk, n) != (size_t)n){
+            error = "write failed";
+        }
+        if(error != nullptr){
+            String path = receivingPath;
+            abortUpload(error);
+            fileResult("put", path, {SdFiles::FAILED, error});
+            return;
+        }
+        if(check == SerialUpload::State::ACCEPT){
+            upload.add(chunk, n, millis());
+        }
+        Serial.printf("JSON:{\"type\":\"fileAck\",\"data\":{\"offset\":%u}}\n", (unsigned)upload.getReceived());
+    }
+
+    static void filePutEnd(uint32_t hostCrc){
+        if(!upload.isActive()){
+            fileResult("put", "", {SdFiles::FAILED, "no upload"});
+            return;
+        }
+        String path = receivingPath;
+        if(!upload.isComplete(hostCrc)){
+            const char* error = upload.getReceived() != upload.getExpected() ? "incomplete" : "crc mismatch";
+            abortUpload(error);
+            fileResult("put", path, {SdFiles::FAILED, error});
+            return;
+        }
+        SdFiles::Outcome outcome = SdFiles::finishPart(path, receiving, upload.getReceived(), upload.getExpected());
+        upload.end();
+        SdCard::streamClosed();
+        fileResult("put", path, outcome);
+    }
+
+    static bool isOwnType(const char* type){
+        static const char* const OWN[] = {"blackboxList", "fileGet", "fileList", "fileRemove", "fileMkdir",
+                                           "filePut", "fileData", "filePutEnd"};
+        for(const char* own : OWN){
+            if(strcmp(type, own) == 0){
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Serial only messages (the line is parsed in place - only when it is ours); @return true if handled */
+    static bool handleOwn(char* message){
+        // the type alone, copied: the line stays intact for Websocket::handleMessage
+        StaticJsonDocument<16> filter;
+        filter["type"] = true;
+        StaticJsonDocument<JSON_OBJECT_SIZE(1) + 32> head;
+        if(deserializeJson(head, (const char*)message, DeserializationOption::Filter(filter))){
+            return false;
+        }
+        String type = head["type"] | "";
+        if(!isOwnType(type.c_str())){
+            return false;
+        }
+        if(type == "blackboxList"){
+            String json = "{\"type\":\"blackboxList\",\"data\":" + Blackbox::listJson() + "}";
+            Serial.printf("JSON:%s\n", json.c_str());   // an answer asked for: may wait for room
+            return true;
+        }
+        // zero-copy: the strings (a fileData's base64 too) stay in the line buffer
+        StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(4)> doc;
+        if(deserializeJson(doc, message)){
+            if(type == "fileGet"){
+                Serial.print("FILE:ERROR bad request\n");
+            }else{
+                fileResult(type.c_str(), "", {SdFiles::INVALID_PATH, "bad request"});
+            }
+            return true;
+        }
+        JsonObjectConst data = doc["data"];
+        String path = data["path"] | "";
+        if(type == "fileGet"){
+            fileGet(path);
+        }else if(type == "fileList"){
+            fileList(path);
+        }else if(type == "fileRemove"){
+            fileResult("remove", path, SdFiles::remove(path));
+        }else if(type == "fileMkdir"){
+            fileResult("mkdir", path, SdFiles::makeDir(path));
+        }else if(type == "filePut"){
+            filePut(path, data["size"] | -1L);
+        }else if(type == "fileData"){
+            fileData(data["offset"] | 0xFFFFFFFFu, data["data"] | "", strtoul(data["crc"] | "", nullptr, 16));
+        }else{
+            filePutEnd(strtoul(data["crc"] | "", nullptr, 16));
         }
         return true;
     }
@@ -182,5 +334,8 @@ namespace SerialLink {
             lineTooLong = false;
         }
         sendFile();
+        if(upload.isTimedOut(millis())){
+            abortUpload("no data for 5 s");
+        }
     }
 }

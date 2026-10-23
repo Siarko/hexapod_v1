@@ -21,6 +21,7 @@
 #include "web/dataPacketTypes/ControllUpdatePacket.h"
 #include "web/dataPacketTypes/RobotStatePacket.h"
 #include "web/dataPacketTypes/ModeRequestPacket.h"
+#include <driver/uart.h>
 #include "web/dataPacketTypes/ManualPosePacket.h"
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
@@ -110,7 +111,9 @@ void setup() {
   // a log line is copied into the buffer instead of waiting for the UART (~9 ms per line at 115200 Bd,
   // which stalled the control loop - e.g. the battery log every 5 s)
   Serial.setTxBufferSize(SerialLink::TX_BUFFER);
+  Serial.setRxBufferSize(SerialLink::RX_BUFFER);
   Serial.begin(SerialLink::BAUD);   // the remote protocol over USB too (web/serialLink.h)
+  uart_set_rx_full_threshold(UART_NUM_0, SerialLink::RX_FIFO_THRESHOLD);
   // initialize digital pin LED_BUILTIN as an output.
   display.begin();
   Serial.print("==== HEX INIT ====\n");

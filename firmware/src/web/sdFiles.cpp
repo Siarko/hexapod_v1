@@ -37,6 +37,9 @@ namespace SdFiles {
             return {INVALID_PATH, "invalid path"};
         }
         SdCard::Guard guard;
+        if(!SD.exists(path)){   // open() of a missing path prints the driver's error
+            return {NOT_A_DIRECTORY, "not a directory"};
+        }
         File dir = SD.open(path);
         if(!dir || !dir.isDirectory()){
             return {NOT_A_DIRECTORY, "not a directory"};
@@ -71,7 +74,7 @@ namespace SdFiles {
         if(Blackbox::isRecordingPath(path.c_str())){
             return {BEING_RECORDED, "being recorded"};
         }
-        File file = SD.open(path);
+        File file = SD.exists(path) ? SD.open(path) : File();
         if(!file){
             return {NOT_FOUND, "not found"};
         }

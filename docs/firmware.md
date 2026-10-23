@@ -165,6 +165,16 @@ Serial only: `{type:"blackboxList"}` -> `JSON:{type:"blackboxList", data:[...]}`
 <crc32>` (or `FILE:ERROR <reason>`), nothing else in between. ~65 KB/s (7.3 MB in 114 s, byte-identical to
 the Wi-Fi download). `tools/serial_link.py` (standard library, termios), `tools/blackbox.py list|pull --serial
 [port]` ($HEXAPOD_SERIAL or /dev/ttyUSB0).
+**The SD card over serial** (2026-10-23, the simulator's CLI uses it): the same operations and answers as the HTTP
+file API (`web/sdFiles.*` serves both). `fileList {path}` -> `fileList {path, ok, entries:[{name,size,dir}] | error}`;
+`fileRemove` / `fileMkdir {path}` -> `fileResult {op, path, ok, error}`. Upload: `filePut {path, size}` -> fileResult;
+then `fileData {offset, data: base64 of <= 512 B, crc: hex CRC32 of the part}`, each answered by `fileAck {offset}` =
+the bytes the robot has - the host sends the part at that offset next: a damaged part (a lost byte: bad base64 or
+CRC) or a repeated one is not written and the same offset comes back; a line lost whole gets no answer and the host
+resends after 1 s; `filePutEnd {crc}` -> size + whole-file CRC checked, `<path>.part` renamed -> fileResult. No
+fileData for 5 s: aborted, the `.part` removed. One transfer (get or put) at a time; the file being recorded can't
+be written or removed. ~14 KB/s (1 MB in 75 s, byte-identical back, 0 resends). The UART interrupt fires at 64 bytes
+in its 128 B FIFO (the driver's 120 lost 16 characters now and then at 921600 Bd), RX buffer 2 KB.
 
 ## Black box (2026-10-19, `blackbox/`)
 A flight recorder of the walking sessions on the SD card, for diagnosis (stalls, "the legs lose strength").
