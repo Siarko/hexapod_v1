@@ -174,6 +174,11 @@ namespace Blackbox {
     static uint32_t slowestWriteMs = 0;
     static uint32_t slowestFlushMs = 0;
 
+    void slowest(uint32_t& writeMs, uint32_t& flushMs){
+        writeMs = slowestWriteMs;
+        flushMs = slowestFlushMs;
+    }
+
     static void fail(File& file, const char* why){
         Serial.printf("BLACKBOX -> %s - remounting the card in %u s (slowest write %u ms, flush %u ms)\n", why,
                       (unsigned)(RETRY_MS / 1000), (unsigned)slowestWriteMs, (unsigned)slowestFlushMs);

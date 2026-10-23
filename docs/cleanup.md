@@ -141,6 +141,15 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   returns 0 at a random offset (1-3 MB into a 5 MB upload, ~1 in 2 uploads); the Arduino driver gives up on a card
   busy over 500 ms; over serial (slower) not seen. Mitigated: the CLI retries the upload (safe - `.part` + rename).
   Proper fix with F-SDSPI (the IDF driver's timeouts) or a slower write rate.
+- [ ] **B17 Firmware: big Wi-Fi downloads wedge the Wi-Fi - the heap runs out** (measured 2026-10-23, `cpu-profile`
+  env): AsyncTCP's event queue has no limit (only poll events are dropped). Each ACK event runs the response filler
+  in async_tcp: an SD read (~1.9 KB, 2.5 ms of busy-wait at 4 MHz) + the B15 2 ms sleep -> ~92 reads/s = 450 ms
+  reading + 180 ms sleeping per second; the task falls behind, the queue grows to 100-450 events, the free heap
+  drops with it (57 KB -> 14 KB, minimum 1.8 KB) and the Wi-Fi stack stops (no ARP, the station still associated;
+  the board itself fine). The same firmware: 2 wedges in 6 downloads of 5 MB. So the B15 "2 ms: none" was luck -
+  the sleep makes the queue longer. Uploads: the queue stays small (the TCP window limits the sender). Fix: reads
+  that cost less in async_tcp - faster SPI clock and DMA (F-SDSPI), then no sleep; maybe also reading ahead in
+  another task.
 
 ## T - tests / parity harness
 
@@ -374,6 +383,10 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
     `exists`, `openNextFile`... unchanged; `totalBytes` / `usedBytes` via `f_getfree`.
   - The SPI ISR is allocated on the core that initialises the bus: mount on core 0 (boot from a core 0 task; the
     remount already runs in the black box writer there). Otherwise every block interrupts the control loop on core 1.
+  Baseline 2026-10-23 (Arduino driver, 4 MHz, `cpu-profile` env - core 0 idle loops/s vs ~400 k in the quiet menu):
+  download 5 MB 176 KB/s, core 0 idle ~12 %, reads 450 ms/s, AsyncTCP queue up to 290-450, heap minimum 1.8-15 KB,
+  2 wedges in 6 (B17); upload 5 MB 142 KB/s, core 0 idle ~12 %, queue <= 106, 2 of 2 fine. Black box / control loop
+  timing not measured yet (needs walk mode - the battery is connected, servos would move: ask first).
   Plan (each step a commit, A/B on the robot):
   1. Baseline on today's driver: download / upload speed, core 0 idle share during a 5 MB download, the black box's
      slowest write / flush, the control loop timing (13 ms max) - the same scripts as B15.

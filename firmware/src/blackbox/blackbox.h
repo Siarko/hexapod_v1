@@ -59,6 +59,8 @@ namespace Blackbox {
      */
     bool isRecordingPath(const char* path);
     Status status();
+    /** The slowest block write and flush of the current file, ms (diagnostics: CpuProfile) */
+    void slowest(uint32_t& writeMs, uint32_t& flushMs);
     const char* stateName(State state);
 }
 

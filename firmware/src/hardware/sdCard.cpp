@@ -6,6 +6,11 @@
 #include <atomic>
 #include <memory>
 
+#ifdef CPU_PROFILE
+/** fileResponse's reads, reported by diagnostics/cpuProfile */
+std::atomic<uint32_t> diagReadUs(0), diagReadBytes(0), diagReads(0), diagReadMaxUs(0);
+#endif
+
 namespace SdCard {
 
     /** A stream closed this recently still has its file open (the library closes it after the callback) */
@@ -68,7 +73,15 @@ namespace SdCard {
         trackRequest(request);
         return request->beginResponse(contentType ? contentType : contentTypeOf(path), size,
                                       [open](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+#ifdef CPU_PROFILE
+            uint32_t began = micros();
+#endif
             int n = open->read(buffer, maxLen);
+#ifdef CPU_PROFILE
+            uint32_t us = micros() - began;
+            diagReadUs += us; diagReads++; diagReadBytes += n > 0 ? n : 0;
+            if(us > diagReadMaxUs) diagReadMaxUs = us;
+#endif
             vTaskDelay(2);   // let IDLE0 and the Wi-Fi stack breathe (see the header)
             return n > 0 ? n : 0;
         });

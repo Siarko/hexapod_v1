@@ -26,6 +26,7 @@
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
 #include "diagnostics/gaitBench.h"
+#include "diagnostics/cpuProfile.h"
 #include "control/command.h"
 #include "control/commandMailbox.h"
 #include "control/robotState.h"
@@ -168,6 +169,9 @@ void setup() {
 
 #ifdef GAIT_BENCH
   GaitBench::run();
+#endif
+#ifdef CPU_PROFILE
+  CpuProfile::begin();
 #endif
 
   Serial.print("==== MAIN SETUP COMPLETE ====\n");
