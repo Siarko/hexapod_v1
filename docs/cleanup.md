@@ -43,7 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
-| 2026-10-23 | B15 follow-up + B16 | (next) | 2 ms pauses (downloads + uploads; bisected a Wi-Fi wedge); CLI retries uploads the card failed to write; gait-bench run on the robot: 12790 ticks, mean 1.7 ms, worst 7.3 ms |
+| 2026-10-23 | B15 follow-up + B16 | 48e3c54 | 2 ms pauses (downloads + uploads; bisected a Wi-Fi wedge); CLI retries uploads the card failed to write; gait-bench run on the robot: 12790 ticks, mean 1.7 ms, worst 7.3 ms |
 | 2026-10-23 | P-COMMENTS planner comments | 758b863 | 5 stale comments fixed; history (dates, user quotes, "was X") moved to gait.md; trace unchanged |
 | 2026-10-23 | P-NAMES Java / C++ names | fc6c853 | Java renamed to the C++ names (+ postureSpeed); C++ setBodyTilt returns *this; point-function params documented; trace unchanged |
 | 2026-10-23 | T-PARITY exact parity harness | 495e979 | bit-for-bit compare, +roll/pitch/governor/margin/neutral points, tuning + reused-planner scenarios; 12790 ticks identical; gait-bench parser updated (was broken since the Q / raised-mask format) |
