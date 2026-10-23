@@ -67,12 +67,12 @@ static void expectSame(float expected, float actual, const char* column, int ind
 }
 
 static void tune(GaitPlanner& planner, const char* name, float value){
-    if(strcmp(name, "maxJointSpeed") == 0) planner.setMaxJointSpeed(value);
+    if(strcmp(name, "maxJointSpeed") == 0) planner.getConfig().maxJointSpeed = value;
     else if(strcmp(name, "governorK") == 0) planner.setGovernorK(value);
-    else if(strcmp(name, "minStanceKnee") == 0) planner.setMinStanceKnee(value);
-    else if(strcmp(name, "maxCenteredStepOffset") == 0) planner.setMaxCenteredStepOffset(value);
-    else if(strcmp(name, "stepHeight") == 0) planner.setStepHeight(value);
-    else if(strcmp(name, "restHeight") == 0) planner.setRestHeight(value);
+    else if(strcmp(name, "minStanceKnee") == 0) planner.getConfig().minStanceKnee = value;
+    else if(strcmp(name, "maxCenteredStepOffset") == 0) planner.getConfig().maxCenteredStepOffset = value;
+    else if(strcmp(name, "stepHeight") == 0) planner.getConfig().stepHeight = value;
+    else if(strcmp(name, "restHeight") == 0) planner.getConfig().restHeight = value;
     else TEST_FAIL_MESSAGE("unknown tuning name in trace.csv");
 }
 
@@ -130,7 +130,7 @@ void test_planner_matches_the_java_traces(void){
                 continue;
             case 'N':
                 dance.tick(*planner, RobotGeometry::LEGS, DT, strtof(f[1], nullptr),
-                           planner->getPose().roll / planner->getMaxTilt());
+                           planner->getPose().roll / planner->getConfig().maxTilt);
                 continue;
             case 'S':
                 Dance::stop(*planner);

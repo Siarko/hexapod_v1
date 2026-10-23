@@ -76,13 +76,13 @@ int main(){
                         float vx = speed * cosf(angle), vy = speed * sinf(angle);
                         GaitPlanner planner(kinematics, RobotGeometry::LEGS, limits, 6);
                         if(jointSpeed >= 0){
-                            planner.setMaxJointSpeed(jointSpeed * DEG);
+                            planner.getConfig().maxJointSpeed = jointSpeed * DEG;
                         }
                         if(center >= 0){
-                            planner.setMaxCenteredStepOffset(center);
+                            planner.getConfig().maxCenteredStepOffset = center;
                         }
                         if(knee >= 0){
-                            planner.setMinStanceKnee(knee * DEG);
+                            planner.getConfig().minStanceKnee = knee * DEG;
                         }
                         if(governor >= 0){
                             planner.setGovernorK(governor);

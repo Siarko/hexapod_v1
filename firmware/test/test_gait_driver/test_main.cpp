@@ -323,7 +323,7 @@ void test_postures_with_the_real_calibration_at_every_height(void){
         for(float extra = 0; extra <= 60; extra += 15){
             static Gait::GaitPlanner* planner;
             planner = new Gait::GaitPlanner(kinematics, Gait::RobotGeometry::LEGS, limits, LEG_COUNT);
-            planner->setRestHeight(REST);
+            planner->getConfig().restHeight = REST;
             TEST_ASSERT_TRUE(planner->resetResting());
             planner->standUp(stand);
             int t = 0;
@@ -370,7 +370,7 @@ void test_step_height_reaches_the_planner_and_its_maximum_follows_the_height(voi
     Control::Command up = Control::fromPacket(0, 0, 0, 0, 0, 0, true, 30);
     drive(driver, now, LEG_COUNT * START_STAGGER_MS / 1000.0f + 15, up);
     TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
-    TEST_ASSERT_EQUAL_FLOAT(30, driver.getPlanner().getStepHeight());
+    TEST_ASSERT_EQUAL_FLOAT(30, driver.getPlanner().getConfig().stepHeight);
     float atStand = driver.getMaxStepHeight();
     printf("highest step at %.0f mm: %.1f mm\n", driver.getPlanner().getPose().z, atStand);
     TEST_ASSERT_TRUE(atStand >= 15 && atStand <= MAX_STEP_HEIGHT);

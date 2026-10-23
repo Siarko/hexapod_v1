@@ -5,6 +5,7 @@
 #include "legKinematics.h"
 #include "supportPolygon.h"
 #include "legClearance.h"
+#include "gaitConfig.h"
 
 namespace Gait {
 
@@ -130,122 +131,24 @@ namespace Gait {
         void setHeightBob(float dz){ heightBobWanted = dz; }
         float getHeightBob() const { return heightBob; }
 
-        GaitPlanner& setSwingDuration(float value){ swingDuration = value; return *this; }
-        GaitPlanner& setStepHeight(float value){ stepHeight = value; return *this; }
-        float getStepHeight() const { return stepHeight; }
         /**
          * Highest foot lift the servos allow at every leg's neutral point at the current height, mm (at most
          * MAX_STEP_SEARCH) - higher steps are cut there anyway. For a remote's slider.
          */
         float maxStepHeight();
-        GaitPlanner& setLiftAheadTime(float value){ liftAheadTime = value; return *this; }
-        GaitPlanner& setFootholdFraction(float value){ footholdFraction = value; return *this; }
-        GaitPlanner& setMinStabilityMargin(float value){ minStabilityMargin = value; return *this; }
-        GaitPlanner& setMinFootRadius(float value){ minFootRadius = value; return *this; }
-        /** @param value rad, 0 = only the geometric limit */
-        GaitPlanner& setMinStanceKnee(float value){ minStanceKnee = value; return *this; }
-        /** @param value mm, 0 = no stroke centring */
-        GaitPlanner& setMaxCenteredStepOffset(float value){ maxCenteredStepOffset = value; return *this; }
         /**
          * Body tilt to reach while standing (rad; roll and pitch together at most maxTilt, 20 deg) - see BodyPose
          * for the directions. It has priority over walking; lying down / standing up level the body first.
          */
         GaitPlanner& setBodyTilt(float roll, float pitch);
-        float getMaxTilt() const { return maxTilt; }
         /** @param value stance time at least this many swings (0 = no governor) */
-        GaitPlanner& setGovernorK(float value){ governorK = value; governorCachedLimit = NAN; governorLeg = -1; return *this; }
-        GaitPlanner& setMaxBodyHeight(float value){ maxBodyHeight = value; return *this; }
-        /** @param value rad/s, 0 = no limit */
-        GaitPlanner& setMaxJointSpeed(float value){ maxJointSpeed = value; return *this; }
-        float getMaxBodyHeight() const { return maxBodyHeight; }
-        GaitPlanner& setMaxAcceleration(float value){ maxAcceleration = value; return *this; }
-        /** Body (coxa plane) height when lying on the belly, mm */
-        GaitPlanner& setRestHeight(float value){ restHeight = value; return *this; }
-        float getRestHeight() const { return restHeight; }
+        GaitPlanner& setGovernorK(float value){ config.governorK = value; governorCachedLimit = NAN; governorLeg = -1; return *this; }
+        /** The tuning - see GaitConfig */
+        GaitConfig& getConfig(){ return config; }
+        const GaitConfig& getConfig() const { return config; }
 
     private:
-        // --- tuning --- (see GaitPlanner.java for the reasoning behind each value)
-        float swingDuration = 0.3f;
-        float stepHeight = 15.0f;
-        float minStabilityMargin = 10.0f;
-        float liftAheadTime = 0.8f;
-        float footholdFraction = 0.8f;
-        float maxStepOffset = 35.0f;
-        /** Stroke centring: a foothold as far ahead as the foot was behind at lift-off, at most this, mm (0 = off) */
-        float maxCenteredStepOffset = 55.0f;
-        /**
-         * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep (20-120 mm):
-         * 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32
-         */
-        float governorK = 2.0f;
-        /** Largest body tilt (roll and pitch together), rad */
-        float maxTilt = (float)(20 * M_PI / 180);
-        /** A stance knee stays bent at least this much, rad (the body waits; "not further"), 0 = off */
-        float minStanceKnee = (float)(8 * M_PI / 180);
-        float comfortRadius = 60.0f;
-        float legClearance = 25.0f;
-        /** Feet stay this far from the coxa axis (high up the servos could put them under it), mm */
-        float minFootRadius = RobotGeometry::COXA_LENGTH + 20;
-        /** Highest body height when walking, mm - above it there is almost no reach left for stepping */
-        float maxBodyHeight = 120.0f;
-        /**
-         * Fastest a joint may turn, rad/s (0 = no limit) - 300 deg/s, the servos do 460 without load. Swings
-         * take as long as their joint moves need (at least swingDuration), the body slows down for its stance
-         * legs. Off by default (stalls on the robot at 300 deg/s) - see GaitPlanner.java.
-         */
-        float maxJointSpeed = 0;
-        /** Idle this long -> feet step back to their neutral points, s */
-        float settleDelay = 1.0f;
-        /** Closer than this a settling step would be a barely visible shuffle, mm */
-        float settleTolerance = 6.0f;
-        /** Same while the body goes up or down (the neutral points move with the height) */
-        float movingSettleTolerance = 8.0f;
-        float settleSwingDuration = 0.5f;
-        float settleStepHeight = 10.0f;
-        /** Acceleration limits: mm/s^2, rad/s^2, mm/s^2 (height) */
-        float maxAcceleration = 200.0f;
-        float maxYawAcceleration = 2.0f;
-        float maxHeightAcceleration = 40.0f;
-        /**
-         * Lying down / standing up (and the four legs transitions): body height speed (mm/s), its acceleration
-         * (mm/s^2), the steps' duration (s) - 3.7 s from the floor to 50 mm (see GaitPlanner.java)
-         */
-        float postureHeightSpeed = 40.0f;
-        float postureHeightAcceleration = 150.0f;
-        float postureSwingDuration = 0.3f;
-        float restHeight = 20.0f;
-        /** At rest the feet are this far above the floor, mm */
-        float restFootLift = 2.0f;
-        /** minStabilityMargin on four legs, mm (every lift there needs a body shift of about this much) */
-        float quadStabilityMargin = 5.0f;
-        /**
-         * Quadruped mode: the neutral points of the four legs left turn towards the front - the middle ones by
-         * quadMiddleTurn, the rear ones by quadRearTurn - then move together so that their centre is under the
-         * centre of mass, rad
-         */
-        float quadMiddleTurn = (float)(30 * (M_PI / 180));
-        float quadRearTurn = (float)(40 * (M_PI / 180));
-        /** The raised legs' pose: coxa turned towards the front from its centre, femur up from level, knee bend, rad */
-        float raisedCoxaTurn = (float)(20 * (M_PI / 180));
-        float raisedFemur = (float)(45 * (M_PI / 180));
-        float raisedTibia = (float)(40 * (M_PI / 180));
-        /**
-         * On four legs the body shifts this fast before a lift (mm/s), and the governor wants a stance of at
-         * least this many swings - each leg waits for three others' swings and shifts
-         */
-        float quadShiftSpeed = 40.0f;
-        float quadGovernorK = 8.0f;
-        /** Body height range on four legs, mm (the way in moves the body into it) - see GaitPlanner.java */
-        float quadMinHeight = 40.0f, quadMaxHeight = 100.0f;
-        /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
-        float quadLiftAheadTime = 1.5f;
-        /** How long raising or lowering a leg takes, s */
-        float raiseDuration = 1.2f;
-        /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */
-        float raisedOffsetSpeed = 4.0f;
-        float heightBobSpeed = 100.0f;
-        /** Raising a leg first lifts the foot straight up this much (lowering: puts it down from there), mm */
-        float raiseLift = 20.0f;
+        GaitConfig config;
 
         const LegKinematics& kinematics;
         const LegMount* legs;
@@ -347,15 +250,8 @@ namespace Gait {
         float speedScale = 1;
         /** Governor: its share of the command, the cached limit (NAN = none) and what it was found for */
         float governorScale = 1;
-        /** Body tilt wanted (setBodyTilt), rad, and how fast it tilts, rad/s */
+        /** Body tilt wanted (setBodyTilt), rad */
         float tiltRoll = 0, tiltPitch = 0;
-        static constexpr float TILT_RATE = (float)(45 * M_PI / 180);
-        /** Bisection steps of a tilt step blocked by the reach: 1/64 of a step is enough (12 made slow ticks on the ESP32) */
-        static const int TILT_SEARCH_ITERATIONS = 6;
-        /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
-        static constexpr float SAME_TILT = (float)(1 * M_PI / 180);
-        /** A leg that blocks levelling steps only if its neutral point is at least this far, mm */
-        static constexpr float SETTLE_MIN_OFFSET = 2;
         /**
          * A body tilt for the level frame <-> body frame step: cosines and sines of roll and pitch, found again
          * only when the angles change (the reach checks use them hundreds of times per tick)
@@ -404,10 +300,6 @@ namespace Gait {
         float governorNextHeight = 0;
         float governorNextRoll = 0, governorNextPitch = 0;
         float governorFrom[3], governorTo[3];
-        static constexpr float GOVERNOR_YAW_RADIUS = 100;   // mm: a turn counts as this much speed per rad/s
-        static constexpr float GOVERNOR_SAME_DIRECTION = 0.9986f;   // cos 3 deg
-        static constexpr float GOVERNOR_SAME_HEIGHT = 2;    // mm
-        static const int GOVERNOR_PERIOD = 5;
         float stabilityMargin = 0;
 
         // --- scratch ---
@@ -488,7 +380,7 @@ namespace Gait {
         void advanceRaised(float dt);
         bool hasRaisedOffset(int i) const;
         /** Settling steps standing (slow) or in a posture transition (as walking steps), s */
-        float settleDuration() const { return posture == STANDING ? settleSwingDuration : postureSwingDuration; }
+        float settleDuration() const { return posture == STANDING ? config.settleSwingDuration : config.postureSwingDuration; }
         void moveHeightBob(float dt);
         void raisedAngles(int i, JointAngles& out) const;
         void raisedFoot(int i);

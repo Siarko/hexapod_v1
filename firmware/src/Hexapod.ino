@@ -480,7 +480,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.governorScale = planner.getGovernorScale();
   state.roll = planner.getPose().roll;
   state.pitch = planner.getPose().pitch;
-  state.stepHeight = planner.getStepHeight();
+  state.stepHeight = planner.getConfig().stepHeight;
   state.maxStepHeight = gaitDriver.getMaxStepHeight();
   state.controlFresh = fresh;
   state.manualHolding = manualDriver.isActive() && !manualDriver.isReturning() && !manualDriver.isReturned();

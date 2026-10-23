@@ -136,7 +136,7 @@ namespace GaitDriver {
             : servoIds(servoIds), calibrations(calibrations), firmwareLeg(firmwareLeg), standHeight(standHeight),
               kinematics(Gait::RobotGeometry::COXA_LENGTH, Gait::RobotGeometry::FEMUR_LENGTH, Gait::RobotGeometry::TIBIA_LENGTH),
               planner(kinematics, Gait::RobotGeometry::LEGS, limits, LEG_COUNT){
-            planner.setRestHeight(restHeight);
+            planner.getConfig().restHeight = restHeight;
         }
 
         /** Start (again): servo limits from the calibration, rest pose. @return false if impossible */
@@ -168,7 +168,7 @@ namespace GaitDriver {
                 posedLegs = LEG_COUNT;
                 if(fresh){
                     if(stepHeight(command) > 0){
-                        planner.setStepHeight(stepHeight(command));
+                        planner.getConfig().stepHeight = stepHeight(command);
                     }
                     // 4 LEGS before ON/OFF: lying down from the four legs mode leaves it (puts the legs down first)
                     planner.setQuadruped(command.quadruped);
@@ -198,7 +198,7 @@ namespace GaitDriver {
                 if(dance){
                     danceMoves.tick(planner, Gait::RobotGeometry::LEGS, dt,
                                     command.tempo > 0 ? (float)command.tempo : DEFAULT_TEMPO,
-                                    planner.getPose().roll / planner.getMaxTilt());
+                                    planner.getPose().roll / planner.getConfig().maxTilt);
                     dancing = true;
                 }else if(dancing){
                     Gait::Dance::stop(planner);
