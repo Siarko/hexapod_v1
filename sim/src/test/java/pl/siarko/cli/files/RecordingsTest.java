@@ -58,5 +58,18 @@ class RecordingsTest {
         assertEquals("/", FileCommands.remote(""));
         assertEquals("/a/b", FileCommands.remote("a//b/"));
         assertEquals("/blackbox/00001.hbb", FileCommands.remote("/blackbox/00001.hbb"));
+        assertEquals("/index.html", FileCommands.remote("./index.html"));
+        assertEquals("/b", FileCommands.remote("/a/../b"));
+        assertEquals("/", FileCommands.remote("/../.."));
+    }
+
+    @Test
+    void aHeaderOnlyCopyIsIncomplete(@TempDir Path dir) throws IOException {
+        byte[] full = recording(5, 1);
+        Files.write(dir.resolve("00005.hbb"), java.util.Arrays.copyOf(full, BlackboxFile.HEADER_SIZE));
+        Files.write(dir.resolve("00006.hbb"), full);
+        assertTrue(Recordings.isIncomplete(dir.resolve("00005.hbb")));
+        assertFalse(Recordings.isIncomplete(dir.resolve("00006.hbb")));
+        assertFalse(Recordings.isIncomplete(dir.resolve("00007.hbb")));   // not there
     }
 }

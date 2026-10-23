@@ -1,8 +1,10 @@
 package pl.siarko.cli.files;
 
 import processing.data.JSONArray;
+import processing.data.JSONObject;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -13,6 +15,16 @@ import java.util.List;
 public interface RobotFiles {
 
     record Entry(String name, long size, boolean dir) {
+
+        /** [{"name":..,"size":..,"dir":..}] - /api/ls and the serial fileList alike */
+        static List<Entry> parse(JSONArray array) {
+            List<Entry> entries = new ArrayList<>();
+            for (int i = 0; i < array.size(); i++) {
+                JSONObject e = array.getJSONObject(i);
+                entries.add(new Entry(e.getString("name"), e.getLong("size", 0), e.getBoolean("dir", false)));
+            }
+            return entries;
+        }
     }
 
     /** Bytes done of total so far */

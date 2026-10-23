@@ -75,15 +75,22 @@ public class RobotLink {
     /** The manual angles started from the robot's own - they may be sent */
     private volatile boolean manualReady = false;
     private final float[] manualJoints = new float[LEG_COUNT * 3];
+    /** Sends controlUpdate / manualPose every CONTROL_PERIOD_MS */
+    private final ScheduledExecutorService timer;
 
     public RobotLink(ConnectionManager connection) {
         this.connection = connection;
-        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        timer = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "robot-control");
             thread.setDaemon(true);
             return thread;
         });
         timer.scheduleAtFixedRate(this::sendControl, CONTROL_PERIOD_MS, CONTROL_PERIOD_MS, TimeUnit.MILLISECONDS);
+    }
+
+    /** Stops the control timer (the GUI's link lives as long as the app; a CLI session ends) */
+    public void close() {
+        timer.shutdownNow();
     }
 
     /** Just connected: ask for the telemetry */

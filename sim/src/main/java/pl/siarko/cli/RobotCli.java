@@ -18,10 +18,10 @@ import java.util.Locale;
 public class RobotCli {
 
     static final String USAGE = """
-            sim/tools/robot.py [--wifi [HOST]] [--keep] COMMAND [ARGS]
+            sim/tools/robot.py [--wifi [IP] | --wifi=HOST] [--keep] COMMAND [ARGS]   (options also after it)
 
-            Link: the USB serial port (default; the highest control priority) or --wifi (the robot's WebSocket,
-            HOST default 192.168.4.1; the simulator's priority). The serial port is free only while the GUI
+            Link: the USB serial port (default; the highest control priority) or --wifi (the robot's WebSocket /
+            HTTP, default 192.168.4.1; the simulator's priority). The serial port is free only while the GUI
             simulator is not connected over it.
 
             Robot:
@@ -32,7 +32,7 @@ public class RobotCli {
               mark [TEXT]               a mark in the black box recording
               reset                     restart the board (the robot only accepts it in the menu)
               watch [SECONDS]           state changes and the robot's log until Ctrl+C / SECONDS
-                send JSON [SECONDS]       a raw message; prints what comes back for SECONDS (default 1)
+              send JSON [SECONDS]       a raw message; prints what comes back for SECONDS (default 1)
             A command that took the token gives it up before exiting, unless --keep (a serial client never
             disconnects - the phone would stay locked out).
 
@@ -52,6 +52,9 @@ public class RobotCli {
             over Wi-Fi ~180 KB/s.
             """;
 
+    private static final String DEFAULT_HOST = "192.168.4.1";
+    private static final java.util.regex.Pattern IPV4 = java.util.regex.Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
+
     /** The commands' output; System.out goes to stderr (the connection code prints what it does there) */
     static final PrintStream OUT = System.out;
 
@@ -61,22 +64,26 @@ public class RobotCli {
     }
 
     static int run(String[] args) {
-        List<String> rest = new ArrayList<>(List.of(args));
+        List<String> rest = new ArrayList<>();
         String host = null;
         boolean keep = false;
-        // the options before the command (after it -h means human readable sizes)
-        while (!rest.isEmpty() && rest.get(0).startsWith("-")) {
-            String a = rest.remove(0);
+        // --wifi / --keep anywhere; -h before the command = help, after a file command = sizes in KB / MB
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
             if (a.equals("--wifi")) {
-                host = !rest.isEmpty() && rest.get(0).contains(".") ? rest.remove(0) : "192.168.4.1";
+                host = i + 1 < args.length && IPV4.matcher(args[i + 1]).matches() ? args[++i] : DEFAULT_HOST;
+            } else if (a.startsWith("--wifi=")) {
+                host = a.substring(7);
             } else if (a.equals("--keep")) {
                 keep = true;
-            } else if (a.equals("-h") || a.equals("--help")) {
+            } else if (a.equals("--help") || a.equals("-h") && (rest.isEmpty() || !FileCommands.COMMANDS.contains(rest.get(0)))) {
                 OUT.print(USAGE);
                 return 0;
-            } else {
+            } else if (a.startsWith("--")) {
                 System.err.println("unknown option " + a);
                 return 1;
+            } else {
+                rest.add(a);
             }
         }
         if (rest.isEmpty()) {
@@ -100,7 +107,7 @@ public class RobotCli {
                 return 0;
             }
         } catch (CliException e) {
-            System.err.println("\r\033[K" + e.getMessage());   // over a progress line
+            System.err.println(e.getMessage());
             return e.getExitCode();
         }
     }

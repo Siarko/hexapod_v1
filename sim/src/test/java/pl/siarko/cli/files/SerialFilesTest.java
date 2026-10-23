@@ -1,5 +1,6 @@
 package pl.siarko.cli.files;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pl.siarko.cli.CliException;
@@ -33,6 +34,7 @@ class SerialFilesTest {
         int lose, damage;
         int partsWritten;
         boolean damageNextGet;
+        int cancels;
         private String uploadPath;
         private int uploadSize;
         private ByteArrayOutputStream upload;
@@ -91,6 +93,7 @@ class SerialFilesTest {
             String path = d.getString("path", "");
             switch (m.getString("type")) {
                 case "hello" -> json("robotState", new JSONObject().setString("mode", "menu"));
+                case "fileCancel" -> cancels++;
                 case "fileList" -> {
                     JSONArray entries = new JSONArray();
                     files.forEach((p, data) -> entries.append(new JSONObject().setString("name", p.substring(1))
@@ -148,14 +151,20 @@ class SerialFilesTest {
     }
 
     private FakeRobot robot;
+    private RobotSession session;
     private SerialFiles files;
 
     @BeforeEach
     void connect() throws CliException {
         robot = new FakeRobot();
-        RobotSession session = new RobotSession(robot);
+        session = new RobotSession(robot);
         session.open();
         files = new SerialFiles(session);
+    }
+
+    @AfterEach
+    void close() {
+        session.close();
     }
 
     private static byte[] random(int size) {
@@ -189,6 +198,30 @@ class SerialFilesTest {
         IOException e = assertThrows(IOException.class, () -> files.put("/c.bin", random(100), RobotFiles.Progress.NONE));
         assertTrue(e.getMessage().contains("resends"), e.getMessage());
         assertFalse(robot.files.containsKey("/c.bin"));
+    }
+
+    /** A data line may begin with the letters of a control word: 0x10 0xD0 0xC0 = "END..." in base64 */
+    @Test
+    void aDataLineStartingWithEndIsData() throws IOException {
+        byte[] data = random(1000);
+        data[0] = 0x10;
+        data[1] = (byte) 0xD0;
+        data[2] = (byte) 0xC0;
+        assertTrue(Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(data, 3)).startsWith("END"));
+        robot.files.put("/end.bin", data);
+        assertArrayEquals(data, files.get("/end.bin", RobotFiles.Progress.NONE));
+        assertEquals(0, robot.cancels);
+    }
+
+    @Test
+    void aFailedTransferIsCancelledOnTheRobot() throws IOException {
+        files.put("/f.bin", random(1000), RobotFiles.Progress.NONE);
+        robot.damageNextGet = true;
+        assertThrows(IOException.class, () -> files.get("/f.bin", RobotFiles.Progress.NONE));
+        assertEquals(1, robot.cancels);   // it would stream the rest of the file otherwise
+        robot.damage = 1000;
+        assertThrows(IOException.class, () -> files.put("/g.bin", random(100), RobotFiles.Progress.NONE));
+        assertEquals(2, robot.cancels);   // the .part dropped at once
     }
 
     @Test

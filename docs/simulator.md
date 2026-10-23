@@ -179,7 +179,8 @@ Ids are the `id` attributes in `gui.xml`. Used 2026-10-23 for the live checks of
 The robot from the command line, for the user and for Claude: one command, its answer, exit (0 done, 1 refused /
 failed, 2 no connection). Through the simulator's own connection code (`ConnectionManager` + `Serial` /
 `Websocket`, `RobotLink`), no window. The serial port by default (CP2102; the serial link's control priority - it
-takes the robot from anyone); `--wifi [HOST]` = the WebSocket (192.168.4.1; the simulator's priority via `hello`). The
+takes the robot from anyone); `--wifi` = the WebSocket / HTTP (192.168.4.1, or `--wifi IP`, `--wifi=HOST`; the
+simulator's priority via `hello`). Options also after the command; `-h` after a file command = sizes in KB / MB. The
 GUI simulator connected over serial holds the port. It does not ask for the telemetry. A command that took the
 control token gives it up before exiting unless `--keep` (a serial client never disconnects - the phone would stay
 locked out). `robot.py` compiles the simulator when a source changed and caches the classpath (`target/cli.*`).
@@ -215,9 +216,13 @@ copy already there (also below, e.g. `card1/`) is skipped, a different recording
 the refusals ("not found", "being recorded", "directory not empty?") are the robot's texts, exit 1. Tests:
 `SerialFilesTest` (a fake robot losing / damaging lines), `RecordingsTest`. `tools/sd.py` / `blackbox.py` still work
 (summary / csv decoding is there).
+Robustness (review 2026-10-23): FILE: control lines matched with their space (a base64 line can start with "END");
+a failed or interrupted (Ctrl+C: a shutdown hook) transfer sends `fileCancel`; Wi-Fi with a 30 s read timeout per read
+(HttpURLConnection - HttpClient's timeout does not cover the body); serial lines UTF-8 (Polish file names); progress
+only on a terminal (`robot.py` passes `-Dhexapod.tty`), 10 updates / s.
 
 ## Tests
-`mvn test` - 112 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 115 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes

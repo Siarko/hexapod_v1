@@ -21,7 +21,10 @@ public class BlackboxFile {
     public static final int HEADER_SIZE = 512;
     public static final int RECORD_SIZE = 80;
     public static final int LEGS = 6;
-    private static final byte[] MAGIC = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
+    /** The header starts with it */
+    public static final byte[] MAGIC = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
+    /** Header fields (record.h Header): robot millis() at the start, Unix ms of the start (0 = unknown), random id */
+    public static final int HEADER_START_MS = 20, HEADER_START_UNIX_MS = 152, HEADER_ID = 160;
 
     public static final String[] MODES = {"menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"};
     public static final String[] POSTURES = {"resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"};
@@ -123,8 +126,8 @@ public class BlackboxFile {
             // 0: padding where a reset cut a record
         }
         // no clock event: the header's start time (firmware since 2026-10-19; 0 = unknown)
-        long startUnixMs = data.getLong(152);
-        long startMs = data.getInt(20) & 0xFFFFFFFFL;
+        long startUnixMs = data.getLong(HEADER_START_UNIX_MS);
+        long startMs = data.getInt(HEADER_START_MS) & 0xFFFFFFFFL;
         clockOffset = clock != null ? clock : startUnixMs != 0 ? startUnixMs - startMs : null;
         sessionStartUnixMs = clockOffset != null ? clockOffset + startMs : null;
     }
@@ -196,6 +199,20 @@ public class BlackboxFile {
      * The newest .hbb file in a directory (the highest number; 00001-1.hbb = a later card's 00001,
      * tools/blackbox.py pull), null if none
      */
+    /**
+     * Where the recordings are: firmware/blackbox (tools/blackbox.py pull, the CLI's blackbox pull) seen from sim/,
+     * from the repository root or from firmware/
+     */
+    public static Path defaultDirectory() {
+        for (String candidate : new String[]{"../firmware/blackbox", "firmware/blackbox", "blackbox"}) {
+            Path p = Path.of(candidate).toAbsolutePath().normalize();
+            if (Files.isDirectory(p)) {
+                return p;
+            }
+        }
+        return Path.of("../firmware/blackbox").toAbsolutePath().normalize();
+    }
+
     public static Path newestIn(Path directory) throws IOException {
         if (!Files.isDirectory(directory)) {
             return null;

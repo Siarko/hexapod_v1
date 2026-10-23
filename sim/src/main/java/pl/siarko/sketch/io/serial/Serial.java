@@ -10,6 +10,7 @@ import pl.siarko.sketch.io.handlers.EventType;
 import pl.siarko.sketch.io.handlers.IConnectionEvent;
 import processing.data.JSONObject;
 
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -99,7 +100,7 @@ public class Serial implements SerialPortMessageListener, IConnection {
     public synchronized void sendText(String data) {
         SerialPort port = this.activePort.get();
         if (port != null) {
-            byte[] bytes = (data.endsWith("\n") ? data : data + "\n").getBytes();
+            byte[] bytes = (data.endsWith("\n") ? data : data + "\n").getBytes(StandardCharsets.UTF_8);
             int written = port.writeBytes(bytes, bytes.length);
             if (written != bytes.length) {
                 this.emit(EventType.ERROR, "Could not send data to UART: written " + written + " of " + bytes.length + " bytes");
@@ -132,13 +133,12 @@ public class Serial implements SerialPortMessageListener, IConnection {
     public void serialEvent(SerialPortEvent serialPortEvent) {
         if (serialPortEvent.getEventType() == SerialPort.LISTENING_EVENT_DATA_RECEIVED) {
             byte[] newData = serialPortEvent.getReceivedData();
-            StringBuilder message = new StringBuilder();
-            for (byte newDatum : newData) {
-                //if not carriage return or new line
-                if (newDatum != 13 && newDatum != 10) {
-                    message.append((char) newDatum);
-                }
+            // UTF-8 (file names on the SD card), without the line's CR / LF
+            int length = newData.length;
+            while (length > 0 && (newData[length - 1] == 13 || newData[length - 1] == 10)) {
+                length--;
             }
+            StringBuilder message = new StringBuilder(new String(newData, 0, length, StandardCharsets.UTF_8));
             // the robot's own log lines (its messages are "JSON:..." - 15 a second)
             if (getJsonDataPrefix() == null || !message.toString().startsWith(getJsonDataPrefix())) {
                 logHandler.accept(message.toString());

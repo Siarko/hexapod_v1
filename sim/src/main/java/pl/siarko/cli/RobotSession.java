@@ -38,6 +38,8 @@ public class RobotSession implements AutoCloseable {
     private volatile String error = null;
     /** The robot's log lines go here (the default: dropped - commands print only their answer) */
     private volatile Consumer<String> log = line -> { };
+    private volatile String onExit = null;
+    private boolean exitHookAdded = false;
 
     /** @param host the robot over Wi-Fi (its WebSocket), null = the serial port */
     public RobotSession(String host) {
@@ -66,8 +68,13 @@ public class RobotSession implements AutoCloseable {
         connection.setDisconnectHandler((type, data) -> connectState = Boolean.FALSE);
         connection.setErrorHandler((type, data) -> error = String.valueOf(data));
         connection.setJsonMessageHandler((json, port) -> {
-            robot.handle(json);
+            // queued first: whatever RobotLink makes of it, the command waiting for it gets it
             received.add(json);
+            try {
+                robot.handle(json);
+            } catch (RuntimeException e) {
+                System.err.println("RobotLink: " + e);
+            }
         });
         // every line / text frame: the serial port's FILE: transfers and its log (WebSocket frames are messages)
         connection.setMessageHandler((type, data) -> {
@@ -124,6 +131,27 @@ public class RobotSession implements AutoCloseable {
         connection.sendText(json);
     }
 
+    /**
+     * A message sent if the JVM exits before clearOnExit (Ctrl+C during a transfer: fileCancel - the robot would keep
+     * streaming the file). The hook is added on first use.
+     */
+    public void sendOnExit(String json) {
+        if (!exitHookAdded) {
+            exitHookAdded = true;
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                String message = onExit;
+                if (message != null && isConnected()) {
+                    send(message);
+                }
+            }, "robot-on-exit"));
+        }
+        onExit = json;
+    }
+
+    public void clearOnExit() {
+        onExit = null;
+    }
+
     /** The robot's log lines (not messages) from now on to handler */
     public void onLog(Consumer<String> handler) {
         this.log = handler;
@@ -168,6 +196,7 @@ public class RobotSession implements AutoCloseable {
     @Override
     public void close() {
         connection.close();
+        robot.close();
     }
 
     static void sleep(long ms) {

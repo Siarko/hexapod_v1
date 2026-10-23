@@ -58,7 +58,7 @@ public class ReplayControls extends AbstractUiConfigurator {
             view = gui.getById("replayPanel");
         }
         path = gui.getById(Input.class, "replayPath");
-        path.set(defaultDirectory().toString());
+        path.set(BlackboxFile.defaultDirectory().toString());
         play = gui.getById(Button.class, "replayPlay");
         speed = gui.getById(Button.class, "replaySpeed");
         status = gui.getById(Label.class, "replayStatus");
@@ -77,16 +77,6 @@ public class ReplayControls extends AbstractUiConfigurator {
     }
 
     /** firmware/blackbox (tools/blackbox.py pull from firmware/) - from sim/ or the repository root */
-    private static Path defaultDirectory() {
-        for (String candidate : new String[]{"../firmware/blackbox", "firmware/blackbox", "blackbox"}) {
-            Path p = Path.of(candidate).toAbsolutePath().normalize();
-            if (Files.isDirectory(p)) {
-                return p;
-            }
-        }
-        return Path.of("../firmware/blackbox").toAbsolutePath().normalize();
-    }
-
     /** @param newest the newest recording in the path's directory (or the path itself if a directory) */
     private void load(boolean newest) {
         try {

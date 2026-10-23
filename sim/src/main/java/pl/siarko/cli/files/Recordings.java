@@ -2,8 +2,10 @@ package pl.siarko.cli.files;
 
 import pl.siarko.sketch.io.BlackboxFile;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
@@ -14,35 +16,42 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * Black box recordings on this computer, for `blackbox pull` - the same rules as firmware/tools/blackbox.py: a
- * recording is known by the random id in its header (a new SD card numbers files from 00001 again), so a copy
+ * Black box recordings on this computer, for `blackbox pull` / `list` - the same rules as firmware/tools/blackbox.py:
+ * a recording is known by the random id in its header (a new SD card numbers files from 00001 again), so a copy
  * already here (also below the directory, e.g. an older card's in card1/) is skipped or updated, and a different
  * recording never overwrites a file of the same name (it goes to 00001-1.hbb).
  */
 public final class Recordings {
 
-    private static final byte[] MAGIC = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
-    private static final int ID_OFFSET = 160;
+    /** What tells recordings apart: the header and the first record */
+    private static final int KEY_SIZE = BlackboxFile.HEADER_SIZE + BlackboxFile.RECORD_SIZE;
+    /** Record type and event code of the remote's clock (record.h) */
+    private static final int RECORD_EVENT = 2;
 
     private Recordings() {
     }
 
     /**
-     * What tells recordings apart: the header's random id (firmware since 2026-10-20); older files: the header
-     * without its start time (filled in later) and the session event after it. null if not a black box file
+     * The header's random id (firmware since 2026-10-20); older files: the header without its start time (filled in
+     * later) and the session event after it. null if not a black box file or too short to tell (only the header)
      */
     public static Object key(byte[] data) {
-        int size = BlackboxFile.HEADER_SIZE + BlackboxFile.RECORD_SIZE;
-        if (data.length < size || !Arrays.equals(Arrays.copyOf(data, MAGIC.length), MAGIC)) {
+        if (data.length < KEY_SIZE || !Arrays.equals(Arrays.copyOf(data, BlackboxFile.MAGIC.length), BlackboxFile.MAGIC)) {
             return null;
         }
-        long id = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getInt(ID_OFFSET) & 0xFFFFFFFFL;
+        long id = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getInt(BlackboxFile.HEADER_ID) & 0xFFFFFFFFL;
         if (id != 0) {
             return id;
         }
-        byte[] header = Arrays.copyOf(data, size);
-        Arrays.fill(header, 152, 160, (byte) 0);
+        byte[] header = Arrays.copyOf(data, KEY_SIZE);
+        Arrays.fill(header, BlackboxFile.HEADER_START_UNIX_MS, BlackboxFile.HEADER_ID, (byte) 0);
         return ByteBuffer.wrap(header);   // equals / hashCode by content
+    }
+
+    private static byte[] head(Path path) throws IOException {
+        try (InputStream in = Files.newInputStream(path)) {
+            return in.readNBytes(KEY_SIZE);
+        }
     }
 
     /** {key: path} of the .hbb files in directory and below (the first found per key) */
@@ -52,18 +61,21 @@ public final class Recordings {
             return found;
         }
         try (Stream<Path> files = Files.walk(directory)) {
-            for (Path p : files.filter(f -> f.toString().endsWith(".hbb")).sorted().toList()) {
-                byte[] head;
-                try (InputStream in = Files.newInputStream(p)) {
-                    head = in.readNBytes(BlackboxFile.HEADER_SIZE + BlackboxFile.RECORD_SIZE);
-                }
-                Object key = key(head);
+            for (Path p : files.filter(f -> f.toString().endsWith(".hbb") && Files.isRegularFile(f)).sorted().toList()) {
+                Object key = key(head(p));
                 if (key != null) {
                     found.putIfAbsent(key, p);
                 }
             }
+        } catch (UncheckedIOException e) {   // an unreadable directory on the way
+            throw e.getCause();
         }
         return found;
+    }
+
+    /** A local file too short to tell which recording it is (pulled while the robot had written only its header) */
+    public static boolean isIncomplete(Path path) throws IOException {
+        return Files.isRegularFile(path) && key(head(path)) == null;
     }
 
     /** name, or name-1, name-2... if taken in directory */
@@ -77,14 +89,32 @@ public final class Recordings {
         return candidate;
     }
 
-    /** Unix ms of a local recording's start (its clock event / header), null if not known */
+    /**
+     * Unix ms of a local recording's start, null if not known: the remote's first clock event (its records read only
+     * up to it - no ticks decoded), else the header's start time
+     */
     public static Long startOf(Path path) {
         if (path == null) {
             return null;
         }
-        try {
-            return new BlackboxFile(path).getStartUnixMs();
-        } catch (IOException | RuntimeException e) {
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(path))) {
+            ByteBuffer header = ByteBuffer.wrap(in.readNBytes(BlackboxFile.HEADER_SIZE)).order(ByteOrder.LITTLE_ENDIAN);
+            if (header.limit() < BlackboxFile.HEADER_SIZE) {
+                return null;
+            }
+            long startMs = header.getInt(BlackboxFile.HEADER_START_MS) & 0xFFFFFFFFL;
+            long startUnixMs = header.getLong(BlackboxFile.HEADER_START_UNIX_MS);
+            byte[] record = new byte[BlackboxFile.RECORD_SIZE];
+            while (in.readNBytes(record, 0, record.length) == record.length) {
+                ByteBuffer r = ByteBuffer.wrap(record).order(ByteOrder.LITTLE_ENDIAN);
+                if ((r.get(0) & 0xFF) == RECORD_EVENT && (r.get(1) & 0xFF) == BlackboxFile.EV_CLOCK) {
+                    long ms = r.getInt(4) & 0xFFFFFFFFL;
+                    long clock = (((long) r.getInt(8)) << 32 | (r.getInt(12) & 0xFFFFFFFFL)) - ms;
+                    return clock + startMs;
+                }
+            }
+            return startUnixMs != 0 ? startUnixMs : null;
+        } catch (IOException e) {
             return null;
         }
     }

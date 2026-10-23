@@ -47,7 +47,8 @@ def main():
     java = shutil.which("java") or "java"
     # jSerialComm loads its native library: allowed without the JDK's warning (the flag exists since JDK 17)
     blackbox = os.path.join(os.path.dirname(SIM_DIR), "firmware", "blackbox")   # where blackbox pull puts them
-    os.execv(java, [java, "--enable-native-access=ALL-UNNAMED", "-Dhexapod.blackbox=" + blackbox, "-cp", classpath,
+    tty = "-Dhexapod.tty=" + str(sys.stderr.isatty()).lower()   # progress lines only on a terminal
+    os.execv(java, [java, "--enable-native-access=ALL-UNNAMED", "-Dhexapod.blackbox=" + blackbox, tty, "-cp", classpath,
                      "pl.siarko.cli.RobotCli", *sys.argv[1:]])
 
 
