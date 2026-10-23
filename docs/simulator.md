@@ -172,7 +172,7 @@ tools/simctl.py screenshot /path/x.png       # the simulator's own frame (no gri
 tools/simctl.py stop                         # SIGTERM to the process group launch started, waits for it
 ```
 Log: `sim/target/simctl.log`. Notes: a slider lands on the pixel nearest the value (120 -> 119.5); the uiLib debug
-overlay shows over the element under the (synthetic) mouse, as for the user - `mouse move` elsewhere to hide it.
+overlay (element tree under the mouse) is off since 2026-10-23 - `gui.getDebugOverlay().setEnabled(true)` in `Hex`.
 Ids are the `id` attributes in `gui.xml`. Used 2026-10-23 for the live checks of cleanup B6 / B8 (robot over serial).
 
 ## Tests

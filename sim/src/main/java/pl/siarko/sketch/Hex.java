@@ -86,6 +86,8 @@ public class Hex extends PApplet {
 
     public Hex(){
         gui = GUI.loadFromUrl(this, Hex.class.getResource("/assets/gui/gui.xml"));
+        // uiLib's hover overlay (element tree + styles) - a help while building the GUI, true to bring it back
+        gui.getDebugOverlay().setEnabled(false);
 
         objectManager.bindObject(PApplet.class, this);
         objectManager.bindObject(GUI.class, gui);
