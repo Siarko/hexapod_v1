@@ -1,16 +1,13 @@
 #include "websocket.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
-#include <algorithm>
 #include <functional>
 
 #include "dataPacketTypes/TokenInfoPacket.h"
 #include "dataPacketTypes/ControllUpdatePacket.h"
-#include "dataPacketTypes/AdminRetransmissionPacket.h"
 #include "../blackbox/blackbox.h"
 #include "serialLink.h"
 
-std::vector<uint32_t> Websocket::adminClientIds;
 AsyncWebSocket* Websocket::wsServer = nullptr;
 std::vector<AbstractDataPacket*> Websocket::packetPool;
 std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
@@ -71,25 +68,6 @@ AsyncWebSocket* Websocket::getServer(){
     return Websocket::wsServer;
 }
 
-/* CLIENT TYPES (ADMIN/NORMAL) */
-void Websocket::setClientType(uint32_t clientId, bool type){
-    auto iterator = std::find(Websocket::adminClientIds.begin(), Websocket::adminClientIds.end(), clientId);
-    if(iterator != Websocket::adminClientIds.end()){
-        if(!type){
-            Websocket::adminClientIds.erase(iterator);
-        }
-    }else{
-        Websocket::adminClientIds.push_back(clientId);
-    }
-    
-}
-bool Websocket::getClientType(uint32_t clientId){
-    return std::find(Websocket::adminClientIds.begin(), Websocket::adminClientIds.end(), clientId) != Websocket::adminClientIds.end();
-}
-void Websocket::freeClient(uint32_t clientId){
-    Websocket::setClientType(clientId, false);
-}
-
 /* PACKET CODE */
 AbstractDataPacket* Websocket::getPacketById(String packetId){
     for(int i = 0; i < Websocket::packetPool.size(); i++){
@@ -131,16 +109,6 @@ void Websocket::sendTokenInfoToAll(){
         Websocket::sendTo(SERIAL_CLIENT, tokenPacket);
     }
 }
-void Websocket::passPacketToAdmin(AbstractDataPacket* dataPacket){
-    AdminRetransmissionPacket* retransmissionPacket = (AdminRetransmissionPacket*)Websocket::getPacketById(AdminRetransmissionPacket::ID);
-    retransmissionPacket->encapsulate(dataPacket);
-    for(uint32_t adminclientId: Websocket::adminClientIds){
-        AsyncWebSocketClient* client = Websocket::getServer()->client(adminclientId);
-        if(client != nullptr){
-            Websocket::send(client, retransmissionPacket);
-        }
-    }
-}
 void Websocket::addPacket(AbstractDataPacket* packet){
     Websocket::packetPool.push_back(packet);
 }
@@ -160,7 +128,6 @@ AsyncWebSocket* Websocket::init(){
 
     Websocket::packetPool.push_back(new TokenInfoPacket());
     Websocket::packetPool.push_back(new ControllUpdatePacket());
-    Websocket::packetPool.push_back(new AdminRetransmissionPacket());
     
     return Websocket::wsServer;
 }
@@ -193,7 +160,6 @@ void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
 
 void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u disconnected\n", client->id());
-    Websocket::freeClient(client->id());
     Websocket::setTelemetry(client->id(), false);
     TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
     tokenPacket->setRequestingClient(client->id());
@@ -251,7 +217,6 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         return;
     }
     tokenPacket->setRequestingClient(clientId);
-    bool isAdmin = Websocket::getClientType(clientId);
     //no one is authorized - grant perms to first user that sends packets 
     if(tokenPacket->isFree()){
         tokenPacket->setToken(clientId+1);
@@ -260,21 +225,14 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         Websocket::sendTo(clientId, tokenPacket);
         Serial.printf("Usage token granted to %s\n", who);
     }
-
-
-    //self authorization - for admin
-    if(doc["type"] == "setSelfAdmin"){
-        Websocket::setClientType(clientId, true);
-        return;
-    }
     //client is authorized and is dumping token
-    if((tokenPacket->isAuthorized() || isAdmin) && doc["type"] == "tokenFree"){
+    if(tokenPacket->isAuthorized() && doc["type"] == "tokenFree"){
         tokenPacket->freeToken();
         Websocket::send(tokenPacket);
         return;
     }
-    //client not authorized and not admin - ignore packet
-    if(!tokenPacket->isAuthorized() && !Websocket::getClientType(clientId)){
+    //client not authorized - ignore packet
+    if(!tokenPacket->isAuthorized()){
         return;
     }
 
@@ -285,10 +243,6 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
             JsonVariant variant = doc["data"];
             packet->deserialize(variant);
             Websocket::executePacketHandler(requestType, packet);
-            //if not admin packet then retransmit to admins
-            if(!Websocket::getClientType(clientId)){
-                Websocket::passPacketToAdmin(packet);
-            }
         }
     }else{
         Serial.printf("No parser found for request type: %s\n", requestType.c_str());

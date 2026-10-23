@@ -111,12 +111,12 @@ because the new library has ambiguous overloads (still derived from the file ext
   `holding` (the legs are posed, poses are taken - false while the gait still poses them from the menu),
   `control` (a fresh pose arrived).
 - `tokenInfo`: only one client controls the robot (its `controlUpdate` count, the others' are ignored); the
-  first client to connect or to send gets the token, `tokenFree` (holder or admin) releases it.
+  first client to connect or to send gets the token, `tokenFree` (holder only) releases it.
   `{type:"takeControl"}` (2026-10-19, the simulator's "Control robot") gives it to the sender, anyone may.
   `tokenInfo` `{token}` per client: 1 = you, 0 = another client, -1 = nobody. The web app ignores the token:
   while another remote holds it, its commands silently do nothing.
-- `setSelfAdmin`: client receives retransmissions of other clients' packets (`adminRetransmission`).
-  Anyone can send it - fine on the robot's own network.
+- (`setSelfAdmin` / `adminRetransmission` removed 2026-10-23: nothing used them, and every disconnected client
+  became an "admin" - cleanup B1.)
 
 ### Servo conventions
 Servo command 0..145 deg -> 750..2250 us. `LegMath::toServoAngles`: `servo = offset + direction * angle`
@@ -396,7 +396,7 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
   silicon erratum (spurious short pulses while Wi-Fi/ADC is active) - interrupts would see them (the old
   interrupt `Joystick` class, removed 2026-10-20); `BoardUi` polls with a 30 ms debounce instead. A touch would have to last 1.5 s to
   leave the walk mode. Hardware fix: ~10 k pull-downs.
-- Packet ID constants defined in headers (`TokenInfoPacket.h`, `AdminRetransmissionPacket.h`) - fine
+- Packet ID constants defined in headers (`TokenInfoPacket.h`, `ModeRequestPacket.h`) - fine
   while included in one translation unit only.
 - `lib_deps` dropped `rene-mt/SH1106` and Adafruit MPU6050 (unused; display uses U8g2, IMU uses
   electroniccats/MPU6050).

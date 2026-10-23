@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B1 Firmware: admin path | (next) | setSelfAdmin / adminRetransmission / adminClientIds deleted (nothing used them; every disconnected client became an admin); the admin part of D4 |
 | 2026-10-23 | B6, B8 live checks | - | passed, driven through the control port (see above) |
 | 2026-10-22 | (review) | - | this list |
 | 2026-10-22 | D3 Simulator unused members | 20d876f | all listed members + ILegMovedEvent + unused imports (onJsonMessage / WS null checks already in B11); startup checked |
@@ -59,7 +60,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 ## B - bugs found by the review (fix first)
 
-- [ ] **B1 Firmware: `adminClientIds` grows on every WebSocket disconnect.** `web/websocket.cpp` `setClientType(id,
+- [x] **B1 Firmware: `adminClientIds` grows on every WebSocket disconnect.** `web/websocket.cpp` `setClientType(id,
   false)` falls into the `else` branch and `push_back`s the id when it is not in the list; `freeClient()` runs on every
   disconnect -> every disconnected client becomes an "admin"; the vector grows without limit and
   `passPacketToAdmin` walks it on every controlUpdate (20 Hz). `setSelfAdmin` lets anyone become admin. Nothing

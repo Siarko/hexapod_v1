@@ -31,7 +31,6 @@ class Websocket{
     static void sendTo(uint32_t clientId, AbstractDataPacket* packet);
     /** To every client, the serial one too (once it has spoken) */
     static void send(AbstractDataPacket* packet);
-    static void passPacketToAdmin(AbstractDataPacket* packet);
     /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
     static void sendTokenInfoToAll();
 
@@ -51,7 +50,6 @@ class Websocket{
     static void executePacketHandler(String packetType, AbstractDataPacket* packet);
 
     private:
-    static std::vector<uint32_t> adminClientIds;
     static std::vector<AbstractDataPacket*> packetPool;
     static AsyncWebSocket* wsServer;
     static std::map<String, void(*)(AbstractDataPacket*)> packetHandlers;
@@ -62,10 +60,6 @@ class Websocket{
     static uint32_t telemetryClients[MAX_TELEMETRY_CLIENTS];
     static portMUX_TYPE telemetryLock;
     static void setTelemetry(uint32_t clientId, bool on);
-
-    static void setClientType(uint32_t clientId, bool type);
-    static bool getClientType(uint32_t clientId);
-    static void freeClient(uint32_t clientId);
 
 
     static void onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client);
