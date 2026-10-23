@@ -3,6 +3,7 @@
 #include "websocket.h"
 #include "sdPath.h"
 #include "../blackbox/blackbox.h"
+#include "../hardware/sdCard.h"
 #include <ArduinoJson.h>
 
 namespace SerialLink {
@@ -107,6 +108,7 @@ namespace SerialLink {
                 snprintf(end, sizeof(end), "FILE:END %u %08x\n", (unsigned)sentBytes, (unsigned)crc);
                 Serial.print(end);
                 sending.close();
+                SdCard::streamClosed();
                 return;
             }
             crc = crc32Update(crc, chunk, n);
@@ -134,6 +136,7 @@ namespace SerialLink {
             return true;
         }
         const char* path = doc["data"]["path"] | "";
+        SdCard::Guard guard;
         if(sending){
             Serial.print("FILE:ERROR busy\n");
         }else if(!SdPath::isSafe(path)){
@@ -144,6 +147,7 @@ namespace SerialLink {
             }
             Serial.print("FILE:ERROR not found\n");
         }else{
+            SdCard::streamOpened();   // until FILE:END
             sentBytes = 0;
             crc = 0;
             Serial.printf("FILE:BEGIN %u\n", (unsigned)sending.size());

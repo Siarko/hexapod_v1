@@ -37,6 +37,7 @@
 #include "blackbox/blackbox.h"
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
+#include "hardware/sdCard.h"
 
 
 #define SERVO_FREQ 50
@@ -694,8 +695,10 @@ void webSetup(){
       if(configManager.isStorageAvailable()){
         String url = request->url();
         url = url.endsWith("/") ? url+"index.html":url;
+        SdCard::Guard guard;
         if(SD.exists(url)){
-          // empty content type = derived from the file extension
+          // empty content type = derived from the file extension; the file stays open while it goes out
+          SdCard::trackRequest(request);
           response = request->beginResponse(SD, url, String());
           msg = "OK (200)";
         }else{

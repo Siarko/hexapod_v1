@@ -6,6 +6,7 @@
 #include <SD.h>
 #include <atomic>
 #include <esp_system.h>
+#include "../hardware/sdCard.h"
 
 namespace Blackbox {
 
@@ -60,6 +61,7 @@ namespace Blackbox {
      * a record cut by the reset is padded to a whole one (the decoder skips type 0).
      */
     static void appendTail(const Tail& tail){
+        SdCard::Guard guard;
         char path[32];
         pathOf(tail.session, path, sizeof(path));
         File file = SD.open(path, FILE_READ);
@@ -102,6 +104,7 @@ namespace Blackbox {
 
     /** Make room (retention.h) and create the next file with its header and the session event */
     static bool openFile(File& file){
+        SdCard::Guard guard;   // the retention deletes files, the listing walks the directory
         if(!SD.exists(DIRECTORY) && !SD.mkdir(DIRECTORY)){
             Serial.print("BLACKBOX -> can't create /blackbox\n");
             return false;
@@ -192,12 +195,16 @@ namespace Blackbox {
             return;
         }
         failedAt = millis();
-        SD.end();
-        if(SD.begin(SS, SPI, SD_SPI_HZ)){
-            Serial.print("BLACKBOX -> card mounted again\n");
-            state = IDLE;
-        }else{
-            Serial.print("BLACKBOX -> card not mounted - trying again\n");
+        switch(SdCard::remount(SD_SPI_HZ)){
+            case SdCard::REMOUNTED:
+                Serial.print("BLACKBOX -> card mounted again\n");
+                state = IDLE;
+                break;
+            case SdCard::BUSY:
+                Serial.print("BLACKBOX -> card busy (a file transfer) - remounting later\n");
+                break;
+            default:
+                Serial.print("BLACKBOX -> card not mounted - trying again\n");
         }
     }
 
@@ -359,7 +366,17 @@ namespace Blackbox {
         logEvent(EV_CLOCK, ms, (int32_t)(remoteMs >> 32), (int32_t)(remoteMs & 0xFFFFFFFF));
     }
 
+    bool isRecordingPath(const char* path){
+        if(!started || (state != IDLE && state != RECORDING) || session == 0){
+            return false;
+        }
+        char current[32];
+        pathOf(session, current, sizeof(current));
+        return strcasecmp(path, current) == 0;   // FAT ignores the case
+    }
+
     String listJson(){
+        SdCard::Guard guard;
         String json = "[";
         File dir = SD.open(DIRECTORY);
         if(!dir || !dir.isDirectory()){

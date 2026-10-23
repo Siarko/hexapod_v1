@@ -53,6 +53,11 @@ namespace Blackbox {
      * headers and last records, nothing downloaded. Any task (the SD card is locked by FatFs).
      */
     String listJson();
+    /**
+     * The file being recorded (or about to get more records) - the file API must not delete or overwrite it:
+     * FatFs here does not lock open files (FF_FS_LOCK 0). Case-insensitive like FAT.
+     */
+    bool isRecordingPath(const char* path);
     Status status();
     const char* stateName(State state);
 }

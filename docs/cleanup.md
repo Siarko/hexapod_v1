@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B4 Firmware: SD shared by the tasks | (next) | hardware/sdCard (Guard for short ops, streams counted - HTTP via request->onDisconnect, serial fileGet); remount refused while a stream is open; DELETE / PUT of the recording -> 409. Remount not testable live on the good card |
 | 2026-10-23 | Control priorities (user decision, with B2) | (next) | serial 3 > simulator over Wi-Fi 2 (hello) > other remotes 1; takeControl only from the same or a lower level; robotState controller; web app locks with the reason; simulator says who controls |
 | 2026-10-23 | B3 Firmware: serial whole lines | (next) | JSON: / FILE: frames built in one buffer, one write; every log line one printf / print ending in \\n (~50 println sites); rule in serialLink.h; driver log_e not covered |
 | 2026-10-23 | B5 Firmware: serial-only boot | (next) | packets + Websocket::init() always (no network needed), only the HTTP server under Wi-Fi success; webLoop never skips |
@@ -82,7 +83,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   (battery log every 5 s, mode changes), the black box task and AsyncTCP `Serial.printf` meanwhile -> a log line can
   land inside a message (broken JSON, broken `FILE:` CRC). `blackboxList` may block. Direction: format each frame
   into one buffer and write it once / one logger aware of the link.
-- [ ] **B4 Firmware: SD card shared by four tasks; `SD.end()` during remount.** Black box writer, AsyncTCP (file
+- [x] **B4 Firmware: SD card shared by four tasks; `SD.end()` during remount.** Black box writer, AsyncTCP (file
   API, static files, `/api/blackbox` listing), web task (serial `fileGet`, `blackboxList`). `Blackbox::remount()`
   calls `SD.end()` / `SD.begin()` while a transfer may hold an open `File`; the file API can delete / overwrite the
   file being recorded. Direction: an "SD owner" lock remount waits on; refuse writes / deletes of the current

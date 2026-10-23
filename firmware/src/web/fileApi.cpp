@@ -1,6 +1,8 @@
 #include "fileApi.h"
 #include <SD.h>
 #include "sdPath.h"
+#include "../hardware/sdCard.h"
+#include "../blackbox/blackbox.h"
 
 namespace FileApi {
 
@@ -42,11 +44,21 @@ namespace FileApi {
         return true;
     }
 
+    /** The black box's current file can't be deleted or overwritten: sends 409. @return true if it is that file */
+    static bool refuseRecording(AsyncWebServerRequest* request, const String& path){
+        if(!Blackbox::isRecordingPath(path.c_str())){
+            return false;
+        }
+        request->send(409, "text/plain", "being recorded");
+        return true;
+    }
+
     static void list(AsyncWebServerRequest* request){
         String path = pathParam(request);
         if(path.isEmpty()){
             return;
         }
+        SdCard::Guard guard;
         File dir = SD.open(path);
         if(!dir || !dir.isDirectory()){
             request->send(404, "text/plain", "not a directory");
@@ -76,20 +88,27 @@ namespace FileApi {
         if(path.isEmpty()){
             return;
         }
+        SdCard::Guard guard;
         if(!SD.exists(path)){
             request->send(404, "text/plain", "not found");
             return;
         }
+        SdCard::trackRequest(request);   // the file stays open while it goes out
         request->send(SD, path, "application/octet-stream");
     }
 
     static void uploadBody(AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total){
         if(index == 0){
             String path = request->hasParam("path") ? request->getParam("path")->value() : String();
-            if(!SdPath::isSafe(path.c_str()) || path == "/" || !makeParents(path)){
+            SdCard::Guard guard;
+            if(!SdPath::isSafe(path.c_str()) || path == "/" || Blackbox::isRecordingPath(path.c_str())
+                    || !makeParents(path)){
                 return;   // no _tempFile -> the request handler answers with an error
             }
             request->_tempFile = SD.open(path + PART_SUFFIX, FILE_WRITE);
+            if(request->_tempFile){
+                SdCard::trackRequest(request);   // open until the upload ends
+            }
             // bytes written so far (File::size() is stale while writing); freed with the request
             request->_tempObject = calloc(1, sizeof(size_t));
         }
@@ -110,6 +129,14 @@ namespace FileApi {
         }
         if(path == "/"){
             request->send(400, "text/plain", "invalid path");
+            return;
+        }
+        SdCard::Guard guard;
+        if(refuseRecording(request, path)){
+            if(request->_tempFile){
+                request->_tempFile.close();
+                SD.remove(path + PART_SUFFIX);
+            }
             return;
         }
         String part = path + PART_SUFFIX;
@@ -153,6 +180,10 @@ namespace FileApi {
             request->send(400, "text/plain", "cannot remove the root");
             return;
         }
+        SdCard::Guard guard;
+        if(refuseRecording(request, path)){
+            return;
+        }
         File file = SD.open(path);
         if(!file){
             request->send(404, "text/plain", "not found");
@@ -174,6 +205,7 @@ namespace FileApi {
         if(path.isEmpty()){
             return;
         }
+        SdCard::Guard guard;
         if(SD.exists(path) || (makeParents(path) && SD.mkdir(path))){
             request->send(200, "text/plain", "ok");
         }else{

@@ -303,6 +303,15 @@ API (`web/fileApi.*`, registered before the catch-all static handler): `GET /api
 created. Paths are checked by `web/sdPath.h` (absolute, no `.`/`..`, host tested). No authentication beyond
 the access point password. The ESP32 (no native USB) cannot appear as a USB drive.
 
+**Shared by the tasks** (2026-10-23, cleanup B4, `hardware/sdCard.*`): the black box writer, AsyncTCP (this API, the
+web app's files, `/api/blackbox`) and the web task (serial `fileGet`, `blackboxList`). FatFs is thread safe, but
+the black box's remount after a write error (`SD.end` / `SD.begin`) is not safe under another task's operation or
+an open file (the old fds become invalid, new files may reuse their numbers). Short operations run under
+`SdCard::Guard`; a download, an upload or a serial transfer counts as an open stream (HTTP: until the request's
+connection closes); the remount waits while one is open (or closed < 1 s ago) and is retried later. DELETE or PUT
+of the file being recorded answers 409 "being recorded" (FatFs here does not lock open files - `FF_FS_LOCK` 0).
+A remount can't be provoked on the good card: reviewed, not tested live.
+
 ## Control loop
 `loop()` (core 1) runs at a fixed 50 Hz (`ControlLoop`, `xTaskDelayUntil`; an overrun is counted and the
 schedule restarts from now). Each tick:
