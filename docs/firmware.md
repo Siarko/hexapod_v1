@@ -312,6 +312,14 @@ connection closes); the remount waits while one is open (or closed < 1 s ago) an
 of the file being recorded answers 409 "being recorded" (FatFs here does not lock open files - `FF_FS_LOCK` 0).
 A remount can't be provoked on the good card: reviewed, not tested live.
 
+**Files go out through `SdCard::fileResponse`** (2026-10-23), never `request->send(SD, path)`: the library reads the
+card in the async_tcp task on core 0, and the Arduino SD driver waits for every SPI transfer in a loop (4 MHz: half
+of core 0's time during a download, the rest Wi-Fi / TCP). IDLE0 starved for 5 s and the task watchdog reset the
+board after 23-80 s of downloading (`blackbox.py pull`, also many web app requests; the old firmware too). Every
+read was short (max 22 ms, measured) - the core was simply full. `fileResponse` sleeps 1 ms after every read:
+~8 % slower (~180 KB/s), no reset in 111 MB of downloads + 900 web app requests. Later: the ESP-IDF SDSPI driver
+(DMA, the CPU free during transfers) - `docs/cleanup.md` F-SDSPI.
+
 ## Control loop
 `loop()` (core 1) runs at a fixed 50 Hz (`ControlLoop`, `xTaskDelayUntil`; an overrun is counted and the
 schedule restarts from now). Each tick:

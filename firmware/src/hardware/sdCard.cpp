@@ -4,6 +4,7 @@
 #include <SPI.h>
 #include <ESPAsyncWebServer.h>
 #include <atomic>
+#include <memory>
 
 namespace SdCard {
 
@@ -38,6 +39,39 @@ namespace SdCard {
     void trackRequest(AsyncWebServerRequest* request){
         streamOpened();
         request->onDisconnect([](){ streamClosed(); });
+    }
+
+    static const char* contentTypeOf(const String& path){
+        static const char* const TYPES[][2] = {
+            {".html", "text/html"}, {".htm", "text/html"}, {".css", "text/css"}, {".js", "text/javascript"},
+            {".json", "application/json"}, {".png", "image/png"}, {".ico", "image/x-icon"},
+            {".svg", "image/svg+xml"}, {".txt", "text/plain"},
+        };
+        for(const auto& type : TYPES){
+            if(path.endsWith(type[0])){
+                return type[1];
+            }
+        }
+        return "application/octet-stream";
+    }
+
+    AsyncWebServerResponse* fileResponse(AsyncWebServerRequest* request, const String& path, const char* contentType){
+        if(!SD.exists(path)){
+            return nullptr;   // open() would print the driver's error
+        }
+        File file = SD.open(path, FILE_READ);
+        if(!file || file.isDirectory()){
+            return nullptr;
+        }
+        size_t size = file.size();
+        auto open = std::make_shared<File>(file);   // closed with the response (its filler)
+        trackRequest(request);
+        return request->beginResponse(contentType ? contentType : contentTypeOf(path), size,
+                                      [open](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+            int n = open->read(buffer, maxLen);
+            vTaskDelay(1);   // let IDLE0 run (see the header)
+            return n > 0 ? n : 0;
+        });
     }
 
     Remount remount(uint32_t spiHz){

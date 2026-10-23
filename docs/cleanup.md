@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B15 Firmware: Wi-Fi downloads reset the board | (next) | found live; old firmware 6291345 the same (A/B); read timing measured (no stalls, core 0 full); SdCard::fileResponse sleeps 1 ms per read; full pull 37 MB + 900 web app requests, 0 resets; F-SDSPI added for later |
 | 2026-10-23 | D4 Firmware: dead code | ff3792d | split(), SCREEN_*, Maestro defines, AbstractDataPacket valid, duplicate Wire.h, typos, test/README; IMU fields marked kept; client Wi-Fi path kept (user) |
 | 2026-10-23 | B14 Firmware: servo ids | 368c6c4 | std::map -> int8_t ledcChannel[32]; ids < 0, >= 32 or > 15 without LEDC are skipped (setPWM(-1) before); unused setAngle deleted (D4) |
 | 2026-10-23 | B13 Firmware: drops while FAILED | 117b183 | log() counts the records lost while the card fails in dropped |
@@ -124,6 +125,10 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 - [x] **B13 Firmware: black box `log()` drops records silently while FAILED** (not counted in `dropped`).
 - [x] **B14 Firmware: `Servo::setAngles`** looks up a `std::map` per servo per tick; an id < 0 reaches
   `PCAPwm->setPWM(-1, ...)`. Fixed array, reject bad ids.
+- [x] **B15 Firmware: downloads over Wi-Fi reset the board** (found live 2026-10-23, not by the review; the old
+  firmware too). The task watchdog: IDLE0 starved on core 0 (async_tcp / tiT / wifi running) after 23-80 s of
+  downloading. Measured: no read stalls (max 22 ms), but the SD driver's busy-wait reads took half of core 0, Wi-Fi /
+  TCP the rest. Fix: `SdCard::fileResponse` sleeps 1 ms after every read (downloads + the web app's files).
 
 ## T - tests / parity harness
 
@@ -326,6 +331,12 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
 - [ ] **F-MAGIC**: `vTaskDelay(11)` (ticks, not ms), web task stack 10000 / priority 6, `% 50` (once a second), IMU offsets
   hard-coded in `imu.cpp`; black box records straddling the 4096 B block boundary (correct but hard to read - 4080 B
   blocks = 51 records would remove the split).
+- [ ] **F-SDSPI (later, user 2026-10-23)**: the ESP-IDF SDSPI driver (`esp_vfs_fat_sdspi_mount`, already in the
+  framework) instead of the Arduino `SD` library: SPI by DMA, the task sleeps during a transfer instead of polling ->
+  core 0 free during downloads (the B15 1 ms sleep could go), the black box writer cheaper, maybe a faster SPI clock
+  (test on the card). An `fs::FS` over the VFS mount (`VFSImpl`, mount point `/sd`) keeps `fileApi` / black box / the
+  web server code. Check the black box remount after a write error. SD_MMC (native host) is not possible: fixed pins,
+  the board wires the card to VSPI (18 / 19 / 23, CS 5) - the user won't change the board for this.
 - [ ] **F-WEBAPP**: `main.js` - ~15 page-level globals + `MODE='prod'` dev switches; localStorage try/catch load / save x4
   (-> `persisted(slider, key)`); `updateLock()` mixes lock state, button sync, status HTML (runs every 250 ms + every
   message) -> state + render; `joyleft` vs `joyRight`; status `innerHTML` with robot values; ignores `tokenInfo` (can't

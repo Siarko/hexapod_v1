@@ -89,12 +89,12 @@ namespace FileApi {
             return;
         }
         SdCard::Guard guard;
-        if(!SD.exists(path)){
+        AsyncWebServerResponse* response = SdCard::fileResponse(request, path, "application/octet-stream");
+        if(response == nullptr){
             request->send(404, "text/plain", "not found");
             return;
         }
-        SdCard::trackRequest(request);   // the file stays open while it goes out
-        request->send(SD, path, "application/octet-stream");
+        request->send(response);
     }
 
     static void uploadBody(AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total){

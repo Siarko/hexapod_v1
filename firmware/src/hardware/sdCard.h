@@ -2,8 +2,10 @@
 #define SD_CARD_H2S_H
 
 #include <stdint.h>
+#include <WString.h>
 
 class AsyncWebServerRequest;
+class AsyncWebServerResponse;
 
 /*
  * The SD card shared by the tasks (docs/firmware.md "SD card"): the black box writer, AsyncTCP (file API, the web
@@ -36,6 +38,17 @@ namespace SdCard {
     void streamClosed();
     /** streamOpened now, streamClosed when the request's connection closes (its response / upload file with it) */
     void trackRequest(AsyncWebServerRequest* request);
+
+    /**
+     * A response with the file at path, opened here (call under Guard; counted as a stream like trackRequest), or
+     * nullptr if it is not a file. Content type: given, or from the extension. Use it instead of
+     * request->send(SD, path): the library reads the card in the async_tcp task on core 0 and the SD driver waits
+     * for every SPI transfer in a loop - a download kept that core busy until IDLE0 starved for 5 s and the task
+     * watchdog reset the board (2026-10-23: after 23-80 s of downloading). This one sleeps 1 ms after every read
+     * (~8 % slower, no reset in 111 MB).
+     */
+    AsyncWebServerResponse* fileResponse(AsyncWebServerRequest* request, const String& path,
+                                         const char* contentType = nullptr);
 
     enum Remount : uint8_t { REMOUNTED, BUSY, FAILED };
     /** SD.end() + SD.begin() unless a stream is open */
