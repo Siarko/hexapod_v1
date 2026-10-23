@@ -43,7 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
-| 2026-10-23 | F-SDSPI steps 2-4, B16, B17 | (next) | ESP-IDF SDSPI driver at 20 MHz instead of the Arduino SD library (`SdCard::begin` / `fs()`); downloads hold back below 16 KB free heap; A/B measured on the robot (docs/firmware.md "The driver") |
+| 2026-10-23 | F-SDSPI steps 2-4, B16, B17 | 40e358b | ESP-IDF SDSPI driver at 20 MHz instead of the Arduino SD library (`SdCard::begin` / `fs()`); downloads hold back below 16 KB free heap; A/B measured on the robot (docs/firmware.md "The driver") |
 | 2026-10-23 | F-SDSPI step 1, B17 found | e546873 | `cpu-profile` env (PROFILE line: idle loops, heap, AsyncTCP queue, SD reads); baseline of the Arduino driver; the Wi-Fi wedge = heap drained by AsyncTCP's queue |
 | 2026-10-23 | B15 follow-up + B16 | 48e3c54 | 2 ms pauses (downloads + uploads; bisected a Wi-Fi wedge); CLI retries uploads the card failed to write; gait-bench run on the robot: 12790 ticks, mean 1.7 ms, worst 7.3 ms |
 | 2026-10-23 | P-COMMENTS planner comments | 758b863 | 5 stale comments fixed; history (dates, user quotes, "was X") moved to gait.md; trace unchanged |
