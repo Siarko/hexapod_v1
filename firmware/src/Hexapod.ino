@@ -681,13 +681,15 @@ void webSetup(){
     }
   }
 
+  // the remote protocol also without Wi-Fi: the serial client uses the same packets and gets robotState
+  Websocket::addPacketHandler(ControllUpdatePacket::ID, updateControls);
+  Websocket::addPacket(new ModeRequestPacket());
+  Websocket::addPacketHandler(ModeRequestPacket::ID, requestMode);
+  Websocket::addPacket(new ManualPosePacket());
+  Websocket::addPacketHandler(ManualPosePacket::ID, updateManualPose);
+  AsyncWebSocket* ws = Websocket::init();
   if(success){
-    Websocket::addPacketHandler(ControllUpdatePacket::ID, updateControls);
-    Websocket::addPacket(new ModeRequestPacket());
-    Websocket::addPacketHandler(ModeRequestPacket::ID, requestMode);
-    Websocket::addPacket(new ManualPosePacket());
-    Websocket::addPacketHandler(ManualPosePacket::ID, updateManualPose);
-    server.addHandler(Websocket::init());
+    server.addHandler(ws);
 
     FileApi::registerHandlers(server);   // before the catch-all below
     // the black box recordings with their start time and length, from their headers (tools/blackbox.py list)
@@ -748,9 +750,6 @@ void webLoop(){
   uint32_t now = millis();
   AsyncWebSocket* ws = Websocket::getServer();
   SerialLink::poll();   // the serial remote: its messages, a file going out
-  if(ws == nullptr){
-    return;
-  }
   if(now - lastTelemetryMs >= Control::TELEMETRY_PERIOD_MS){
     lastTelemetryMs = now;
     sendTelemetry();
