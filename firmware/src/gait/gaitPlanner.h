@@ -161,27 +161,34 @@ namespace Gait {
         float footWorld[MAX_LEGS][3];
         float footBody[MAX_LEGS][3];
         float footLeg[MAX_LEGS][3];
-        float swings[MAX_LEGS].start[3];
-        float swings[MAX_LEGS].target[3];
-        float swings[MAX_LEGS].progress;
-        float swings[MAX_LEGS].lift;
-        /** Duration of the current swing of each leg, s */
-        float swings[MAX_LEGS].time;
-        /** The shortest the current swing was allowed to take (for a replan) */
-        float swings[MAX_LEGS].minTime;
-        /** Duration of each leg's last walking swing, s (0 = none yet) */
-        float swings[MAX_LEGS].lastWalkTime;
-        /** How far behind its neutral point (along the foot's motion) each leg was last lifted, mm */
-        float swings[MAX_LEGS].liftBehind;
-        /** The swing puts the foot straight down where it was held (putDown) */
-        bool swings[MAX_LEGS].down;
+        /** A leg's swing: from start to target (level body frame) over time s, lifted by lift mm */
+        struct Swing{
+            float start[3];
+            float target[3];
+            /** 0 = lift-off .. 1 = landed */
+            float progress;
+            float lift;
+            /** Duration of the current swing, s */
+            float time;
+            /** The shortest it was allowed to take (swingDuration or settleSwingDuration) - for a replan */
+            float minTime;
+            /** The swing puts the foot straight down where it was held (putDown) */
+            bool down;
+            /** Ticks a neighbour in its way has held it (see SWING_HOLD_REPLAN_TICKS) */
+            int heldTicks;
+            /** Duration of the leg's last walking swing, s (0 = none yet) */
+            float lastWalkTime;
+            /** How far behind its neutral point (along the foot's motion) the leg was last lifted, mm */
+            float liftBehind;
+        };
+        /** Each leg's swing (the current one, SWING legs) and what its walking swings leave behind */
+        Swing swings[MAX_LEGS];
         /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
         float jointNow[MAX_LEGS][3];
         float neutral[MAX_LEGS][3];
         float neutralHeight = NAN;
         float neutralRoll = NAN, neutralPitch = NAN;
         bool neutralError = false;
-        int swings[MAX_LEGS].heldTicks;
         /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
         int reachHint[MAX_LEGS];
         /** Legs the quadruped mode raises: the front pair (the largest mount y) */
@@ -202,20 +209,24 @@ namespace Gait {
         int crawlLast = -1;
         /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
         float bodyShiftX = 0, bodyShiftY = 0;
-        /** RAISED legs: 0 = on the ground .. 1 = held up; direction +1 raising, -1 lowering, 0 still */
-        float raises[MAX_LEGS].progress;
-        int raises[MAX_LEGS].direction;
-        /** RAISED legs: the foot on the ground where the path starts / ends and above it (level body frame) */
-        float raises[MAX_LEGS].ground[3];
-        float raises[MAX_LEGS].lifted[3];
-        /** RAISED legs: joint angles at raiseLifted (coxa, femur, tibia) - the path turns them to the raised pose */
-        float raises[MAX_LEGS].from[3];
-        /**
-         * Dance (setRaisedOffset, setHeightBob): the raised legs' joints turned from the raised pose (rad) - wanted
-         * and now (rate limited) - and the body height moved from its base (mm), wanted and now
-         */
-        float raises[MAX_LEGS].offsetWanted[3];
-        float raises[MAX_LEGS].offset[3];
+        /** A RAISED leg (quadruped mode: the front legs) */
+        struct Raise{
+            /** 0 = on the ground .. 1 = held up */
+            float progress;
+            /** +1 raising, -1 lowering, 0 still */
+            int direction;
+            /** The foot on the ground where the path starts / ends and above it (level body frame) */
+            float ground[3];
+            float lifted[3];
+            /** Joint angles at lifted (coxa, femur, tibia) - the path turns them to the raised pose */
+            float from[3];
+            /** Dance (setRaisedOffset): the joints turned from the raised pose (rad, coxa / femur / tibia), wanted and now */
+            float offsetWanted[3];
+            float offset[3];
+        };
+        /** RAISED legs: each leg's way up / down and its dance offset */
+        Raise raises[MAX_LEGS];
+        /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
         float heightBobWanted = 0, heightBob = 0;
 
         float commandVx = 0, commandVy = 0, commandYawRate = 0;
