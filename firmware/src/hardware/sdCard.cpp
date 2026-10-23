@@ -69,7 +69,7 @@ namespace SdCard {
         return request->beginResponse(contentType ? contentType : contentTypeOf(path), size,
                                       [open](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
             int n = open->read(buffer, maxLen);
-            vTaskDelay(1);   // let IDLE0 run (see the header)
+            vTaskDelay(2);   // let IDLE0 and the Wi-Fi stack breathe (see the header)
             return n > 0 ? n : 0;
         });
     }

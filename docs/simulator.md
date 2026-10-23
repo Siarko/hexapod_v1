@@ -219,7 +219,8 @@ the refusals ("not found", "being recorded", "directory not empty?") are the rob
 Robustness (review 2026-10-23): FILE: control lines matched with their space (a base64 line can start with "END");
 a failed or interrupted (Ctrl+C: a shutdown hook) transfer sends `fileCancel`; Wi-Fi with a 30 s read timeout per read
 (HttpURLConnection - HttpClient's timeout does not cover the body); serial lines UTF-8 (Polish file names); progress
-only on a terminal (`robot.py` passes `-Dhexapod.tty`), 10 updates / s.
+only on a terminal (`robot.py` passes `-Dhexapod.tty`), 10 updates / s. An upload the card failed to write ("write failed": a card busy
+over 500 ms, mostly on fast Wi-Fi uploads - cleanup B16) is sent again, up to 3 times.
 
 ## Tests
 `mvn test` - 115 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized

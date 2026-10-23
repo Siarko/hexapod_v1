@@ -75,11 +75,17 @@ namespace FileApi {
             request->_tempObject = calloc(1, sizeof(size_t));
         }
         if(request->_tempFile && request->_tempObject != nullptr){
-            if(request->_tempFile.write(data, len) == len){
+            size_t written = request->_tempFile.write(data, len);
+            if(written == len){
                 *(size_t*)request->_tempObject += len;
             }else{
+                Serial.printf("FILES: write failed at %u: %u of %u B\n", (unsigned)index, (unsigned)written, (unsigned)len);
                 request->_tempFile.close();   // card full or gone - reported as an error
             }
+            // the SD driver busy-waits its SPI writes here in async_tcp on core 0: like SdCard::fileResponse, a
+            // pause (a 5 MB upload reset the board by the task watchdog, 2026-10-23 - once leaving the card
+            // unmounted until the next reset)
+            vTaskDelay(2);
         }
     }
 

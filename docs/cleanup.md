@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B15 follow-up + B16 | (next) | 2 ms pauses (downloads + uploads; bisected a Wi-Fi wedge); CLI retries uploads the card failed to write; gait-bench run on the robot: 12790 ticks, mean 1.7 ms, worst 7.3 ms |
 | 2026-10-23 | P-COMMENTS planner comments | 758b863 | 5 stale comments fixed; history (dates, user quotes, "was X") moved to gait.md; trace unchanged |
 | 2026-10-23 | P-NAMES Java / C++ names | fc6c853 | Java renamed to the C++ names (+ postureSpeed); C++ setBodyTilt returns *this; point-function params documented; trace unchanged |
 | 2026-10-23 | T-PARITY exact parity harness | 495e979 | bit-for-bit compare, +roll/pitch/governor/margin/neutral points, tuning + reused-planner scenarios; 12790 ticks identical; gait-bench parser updated (was broken since the Q / raised-mask format) |
@@ -133,7 +134,13 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 - [x] **B15 Firmware: downloads over Wi-Fi reset the board** (found live 2026-10-23, not by the review; the old
   firmware too). The task watchdog: IDLE0 starved on core 0 (async_tcp / tiT / wifi running) after 23-80 s of
   downloading. Measured: no read stalls (max 22 ms), but the SD driver's busy-wait reads took half of core 0, Wi-Fi /
-  TCP the rest. Fix: `SdCard::fileResponse` sleeps 1 ms after every read (downloads + the web app's files).
+  TCP the rest. Fix: `SdCard::fileResponse` sleeps 1 ms after every read (downloads + the web app's files). Follow-up
+  the same day: 2 ms (with 1 ms the Wi-Fi stack wedged under 5 MB downloads in some builds - bisected, layout
+  dependent); uploads paused the same way (a 5 MB upload reset the board).
+- [~] **B16 Firmware: fast uploads over Wi-Fi fail now and then with "write failed"** (found 2026-10-23): the SD write
+  returns 0 at a random offset (1-3 MB into a 5 MB upload, ~1 in 2 uploads); the Arduino driver gives up on a card
+  busy over 500 ms; over serial (slower) not seen. Mitigated: the CLI retries the upload (safe - `.part` + rename).
+  Proper fix with F-SDSPI (the IDF driver's timeouts) or a slower write rate.
 
 ## T - tests / parity harness
 

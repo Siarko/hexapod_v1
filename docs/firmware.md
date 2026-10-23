@@ -333,9 +333,14 @@ A remount can't be provoked on the good card: reviewed, not tested live.
 card in the async_tcp task on core 0, and the Arduino SD driver waits for every SPI transfer in a loop (4 MHz: half
 of core 0's time during a download, the rest Wi-Fi / TCP). IDLE0 starved for 5 s and the task watchdog reset the
 board after 23-80 s of downloading (`blackbox.py pull`, also many web app requests; the old firmware too). Every
-read was short (max 22 ms, measured) - the core was simply full. `fileResponse` sleeps 1 ms after every read:
-~8 % slower (~180 KB/s), no reset in 111 MB of downloads + 900 web app requests. Later: the ESP-IDF SDSPI driver
-(DMA, the CPU free during transfers) - `docs/cleanup.md` F-SDSPI.
+read was short (max 22 ms, measured) - the core was simply full. `fileResponse` sleeps 2 ms after every read
+(~170 KB/s, ~11 % slower than without): 1 ms stopped the resets, but with some builds (only the code layout differed -
+bisected to a commit whose new code never ran during a download) the Wi-Fi stack still wedged within 1-3 downloads
+of 5 MB: no ARP answers until a reset; 2 ms: 10 of 10. Uploads the same (`fileApi` sleeps 2 ms after each written
+part; a 5 MB upload reset the board, once leaving the card unmounted until the next reset). A fast upload still
+fails now and then with "write failed": the Arduino SD driver gives up on a card busy over 500 ms (`sdWait`);
+over serial (14 KB/s) it did not happen - the CLI retries a failed upload (cleanup B16). Later: the ESP-IDF SDSPI
+driver (DMA, the CPU free during transfers, its own timeouts) - `docs/cleanup.md` F-SDSPI.
 
 ## Control loop
 `loop()` (core 1) runs at a fixed 50 Hz (`ControlLoop`, `xTaskDelayUntil`; an overrun is counted and the
@@ -479,7 +484,8 @@ On the robot the float functions are used (`sinf`...; `::sin(float)` would silen
 stopped at the first tick after the 2026-10-22 format change - never drives servos; prints the
 worst tick of each run, tilted or not):
 mean 2.3 ms, worst 10.8 ms per tick walking tilted, 7.9 ms level (budget 20 ms; 2026-10-20, the trace with
-walking tilted). Walking tilted first took 22.5 ms (level runs 18.6): `timeToLimit` bisected 12 steps (now 5),
+walking tilted); 2026-10-23 (the T-PARITY trace, 12790 ticks, 21 runs incl. four legs, dance, tuning variants):
+mean 1.7 ms, worst 7.3 ms, no tick over 10 ms. Walking tilted first took 22.5 ms (level runs 18.6): `timeToLimit` bisected 12 steps (now 5),
 `isFeasible` computed every leg's clearance segment twice with an IK each (now once, from the reach check's
 IK), a blocked tilt step bisected 12 steps (now 6). Float vs Java: the ESP32 computes in float with FMA, the
 trace in double - the phases part after ~1000 ticks and each build's timing follows its own path a little.

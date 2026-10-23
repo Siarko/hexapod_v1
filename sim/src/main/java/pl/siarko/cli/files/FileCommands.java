@@ -76,7 +76,7 @@ public class FileCommands {
                     String target = arg(args, 1, "/");
                     // into a directory when the target ends with '/' (or is the root)
                     String remote = remote(target.endsWith("/") ? target + local.getFileName() : target);
-                    files.put(remote, Files.readAllBytes(local), progress(local.toString()));
+                    put(remote, Files.readAllBytes(local), local.toString());
                     done(local + " -> " + remote);
                 }
                 case "rm" -> files.remove(remote(arg(args, 0, null)));
@@ -162,7 +162,7 @@ public class FileCommands {
         }
         if (Files.isRegularFile(localRoot)) {
             String remote = child(remoteRoot, localRoot.getFileName().toString());
-            files.put(remote, Files.readAllBytes(localRoot), progress(localRoot.toString()));
+            put(remote, Files.readAllBytes(localRoot), localRoot.toString());
             done(localRoot + " -> " + remote);
             return;
         }
@@ -173,8 +173,31 @@ public class FileCommands {
         for (Path p : local) {
             String relative = localRoot.relativize(p).toString().replace('\\', '/');
             String remote = remote(child(remoteRoot, relative));
-            files.put(remote, Files.readAllBytes(p), progress(p.toString()));
+            put(remote, Files.readAllBytes(p), p.toString());
             done(p + " -> " + remote);
+        }
+    }
+
+    /** Attempts of an upload the card failed to write */
+    private static final int PUT_ATTEMPTS = 3;
+
+    /**
+     * An upload, again when the card failed to write it: the SD driver gives up on a card busy for more than 500 ms,
+     * which a fast upload over Wi-Fi meets now and then (2026-10-23: 1 in ~2 uploads of 5 MB; cleanup B16). Safe -
+     * the robot writes to <path>.part and renames only a complete file.
+     */
+    private void put(String remote, byte[] data, String what) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                files.put(remote, data, progress(what));
+                return;
+            } catch (IOException e) {
+                String m = String.valueOf(e.getMessage());
+                if (attempt >= PUT_ATTEMPTS || !(m.contains("write failed") || m.contains("incomplete"))) {
+                    throw e;
+                }
+                status.println(clearLine() + m + " - again (" + (attempt + 1) + " of " + PUT_ATTEMPTS + ")");
+            }
         }
     }
 

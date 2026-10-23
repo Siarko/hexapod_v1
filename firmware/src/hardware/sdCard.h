@@ -44,8 +44,9 @@ namespace SdCard {
      * nullptr if it is not a file. Content type: given, or from the extension. Use it instead of
      * request->send(SD, path): the library reads the card in the async_tcp task on core 0 and the SD driver waits
      * for every SPI transfer in a loop - a download kept that core busy until IDLE0 starved for 5 s and the task
-     * watchdog reset the board (2026-10-23: after 23-80 s of downloading). This one sleeps 1 ms after every read
-     * (~8 % slower, no reset in 111 MB).
+     * watchdog reset the board (2026-10-23: after 23-80 s of downloading). This one sleeps 2 ms after every read
+     * (~11 % slower): 1 ms stopped the resets, but with some builds the Wi-Fi stack still wedged within 1-3 large
+     * downloads (no ARP answers until a reset) - 2 ms: none.
      */
     AsyncWebServerResponse* fileResponse(AsyncWebServerRequest* request, const String& path,
                                          const char* contentType = nullptr);
