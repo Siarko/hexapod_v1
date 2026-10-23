@@ -291,12 +291,12 @@ class GaitTraceExport {
     /** A tuning setter by name (the port maps the same names) */
     private void tune(String name, float value) {
         switch (name) {
-            case "maxJointSpeed" -> planner.setMaxJointSpeed(value);
+            case "maxJointSpeed" -> planner.getConfig().maxJointSpeed = value;
             case "governorK" -> planner.setGovernorK(value);
-            case "minStanceKnee" -> planner.setMinStanceKnee(value);
-            case "maxCenteredStepOffset" -> planner.setMaxCenteredStepOffset(value);
-            case "stepHeight" -> planner.setStepHeight(value);
-            case "restHeight" -> planner.setRestHeight(value);
+            case "minStanceKnee" -> planner.getConfig().minStanceKnee = value;
+            case "maxCenteredStepOffset" -> planner.getConfig().maxCenteredStepOffset = value;
+            case "stepHeight" -> planner.getConfig().stepHeight = value;
+            case "restHeight" -> planner.getConfig().restHeight = value;
             default -> throw new IllegalArgumentException(name);
         }
         out.println("C," + name + "," + value);
@@ -349,7 +349,7 @@ class GaitTraceExport {
     /** Standing still, dancing at the tempo */
     private void danceRun(float seconds, float bpm) {
         for (int k = 0; k < Math.round(seconds / DT); k++) {
-            dance.tick(planner, pl.siarko.robot.RobotGeometry.LEGS, DT, bpm, planner.getPose().roll / planner.getMaxTilt());
+            dance.tick(planner, pl.siarko.robot.RobotGeometry.LEGS, DT, bpm, planner.getPose().roll / planner.getConfig().maxTilt);
             out.println("N," + bpm);
             tickAndWrite(0, 0, 0, 0);
         }

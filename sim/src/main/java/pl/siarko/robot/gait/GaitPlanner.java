@@ -137,154 +137,23 @@ public class GaitPlanner {
     private static final float SWING_MOVE_PEAK = 1.5f;
     /** Peak / average speed of the lift right after lift-off: d/dt of LIFT_SHAPE t (1 - t) (2 - t) at 0 */
     private static final float SWING_LIFT_PEAK = 2 * LIFT_SHAPE;
+    /** How fast the body tilts, rad/s */
+    private static final float TILT_RATE = (float) Math.toRadians(45);
+    /** Bisection steps of a tilt step blocked by the reach: 1/64 of a step is enough (12 made slow ticks on the ESP32) */
+    private static final int TILT_SEARCH_ITERATIONS = 6;
+    /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
+    private static final float SAME_TILT = (float) Math.toRadians(1);
+    /** A leg that blocks levelling steps only if its neutral point is at least this far, mm (else it would not help) */
+    private static final float SETTLE_MIN_OFFSET = 2;
+    /** Governor, mm: a turn counts as this much speed per rad/s */
+    private static final float GOVERNOR_YAW_RADIUS = 100;
+    /** cos 3 deg */
+    private static final float GOVERNOR_SAME_DIRECTION = 0.9986f;
+    /** Governor: its limit is found again when the body height changes by this (mm), at most every this many ticks */
+    private static final float GOVERNOR_SAME_HEIGHT = 2;
+    private static final int GOVERNOR_PERIOD = 5;
 
-    // --- tuning ---
-    /** How long a leg is in the air, s */
-    private float swingDuration = 0.3f;
-    /** How high the foot is lifted, mm */
-    private float stepHeight = 15f;
-    /** Required distance of the centre of mass from the support polygon edge, mm */
-    private float minStabilityMargin = 10f;
-    /**
-     * minStabilityMargin on four legs, mm - every lift there needs a body shift of about this much (10 made the
-     * body step back before every middle leg; the real centre of mass with the front legs up is not measured yet)
-     */
-    private float quadStabilityMargin = 5f;
-    /**
-     * A stance leg is lifted when it would run out of reach within this time, s.
-     * Must be well over 2x swingDuration: a leg may first have to wait for a neighbour's whole swing,
-     * then needs its own - lifting later makes the body stop and wait (measured: ~2.5x gives full speed
-     * in every direction).
-     */
-    private float liftAheadTime = 0.8f;
-    /** New foothold: this fraction of the way from the neutral point to the edge of reach, against the motion */
-    private float footholdFraction = 0.8f;
-    /** New foothold at most this far from the leg's neutral point, mm */
-    private float maxStepOffset = 35f;
-    /**
-     * Stroke centring: a new foothold goes as far ahead of the neutral point as the foot was
-     * behind it at lift-off, at least maxStepOffset, at most this (mm) - the stance stroke stays centred on
-     * the neutral point. Without it, fast walking dragged the feet 50-64 mm behind the neutral points but
-     * put them down at most 35 mm ahead: the rear legs ended their strokes almost straight (knee down to the
-     * 1 deg limit at 160 mm/s), the front legs close to the body. 0 = off.
-     */
-    private float maxCenteredStepOffset = 55f;
-    /**
-     * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep (20-120 mm):
-     * 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32.
-     * The body goes slower but smoothly instead of stopping and going.
-     */
-    private float governorK = 2.0f;
-    /** Largest body tilt (roll and pitch together), rad */
-    private float maxTilt = (float) Math.toRadians(20);
-    /**
-     * A stance leg's knee stays bent at least this much, rad (0 = only the 1 deg geometric limit) - the body
-     * waits rather than straightening it ("not further" - never blocks a knee already straighter), and a leg
-     * whose knee would straighten further is due to step; footholds keep it too. At 160 mm/s the rear legs,
-     * last in line to step, were dragged to the edge of their reach every cycle (knee 1-3 deg, 50 mm body
-     * height). 8 deg costs nothing in the sweep; 10-15 deg stalled at 100-110 mm body height, where the knee
-     * is only ~53 deg at the neutral points (6-16 stuck of 6400).
-     */
-    private float minStanceKnee = (float) Math.toRadians(8);
-    /**
-     * A stance foot further than this from its neutral point is due to be moved even if the servos
-     * still reach - keeps the feet around the body instead of spreading out at the edge of reach,
-     * where a leg can neither stay (out of reach soon) nor lift (the rest would tip over), mm
-     */
-    private float comfortRadius = 60f;
-    /**
-     * Minimum distance between neighbouring legs seen from above, mm (centre lines - legs are ~20 mm wide)
-     */
-    private float legClearance = 25f;
-    /**
-     * Feet stay at least this far from the coxa axis (top view), mm. High up the servos could put a foot
-     * under the coxa, even behind it: the coxa angle swings wildly near its axis, the knee then points at a
-     * neighbour, and a second, inner part of the reach appears around 60-70 mm body height that made the
-     * neutral points jump. Coxa + 20 mm: the tibia can still lean inwards (standing on the tips).
-     */
-    private float minFootRadius = RobotGeometry.COXA_LENGTH + 20;
-    /**
-     * Highest body height when walking, mm. Up there the reach left for stepping is a few centimetres
-     * (the legs are almost straight) and the planner stalls when turning.
-     */
-    private float maxBodyHeight = 120f;
-    /**
-     * Fastest a joint may turn, rad/s (0 = no limit). The servos (Power HD 1810MG) do 60 deg in 0.13 s at
-     * 6 V without load (460 deg/s); with the fixed 0.3 s swing the plans asked for 450-700 deg/s, the servos
-     * lagged and the steps came out lower than planned. 300 deg/s leaves room for the load. Swings take as
-     * long as their joint moves need (at least swingDuration), the body slows down for its stance legs.
-     * Off by default: with 300 deg/s the robot stalled every few steps at ~80 mm body height and was much
-     * slower; the speed governor (governorK) does the slowing down now - see docs/gait.md.
-     */
-    private float maxJointSpeed = 0;
-    /**
-     * With no motion commanded for this long the feet step back to their neutral points, s - long enough
-     * that a short pause between joystick moves does not start it
-     */
-    private float settleDelay = 1.0f;
-    /**
-     * A foot further than this from its neutral point is moved back when settling, mm - closer than that
-     * a step would be a barely visible shuffle
-     */
-    private float settleTolerance = 6f;
-    /**
-     * Same while the body goes up or down - the neutral points move with the height, a small tolerance
-     * would make the feet step every few millimetres; they are corrected at the end
-     */
-    private float movingSettleTolerance = 8f;
-    /** Settling steps are slower and lower than walking steps - nothing is in a hurry */
-    private float settleSwingDuration = 0.5f;
-    private float settleStepHeight = 10f;
-    /** Limits of how fast the body speeds up and slows down: mm/s^2, rad/s^2, mm/s^2 (height) */
-    private float maxAcceleration = 200f;
-    private float maxYawAcceleration = 2f;
-    private float maxHeightAcceleration = 40f;
-    /**
-     * Lying down / standing up (and the four legs transitions): body height speed (mm/s), its acceleration
-     * (mm/s^2) and the steps' duration (s): 3.7 s from the floor to 50 mm, 4.9 s to 80 - the body mostly speeds up
-     * and slows down in each ~20 mm stage, so the acceleration matters most. 150 mm/s^2 is 0.015 g, the steps as
-     * long as walking ones.
-     */
-    private float postureHeightSpeed = 40f;
-    private float postureHeightAcceleration = 150f;
-    private float postureSwingDuration = 0.3f;
-    /** Body (coxa plane) height when lying on the belly, mm - a property of the robot */
-    private float restHeight = 20f;
-    /** At rest the feet are this far above the floor - the weight is on the belly, mm */
-    private float restFootLift = 2f;
-    /**
-     * Quadruped mode (the front legs up and forward, walking on four, one leg in the air at a time):
-     * the neutral points of the four legs left turn towards the front - the middle ones by this, the rear ones by
-     * quadRearTurn - and then move together so that their centre is under the centre of mass, rad
-     */
-    private float quadMiddleTurn = (float) Math.toRadians(30);
-    private float quadRearTurn = (float) Math.toRadians(40);
-    /** The raised legs' pose: coxa turned towards the front from its centre, femur up from level, knee bend, rad */
-    private float raisedCoxaTurn = (float) Math.toRadians(20);
-    private float raisedFemur = (float) Math.toRadians(45);
-    private float raisedTibia = (float) Math.toRadians(40);
-    /**
-     * Quadruped mode: the body shifts this fast before a leg can be lifted (mm/s), and the speed governor wants a
-     * stance of at least this many swings (governorK on six legs) - each leg waits for three others' swings and
-     * shifts
-     */
-    private float quadShiftSpeed = 40f;
-    private float quadGovernorK = 8f;
-    /**
-     * Body height range on four legs, mm (the way in moves the body into it). Sweep every 45 deg, 40 mm/s:
-     * 40-100 every way (20-37 mm/s); 110 only sideways, 30 and 120 can't raise the legs.
-     */
-    private float quadMinHeight = 40f, quadMaxHeight = 100f;
-    /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
-    private float quadLiftAheadTime = 1.5f;
-    /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */
-    private float raisedOffsetSpeed = 4f;
-    private float heightBobSpeed = 100f;
-    /** How long raising or lowering a leg takes, s */
-    private float raiseDuration = 1.2f;
-    /** Raising a leg first lifts the foot straight up this much (lowering: puts it down from there), mm */
-    private float raiseLift = 20f;
-
+    private final GaitConfig config = new GaitConfig();
     private final LegKinematics kinematics;
     private final LegMount[] legs;
     private final int legCount;
@@ -395,14 +264,6 @@ public class GaitPlanner {
     private float speedScale = 1;
     /** Body tilt wanted (setBodyTilt), rad */
     private float tiltRoll = 0, tiltPitch = 0;
-    /** How fast the body tilts, rad/s */
-    private static final float TILT_RATE = (float) Math.toRadians(45);
-    /** Bisection steps of a tilt step blocked by the reach: 1/64 of a step is enough (12 made slow ticks on the ESP32) */
-    private static final int TILT_SEARCH_ITERATIONS = 6;
-    /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
-    private static final float SAME_TILT = (float) Math.toRadians(1);
-    /** A leg that blocks levelling steps only if its neutral point is at least this far, mm (else it would not help) */
-    private static final float SETTLE_MIN_OFFSET = 2;
     /**
      * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use reachTilt - the candidate's
      * inside isFeasible, the pose's everywhere else
@@ -434,12 +295,6 @@ public class GaitPlanner {
     private float governorNextRoll = 0, governorNextPitch = 0;
     private final float[] governorFrom = new float[3];
     private final float[] governorTo = new float[3];
-    /** mm: a turn counts as this much speed per rad/s */
-    private static final float GOVERNOR_YAW_RADIUS = 100;
-    /** cos 3 deg */
-    private static final float GOVERNOR_SAME_DIRECTION = 0.9986f;
-    private static final float GOVERNOR_SAME_HEIGHT = 2;
-    private static final int GOVERNOR_PERIOD = 5;
     private float stabilityMargin = 0;
 
     // --- scratch ---
@@ -580,7 +435,7 @@ public class GaitPlanner {
 
     /** Lie on the floor in the rest pose (restHeight), as if lying down had just finished */
     public void resetResting() {
-        reset(restHeight - restFootLift);
+        reset(config.restHeight - config.restFootLift);
         posture = Posture.RESTING;
         setRestNeutral();
         for (int i = 0; i < legCount; i++) {
@@ -594,7 +449,7 @@ public class GaitPlanner {
     /** Get up from RESTING (or stop lying down) to the given body height, mm */
     public void standUp(float bodyHeight) {
         lieDownPending = false;
-        standHeight = Math.min(bodyHeight, maxBodyHeight);
+        standHeight = Math.min(bodyHeight, config.maxBodyHeight);
         if (posture == Posture.RESTING || posture == Posture.LYING_DOWN) {
             posture = Posture.STANDING_UP;
             setStep(0);
@@ -672,7 +527,7 @@ public class GaitPlanner {
         }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
         heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(),
-                (standing ? maxHeightAcceleration : postureHeightAcceleration) * dt);
+                (standing ? config.maxHeightAcceleration : config.postureHeightAcceleration) * dt);
 
         heightLimited = false;
         if (heightSpeed != 0) {
@@ -779,7 +634,7 @@ public class GaitPlanner {
     private void accelerate(float dt, float vx, float vy, float yawRate) {
         float dx = vx - commandVx, dy = vy - commandVy;
         float change = (float) Math.sqrt(dx * dx + dy * dy);
-        float limit = maxAcceleration * dt;
+        float limit = config.maxAcceleration * dt;
         if (change <= limit) {
             commandVx = vx;
             commandVy = vy;
@@ -787,7 +642,7 @@ public class GaitPlanner {
             commandVx += dx * limit / change;
             commandVy += dy * limit / change;
         }
-        commandYawRate = approach(commandYawRate, yawRate, maxYawAcceleration * dt);
+        commandYawRate = approach(commandYawRate, yawRate, config.maxYawAcceleration * dt);
     }
 
     /** value moved towards target by at most step */
@@ -811,7 +666,7 @@ public class GaitPlanner {
         if (Math.abs(distance) < HEIGHT_TOLERANCE) {
             return 0;
         }
-        float speed = Math.min(postureHeightSpeed, (float) Math.sqrt(2 * postureHeightAcceleration * Math.abs(distance)));
+        float speed = Math.min(config.postureHeightSpeed, (float) Math.sqrt(2 * config.postureHeightAcceleration * Math.abs(distance)));
         return distance > 0 ? speed : -speed;
     }
 
@@ -819,7 +674,7 @@ public class GaitPlanner {
     private float postureTargetHeight() {
         switch (posture) {
             case LYING_DOWN:
-                return postureStep == 2 ? stageHeight() : postureStep == 3 ? restHeight - restFootLift : Float.NaN;
+                return postureStep == 2 ? stageHeight() : postureStep == 3 ? config.restHeight - config.restFootLift : Float.NaN;
             case STANDING_UP:
                 return postureStep == 2 ? stageHeight() : Float.NaN;
             case RAISING_LEGS:
@@ -838,7 +693,7 @@ public class GaitPlanner {
             case STANDING:
                 // not while the stick tilts the body: the neutral points move with the tilt, the feet would
                 // shuffle (standing tilted they stay put)
-                return idleTime > settleDelay && tiltRoll == 0 && tiltPitch == 0;
+                return idleTime > config.settleDelay && tiltRoll == 0 && tiltPitch == 0;
             case LYING_DOWN:
                 return postureStep == 1 || postureStep == 4;
             case STANDING_UP:
@@ -876,7 +731,7 @@ public class GaitPlanner {
 
     /** The rest points: straight out sideways, middle of the reach at restHeight - only ever reached unloaded */
     private void setRestNeutral() {
-        neutralSpecHeight = restHeight;
+        neutralSpecHeight = config.restHeight;
         neutralBlend = 0;
         neutralTransition = false;
     }
@@ -952,7 +807,7 @@ public class GaitPlanner {
         switch (posture) {
             case LYING_DOWN:
                 if (postureStep == 0 && !isMovingCommanded() && heightSpeed == 0 && pose.isLevel()) {
-                    startStages(pose.z, restHeight);
+                    startStages(pose.z, config.restHeight);
                     setStep(1);
                 } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
                     setStep(2);
@@ -964,7 +819,7 @@ public class GaitPlanner {
                     } else if (heightLimited) {
                         restartStageHere();
                     }
-                } else if (postureStep == 3 && isAtHeight(restHeight - restFootLift)) {
+                } else if (postureStep == 3 && isAtHeight(config.restHeight - config.restFootLift)) {
                     setRestNeutral();
                     setStep(4);
                 } else if (postureStep == 4 && (areFeetSettled() || isSteppingStuck())) {
@@ -973,7 +828,7 @@ public class GaitPlanner {
                 break;
             case STANDING_UP:
                 if (postureStep == 0 && heightSpeed == 0 && pose.isLevel()) {
-                    startStages(Math.max(pose.z, restHeight), standHeight);
+                    startStages(Math.max(pose.z, config.restHeight), standHeight);
                     setStep(1);
                 } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
                     setStep(2);
@@ -1034,7 +889,7 @@ public class GaitPlanner {
 
     /** The height the way into the quadruped mode moves the body to: the current one within the range */
     private float quadEntryHeight() {
-        return clamp(pose.z, quadMinHeight, Math.min(maxBodyHeight, quadMaxHeight));
+        return clamp(pose.z, config.quadMinHeight, Math.min(config.maxBodyHeight, config.quadMaxHeight));
     }
 
     /** The body stopped, level, no leg stepping */
@@ -1110,7 +965,7 @@ public class GaitPlanner {
             if (phase[i] == Phase.RAISED) {
                 continue;
             }
-            if (phase[i] != Phase.STANCE || neutralOffset(i) > settleTolerance) {
+            if (phase[i] != Phase.STANCE || neutralOffset(i) > config.settleTolerance) {
                 return false;
             }
         }
@@ -1155,12 +1010,12 @@ public class GaitPlanner {
     }
 
     private void moveHeight(float dz) {
-        float top = quad ? Math.min(maxBodyHeight, quadMaxHeight) : maxBodyHeight;
+        float top = quad ? Math.min(config.maxBodyHeight, config.quadMaxHeight) : config.maxBodyHeight;
         if (dz > 0 && pose.z + dz > top) {
             dz = Math.max(0, top - pose.z);
         }
-        if (quad && dz < 0 && pose.z + dz < quadMinHeight) {
-            dz = Math.min(0, quadMinHeight - pose.z);
+        if (quad && dz < 0 && pose.z + dz < config.quadMinHeight) {
+            dz = Math.min(0, config.quadMinHeight - pose.z);
         }
         currentStabilityMargin(); // builds the support polygon used by isFeasible
         float lo = 0, hi = 1;
@@ -1265,15 +1120,15 @@ public class GaitPlanner {
                 return infeasibleAt(i);
             }
             // the joints of a stance leg follow the body - no faster than the servos can (angles: from the IK above)
-            if (maxJointSpeed > 0 && lastDt > 0) {
-                float step = maxJointSpeed * lastDt;
+            if (config.maxJointSpeed > 0 && lastDt > 0) {
+                float step = config.maxJointSpeed * lastDt;
                 if (Math.abs(angles.coxa - jointNow[i][0]) > step || Math.abs(angles.femur - jointNow[i][1]) > step
                         || Math.abs(angles.tibia - jointNow[i][2]) > step) {
                     return infeasibleAt(i);
                 }
             }
             // the knee no straighter than minStanceKnee (angles: still from the IK above)
-            if (angles.tibia < minStanceKnee && angles.tibia < jointNow[i][2]) {
+            if (angles.tibia < config.minStanceKnee && angles.tibia < jointNow[i][2]) {
                 return infeasibleAt(i);
             }
             // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
@@ -1281,7 +1136,7 @@ public class GaitPlanner {
             neutralPoint(i, point2);
             float ax = candidateFoot[i][0] - point2[0], ay = candidateFoot[i][1] - point2[1];
             float after = ax * ax + ay * ay;
-            float stanceLimit = comfortRadius + STANCE_OFFSET_MARGIN;
+            float stanceLimit = config.comfortRadius + STANCE_OFFSET_MARGIN;
             if (after > stanceLimit * stanceLimit) {
                 float bx = footBody[i][0] - point2[0], by = footBody[i][1] - point2[1];
                 if (after > bx * bx + by * by) {
@@ -1295,7 +1150,7 @@ public class GaitPlanner {
             }
             int j = nextLeg(i);
             float after = legDistance(i, candidateFoot[i], j, candidateFoot[j], candidateTilt);
-            if (after < legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
+            if (after < config.legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
                 return false;
             }
         }
@@ -1335,12 +1190,12 @@ public class GaitPlanner {
         if (neighbours) {
             return isFootAllowed(i, x, y, z);
         }
-        return isReachableInBody(i, x, y, z) && angles.tibia >= minStanceKnee;
+        return isReachableInBody(i, x, y, z) && angles.tibia >= config.minStanceKnee;
     }
 
     private boolean isFootAllowed(int i, float x, float y, float z) {
         // a foothold: where the knee would be straighter than minStanceKnee the leg would be due at once
-        if (!isReachableInBody(i, x, y, z) || angles.tibia < minStanceKnee) {
+        if (!isReachableInBody(i, x, y, z) || angles.tibia < config.minStanceKnee) {
             return false;
         }
         int next = nextLeg(i);
@@ -1373,7 +1228,7 @@ public class GaitPlanner {
     }
 
     private boolean isClearOf(int i, float x, float y, float z, int j, float[] footJ) {
-        return legDistance(i, x, y, z, j, footJ[0], footJ[1], footJ[2], reachTilt) >= legClearance;
+        return legDistance(i, x, y, z, j, footJ[0], footJ[1], footJ[2], reachTilt) >= config.legClearance;
     }
 
     // ---------------------------------------------------------------- swing
@@ -1453,7 +1308,7 @@ public class GaitPlanner {
         for (int k = -1; k <= 1; k += 2) {
             int j = neighbour(i, k);
             float after = legDistance(i, next, j, footBody[j], poseTilt);
-            if (after < legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
+            if (after < config.legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
                 return true;
             }
         }
@@ -1558,7 +1413,7 @@ public class GaitPlanner {
      */
     private void startRaise(int i, float[] ground, int direction) {
         float x = ground[0], y = ground[1], z = -pose.z;
-        float lift = raiseLift;
+        float lift = config.raiseLift;
         if (!isReachableInBody(i, x, y, z + lift)) {
             float lo = 0, hi = lift;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
@@ -1596,13 +1451,13 @@ public class GaitPlanner {
                 boolean dancing = quad && posture == Posture.STANDING;
                 for (int j = 0; j < 3; j++) {
                     raisedOffset[i][j] = approach(raisedOffset[i][j], dancing ? raisedOffsetWanted[i][j] : 0,
-                            raisedOffsetSpeed * dt);
+                            config.raisedOffsetSpeed * dt);
                 }
             }
             if (phase[i] != Phase.RAISED || raiseDirection[i] == 0) {
                 continue;
             }
-            raiseProgress[i] += raiseDirection[i] * dt / raiseDuration;
+            raiseProgress[i] += raiseDirection[i] * dt / config.raiseDuration;
             if (raiseProgress[i] >= 1) {
                 raiseProgress[i] = 1;
                 raiseDirection[i] = 0;
@@ -1626,7 +1481,7 @@ public class GaitPlanner {
      */
     private void moveHeightBob(float dt) {
         float wanted = posture == Posture.STANDING && !isMovingCommanded() ? heightBobWanted : 0;
-        float step = approach(heightBob, wanted, heightBobSpeed * dt) - heightBob;
+        float step = approach(heightBob, wanted, config.heightBobSpeed * dt) - heightBob;
         float before = pose.z;
         moveHeight(step);
         heightBob += pose.z - before;
@@ -1660,9 +1515,9 @@ public class GaitPlanner {
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float half = RobotGeometry.SERVO_RANGE / 2 - SERVO_MARGIN;
         float[] offset = raisedOffset[i];
-        out.set(clamp(mount.coxaCenter + side * raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
-                clamp(-raisedFemur + offset[1], -half, half),
-                clamp(raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
+        out.set(clamp(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
+                clamp(-config.raisedFemur + offset[1], -half, half),
+                clamp(config.raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
     }
 
     private static float clamp(float value, float min, float max) {
@@ -1750,7 +1605,7 @@ public class GaitPlanner {
 
     /** The stability margin in force: quadStabilityMargin with legs raised, else minStabilityMargin, mm */
     private float requiredMargin() {
-        return hasRaisedLegs() ? quadStabilityMargin : minStabilityMargin;
+        return hasRaisedLegs() ? config.quadStabilityMargin : config.minStabilityMargin;
     }
 
     private boolean hasRaisedLegs() {
@@ -1958,8 +1813,8 @@ public class GaitPlanner {
             return Float.POSITIVE_INFINITY;
         }
         float cos = (float) Math.cos(pose.yaw), sin = (float) Math.sin(pose.yaw);
-        float qx = pose.x + (commandVx * cos - commandVy * sin) * swingDuration;
-        float qy = pose.y + (commandVx * sin + commandVy * cos) * swingDuration;
+        float qx = pose.x + (commandVx * cos - commandVy * sin) * config.swingDuration;
+        float qy = pose.y + (commandVx * sin + commandVy * cos) * config.swingDuration;
         float worst = Float.POSITIVE_INFINITY;
         for (int e = 0; e < hull; e++) {
             float ax = polygon.getHullX(e), ay = polygon.getHullY(e);
@@ -2002,7 +1857,7 @@ public class GaitPlanner {
         if (distance < EPSILON) {
             return true;
         }
-        float step = Math.min(distance, (hasRaisedLegs() ? quadShiftSpeed : BODY_SHIFT_SPEED) * dt);
+        float step = Math.min(distance, (hasRaisedLegs() ? config.quadShiftSpeed : BODY_SHIFT_SPEED) * dt);
         dx *= step / distance;
         dy *= step / distance;
         currentStabilityMargin(); // support polygon for isFeasible
@@ -2044,7 +1899,7 @@ public class GaitPlanner {
         if (!chooseFoothold(i, swingTarget[i], speedScale > BLOCKED_SCALE)) {
             return false;
         }
-        startSwing(i, swingDuration, stepHeight);
+        startSwing(i, config.swingDuration, config.stepHeight);
         walkSwingTime[i] = swingTime[i];
         return true;
     }
@@ -2065,7 +1920,7 @@ public class GaitPlanner {
      * longer - from their last walking step.
      */
     private float liftAheadFor(int i) {
-        return (hasRaisedLegs() ? quadLiftAheadTime : liftAheadTime) * Math.max(1, walkSwingTime[i] / swingDuration);
+        return (hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * Math.max(1, walkSwingTime[i] / config.swingDuration);
     }
 
     /** Leg i into the air towards swingTarget[i] */
@@ -2097,7 +1952,7 @@ public class GaitPlanner {
      * no joint turns faster than maxJointSpeed, at least minTime - see swingTimeFor
      */
     private float stepTimeFor(int i, float[] from, float[] to, float lift, float minTime) {
-        if (maxJointSpeed <= 0) {
+        if (config.maxJointSpeed <= 0) {
             return minTime;
         }
         LegMount mount = legs[i];
@@ -2118,7 +1973,7 @@ public class GaitPlanner {
                 needed = Math.max(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
             }
         }
-        return Math.max(minTime, needed / maxJointSpeed);
+        return Math.max(minTime, needed / config.maxJointSpeed);
     }
 
     private static float largestJointChange(JointAngles a, JointAngles b) {
@@ -2144,7 +1999,7 @@ public class GaitPlanner {
         }
         while (stanceCount > 3) {
             int best = -1;
-            float bestOffset = heightSpeed != 0 ? movingSettleTolerance : settleTolerance;
+            float bestOffset = heightSpeed != 0 ? config.movingSettleTolerance : config.settleTolerance;
             for (int i = 0; i < legCount; i++) {
                 if (!considered[i]) {
                     float offset = i == tiltBlockingLeg ? Float.MAX_VALUE : neutralOffset(i);
@@ -2168,7 +2023,7 @@ public class GaitPlanner {
             swingTarget[best][0] = nextSwing[0];
             swingTarget[best][1] = nextSwing[1];
             swingTarget[best][2] = nextSwing[2];
-            startSwing(best, settleDuration(), Math.max(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
+            startSwing(best, settleDuration(), Math.max(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
             stanceCount--;
         }
     }
@@ -2195,7 +2050,7 @@ public class GaitPlanner {
             return;
         }
         int best = -1;
-        float bestOffset = heightSpeed != 0 ? movingSettleTolerance : settleTolerance;
+        float bestOffset = heightSpeed != 0 ? config.movingSettleTolerance : config.settleTolerance;
         for (int i = 0; i < legCount; i++) {
             if (phase[i] != Phase.STANCE) {
                 continue;
@@ -2227,12 +2082,12 @@ public class GaitPlanner {
         swingTarget[best][0] = nextSwing[0];
         swingTarget[best][1] = nextSwing[1];
         swingTarget[best][2] = nextSwing[2];
-        startSwing(best, settleDuration(), Math.max(settleStepHeight, stepHeight - SETTLE_STEP_LOWER));
+        startSwing(best, settleDuration(), Math.max(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
     }
 
     /** Settling steps standing (slow - nothing is in a hurry) or in a posture transition (as walking steps) */
     private float settleDuration() {
-        return posture == Posture.STANDING ? settleSwingDuration : postureSwingDuration;
+        return posture == Posture.STANDING ? config.settleSwingDuration : config.postureSwingDuration;
     }
 
     /** Horizontal distance of leg i's foot from its neutral point (body frame), mm */
@@ -2265,11 +2120,11 @@ public class GaitPlanner {
         }
         float dx = -ux / speed, dy = -uy / speed;
         // as far ahead as the foot was behind at lift-off (stroke centring), within the limits
-        float offset = Math.max(maxStepOffset, Math.min(liftBehind[i], maxCenteredStepOffset));
+        float offset = Math.max(config.maxStepOffset, Math.min(liftBehind[i], config.maxCenteredStepOffset));
         float reach = Math.min(reachAlongRay(i, point2[0], point2[1], point2[2], dx, dy),
-                offset / footholdFraction);
+                offset / config.footholdFraction);
         // Shorter and shorter steps until the foothold is clear of the neighbours
-        for (float fraction = footholdFraction; fraction >= 0 && reach >= 0; fraction -= 0.2f) {
+        for (float fraction = config.footholdFraction; fraction >= 0 && reach >= 0; fraction -= 0.2f) {
             out[0] = point2[0] + dx * reach * Math.max(0, fraction);
             out[1] = point2[1] + dy * reach * Math.max(0, fraction);
             out[2] = point2[2];
@@ -2313,10 +2168,10 @@ public class GaitPlanner {
                 continue;
             }
             float[] f = footBody[j];
-            point[0] = f[0] + footVelocityX(f[0], f[1]) * swingDuration;
-            point[1] = f[1] + footVelocityY(f[0], f[1]) * swingDuration;
+            point[0] = f[0] + footVelocityX(f[0], f[1]) * config.swingDuration;
+            point[1] = f[1] + footVelocityY(f[0], f[1]) * config.swingDuration;
             point[2] = f[2];
-            if (legDistance(i, target[0], target[1], target[2], j, point[0], point[1], point[2], reachTilt) < legClearance) {
+            if (legDistance(i, target[0], target[1], target[2], j, point[0], point[1], point[2], reachTilt) < config.legClearance) {
                 return false;
             }
         }
@@ -2369,7 +2224,7 @@ public class GaitPlanner {
         footAt(i, at, footI);
         neutralPoint(i, point2);
         float ox = footI[0] - point2[0], oy = footI[1] - point2[1];
-        if (ox * ox + oy * oy > comfortRadius * comfortRadius) {
+        if (ox * ox + oy * oy > config.comfortRadius * config.comfortRadius) {
             return false;
         }
         if (!reachTilt.level) {
@@ -2378,7 +2233,7 @@ public class GaitPlanner {
             Tilt t = reachTilt;
             Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, footI[0], footI[1], footI[2], bodyI);
             Frames.bodyToLeg(legs[i], bodyI[0], bodyI[1], bodyI[2], point);
-            if (!isReachableInRealLeg(i, point[0], point[1], point[2]) || angles.tibia < minStanceKnee) {
+            if (!isReachableInRealLeg(i, point[0], point[1], point[2]) || angles.tibia < config.minStanceKnee) {
                 return false;
             }
             for (int k = -1; k <= 1; k += 2) {
@@ -2386,20 +2241,20 @@ public class GaitPlanner {
                 footAt(j, at, footNeighbour);
                 Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, footNeighbour[0], footNeighbour[1], footNeighbour[2], footNeighbour);
                 if (clearance.distance(legs[i], bodyI[0], bodyI[1], bodyI[2],
-                        legs[j], footNeighbour[0], footNeighbour[1], footNeighbour[2]) < legClearance) {
+                        legs[j], footNeighbour[0], footNeighbour[1], footNeighbour[2]) < config.legClearance) {
                     return false;
                 }
             }
             return true;
         }
         Frames.bodyToLeg(legs[i], footI[0], footI[1], footI[2], point);
-        if (!isReachableInLeg(i, point[0], point[1], point[2]) || angles.tibia < minStanceKnee) {
+        if (!isReachableInLeg(i, point[0], point[1], point[2]) || angles.tibia < config.minStanceKnee) {
             return false;
         }
         for (int k = -1; k <= 1; k += 2) {
             int j = neighbour(i, k);
             footAt(j, at, footNeighbour);
-            if (legDistance(i, footI, j, footNeighbour, reachTilt) < legClearance) {
+            if (legDistance(i, footI, j, footNeighbour, reachTilt) < config.legClearance) {
                 return false;
             }
         }
@@ -2428,12 +2283,12 @@ public class GaitPlanner {
     private float governor(float vx, float vy, float yawRate) {
         float yaw = yawRate * GOVERNOR_YAW_RADIUS;
         float norm = (float) Math.sqrt(vx * vx + vy * vy + yaw * yaw);
-        if (governorK <= 0 || norm < EPSILON) {
+        if (config.governorK <= 0 || norm < EPSILON) {
             return 1;
         }
         float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
         boolean same = !Float.isNaN(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
-                && Math.abs(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && stepHeight == governorStepHeight
+                && Math.abs(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && config.stepHeight == governorStepHeight
                 && Math.abs(pose.roll - governorRoll) < SAME_TILT && Math.abs(pose.pitch - governorPitch) < SAME_TILT;
         if (!same && governorLeg < 0 && (Float.isNaN(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)) {
             // a new limit, one leg per tick (all at once took ~10 ms on the ESP32: ticks over 20 ms)
@@ -2458,7 +2313,7 @@ public class GaitPlanner {
                 governorHeight = governorNextHeight;
                 governorRoll = governorNextRoll;
                 governorPitch = governorNextPitch;
-                governorStepHeight = stepHeight;
+                governorStepHeight = config.stepHeight;
                 governorCachedLimit = governorPartial;
             }
         }
@@ -2468,7 +2323,7 @@ public class GaitPlanner {
 
     /** Largest command (governor norm units) along the unit command (vx, vy, yawRate) leg i keeps up with */
     private float governorLegLimit(int i, float vx, float vy, float yawRate) {
-        float maxAhead = maxCenteredStepOffset > maxStepOffset ? maxCenteredStepOffset : maxStepOffset;
+        float maxAhead = config.maxCenteredStepOffset > config.maxStepOffset ? config.maxCenteredStepOffset : config.maxStepOffset;
         neutralPoint(i, governorFrom);
         float ux = -(vx - yawRate * governorFrom[1]);
         float uy = -(vy + yawRate * governorFrom[0]);
@@ -2478,8 +2333,8 @@ public class GaitPlanner {
         }
         float tx = ux / speed, ty = uy / speed;
         float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
-        float behind = Math.min(reachAlongRay(i, x, y, z, tx, ty, false), comfortRadius);
-        float ahead = Math.min(reachAlongRay(i, x, y, z, -tx, -ty, false) * footholdFraction, maxAhead);
+        float behind = Math.min(reachAlongRay(i, x, y, z, tx, ty, false), config.comfortRadius);
+        float ahead = Math.min(reachAlongRay(i, x, y, z, -tx, -ty, false) * config.footholdFraction, maxAhead);
         if (behind < 0 || ahead < 0) {
             return Float.POSITIVE_INFINITY;
         }
@@ -2487,8 +2342,8 @@ public class GaitPlanner {
         governorTo[1] = y - ty * ahead;
         governorFrom[0] = x + tx * behind;
         governorFrom[1] = y + ty * behind;
-        float swing = stepTimeFor(i, governorFrom, governorTo, stepHeight, swingDuration);
-        return (ahead + behind) / ((hasRaisedLegs() ? quadGovernorK : governorK) * swing * speed);
+        float swing = stepTimeFor(i, governorFrom, governorTo, config.stepHeight, config.swingDuration);
+        return (ahead + behind) / ((hasRaisedLegs() ? config.quadGovernorK : config.governorK) * swing * speed);
     }
 
     /** Velocity of a stance foot at (x, y) in the body frame: opposite to the body's own motion there (each component needs one coordinate) */
@@ -2550,7 +2405,7 @@ public class GaitPlanner {
 
     /** isReachableInLeg in the leg's real frame */
     private boolean isReachableInRealLeg(int i, float x, float y, float z) {
-        return x * x + y * y >= minFootRadius * minFootRadius
+        return x * x + y * y >= config.minFootRadius * config.minFootRadius
                 && kinematics.isReachable(legs[i], x, y, z, angles, SERVO_MARGIN)
                 && angles.tibia > SERVO_MARGIN;
     }
@@ -2609,7 +2464,7 @@ public class GaitPlanner {
         float heading = neutralBlend * mount.coxaCenter;
         if (quadNeutral && (raiseMask & (1 << i)) == 0) {
             // towards the front: clockwise on the left, seen from above
-            heading += (mount.x < 0 ? -1 : 1) * (mount.y < 0 ? quadRearTurn : quadMiddleTurn);
+            heading += (mount.x < 0 ? -1 : 1) * (mount.y < 0 ? config.quadRearTurn : config.quadMiddleTurn);
         }
         float c = (float) Math.cos(heading);
         float s = (float) Math.sin(heading);
@@ -2687,7 +2542,7 @@ public class GaitPlanner {
     private boolean isQuadrupedShiftReachable(float bodyHeight, float dx, float dy) {
         for (int k = 0; k < legCount; k++) {
             if ((raiseMask & (1 << k)) == 0
-                    && !(isReachableInBody(k, neutral[k][0] - dx, neutral[k][1] - dy, -bodyHeight) && angles.tibia >= minStanceKnee)) {
+                    && !(isReachableInBody(k, neutral[k][0] - dx, neutral[k][1] - dy, -bodyHeight) && angles.tibia >= config.minStanceKnee)) {
                 return false;
             }
         }
@@ -2810,8 +2665,8 @@ public class GaitPlanner {
         // Where the centre of mass will be when the leg lands
         float cos = (float) Math.cos(pose.yaw);
         float sin = (float) Math.sin(pose.yaw);
-        float dx = commandVx * swingDuration;
-        float dy = commandVy * swingDuration;
+        float dx = commandVx * config.swingDuration;
+        float dy = commandVy * config.swingDuration;
         return polygon.margin(pose.x + dx * cos - dy * sin, pose.y + dx * sin + dy * cos) >= requiredMargin();
     }
 
@@ -2890,11 +2745,6 @@ public class GaitPlanner {
         return swingTarget[i];
     }
 
-    /** How high a swing lifts the foot, mm */
-    public float getStepHeight() {
-        return stepHeight;
-    }
-
     /**
      * Highest foot lift the servos allow at every leg's neutral point at the current height, mm (at most
      * MAX_STEP_SEARCH) - higher steps are cut there anyway (see swingPosition). For a remote's slider.
@@ -2940,22 +2790,18 @@ public class GaitPlanner {
      */
     public GaitPlanner setBodyTilt(float roll, float pitch) {
         float angle = (float) Math.sqrt(roll * roll + pitch * pitch);
-        if (angle > maxTilt) {
-            roll *= maxTilt / angle;
-            pitch *= maxTilt / angle;
+        if (angle > config.maxTilt) {
+            roll *= config.maxTilt / angle;
+            pitch *= config.maxTilt / angle;
         }
         tiltRoll = roll;
         tiltPitch = pitch;
         return this;
     }
 
-    public float getMaxTilt() {
-        return maxTilt;
-    }
-
     /** @param governorK stance time at least this many swings (0 = no governor) */
     public GaitPlanner setGovernorK(float governorK) {
-        this.governorK = governorK;
+        config.governorK = governorK;
         governorCachedLimit = Float.NaN;
         governorLeg = -1;
         return this;
@@ -2981,82 +2827,12 @@ public class GaitPlanner {
         return legDistance(i, footBody[i], j, footBody[j], poseTilt);
     }
 
-    public float getLegClearance() {
-        return legClearance;
-    }
-
     public float getMinStabilityMargin() {
         return requiredMargin();
     }
 
-    public GaitPlanner setMaxAcceleration(float maxAcceleration) {
-        this.maxAcceleration = maxAcceleration;
-        return this;
-    }
-
-    public GaitPlanner setRestHeight(float restHeight) {
-        this.restHeight = restHeight;
-        return this;
-    }
-
-    public float getRestHeight() {
-        return restHeight;
-    }
-
-    public GaitPlanner setMaxBodyHeight(float maxBodyHeight) {
-        this.maxBodyHeight = maxBodyHeight;
-        return this;
-    }
-
-    public float getMaxBodyHeight() {
-        return maxBodyHeight;
-    }
-
-    /** @param maxJointSpeed rad/s, 0 = no limit */
-    public GaitPlanner setMaxJointSpeed(float maxJointSpeed) {
-        this.maxJointSpeed = maxJointSpeed;
-        return this;
-    }
-
-    /** @param minStanceKnee rad, 0 = only the geometric limit */
-    public GaitPlanner setMinStanceKnee(float minStanceKnee) {
-        this.minStanceKnee = minStanceKnee;
-        return this;
-    }
-
-    /** @param maxCenteredStepOffset mm, 0 = no stroke centring */
-    public GaitPlanner setMaxCenteredStepOffset(float maxCenteredStepOffset) {
-        this.maxCenteredStepOffset = maxCenteredStepOffset;
-        return this;
-    }
-
-    public GaitPlanner setMinFootRadius(float minFootRadius) {
-        this.minFootRadius = minFootRadius;
-        return this;
-    }
-
-    public GaitPlanner setSwingDuration(float swingDuration) {
-        this.swingDuration = swingDuration;
-        return this;
-    }
-
-    public GaitPlanner setStepHeight(float stepHeight) {
-        this.stepHeight = stepHeight;
-        return this;
-    }
-
-    public GaitPlanner setLiftAheadTime(float liftAheadTime) {
-        this.liftAheadTime = liftAheadTime;
-        return this;
-    }
-
-    public GaitPlanner setFootholdFraction(float footholdFraction) {
-        this.footholdFraction = footholdFraction;
-        return this;
-    }
-
-    public GaitPlanner setMinStabilityMargin(float minStabilityMargin) {
-        this.minStabilityMargin = minStabilityMargin;
-        return this;
+    /** The tuning - see GaitConfig */
+    public GaitConfig getConfig() {
+        return config;
     }
 }

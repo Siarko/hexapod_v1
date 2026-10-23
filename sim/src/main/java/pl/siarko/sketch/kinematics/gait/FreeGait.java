@@ -82,7 +82,7 @@ public class FreeGait implements IGait {
             sinceTick -= TICK;
             if (isDancing()) {
                 // dancing on the spot: no walking, the tilt (stick mode TILT) leans the dance
-                dance.tick(planner, RobotGeometry.LEGS, TICK, tempo, planner.getPose().roll / planner.getMaxTilt());
+                dance.tick(planner, RobotGeometry.LEGS, TICK, tempo, planner.getPose().roll / planner.getConfig().maxTilt);
                 dancing = true;
                 planner.tick(TICK, 0, 0, 0, 0);
             } else {

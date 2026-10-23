@@ -75,7 +75,7 @@ ahead - the whole stroke sat behind the neutral point. Moving a foot backwards p
 bends, looks short) and pushes a rear leg out: the rear legs, last in line to step, ended every stroke at
 the edge of their reach (knee 1-3 deg). Now +48/-48 mm, the rear knees stay >= 8 deg, ~6 % faster
 (160 mm/s straight, 50 mm: 2212 instead of 2092 mm in 12 s). Slow walking is unchanged. Each can be
-switched off (`setMaxCenteredStepOffset(0)`, `setMinStanceKnee(0)` - bit-identical to before, checked with
+switched off (`maxCenteredStepOffset = 0`, `minStanceKnee = 0` - bit-identical to before, checked with
 the old traces).
 
 ### Swing path (`swingPosition`)
@@ -320,6 +320,9 @@ yet. Tests: `raisesTheFrontLegsAndPutsThemDownAgain`, `walksEveryWayOnFourLegs` 
 leg in the air), `liesDownFromFourLegs`.
 
 ## Tuning (defaults)
+
+`GaitConfig` (Java `robot/gait/GaitConfig.java`, C++ `gait/gaitConfig.h`; `planner.getConfig()`): public fields, read
+every tick - change them between ticks (`governorK` through `setGovernorK`, it drops the governor's cached limit).
 
 | Parameter | Value | Notes |
 |---|---|---|

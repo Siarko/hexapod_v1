@@ -117,7 +117,7 @@ class GaitPlannerTest {
 
     @Test
     void smallMoveFollowsCommandExactly() {
-        planner.setMaxAcceleration(Float.POSITIVE_INFINITY);
+        planner.getConfig().maxAcceleration = Float.POSITIVE_INFINITY;
         planner.tick(0.1f, 20, -10, 0);
         assertEquals(2, planner.getPose().x, 1e-4f);
         assertEquals(-1, planner.getPose().y, 1e-4f);
@@ -230,7 +230,7 @@ class GaitPlannerTest {
 
     /** Lying on the floor: feet straight out sideways (parallel), just above the floor */
     private void assertResting() {
-        float lift = planner.getRestHeight() - planner.getPose().z;
+        float lift = planner.getConfig().restHeight - planner.getPose().z;
         assertEquals(2, lift, 0.1f, "feet lifted by " + lift + " mm");
         for (int i = 0; i < planner.getLegCount(); i++) {
             float[] foot = planner.getFootInLegFrame(i);
@@ -387,7 +387,7 @@ class GaitPlannerTest {
         // far beyond what the legs can do - stops at the limit instead of breaking it
         run(20, 0, 0, 20, 0);
         float top = planner.getPose().z;
-        assertTrue(top > HEIGHT + 20 && top <= planner.getMaxBodyHeight(), "height " + top);
+        assertTrue(top > HEIGHT + 20 && top <= planner.getConfig().maxBodyHeight, "height " + top);
         run(20, 0, 0, -20, 0);
         assertTrue(planner.getPose().z < HEIGHT, "height " + planner.getPose().z);
     }
@@ -408,7 +408,7 @@ class GaitPlannerTest {
     void stepHeightCanBeSet() {
         float normal = highestFoot(4);
         setUp();
-        planner.setStepHeight(30);
+        planner.getConfig().stepHeight = 30;
         float high = highestFoot(4);
         System.out.println("highest foot: " + normal + " mm with 15 mm steps, " + high + " mm with 30 (max here "
                 + planner.maxStepHeight() + ")");
@@ -421,7 +421,7 @@ class GaitPlannerTest {
     void fastStrokesAreCentredOnTheNeutralPoints() {
         // 160 mm/s drags the feet ~50 mm behind their neutral points - they land about as far ahead
         // (until 2026-10-19 at most 35 mm: the rear legs ended their strokes straight)
-        planner.setStepHeight(40);
+        planner.getConfig().stepHeight = 40;
         float[][] neutral = new float[planner.getLegCount()][];
         for (int i = 0; i < planner.getLegCount(); i++) {
             neutral[i] = planner.getFootInBodyFrame(i).clone();
@@ -451,7 +451,7 @@ class GaitPlannerTest {
     @Test
     void fastWalkingNeverStraightensAStanceKnee() {
         // at 160 mm/s the rear legs, last in line to step, were dragged to the edge of reach (knee 1 deg)
-        planner.setStepHeight(40);
+        planner.getConfig().stepHeight = 40;
         JointAngles angles = new JointAngles();
         float straightest = Float.MAX_VALUE;
         for (int k = 0; k < 600; k++) {
@@ -513,7 +513,7 @@ class GaitPlannerTest {
             }
         }
         assertTrue(planner.getPose().y > y + 80, "walked " + (planner.getPose().y - y) + " mm");
-        assertTrue(highest > planner.getStepHeight() * 0.8f, "feet lifted above the floor: " + highest + " mm");
+        assertTrue(highest > planner.getConfig().stepHeight * 0.8f, "feet lifted above the floor: " + highest + " mm");
         assertTrue(blockedTicks < movingTicks * 0.05f, "blocked " + blockedTicks + " of " + movingTicks + " ticks");
     }
 
@@ -644,7 +644,7 @@ class GaitPlannerTest {
     @Test
     void walksAtTheMaximumHeight() {
         run(30, 0, 0, 20, 0);
-        assertEquals(planner.getMaxBodyHeight(), planner.getPose().z, 1e-3f);
+        assertEquals(planner.getConfig().maxBodyHeight, planner.getPose().z, 1e-3f);
         run(5, SPEED, 0, 0, 0);
         assertTrue(planner.getPose().x > 0.6f * SPEED * 5, "walked only " + planner.getPose().x + " mm");
         run(5, 0, SPEED, 0, 0.3f);
@@ -801,8 +801,8 @@ class GaitPlannerTest {
         JointAngles a = new JointAngles();
         for (int t = 0; t < 10 / DT; t++) {
             // leaning right half way for the second half
-            planner.setBodyTilt(t > 5 / DT ? planner.getMaxTilt() / 2 : 0, 0);
-            dance.tick(planner, RobotGeometry.LEGS, DT, 120, planner.getPose().roll / planner.getMaxTilt());
+            planner.setBodyTilt(t > 5 / DT ? planner.getConfig().maxTilt / 2 : 0, 0);
+            dance.tick(planner, RobotGeometry.LEGS, DT, 120, planner.getPose().roll / planner.getConfig().maxTilt);
             step(0, 0, 0, 0);
             assertOnFour();
             low = Math.min(low, planner.getPose().z);

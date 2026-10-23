@@ -181,7 +181,7 @@ public class Hex extends PApplet {
         ));
         hexModel.setRotation(-joyLeft.getValueX() / 100);
         if (gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait freeGait) {
-            float max = freeGait.getPlanner().getMaxTilt();
+            float max = freeGait.getPlanner().getConfig().maxTilt;
             freeGait.getPlanner().setBodyTilt(tilt ? joyRight.getValueX() / 100 * max : 0,
                     tilt ? -joyRight.getValueY() / 100 * max : 0);
         }

@@ -234,9 +234,9 @@ public class GaitControls extends AbstractUiConfigurator{
         robotLink.setMaxSpeed(speed.getValue());
 
         Slider step = gui.getById(Slider.class, "stepSlider");
-        step.setValue(gait.getPlanner().getStepHeight());
+        step.setValue(gait.getPlanner().getConfig().stepHeight);
         step.setChangeHandler(event -> {
-            gait.getPlanner().setStepHeight(step.getValue());
+            gait.getPlanner().getConfig().stepHeight = step.getValue();
             robotLink.setStepHeight(step.getValue());
         });
         robotLink.setStepHeight(step.getValue());
