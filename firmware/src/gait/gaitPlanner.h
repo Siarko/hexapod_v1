@@ -123,9 +123,9 @@ namespace Gait {
          * bent more) - followed at raisedOffsetSpeed, within the servo travel, only while standing on four legs
          */
         void setRaisedOffset(int i, float coxa, float femur, float tibia){
-            raisedOffsetWanted[i][0] = coxa;
-            raisedOffsetWanted[i][1] = femur;
-            raisedOffsetWanted[i][2] = tibia;
+            raises[i].offsetWanted[0] = coxa;
+            raises[i].offsetWanted[1] = femur;
+            raises[i].offsetWanted[2] = tibia;
         }
         /** Dance: the body this far above (+) / below its height, mm - followed standing still, as far as reachable */
         void setHeightBob(float dz){ heightBobWanted = dz; }
@@ -161,27 +161,27 @@ namespace Gait {
         float footWorld[MAX_LEGS][3];
         float footBody[MAX_LEGS][3];
         float footLeg[MAX_LEGS][3];
-        float swingStart[MAX_LEGS][3];
-        float swingTarget[MAX_LEGS][3];
-        float swingProgress[MAX_LEGS];
-        float swingLift[MAX_LEGS];
+        float swings[MAX_LEGS].start[3];
+        float swings[MAX_LEGS].target[3];
+        float swings[MAX_LEGS].progress;
+        float swings[MAX_LEGS].lift;
         /** Duration of the current swing of each leg, s */
-        float swingTime[MAX_LEGS];
+        float swings[MAX_LEGS].time;
         /** The shortest the current swing was allowed to take (for a replan) */
-        float swingMinTime[MAX_LEGS];
+        float swings[MAX_LEGS].minTime;
         /** Duration of each leg's last walking swing, s (0 = none yet) */
-        float walkSwingTime[MAX_LEGS];
+        float swings[MAX_LEGS].lastWalkTime;
         /** How far behind its neutral point (along the foot's motion) each leg was last lifted, mm */
-        float liftBehind[MAX_LEGS];
+        float swings[MAX_LEGS].liftBehind;
         /** The swing puts the foot straight down where it was held (putDown) */
-        bool swingDown[MAX_LEGS];
+        bool swings[MAX_LEGS].down;
         /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
         float jointNow[MAX_LEGS][3];
         float neutral[MAX_LEGS][3];
         float neutralHeight = NAN;
         float neutralRoll = NAN, neutralPitch = NAN;
         bool neutralError = false;
-        int swingHeldTicks[MAX_LEGS];
+        int swings[MAX_LEGS].heldTicks;
         /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
         int reachHint[MAX_LEGS];
         /** Legs the quadruped mode raises: the front pair (the largest mount y) */
@@ -203,19 +203,19 @@ namespace Gait {
         /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
         float bodyShiftX = 0, bodyShiftY = 0;
         /** RAISED legs: 0 = on the ground .. 1 = held up; direction +1 raising, -1 lowering, 0 still */
-        float raiseProgress[MAX_LEGS];
-        int raiseDirection[MAX_LEGS];
+        float raises[MAX_LEGS].progress;
+        int raises[MAX_LEGS].direction;
         /** RAISED legs: the foot on the ground where the path starts / ends and above it (level body frame) */
-        float raiseGround[MAX_LEGS][3];
-        float raiseLifted[MAX_LEGS][3];
+        float raises[MAX_LEGS].ground[3];
+        float raises[MAX_LEGS].lifted[3];
         /** RAISED legs: joint angles at raiseLifted (coxa, femur, tibia) - the path turns them to the raised pose */
-        float raiseFrom[MAX_LEGS][3];
+        float raises[MAX_LEGS].from[3];
         /**
          * Dance (setRaisedOffset, setHeightBob): the raised legs' joints turned from the raised pose (rad) - wanted
          * and now (rate limited) - and the body height moved from its base (mm), wanted and now
          */
-        float raisedOffsetWanted[MAX_LEGS][3];
-        float raisedOffset[MAX_LEGS][3];
+        float raises[MAX_LEGS].offsetWanted[3];
+        float raises[MAX_LEGS].offset[3];
         float heightBobWanted = 0, heightBob = 0;
 
         float commandVx = 0, commandVy = 0, commandYawRate = 0;

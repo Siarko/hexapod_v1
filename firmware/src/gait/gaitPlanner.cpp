@@ -101,23 +101,23 @@ namespace Gait {
           legCount(legCount > MAX_LEGS ? MAX_LEGS : legCount), clearance(kinematics){
         for(int i = 0; i < MAX_LEGS; i++){
             phase[i] = STANCE;
-            swingProgress[i] = 0;
-            swingLift[i] = 0;
-            swingTime[i] = config.swingDuration;
-            swingHeldTicks[i] = 0;
+            swings[i].progress = 0;
+            swings[i].lift = 0;
+            swings[i].time = config.swingDuration;
+            swings[i].heldTicks = 0;
             reachHint[i] = -1;
-            swingMinTime[i] = config.swingDuration;
-            walkSwingTime[i] = 0;
-            liftBehind[i] = 0;
-            swingDown[i] = false;
+            swings[i].minTime = config.swingDuration;
+            swings[i].lastWalkTime = 0;
+            swings[i].liftBehind = 0;
+            swings[i].down = false;
             jointNow[i][0] = jointNow[i][1] = jointNow[i][2] = 0;
-            raiseProgress[i] = 0;
-            raiseDirection[i] = 0;
+            raises[i].progress = 0;
+            raises[i].direction = 0;
             for(int k = 0; k < 3; k++){
                 footWorld[i][k] = footBody[i][k] = footLeg[i][k] = 0;
-                swingStart[i][k] = swingTarget[i][k] = neutral[i][k] = 0;
-                raiseGround[i][k] = raiseLifted[i][k] = raiseFrom[i][k] = 0;
-                raisedOffsetWanted[i][k] = raisedOffset[i][k] = 0;
+                swings[i].start[k] = swings[i].target[k] = neutral[i][k] = 0;
+                raises[i].ground[k] = raises[i].lifted[k] = raises[i].from[k] = 0;
+                raises[i].offsetWanted[k] = raises[i].offset[k] = 0;
             }
         }
         // the quadruped mode raises the front pair: the largest mount y
@@ -139,7 +139,7 @@ namespace Gait {
         heightBob = heightBobWanted = 0;
         for(int i = 0; i < legCount; i++){
             for(int j = 0; j < 3; j++){
-                raisedOffset[i][j] = raisedOffsetWanted[i][j] = 0;
+                raises[i].offset[j] = raises[i].offsetWanted[j] = 0;
             }
         }
         bodyShiftX = bodyShiftY = 0;
@@ -164,7 +164,7 @@ namespace Gait {
             neutralPoint(i, point);
             Frames::levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
             phase[i] = STANCE;
-            liftBehind[i] = 0;
+            swings[i].liftBehind = 0;
         }
         commandVx = commandVy = commandYawRate = 0;
         idleTime = 0;
@@ -438,7 +438,7 @@ namespace Gait {
             return false;
         }
         for(int i = 0; i < legCount; i++){
-            if(phase[i] == SWING || (phase[i] == RAISED && raiseDirection[i] != 0)){
+            if(phase[i] == SWING || (phase[i] == RAISED && raises[i].direction != 0)){
                 return false;
             }
         }
@@ -627,7 +627,7 @@ namespace Gait {
                 continue;
             }
             if(phase[i] == RAISED){
-                if(raiseDirection[i] != 0){
+                if(raises[i].direction != 0){
                     return false;
                 }
                 continue;
@@ -651,7 +651,7 @@ namespace Gait {
             if(phase[i] != RAISED){
                 continue;
             }
-            if(raiseDirection[i] != 0){
+            if(raises[i].direction != 0){
                 return false;
             }
             neutralPoint(i, nextSwing);
@@ -799,7 +799,7 @@ namespace Gait {
             if(phase[i] != STANCE){
                 copy3(footBody[i], candidateFoot[i]);
                 // The landing point is on the floor - a height change moves it in the body frame
-                Frames::bodyToLeg(legs[i], swingTarget[i][0], swingTarget[i][1], -candidatePose.z, point);
+                Frames::bodyToLeg(legs[i], swings[i].target[0], swings[i].target[1], -candidatePose.z, point);
                 if(!isReachableInLeg(i, point[0], point[1], point[2])){
                     return false;
                 }
@@ -807,7 +807,7 @@ namespace Gait {
                 // swing's start (its joint space fallback, see swingPosition) must stay reachable
                 if(candidateTilt.roll != poseTilt.roll || candidateTilt.pitch != poseTilt.pitch){
                     if(!isReachableInBody(i, footBody[i][0], footBody[i][1], footBody[i][2])
-                            || !isReachableInBody(i, swingStart[i][0], swingStart[i][1], swingStart[i][2])){
+                            || !isReachableInBody(i, swings[i].start[0], swings[i].start[1], swings[i].start[2])){
                         return false;
                     }
                 }
@@ -945,21 +945,21 @@ namespace Gait {
             if(phase[i] != SWING){
                 continue;
             }
-            float previous = swingProgress[i];
-            swingProgress[i] += dt / swingTime[i];
+            float previous = swings[i].progress;
+            swings[i].progress += dt / swings[i].time;
             // A neighbour may have moved into the path (the command changed since lift-off):
             // wait in the air rather than hit it
             swingPosition(i, nextSwing);
-            if(!swingDown[i] && wouldGetCloser(i, nextSwing)){
-                swingProgress[i] = previous;
-                if(++swingHeldTicks[i] >= SWING_HOLD_REPLAN_TICKS){
+            if(!swings[i].down && wouldGetCloser(i, nextSwing)){
+                swings[i].progress = previous;
+                if(++swings[i].heldTicks >= SWING_HOLD_REPLAN_TICKS){
                     replanSwing(i);
                 }
                 continue;
             }
-            swingHeldTicks[i] = 0;
-            if(swingProgress[i] >= 1){
-                Frames::levelToWorld(pose, swingTarget[i][0], swingTarget[i][1], ground, footWorld[i]);
+            swings[i].heldTicks = 0;
+            if(swings[i].progress >= 1){
+                Frames::levelToWorld(pose, swings[i].target[0], swings[i].target[1], ground, footWorld[i]);
                 footWorld[i][2] = 0;
                 phase[i] = STANCE;
             }
@@ -976,12 +976,12 @@ namespace Gait {
             putDown(i);
             return;
         }
-        swingDown[i] = false;
-        copy3(footBody[i], swingStart[i]);
-        copy3(nextSwing, swingTarget[i]);
-        swingProgress[i] = 0;
-        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
-        swingHeldTicks[i] = 0;
+        swings[i].down = false;
+        copy3(footBody[i], swings[i].start);
+        copy3(nextSwing, swings[i].target);
+        swings[i].progress = 0;
+        swings[i].time = swingTimeFor(i, swings[i].minTime);
+        swings[i].heldTicks = 0;
     }
 
     bool GaitPlanner::wouldGetCloser(int i, const float* next){
@@ -1001,16 +1001,16 @@ namespace Gait {
      * lowered where the servos don't allow the full lift; joint space fallback close to the body.
      */
     void GaitPlanner::swingPosition(int i, float* out){
-        float t = GaitMath::minf(1, swingProgress[i]);
+        float t = GaitMath::minf(1, swings[i].progress);
         float s = t * t * (3 - 2 * t);
         const LegMount& mount = legs[i];
         float ground = -pose.z - mount.z;
 
-        Frames::bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], point);
+        Frames::bodyToLeg(mount, swings[i].start[0], swings[i].start[1], swings[i].start[2], point);
         float startAngle = (float)GaitMath::atan2(point[1], point[0]);
         float startRadius = (float)GaitMath::sqrt(point[0] * point[0] + point[1] * point[1]);
         float startZ = point[2];
-        Frames::bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], swingTarget[i][2], point);
+        Frames::bodyToLeg(mount, swings[i].target[0], swings[i].target[1], swings[i].target[2], point);
         float targetAngle = (float)GaitMath::atan2(point[1], point[0]);
         float targetRadius = (float)GaitMath::sqrt(point[0] * point[0] + point[1] * point[1]);
 
@@ -1020,7 +1020,7 @@ namespace Gait {
         float y = radius * (float)GaitMath::sin(angle);
         float base = startZ + (ground - startZ) * s;
 
-        float lift = swingLift[i] * LIFT_SHAPE * t * (1 - t) * (2 - t);
+        float lift = swings[i].lift * LIFT_SHAPE * t * (1 - t) * (2 - t);
         if(lift > 0 && !isReachableInLeg(i, x, y, base + lift)){
             float lo = 0, hi = lift;
             for(int k = 0; k < SEARCH_ITERATIONS; k++){
@@ -1064,10 +1064,10 @@ namespace Gait {
     /** Foot position (level leg frame) after interpolating joint angles from the lift-off point to the landing point */
     void GaitPlanner::jointSpaceSwingPosition(int i, float s, float* out){
         const LegMount& mount = legs[i];
-        Frames::bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], out);
+        Frames::bodyToLeg(mount, swings[i].start[0], swings[i].start[1], swings[i].start[2], out);
         levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], startAngles);
-        Frames::bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, out);
+        Frames::bodyToLeg(mount, swings[i].target[0], swings[i].target[1], -pose.z, out);
         levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], targetAngles);
         angles.set(
@@ -1101,45 +1101,45 @@ namespace Gait {
             }
             lift = lo;
         }
-        raiseGround[i][0] = x;
-        raiseGround[i][1] = y;
-        raiseGround[i][2] = z;
-        raiseLifted[i][0] = x;
-        raiseLifted[i][1] = y;
-        raiseLifted[i][2] = z + lift;
+        raises[i].ground[0] = x;
+        raises[i].ground[1] = y;
+        raises[i].ground[2] = z;
+        raises[i].lifted[0] = x;
+        raises[i].lifted[1] = y;
+        raises[i].lifted[2] = z + lift;
         Frames::bodyToLeg(legs[i], x, y, z + lift, point);
         levelLegToLeg(i, point[0], point[1], point[2], point, poseTilt);
         kinematics.inverse(point[0], point[1], point[2], angles);
-        raiseFrom[i][0] = angles.coxa;
-        raiseFrom[i][1] = angles.femur;
-        raiseFrom[i][2] = angles.tibia;
-        raiseProgress[i] = direction > 0 ? 0 : 1;
-        raiseDirection[i] = direction;
+        raises[i].from[0] = angles.coxa;
+        raises[i].from[1] = angles.femur;
+        raises[i].from[2] = angles.tibia;
+        raises[i].progress = direction > 0 ? 0 : 1;
+        raises[i].direction = direction;
         phase[i] = RAISED;
     }
 
     /** Raising / lowering legs move on; a lowered leg lands (STANCE) */
     void GaitPlanner::advanceRaised(float dt){
         for(int i = 0; i < legCount; i++){
-            if(phase[i] == RAISED && raiseDirection[i] == 0){
+            if(phase[i] == RAISED && raises[i].direction == 0){
                 // held up: the dance's joint offsets, rate limited; back to none outside the four legs stance
                 bool dancing = quad && posture == STANDING;
                 for(int j = 0; j < 3; j++){
-                    raisedOffset[i][j] = approach(raisedOffset[i][j], dancing ? raisedOffsetWanted[i][j] : 0,
+                    raises[i].offset[j] = approach(raises[i].offset[j], dancing ? raises[i].offsetWanted[j] : 0,
                                                   config.raisedOffsetSpeed * dt);
                 }
             }
-            if(phase[i] != RAISED || raiseDirection[i] == 0){
+            if(phase[i] != RAISED || raises[i].direction == 0){
                 continue;
             }
-            raiseProgress[i] += raiseDirection[i] * dt / config.raiseDuration;
-            if(raiseProgress[i] >= 1){
-                raiseProgress[i] = 1;
-                raiseDirection[i] = 0;
-            }else if(raiseProgress[i] <= 0){
-                raiseProgress[i] = 0;
-                raiseDirection[i] = 0;
-                Frames::levelToWorld(pose, raiseGround[i][0], raiseGround[i][1], raiseGround[i][2], footWorld[i]);
+            raises[i].progress += raises[i].direction * dt / config.raiseDuration;
+            if(raises[i].progress >= 1){
+                raises[i].progress = 1;
+                raises[i].direction = 0;
+            }else if(raises[i].progress <= 0){
+                raises[i].progress = 0;
+                raises[i].direction = 0;
+                Frames::levelToWorld(pose, raises[i].ground[0], raises[i].ground[1], raises[i].ground[2], footWorld[i]);
                 footWorld[i][2] = 0;
                 phase[i] = STANCE;
             }
@@ -1155,14 +1155,14 @@ namespace Gait {
         const JointLimits& l = limits[i];
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float h0 = l.half[0] - SERVO_MARGIN, h1 = l.half[1] - SERVO_MARGIN, h2 = l.half[2] - SERVO_MARGIN;
-        const float* offset = raisedOffset[i];
+        const float* offset = raises[i].offset;
         out.set(clampf(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], l.center[0] - h0, l.center[0] + h0),
                 clampf(-config.raisedFemur + offset[1], l.center[1] - h1, l.center[1] + h1),
                 clampf(config.raisedTibia + offset[2], l.center[2] - h2, l.center[2] + h2));
     }
 
     bool GaitPlanner::hasRaisedOffset(int i) const {
-        return raisedOffset[i][0] != 0 || raisedOffset[i][1] != 0 || raisedOffset[i][2] != 0;
+        return raises[i].offset[0] != 0 || raises[i].offset[1] != 0 || raises[i].offset[2] != 0;
     }
 
     /**
@@ -1182,12 +1182,12 @@ namespace Gait {
 
     /** RAISED leg i: its foot in its real frame (footLeg) and in the level body frame (footBody) */
     void GaitPlanner::raisedFoot(int i){
-        float p = raiseProgress[i];
+        float p = raises[i].progress;
         if(p < RAISE_LIFT_SHARE){
             float t = p / RAISE_LIFT_SHARE;
             float s = t * t * (3 - 2 * t);
             for(int k = 0; k < 3; k++){
-                footBody[i][k] = raiseGround[i][k] + (raiseLifted[i][k] - raiseGround[i][k]) * s;
+                footBody[i][k] = raises[i].ground[k] + (raises[i].lifted[k] - raises[i].ground[k]) * s;
             }
             Frames::bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
             levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
@@ -1196,9 +1196,9 @@ namespace Gait {
         float t = (p - RAISE_LIFT_SHARE) / (1 - RAISE_LIFT_SHARE);
         float s = t * t * (3 - 2 * t);
         raisedAngles(i, targetAngles);
-        angles.set(raiseFrom[i][0] + (targetAngles.coxa - raiseFrom[i][0]) * s,
-                   raiseFrom[i][1] + (targetAngles.femur - raiseFrom[i][1]) * s,
-                   raiseFrom[i][2] + (targetAngles.tibia - raiseFrom[i][2]) * s);
+        angles.set(raises[i].from[0] + (targetAngles.coxa - raises[i].from[0]) * s,
+                   raises[i].from[1] + (targetAngles.femur - raises[i].from[1]) * s,
+                   raises[i].from[2] + (targetAngles.tibia - raises[i].from[2]) * s);
         kinematics.forward(angles, footLeg[i]);
         legToLevelLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], point, poseTilt);
         Frames::legToBody(legs[i], point[0], point[1], point[2], footBody[i]);
@@ -1460,7 +1460,7 @@ namespace Gait {
                 polygon.add(footWorld[i][0], footWorld[i][1]);
             }else if(i != lifted && phase[i] == SWING){
                 // where it lands
-                Frames::levelToWorld(pose, swingTarget[i][0], swingTarget[i][1], 0, point2);
+                Frames::levelToWorld(pose, swings[i].target[0], swings[i].target[1], 0, point2);
                 polygon.add(point2[0], point2[1]);
             }
         }
@@ -1552,22 +1552,22 @@ namespace Gait {
         float ux = footVelocityX(point2[0], point2[1]);
         float uy = footVelocityY(point2[0], point2[1]);
         float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
-        liftBehind[i] = speed < EPSILON ? 0
+        swings[i].liftBehind = speed < EPSILON ? 0
                 : ((footBody[i][0] - point2[0]) * ux + (footBody[i][1] - point2[1]) * uy) / speed;
     }
 
     bool GaitPlanner::lift(int i){
         rememberLiftOffset(i);
         // the body waits (blocked): the neighbours won't move as the command says - don't predict them
-        if(!chooseFoothold(i, swingTarget[i], speedScale > BLOCKED_SCALE)){
+        if(!chooseFoothold(i, swings[i].target, speedScale > BLOCKED_SCALE)){
             return false;
         }
         startSwing(i, config.swingDuration, config.stepHeight);
-        walkSwingTime[i] = swingTime[i];
+        swings[i].lastWalkTime = swings[i].time;
         return true;
     }
 
-    /** Leg i into the air towards swingTarget[i] */
+    /** Leg i into the air towards swings[i].target */
     /**
      * No clear foothold for a held swing: the foot goes straight down where it is - seen from above it does
      * not move, so it gets no closer to the neighbour. Otherwise the leg could hang in the air for good.
@@ -1576,25 +1576,25 @@ namespace Gait {
         if(!isReachableInBody(i, footBody[i][0], footBody[i][1], -pose.z)){
             return;
         }
-        copy3(footBody[i], swingStart[i]);
-        swingTarget[i][0] = footBody[i][0];
-        swingTarget[i][1] = footBody[i][1];
-        swingTarget[i][2] = -pose.z;
-        swingLift[i] = 0;
-        swingProgress[i] = 0;
-        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
-        swingHeldTicks[i] = 0;
-        swingDown[i] = true;
+        copy3(footBody[i], swings[i].start);
+        swings[i].target[0] = footBody[i][0];
+        swings[i].target[1] = footBody[i][1];
+        swings[i].target[2] = -pose.z;
+        swings[i].lift = 0;
+        swings[i].progress = 0;
+        swings[i].time = swingTimeFor(i, swings[i].minTime);
+        swings[i].heldTicks = 0;
+        swings[i].down = true;
     }
 
     void GaitPlanner::startSwing(int i, float duration, float height){
-        swingDown[i] = false;
-        copy3(footBody[i], swingStart[i]);
-        swingProgress[i] = 0;
-        swingLift[i] = height;
-        swingMinTime[i] = duration;
-        swingTime[i] = swingTimeFor(i, duration);
-        swingHeldTicks[i] = 0;
+        swings[i].down = false;
+        copy3(footBody[i], swings[i].start);
+        swings[i].progress = 0;
+        swings[i].lift = height;
+        swings[i].minTime = duration;
+        swings[i].time = swingTimeFor(i, duration);
+        swings[i].heldTicks = 0;
         phase[i] = SWING;
     }
 
@@ -1604,7 +1604,7 @@ namespace Gait {
      * their profiles (lift fastest right after lift-off, the move in the middle) - 3 IK calls
      */
     float GaitPlanner::swingTimeFor(int i, float minTime){
-        return stepTimeFor(i, swingStart[i], swingTarget[i], swingLift[i], minTime);
+        return stepTimeFor(i, swings[i].start, swings[i].target, swings[i].lift, minTime);
     }
 
     /**
@@ -1641,7 +1641,7 @@ namespace Gait {
     }
 
     float GaitPlanner::liftAheadFor(int i) const {
-        return (hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * GaitMath::maxf(1, walkSwingTime[i] / config.swingDuration);
+        return (hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * GaitMath::maxf(1, swings[i].lastWalkTime / config.swingDuration);
     }
 
     /**
@@ -1684,7 +1684,7 @@ namespace Gait {
             if(!isFootholdClear(best, nextSwing)){
                 continue;
             }
-            copy3(nextSwing, swingTarget[best]);
+            copy3(nextSwing, swings[best].target);
             startSwing(best, settleDuration(), GaitMath::maxf(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
             stanceCount--;
         }
@@ -1742,7 +1742,7 @@ namespace Gait {
         if(!isFootholdClear(best, nextSwing)){
             return;
         }
-        copy3(nextSwing, swingTarget[best]);
+        copy3(nextSwing, swings[best].target);
         startSwing(best, settleDuration(), GaitMath::maxf(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
     }
 
@@ -1769,7 +1769,7 @@ namespace Gait {
         }
         float dx = -ux / speed, dy = -uy / speed;
         // as far ahead as the foot was behind at lift-off (stroke centring), within the limits
-        float offset = GaitMath::maxf(config.maxStepOffset, GaitMath::minf(liftBehind[i], config.maxCenteredStepOffset));
+        float offset = GaitMath::maxf(config.maxStepOffset, GaitMath::minf(swings[i].liftBehind, config.maxCenteredStepOffset));
         float reach = GaitMath::minf(reachAlongRay(i, point2[0], point2[1], point2[2], dx, dy),
                                      offset / config.footholdFraction);
         // Shorter and shorter steps until the foothold is clear of the neighbours

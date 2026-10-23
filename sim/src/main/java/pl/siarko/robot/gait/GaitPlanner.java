@@ -167,27 +167,14 @@ public class GaitPlanner {
     private final float[][] footBody;
     /** Current foot position in each leg's frame - input for IK */
     private final float[][] footLeg;
-    private final float[][] swingStart;
-    private final float[][] swingTarget;
-    private final float[] swingProgress;
-    private final float[] swingLift;
-    /** Duration of the current swing of each leg, s */
-    private final float[] swingTime;
-    /** The shortest it was allowed to take (swingDuration or settleSwingDuration) - for a replan */
-    private final float[] swingMinTime;
-    /** Duration of each leg's last walking swing, s (0 = none yet) */
-    private final float[] walkSwingTime;
-    /** How far behind its neutral point (along the foot's motion) each leg was last lifted, mm */
-    private final float[] liftBehind;
-    /** The swing puts the foot straight down where it was held (putDown) */
-    private final boolean[] swingDown;
+    /** Each leg's swing (the current one, SWING legs) and what its walking swings leave behind */
+    private final Swing[] swings;
     /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
     private final float[][] jointNow;
     /** Neutral foot points (level body frame) for the body height and tilt they were computed at */
     private final float[][] neutral;
     private float neutralHeight = Float.NaN;
     private float neutralRoll = Float.NaN, neutralPitch = Float.NaN;
-    private final int[] swingHeldTicks;
     /** Legs the quadruped mode raises: the front pair (the largest mount y) */
     private final int raiseMask;
     /** Quadruped mode wanted (setQuadruped) / in it (the legs of raiseMask held up, STANDING) */
@@ -209,23 +196,12 @@ public class GaitPlanner {
     private final float[] crawlKey = new float[4];
     private final float[] crawlSide = new float[4];
     private final int[] crawlOrder = new int[4];
-    /**
-     * Dance (setRaisedOffset, setHeightBob): the raised legs' joints turned from the raised pose (rad, coxa / femur /
-     * tibia) - wanted and now (rate limited) - and the body height moved from its base (mm), wanted and now
-     */
-    private final float[][] raisedOffsetWanted;
-    private final float[][] raisedOffset;
+    /** RAISED legs: each leg's way up / down and its dance offset */
+    private final Raise[] raises;
+    /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
     private float heightBobWanted = 0, heightBob = 0;
     /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
     private float bodyShiftX, bodyShiftY;
-    /** RAISED legs: 0 = on the ground .. 1 = held up; direction +1 raising, -1 lowering, 0 still */
-    private final float[] raiseProgress;
-    private final int[] raiseDirection;
-    /** RAISED legs: the foot on the ground where the path starts / ends and above it (level body frame) */
-    private final float[][] raiseGround;
-    private final float[][] raiseLifted;
-    /** RAISED legs: joint angles at raiseLifted (coxa, femur, tibia) - the path turns them to the raised pose */
-    private final float[][] raiseFrom;
     /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
     private final int[] reachHint;
 
@@ -346,6 +322,43 @@ public class GaitPlanner {
         }
     }
 
+    /** A leg's swing: from start to target (level body frame) over time s, lifted by lift mm */
+    private static final class Swing {
+        final float[] start = new float[3];
+        final float[] target = new float[3];
+        /** 0 = lift-off .. 1 = landed */
+        float progress;
+        float lift;
+        /** Duration of the current swing, s */
+        float time;
+        /** The shortest it was allowed to take (swingDuration or settleSwingDuration) - for a replan */
+        float minTime;
+        /** The swing puts the foot straight down where it was held (putDown) */
+        boolean down;
+        /** Ticks a neighbour in its way has held it (see SWING_HOLD_REPLAN_TICKS) */
+        int heldTicks;
+        /** Duration of the leg's last walking swing, s (0 = none yet) */
+        float lastWalkTime;
+        /** How far behind its neutral point (along the foot's motion) the leg was last lifted, mm */
+        float liftBehind;
+    }
+
+    /** A RAISED leg (quadruped mode: the front legs) */
+    private static final class Raise {
+        /** 0 = on the ground .. 1 = held up */
+        float progress;
+        /** +1 raising, -1 lowering, 0 still */
+        int direction;
+        /** The foot on the ground where the path starts / ends and above it (level body frame) */
+        final float[] ground = new float[3];
+        final float[] lifted = new float[3];
+        /** Joint angles at lifted (coxa, femur, tibia) - the path turns them to the raised pose */
+        final float[] from = new float[3];
+        /** Dance (setRaisedOffset): the joints turned from the raised pose (rad, coxa / femur / tibia), wanted and now */
+        final float[] offsetWanted = new float[3];
+        final float[] offset = new float[3];
+    }
+
     public GaitPlanner() {
         this(LegKinematics.DEFAULT, RobotGeometry.LEGS);
     }
@@ -358,26 +371,15 @@ public class GaitPlanner {
         this.footWorld = new float[legCount][3];
         this.footBody = new float[legCount][3];
         this.footLeg = new float[legCount][3];
-        this.swingStart = new float[legCount][3];
-        this.swingTarget = new float[legCount][3];
-        this.swingProgress = new float[legCount];
-        this.swingLift = new float[legCount];
-        this.swingTime = new float[legCount];
-        this.swingMinTime = new float[legCount];
-        this.walkSwingTime = new float[legCount];
-        this.liftBehind = new float[legCount];
-        this.swingDown = new boolean[legCount];
+        this.swings = new Swing[legCount];
+        this.raises = new Raise[legCount];
+        for (int i = 0; i < legCount; i++) {
+            swings[i] = new Swing();
+            raises[i] = new Raise();
+        }
         this.jointNow = new float[legCount][3];
-        this.swingHeldTicks = new int[legCount];
         this.reachHint = new int[legCount];
         Arrays.fill(reachHint, -1);
-        this.raiseProgress = new float[legCount];
-        this.raiseDirection = new int[legCount];
-        this.raiseGround = new float[legCount][3];
-        this.raiseLifted = new float[legCount][3];
-        this.raiseFrom = new float[legCount][3];
-        this.raisedOffsetWanted = new float[legCount][3];
-        this.raisedOffset = new float[legCount][3];
         float front = -Float.MAX_VALUE;
         for (LegMount mount : legs) {
             front = Math.max(front, mount.y);
@@ -408,7 +410,7 @@ public class GaitPlanner {
         heightBob = heightBobWanted = 0;
         for (int i = 0; i < legCount; i++) {
             for (int j = 0; j < 3; j++) {
-                raisedOffset[i][j] = raisedOffsetWanted[i][j] = 0;
+                raises[i].offset[j] = raises[i].offsetWanted[j] = 0;
             }
         }
         bodyShiftX = bodyShiftY = 0;
@@ -424,7 +426,7 @@ public class GaitPlanner {
             neutralPoint(i, point);
             Frames.levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
             phase[i] = Phase.STANCE;
-            liftBehind[i] = 0;
+            swings[i].liftBehind = 0;
         }
         commandVx = commandVy = commandYawRate = 0;
         idleTime = 0;
@@ -722,7 +724,7 @@ public class GaitPlanner {
             return false;
         }
         for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.SWING || phase[i] == Phase.RAISED && raiseDirection[i] != 0) {
+            if (phase[i] == Phase.SWING || phase[i] == Phase.RAISED && raises[i].direction != 0) {
                 return false;
             }
         }
@@ -915,7 +917,7 @@ public class GaitPlanner {
                 continue;
             }
             if (phase[i] == Phase.RAISED) {
-                if (raiseDirection[i] != 0) {
+                if (raises[i].direction != 0) {
                     return false;
                 }
                 continue;
@@ -939,7 +941,7 @@ public class GaitPlanner {
             if (phase[i] != Phase.RAISED) {
                 continue;
             }
-            if (raiseDirection[i] != 0) {
+            if (raises[i].direction != 0) {
                 return false;
             }
             neutralPoint(i, nextSwing);
@@ -1092,7 +1094,7 @@ public class GaitPlanner {
                 candidateFoot[i][1] = footBody[i][1];
                 candidateFoot[i][2] = footBody[i][2];
                 // The landing point is on the floor - a height change moves it in the body frame
-                Frames.bodyToLeg(legs[i], swingTarget[i][0], swingTarget[i][1], -candidatePose.z, point);
+                Frames.bodyToLeg(legs[i], swings[i].target[0], swings[i].target[1], -candidatePose.z, point);
                 if (!isReachableInLeg(i, point[0], point[1], point[2])) {
                     return false;
                 }
@@ -1100,7 +1102,7 @@ public class GaitPlanner {
                 // swing's start (its joint space fallback, see swingPosition) must stay reachable
                 if (candidateTilt.roll != poseTilt.roll || candidateTilt.pitch != poseTilt.pitch) {
                     if (!isReachableInBody(i, footBody[i][0], footBody[i][1], footBody[i][2])
-                            || !isReachableInBody(i, swingStart[i][0], swingStart[i][1], swingStart[i][2])) {
+                            || !isReachableInBody(i, swings[i].start[0], swings[i].start[1], swings[i].start[2])) {
                         return false;
                     }
                 }
@@ -1239,21 +1241,21 @@ public class GaitPlanner {
             if (phase[i] != Phase.SWING) {
                 continue;
             }
-            float previous = swingProgress[i];
-            swingProgress[i] += dt / swingTime[i];
+            float previous = swings[i].progress;
+            swings[i].progress += dt / swings[i].time;
             // A neighbour may have moved into the path (the command changed since lift-off):
             // wait in the air rather than hit it
             swingPosition(i, nextSwing);
-            if (!swingDown[i] && wouldGetCloser(i, nextSwing)) {
-                swingProgress[i] = previous;
-                if (++swingHeldTicks[i] >= SWING_HOLD_REPLAN_TICKS) {
+            if (!swings[i].down && wouldGetCloser(i, nextSwing)) {
+                swings[i].progress = previous;
+                if (++swings[i].heldTicks >= SWING_HOLD_REPLAN_TICKS) {
                     replanSwing(i);
                 }
                 continue;
             }
-            swingHeldTicks[i] = 0;
-            if (swingProgress[i] >= 1) {
-                Frames.levelToWorld(pose, swingTarget[i][0], swingTarget[i][1], ground, footWorld[i]);
+            swings[i].heldTicks = 0;
+            if (swings[i].progress >= 1) {
+                Frames.levelToWorld(pose, swings[i].target[0], swings[i].target[1], ground, footWorld[i]);
                 footWorld[i][2] = 0;
                 phase[i] = Phase.STANCE;
             }
@@ -1270,16 +1272,16 @@ public class GaitPlanner {
             putDown(i);
             return;
         }
-        swingDown[i] = false;
-        swingStart[i][0] = footBody[i][0];
-        swingStart[i][1] = footBody[i][1];
-        swingStart[i][2] = footBody[i][2];
-        swingTarget[i][0] = nextSwing[0];
-        swingTarget[i][1] = nextSwing[1];
-        swingTarget[i][2] = nextSwing[2];
-        swingProgress[i] = 0;
-        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
-        swingHeldTicks[i] = 0;
+        swings[i].down = false;
+        swings[i].start[0] = footBody[i][0];
+        swings[i].start[1] = footBody[i][1];
+        swings[i].start[2] = footBody[i][2];
+        swings[i].target[0] = nextSwing[0];
+        swings[i].target[1] = nextSwing[1];
+        swings[i].target[2] = nextSwing[2];
+        swings[i].progress = 0;
+        swings[i].time = swingTimeFor(i, swings[i].minTime);
+        swings[i].heldTicks = 0;
     }
 
     /**
@@ -1291,17 +1293,17 @@ public class GaitPlanner {
         if (!isReachableInBody(i, footBody[i][0], footBody[i][1], -pose.z)) {
             return;
         }
-        swingStart[i][0] = footBody[i][0];
-        swingStart[i][1] = footBody[i][1];
-        swingStart[i][2] = footBody[i][2];
-        swingTarget[i][0] = footBody[i][0];
-        swingTarget[i][1] = footBody[i][1];
-        swingTarget[i][2] = -pose.z;
-        swingLift[i] = 0;
-        swingProgress[i] = 0;
-        swingTime[i] = swingTimeFor(i, swingMinTime[i]);
-        swingHeldTicks[i] = 0;
-        swingDown[i] = true;
+        swings[i].start[0] = footBody[i][0];
+        swings[i].start[1] = footBody[i][1];
+        swings[i].start[2] = footBody[i][2];
+        swings[i].target[0] = footBody[i][0];
+        swings[i].target[1] = footBody[i][1];
+        swings[i].target[2] = -pose.z;
+        swings[i].lift = 0;
+        swings[i].progress = 0;
+        swings[i].time = swingTimeFor(i, swings[i].minTime);
+        swings[i].heldTicks = 0;
+        swings[i].down = true;
     }
 
     private boolean wouldGetCloser(int i, float[] next) {
@@ -1324,16 +1326,16 @@ public class GaitPlanner {
      * as they do allow at that point.
      */
     private void swingPosition(int i, float[] out) {
-        float t = Math.min(1, swingProgress[i]);
+        float t = Math.min(1, swings[i].progress);
         float s = t * t * (3 - 2 * t);
         LegMount mount = legs[i];
         float ground = -pose.z - mount.z;
 
-        Frames.bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], point);
+        Frames.bodyToLeg(mount, swings[i].start[0], swings[i].start[1], swings[i].start[2], point);
         float startAngle = (float) Math.atan2(point[1], point[0]);
         float startRadius = (float) Math.sqrt(point[0] * point[0] + point[1] * point[1]);
         float startZ = point[2];
-        Frames.bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], swingTarget[i][2], point);
+        Frames.bodyToLeg(mount, swings[i].target[0], swings[i].target[1], swings[i].target[2], point);
         float targetAngle = (float) Math.atan2(point[1], point[0]);
         float targetRadius = (float) Math.sqrt(point[0] * point[0] + point[1] * point[1]);
 
@@ -1343,7 +1345,7 @@ public class GaitPlanner {
         float y = radius * (float) Math.sin(angle);
         float base = startZ + (ground - startZ) * s;
 
-        float lift = swingLift[i] * LIFT_SHAPE * t * (1 - t) * (2 - t);
+        float lift = swings[i].lift * LIFT_SHAPE * t * (1 - t) * (2 - t);
         if (lift > 0 && !isReachableInLeg(i, x, y, base + lift)) {
             float lo = 0, hi = lift;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
@@ -1389,10 +1391,10 @@ public class GaitPlanner {
      */
     private void jointSpaceSwingPosition(int i, float s, float[] out) {
         LegMount mount = legs[i];
-        Frames.bodyToLeg(mount, swingStart[i][0], swingStart[i][1], swingStart[i][2], out);
+        Frames.bodyToLeg(mount, swings[i].start[0], swings[i].start[1], swings[i].start[2], out);
         levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], startAngles);
-        Frames.bodyToLeg(mount, swingTarget[i][0], swingTarget[i][1], -pose.z, out);
+        Frames.bodyToLeg(mount, swings[i].target[0], swings[i].target[1], -pose.z, out);
         levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
         kinematics.inverse(out[0], out[1], out[2], targetAngles);
         angles.set(
@@ -1426,45 +1428,45 @@ public class GaitPlanner {
             }
             lift = lo;
         }
-        raiseGround[i][0] = x;
-        raiseGround[i][1] = y;
-        raiseGround[i][2] = z;
-        raiseLifted[i][0] = x;
-        raiseLifted[i][1] = y;
-        raiseLifted[i][2] = z + lift;
+        raises[i].ground[0] = x;
+        raises[i].ground[1] = y;
+        raises[i].ground[2] = z;
+        raises[i].lifted[0] = x;
+        raises[i].lifted[1] = y;
+        raises[i].lifted[2] = z + lift;
         Frames.bodyToLeg(legs[i], x, y, z + lift, point);
         levelLegToLeg(i, point[0], point[1], point[2], point, poseTilt);
         kinematics.inverse(point[0], point[1], point[2], angles);
-        raiseFrom[i][0] = angles.coxa;
-        raiseFrom[i][1] = angles.femur;
-        raiseFrom[i][2] = angles.tibia;
-        raiseProgress[i] = direction > 0 ? 0 : 1;
-        raiseDirection[i] = direction;
+        raises[i].from[0] = angles.coxa;
+        raises[i].from[1] = angles.femur;
+        raises[i].from[2] = angles.tibia;
+        raises[i].progress = direction > 0 ? 0 : 1;
+        raises[i].direction = direction;
         phase[i] = Phase.RAISED;
     }
 
     /** Raising / lowering legs move on; a lowered leg lands (STANCE) */
     private void advanceRaised(float dt) {
         for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.RAISED && raiseDirection[i] == 0) {
+            if (phase[i] == Phase.RAISED && raises[i].direction == 0) {
                 // held up: the dance's joint offsets, rate limited; back to none outside the four legs stance
                 boolean dancing = quad && posture == Posture.STANDING;
                 for (int j = 0; j < 3; j++) {
-                    raisedOffset[i][j] = approach(raisedOffset[i][j], dancing ? raisedOffsetWanted[i][j] : 0,
+                    raises[i].offset[j] = approach(raises[i].offset[j], dancing ? raises[i].offsetWanted[j] : 0,
                             config.raisedOffsetSpeed * dt);
                 }
             }
-            if (phase[i] != Phase.RAISED || raiseDirection[i] == 0) {
+            if (phase[i] != Phase.RAISED || raises[i].direction == 0) {
                 continue;
             }
-            raiseProgress[i] += raiseDirection[i] * dt / config.raiseDuration;
-            if (raiseProgress[i] >= 1) {
-                raiseProgress[i] = 1;
-                raiseDirection[i] = 0;
-            } else if (raiseProgress[i] <= 0) {
-                raiseProgress[i] = 0;
-                raiseDirection[i] = 0;
-                Frames.levelToWorld(pose, raiseGround[i][0], raiseGround[i][1], raiseGround[i][2], footWorld[i]);
+            raises[i].progress += raises[i].direction * dt / config.raiseDuration;
+            if (raises[i].progress >= 1) {
+                raises[i].progress = 1;
+                raises[i].direction = 0;
+            } else if (raises[i].progress <= 0) {
+                raises[i].progress = 0;
+                raises[i].direction = 0;
+                Frames.levelToWorld(pose, raises[i].ground[0], raises[i].ground[1], raises[i].ground[2], footWorld[i]);
                 footWorld[i][2] = 0;
                 phase[i] = Phase.STANCE;
             }
@@ -1472,7 +1474,7 @@ public class GaitPlanner {
     }
 
     private boolean hasRaisedOffset(int i) {
-        return raisedOffset[i][0] != 0 || raisedOffset[i][1] != 0 || raisedOffset[i][2] != 0;
+        return raises[i].offset[0] != 0 || raises[i].offset[1] != 0 || raises[i].offset[2] != 0;
     }
 
     /**
@@ -1495,9 +1497,9 @@ public class GaitPlanner {
      * bent more) - followed at raisedOffsetSpeed, within the servo travel, only while standing on four legs
      */
     public void setRaisedOffset(int i, float coxa, float femur, float tibia) {
-        raisedOffsetWanted[i][0] = coxa;
-        raisedOffsetWanted[i][1] = femur;
-        raisedOffsetWanted[i][2] = tibia;
+        raises[i].offsetWanted[0] = coxa;
+        raises[i].offsetWanted[1] = femur;
+        raises[i].offsetWanted[2] = tibia;
     }
 
     /** Dance: the body this far above (+) / below its height, mm - followed standing still, as far as reachable */
@@ -1514,7 +1516,7 @@ public class GaitPlanner {
         LegMount mount = legs[i];
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float half = RobotGeometry.SERVO_RANGE / 2 - SERVO_MARGIN;
-        float[] offset = raisedOffset[i];
+        float[] offset = raises[i].offset;
         out.set(clamp(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
                 clamp(-config.raisedFemur + offset[1], -half, half),
                 clamp(config.raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
@@ -1526,12 +1528,12 @@ public class GaitPlanner {
 
     /** RAISED leg i: its foot in its real frame (footLeg) and in the level body frame (footBody) */
     private void raisedFoot(int i) {
-        float p = raiseProgress[i];
+        float p = raises[i].progress;
         if (p < RAISE_LIFT_SHARE) {
             float t = p / RAISE_LIFT_SHARE;
             float s = t * t * (3 - 2 * t);
             for (int k = 0; k < 3; k++) {
-                footBody[i][k] = raiseGround[i][k] + (raiseLifted[i][k] - raiseGround[i][k]) * s;
+                footBody[i][k] = raises[i].ground[k] + (raises[i].lifted[k] - raises[i].ground[k]) * s;
             }
             Frames.bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
             levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
@@ -1540,9 +1542,9 @@ public class GaitPlanner {
         float t = (p - RAISE_LIFT_SHARE) / (1 - RAISE_LIFT_SHARE);
         float s = t * t * (3 - 2 * t);
         raisedAngles(i, targetAngles);
-        angles.set(raiseFrom[i][0] + (targetAngles.coxa - raiseFrom[i][0]) * s,
-                raiseFrom[i][1] + (targetAngles.femur - raiseFrom[i][1]) * s,
-                raiseFrom[i][2] + (targetAngles.tibia - raiseFrom[i][2]) * s);
+        angles.set(raises[i].from[0] + (targetAngles.coxa - raises[i].from[0]) * s,
+                raises[i].from[1] + (targetAngles.femur - raises[i].from[1]) * s,
+                raises[i].from[2] + (targetAngles.tibia - raises[i].from[2]) * s);
         kinematics.forward(angles, footLeg[i]);
         legToLevelLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], point, poseTilt);
         Frames.legToBody(legs[i], point[0], point[1], point[2], footBody[i]);
@@ -1803,7 +1805,7 @@ public class GaitPlanner {
                 polygon.add(footWorld[i][0], footWorld[i][1]);
             } else if (i != lifted && phase[i] == Phase.SWING) {
                 // where it lands
-                Frames.levelToWorld(pose, swingTarget[i][0], swingTarget[i][1], 0, point2);
+                Frames.levelToWorld(pose, swings[i].target[0], swings[i].target[1], 0, point2);
                 polygon.add(point2[0], point2[1]);
             }
         }
@@ -1896,21 +1898,21 @@ public class GaitPlanner {
     private boolean lift(int i) {
         rememberLiftOffset(i);
         // the body waits (blocked): the neighbours won't move as the command says - don't predict them
-        if (!chooseFoothold(i, swingTarget[i], speedScale > BLOCKED_SCALE)) {
+        if (!chooseFoothold(i, swings[i].target, speedScale > BLOCKED_SCALE)) {
             return false;
         }
         startSwing(i, config.swingDuration, config.stepHeight);
-        walkSwingTime[i] = swingTime[i];
+        swings[i].lastWalkTime = swings[i].time;
         return true;
     }
 
-    /** liftBehind[i]: how far behind its neutral point the foot of leg i is, along the foot's motion */
+    /** swings[i].liftBehind: how far behind its neutral point the foot of leg i is, along the foot's motion */
     private void rememberLiftOffset(int i) {
         neutralPoint(i, point2);
         float ux = footVelocityX(point2[0], point2[1]);
         float uy = footVelocityY(point2[0], point2[1]);
         float speed = (float) Math.sqrt(ux * ux + uy * uy);
-        liftBehind[i] = speed < EPSILON ? 0
+        swings[i].liftBehind = speed < EPSILON ? 0
                 : ((footBody[i][0] - point2[0]) * ux + (footBody[i][1] - point2[1]) * uy) / speed;
     }
 
@@ -1920,31 +1922,31 @@ public class GaitPlanner {
      * longer - from their last walking step.
      */
     private float liftAheadFor(int i) {
-        return (hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * Math.max(1, walkSwingTime[i] / config.swingDuration);
+        return (hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * Math.max(1, swings[i].lastWalkTime / config.swingDuration);
     }
 
-    /** Leg i into the air towards swingTarget[i] */
+    /** Leg i into the air towards swings[i].target */
     private void startSwing(int i, float duration, float height) {
-        swingDown[i] = false;
-        swingStart[i][0] = footBody[i][0];
-        swingStart[i][1] = footBody[i][1];
-        swingStart[i][2] = footBody[i][2];
-        swingProgress[i] = 0;
-        swingLift[i] = height;
-        swingMinTime[i] = duration;
-        swingTime[i] = swingTimeFor(i, duration);
-        swingHeldTicks[i] = 0;
+        swings[i].down = false;
+        swings[i].start[0] = footBody[i][0];
+        swings[i].start[1] = footBody[i][1];
+        swings[i].start[2] = footBody[i][2];
+        swings[i].progress = 0;
+        swings[i].lift = height;
+        swings[i].minTime = duration;
+        swings[i].time = swingTimeFor(i, duration);
+        swings[i].heldTicks = 0;
         phase[i] = Phase.SWING;
     }
 
     /**
-     * How long the swing of leg i (swingStart -> swingTarget, lift swingLift) must take so that no joint
+     * How long the swing of leg i (start -> target, lift) must take so that no joint
      * turns faster than maxJointSpeed, at least minTime. From the joint moves of the whole step and of the
      * lift alone, times the peak / average speed of their profiles (the lift is fastest right after
      * lift-off, the move in the middle) - 3 IK calls instead of sampling the path.
      */
     private float swingTimeFor(int i, float minTime) {
-        return stepTimeFor(i, swingStart[i], swingTarget[i], swingLift[i], minTime);
+        return stepTimeFor(i, swings[i].start, swings[i].target, swings[i].lift, minTime);
     }
 
     /**
@@ -2020,9 +2022,9 @@ public class GaitPlanner {
             if (!isFootholdClear(best, nextSwing)) {
                 continue;
             }
-            swingTarget[best][0] = nextSwing[0];
-            swingTarget[best][1] = nextSwing[1];
-            swingTarget[best][2] = nextSwing[2];
+            swings[best].target[0] = nextSwing[0];
+            swings[best].target[1] = nextSwing[1];
+            swings[best].target[2] = nextSwing[2];
             startSwing(best, settleDuration(), Math.max(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
             stanceCount--;
         }
@@ -2079,9 +2081,9 @@ public class GaitPlanner {
         if (!isFootholdClear(best, nextSwing)) {
             return;
         }
-        swingTarget[best][0] = nextSwing[0];
-        swingTarget[best][1] = nextSwing[1];
-        swingTarget[best][2] = nextSwing[2];
+        swings[best].target[0] = nextSwing[0];
+        swings[best].target[1] = nextSwing[1];
+        swings[best].target[2] = nextSwing[2];
         startSwing(best, settleDuration(), Math.max(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
     }
 
@@ -2120,7 +2122,7 @@ public class GaitPlanner {
         }
         float dx = -ux / speed, dy = -uy / speed;
         // as far ahead as the foot was behind at lift-off (stroke centring), within the limits
-        float offset = Math.max(config.maxStepOffset, Math.min(liftBehind[i], config.maxCenteredStepOffset));
+        float offset = Math.max(config.maxStepOffset, Math.min(swings[i].liftBehind, config.maxCenteredStepOffset));
         float reach = Math.min(reachAlongRay(i, point2[0], point2[1], point2[2], dx, dy),
                 offset / config.footholdFraction);
         // Shorter and shorter steps until the foothold is clear of the neighbours
@@ -2742,7 +2744,7 @@ public class GaitPlanner {
 
     /** Landing point of swing leg i in the level body frame (z = ground) - do not modify */
     public float[] getSwingTarget(int i) {
-        return swingTarget[i];
+        return swings[i].target;
     }
 
     /**
