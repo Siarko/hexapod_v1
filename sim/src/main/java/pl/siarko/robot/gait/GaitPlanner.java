@@ -62,7 +62,7 @@ public class GaitPlanner {
     /** Longest distance searched along a ray when looking for the edge of a leg's reach, mm */
     private static final float RAY_LENGTH = 150;
     private static final float MIN_BODY_HEIGHT = 5;
-    private static final float EPSILON = 1e-4f;
+    static final float EPSILON = 1e-4f;
     /** A posture transition counts as at its target height within this, mm */
     private static final float HEIGHT_TOLERANCE = 0.05f;
     /**
@@ -142,18 +142,12 @@ public class GaitPlanner {
     /** Bisection steps of a tilt step blocked by the reach: 1/64 of a step is enough (12 made slow ticks on the ESP32) */
     private static final int TILT_SEARCH_ITERATIONS = 6;
     /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
-    private static final float SAME_TILT = (float) Math.toRadians(1);
+    static final float SAME_TILT = (float) Math.toRadians(1);
     /** A leg that blocks levelling steps only if its neutral point is at least this far, mm (else it would not help) */
     private static final float SETTLE_MIN_OFFSET = 2;
-    /** Governor, mm: a turn counts as this much speed per rad/s */
-    private static final float GOVERNOR_YAW_RADIUS = 100;
-    /** cos 3 deg */
-    private static final float GOVERNOR_SAME_DIRECTION = 0.9986f;
-    /** Governor: its limit is found again when the body height changes by this (mm), at most every this many ticks */
-    private static final float GOVERNOR_SAME_HEIGHT = 2;
-    private static final int GOVERNOR_PERIOD = 5;
 
     private final GaitConfig config = new GaitConfig();
+    private final Governor governor = new Governor(this, config);
     private final LegKinematics kinematics;
     private final LegMount[] legs;
     private final int legCount;
@@ -255,22 +249,8 @@ public class GaitPlanner {
     private int tiltBlockingLeg = -1;
     /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
     private int infeasibleLeg = -1;
-    /** Governor: its share of the command, the cached limit (NaN = none) and what it was found for */
+    /** The speed governor's share of the command in the last tick */
     private float governorScale = 1;
-    private float governorCachedLimit = Float.NaN;
-    private final float[] governorDir = new float[3];
-    private float governorHeight = 0;
-    private float governorRoll = 0, governorPitch = 0;
-    private float governorStepHeight = 0;
-    private int governorTicks = 0;
-    /** A limit being found, one leg per tick: the next leg (-1 = none), the minimum so far, for what */
-    private int governorLeg = -1;
-    private float governorPartial = Float.POSITIVE_INFINITY;
-    private final float[] governorNext = new float[3];
-    private float governorNextHeight = 0;
-    private float governorNextRoll = 0, governorNextPitch = 0;
-    private final float[] governorFrom = new float[3];
-    private final float[] governorTo = new float[3];
     private float stabilityMargin = 0;
 
     // --- scratch ---
@@ -520,7 +500,7 @@ public class GaitPlanner {
         // transitions level the body first
         tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
         if (standing) {
-            governorScale = governor(vx, vy, yawRate);
+            governorScale = governor.scale(vx, vy, yawRate);
             vx *= governorScale;
             vy *= governorScale;
             yawRate *= governorScale;
@@ -866,7 +846,7 @@ public class GaitPlanner {
                     setStep(2);
                 } else if (postureStep == 2 && raiseNextLeg()) {
                     quad = true;
-                    governorCachedLimit = Float.NaN;
+                    governor.forgetLimit();
                     posture = Posture.STANDING;
                     idleTime = 0;
                 }
@@ -876,7 +856,7 @@ public class GaitPlanner {
                     setStep(1);
                 } else if (postureStep == 1 && lowerNextLeg()) {
                     quad = false;
-                    governorCachedLimit = Float.NaN;
+                    governor.forgetLimit();
                     quadNeutral = false;
                     setStep(2);
                 } else if (postureStep == 2 && (areFeetSettled() || isSteppingStuck())) {
@@ -1610,7 +1590,7 @@ public class GaitPlanner {
         return hasRaisedLegs() ? config.quadStabilityMargin : config.minStabilityMargin;
     }
 
-    private boolean hasRaisedLegs() {
+    boolean hasRaisedLegs() {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.RAISED) {
                 return true;
@@ -1953,7 +1933,7 @@ public class GaitPlanner {
      * How long a step of leg i from `from` (body frame) to `to` (on the floor: its z is not used) lifted `lift` must take so that
      * no joint turns faster than maxJointSpeed, at least minTime - see swingTimeFor
      */
-    private float stepTimeFor(int i, float[] from, float[] to, float lift, float minTime) {
+    float stepTimeFor(int i, float[] from, float[] to, float lift, float minTime) {
         if (config.maxJointSpeed <= 0) {
             return minTime;
         }
@@ -2274,80 +2254,6 @@ public class GaitPlanner {
         }
     }
 
-    /**
-     * Speed governor: the share (0..1] of the command the legs can keep up with - the body goes slower
-     * smoothly instead of stopping and going (speedScale). Per leg: its stance lasts stroke / foot speed, at
-     * least governorK swings (it may wait for a neighbour's swing first); stroke = landing point ahead of the
-     * neutral point + room behind it, along the foot's motion. The foot speeds grow with the command, so the
-     * limit is found once per command direction (vx, vy, yaw x GOVERNOR_YAW_RADIUS) and body height, and
-     * reused while they stay (recomputed at most every GOVERNOR_PERIOD ticks - ~200 IK calls).
-     */
-    private float governor(float vx, float vy, float yawRate) {
-        float yaw = yawRate * GOVERNOR_YAW_RADIUS;
-        float norm = (float) Math.sqrt(vx * vx + vy * vy + yaw * yaw);
-        if (config.governorK <= 0 || norm < EPSILON) {
-            return 1;
-        }
-        float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
-        boolean same = !Float.isNaN(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
-                && Math.abs(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && config.stepHeight == governorStepHeight
-                && Math.abs(pose.roll - governorRoll) < SAME_TILT && Math.abs(pose.pitch - governorPitch) < SAME_TILT;
-        if (!same && governorLeg < 0 && (Float.isNaN(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)) {
-            // a new limit, one leg per tick (all at once took ~10 ms on the ESP32: ticks over 20 ms)
-            governorTicks = 0;
-            governorLeg = 0;
-            governorPartial = Float.POSITIVE_INFINITY;
-            governorNext[0] = dx;
-            governorNext[1] = dy;
-            governorNext[2] = dz;
-            governorNextHeight = pose.z;
-            governorNextRoll = pose.roll;
-            governorNextPitch = pose.pitch;
-        }
-        if (governorLeg >= 0) {
-            if (phase[governorLeg] != Phase.RAISED) {
-                governorPartial = Math.min(governorPartial, governorLegLimit(governorLeg, governorNext[0], governorNext[1],
-                        governorNext[2] / GOVERNOR_YAW_RADIUS));
-            }
-            if (++governorLeg >= legCount) {
-                governorLeg = -1;
-                System.arraycopy(governorNext, 0, governorDir, 0, 3);
-                governorHeight = governorNextHeight;
-                governorRoll = governorNextRoll;
-                governorPitch = governorNextPitch;
-                governorStepHeight = config.stepHeight;
-                governorCachedLimit = governorPartial;
-            }
-        }
-        // until the first limit is found: none (the body is still accelerating then)
-        return !Float.isNaN(governorCachedLimit) && norm > governorCachedLimit ? governorCachedLimit / norm : 1;
-    }
-
-    /** Largest command (governor norm units) along the unit command (vx, vy, yawRate) leg i keeps up with */
-    private float governorLegLimit(int i, float vx, float vy, float yawRate) {
-        float maxAhead = config.maxCenteredStepOffset > config.maxStepOffset ? config.maxCenteredStepOffset : config.maxStepOffset;
-        neutralPoint(i, governorFrom);
-        float ux = -(vx - yawRate * governorFrom[1]);
-        float uy = -(vy + yawRate * governorFrom[0]);
-        float speed = (float) Math.sqrt(ux * ux + uy * uy);
-        if (speed < EPSILON) {
-            return Float.POSITIVE_INFINITY;
-        }
-        float tx = ux / speed, ty = uy / speed;
-        float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
-        float behind = Math.min(reachAlongRay(i, x, y, z, tx, ty, false), config.comfortRadius);
-        float ahead = Math.min(reachAlongRay(i, x, y, z, -tx, -ty, false) * config.footholdFraction, maxAhead);
-        if (behind < 0 || ahead < 0) {
-            return Float.POSITIVE_INFINITY;
-        }
-        governorTo[0] = x - tx * ahead;
-        governorTo[1] = y - ty * ahead;
-        governorFrom[0] = x + tx * behind;
-        governorFrom[1] = y + ty * behind;
-        float swing = stepTimeFor(i, governorFrom, governorTo, config.stepHeight, config.swingDuration);
-        return (ahead + behind) / ((hasRaisedLegs() ? config.quadGovernorK : config.governorK) * swing * speed);
-    }
-
     /** Velocity of a stance foot at (x, y) in the body frame: opposite to the body's own motion there (each component needs one coordinate) */
     private float footVelocityX(float x, float y) {
         return -(commandVx - commandYawRate * y);
@@ -2366,7 +2272,7 @@ public class GaitPlanner {
     }
 
     /** @param neighbours also stop at a neighbour's foot (where it is now); false: the reach alone */
-    private float reachAlongRay(int i, float x, float y, float z, float dx, float dy, boolean neighbours) {
+    float reachAlongRay(int i, float x, float y, float z, float dx, float dy, boolean neighbours) {
         if (!isFootAllowedBy(i, x, y, z, neighbours)) {
             return -1;
         }
@@ -2415,7 +2321,7 @@ public class GaitPlanner {
     /**
      * Neutral foot point of leg i on the ground (level body frame), cached per body height and tilt
      */
-    private void neutralPoint(int i, float[] out) {
+    void neutralPoint(int i, float[] out) {
         // walking: for the current height, recomputed when it changes by 0.5 mm;
         // posture transitions: for a given height and coxa direction blend
         boolean followHeight = Float.isNaN(neutralSpecHeight);
@@ -2804,8 +2710,7 @@ public class GaitPlanner {
     /** @param governorK stance time at least this many swings (0 = no governor) */
     public GaitPlanner setGovernorK(float governorK) {
         config.governorK = governorK;
-        governorCachedLimit = Float.NaN;
-        governorLeg = -1;
+        governor.restart();
         return this;
     }
 

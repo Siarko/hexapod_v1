@@ -40,7 +40,7 @@ public class GaitConfig {
      */
     public float maxCenteredStepOffset = 55f;
     /**
-     * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep (20-120 mm):
+     * Speed governor: a stance lasts at least this many swings (0 = off) - see Governor. Sweep (20-120 mm):
      * 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32.
      * The body goes slower but smoothly instead of stopping and going.
      */
