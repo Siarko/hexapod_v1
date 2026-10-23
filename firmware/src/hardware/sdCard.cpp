@@ -1,17 +1,160 @@
 #include "sdCard.h"
 #include <Arduino.h>
-#include <SD.h>
-#include <SPI.h>
 #include <ESPAsyncWebServer.h>
 #include <atomic>
+#include <esp_heap_caps.h>
 #include <memory>
+#include <vfs_api.h>
+#include <esp_vfs_fat.h>
+#include <driver/sdspi_host.h>
+#include <sdmmc_cmd.h>
+#include <diskio_sdmmc.h>
 
 #ifdef CPU_PROFILE
 /** fileResponse's reads, reported by diagnostics/cpuProfile */
-std::atomic<uint32_t> diagReadUs(0), diagReadBytes(0), diagReads(0), diagReadMaxUs(0);
+std::atomic<uint32_t> diagReadUs(0), diagReadBytes(0), diagReads(0), diagReadMaxUs(0), diagHeldBack(0);
 #endif
 
 namespace SdCard {
+
+    static const char* const MOUNT_POINT = "/sd";
+    /** VSPI - the board's wiring (SD_MMC's fixed pins are not available) */
+    static const spi_host_device_t HOST = SPI3_HOST;
+    static const int MAX_FILES = 5;   // as the Arduino library's default
+    static const uint32_t MOUNT_STACK = 4096;
+
+    /** fs::FS over the VFS mount - File, open, exists, openNextFile... as with the Arduino SD library */
+    class VfsCard : public fs::FS {
+    public:
+        VfsCard() : fs::FS(fs::FSImplPtr(new VFSImpl())) {}
+        void setMountpoint(const char* path){ _impl->mountpoint(path); }
+    };
+
+    static VfsCard card;
+    static sdmmc_card_t* mounted = nullptr;
+    static bool busReady = false;
+
+    static bool mount(uint32_t spiHz){
+        if(!busReady){
+            spi_bus_config_t bus = {};
+            bus.mosi_io_num = MOSI;
+            bus.miso_io_num = MISO;
+            bus.sclk_io_num = SCK;
+            bus.quadwp_io_num = -1;
+            bus.quadhd_io_num = -1;
+            bus.max_transfer_sz = 4096;
+            esp_err_t err = spi_bus_initialize(HOST, &bus, SPI_DMA_CH_AUTO);
+            if(err != ESP_OK){
+                Serial.printf("SD -> SPI bus: %s\n", esp_err_to_name(err));
+                return false;
+            }
+            gpio_set_pull_mode((gpio_num_t)MISO, GPIO_PULLUP_ONLY);   // SD in SPI mode: MISO idles high
+            busReady = true;
+        }
+        sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+        host.max_freq_khz = spiHz / 1000;
+        sdspi_device_config_t device = SDSPI_DEVICE_CONFIG_DEFAULT();
+        device.host_id = HOST;
+        device.gpio_cs = (gpio_num_t)SS;
+        esp_vfs_fat_sdmmc_mount_config_t config = {};
+        config.format_if_mount_failed = false;   // never formats (user: formatting is theirs to do)
+        config.max_files = MAX_FILES;
+        esp_err_t err = esp_vfs_fat_sdspi_mount(MOUNT_POINT, &host, &device, &config, &mounted);
+        if(err != ESP_OK){
+            Serial.printf("SD -> mount: %s\n", esp_err_to_name(err));
+            mounted = nullptr;
+            return false;
+        }
+        // IDF 4.4 switches from the 400 kHz probing clock only to 20 MHz or more (sdmmc_init_host_frequency) - any
+        // slower clock stays at 400 kHz: set it here
+        if(mounted->max_freq_khz < SDMMC_FREQ_DEFAULT){
+            err = sdspi_host_set_card_clk(mounted->host.slot, mounted->max_freq_khz);
+            if(err != ESP_OK){
+                Serial.printf("SD -> clock %u kHz: %s\n", (unsigned)mounted->max_freq_khz, esp_err_to_name(err));
+            }
+        }
+        card.setMountpoint(MOUNT_POINT);
+        Serial.printf("SD -> SDSPI %u kHz, %s, %llu MB\n", (unsigned)mounted->max_freq_khz, mounted->cid.name,
+                      (unsigned long long)mounted->csd.capacity * mounted->csd.sector_size / (1024 * 1024));
+        return true;
+    }
+
+    static void unmount(){
+        if(mounted != nullptr){
+            card.setMountpoint(nullptr);
+            esp_vfs_fat_sdcard_unmount(MOUNT_POINT, mounted);
+            mounted = nullptr;
+        }
+    }
+
+    struct MountCall{
+        uint32_t spiHz;
+        bool result;
+        TaskHandle_t caller;
+    };
+
+    /**
+     * mount() in its own task on core 0: the SPI driver's interrupt is allocated on the core that sets the bus up,
+     * and mounting needs more stack than some callers have (FatFs)
+     */
+    static bool mountOnCore0(uint32_t spiHz){
+        MountCall call = {spiHz, false, xTaskGetCurrentTaskHandle()};
+        xTaskCreatePinnedToCore([](void* arg){
+            MountCall* call = (MountCall*)arg;
+            call->result = mount(call->spiHz);
+#ifdef CPU_PROFILE
+            Serial.printf("SD -> mount task stack left %u B\n", (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+#endif
+            xTaskNotifyGive(call->caller);
+            vTaskDelete(nullptr);
+        }, "SdMount", MOUNT_STACK, &call, 5, nullptr, 0);
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        return call.result;
+    }
+
+    bool begin(uint32_t spiHz){
+        return mountOnCore0(spiHz);
+    }
+
+    fs::FS& fs(){
+        return card;
+    }
+
+    /** FatFs' cluster counts of the mounted card (0 without one) */
+    static bool clusters(uint64_t& total, uint64_t& free){
+        total = free = 0;
+        if(mounted == nullptr){
+            return false;
+        }
+        char drive[3] = {(char)('0' + ff_diskio_get_pdrv_card(mounted)), ':', 0};
+        FATFS* fat;
+        DWORD freeClusters;
+        if(f_getfree(drive, &freeClusters, &fat) != FR_OK){
+            return false;
+        }
+        uint64_t clusterBytes = (uint64_t)fat->csize * mounted->csd.sector_size;
+        total = (uint64_t)(fat->n_fatent - 2) * clusterBytes;
+        free = (uint64_t)freeClusters * clusterBytes;
+        return true;
+    }
+
+    uint64_t totalBytes(){
+        uint64_t total, free;
+        clusters(total, free);
+        return total;
+    }
+
+    uint64_t usedBytes(){
+        uint64_t total, free;
+        clusters(total, free);
+        return total - free;
+    }
+
+    /**
+     * Below this much free heap a download sends nothing until AsyncTCP's queue has drained (B17: the queue has no
+     * limit; at 1.8 KB free the Wi-Fi stack stopped). Quiet: ~57 KB free, a download in flight ~45 KB.
+     */
+    static const size_t LOW_HEAP = 16 * 1024;
 
     /** A stream closed this recently still has its file open (the library closes it after the callback) */
     static const uint32_t STREAM_SETTLE_MS = 1000;
@@ -61,10 +204,10 @@ namespace SdCard {
     }
 
     AsyncWebServerResponse* fileResponse(AsyncWebServerRequest* request, const String& path, const char* contentType){
-        if(!SD.exists(path)){
+        if(!fs().exists(path)){
             return nullptr;   // open() would print the driver's error
         }
-        File file = SD.open(path, FILE_READ);
+        File file = fs().open(path, FILE_READ);
         if(!file || file.isDirectory()){
             return nullptr;
         }
@@ -73,6 +216,12 @@ namespace SdCard {
         trackRequest(request);
         return request->beginResponse(contentType ? contentType : contentTypeOf(path), size,
                                       [open](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+            if(heap_caps_get_free_size(MALLOC_CAP_8BIT) < LOW_HEAP){
+#ifdef CPU_PROFILE
+                diagHeldBack++;
+#endif
+                return RESPONSE_TRY_AGAIN;   // asked again on the next ACK or poll (~0.5 s)
+            }
 #ifdef CPU_PROFILE
             uint32_t began = micros();
 #endif
@@ -82,7 +231,7 @@ namespace SdCard {
             diagReadUs += us; diagReads++; diagReadBytes += n > 0 ? n : 0;
             if(us > diagReadMaxUs) diagReadMaxUs = us;
 #endif
-            vTaskDelay(2);   // let IDLE0 and the Wi-Fi stack breathe (see the header)
+            vTaskDelay(2);   // a slower download, AsyncTCP's queue stays short (see the header)
             return n > 0 ? n : 0;
         });
     }
@@ -92,7 +241,7 @@ namespace SdCard {
         if(streams > 0 || millis() - lastClosedMs < STREAM_SETTLE_MS){
             return BUSY;
         }
-        SD.end();
-        return SD.begin(SS, SPI, spiHz) ? REMOUNTED : FAILED;
+        unmount();
+        return mountOnCore0(spiHz) ? REMOUNTED : FAILED;
     }
 }

@@ -1,6 +1,7 @@
 #include "gaitBench.h"
 #include <Arduino.h>
-#include <SD.h>
+#include <FS.h>
+#include "../hardware/sdCard.h"
 #include "../gait/gaitPlanner.h"
 #include "../gait/dance.h"
 #include <new>
@@ -40,7 +41,7 @@ namespace GaitBench {
         for(int i = 0; i < RobotGeometry::LEG_COUNT; i++){
             limits[i] = simulatorLimits(RobotGeometry::LEGS[i]);
         }
-        File file = SD.open(TRACE);
+        File file = SdCard::fs().open(TRACE);
         if(!file){
             Serial.printf("GAIT BENCH: %s not found - upload it: tools/sd.py put test/test_gait/trace.csv %s\n", TRACE, TRACE);
             return;

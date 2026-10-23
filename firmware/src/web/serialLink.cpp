@@ -1,5 +1,5 @@
 #include "serialLink.h"
-#include <SD.h>
+#include <FS.h>
 #include "websocket.h"
 #include "sdPath.h"
 #include "../blackbox/blackbox.h"
@@ -159,7 +159,7 @@ namespace SerialLink {
             Serial.print("FILE:ERROR busy\n");
         }else if(!SdPath::isSafe(path.c_str())){
             Serial.print("FILE:ERROR invalid path\n");
-        }else if(!(sending = SD.open(path, FILE_READ)) || sending.isDirectory()){
+        }else if(!(sending = SdCard::fs().open(path, FILE_READ)) || sending.isDirectory()){
             if(sending){
                 sending.close();
             }

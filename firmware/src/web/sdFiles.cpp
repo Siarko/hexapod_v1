@@ -1,5 +1,5 @@
 #include "sdFiles.h"
-#include <SD.h>
+#include <FS.h>
 #include "sdPath.h"
 #include "../hardware/sdCard.h"
 #include "../blackbox/blackbox.h"
@@ -25,7 +25,7 @@ namespace SdFiles {
     static bool makeParents(const String& path){
         for(int slash = path.indexOf('/', 1); slash > 0; slash = path.indexOf('/', slash + 1)){
             String dir = path.substring(0, slash);
-            if(!SD.exists(dir) && !SD.mkdir(dir)){
+            if(!SdCard::fs().exists(dir) && !SdCard::fs().mkdir(dir)){
                 return false;
             }
         }
@@ -37,10 +37,10 @@ namespace SdFiles {
             return {INVALID_PATH, "invalid path"};
         }
         SdCard::Guard guard;
-        if(!SD.exists(path)){   // open() of a missing path prints the driver's error
+        if(!SdCard::fs().exists(path)){   // open() of a missing path prints the driver's error
             return {NOT_A_DIRECTORY, "not a directory"};
         }
-        File dir = SD.open(path);
+        File dir = SdCard::fs().open(path);
         if(!dir || !dir.isDirectory()){
             return {NOT_A_DIRECTORY, "not a directory"};
         }
@@ -74,13 +74,13 @@ namespace SdFiles {
         if(Blackbox::isRecordingPath(path.c_str())){
             return {BEING_RECORDED, "being recorded"};
         }
-        File file = SD.exists(path) ? SD.open(path) : File();
+        File file = SdCard::fs().exists(path) ? SdCard::fs().open(path) : File();
         if(!file){
             return {NOT_FOUND, "not found"};
         }
         bool isDir = file.isDirectory();
         file.close();
-        bool removed = isDir ? SD.rmdir(path) : SD.remove(path);
+        bool removed = isDir ? SdCard::fs().rmdir(path) : SdCard::fs().remove(path);
         if(!removed){
             return {FAILED, isDir ? "remove failed (directory not empty?)" : "remove failed"};
         }
@@ -93,7 +93,7 @@ namespace SdFiles {
             return {INVALID_PATH, "invalid path"};
         }
         SdCard::Guard guard;
-        if(SD.exists(path) || (makeParents(path) && SD.mkdir(path))){
+        if(SdCard::fs().exists(path) || (makeParents(path) && SdCard::fs().mkdir(path))){
             return DONE;
         }
         return {FAILED, "mkdir failed"};
@@ -110,7 +110,7 @@ namespace SdFiles {
         if(!makeParents(path)){
             return {FAILED, "cannot create directories"};
         }
-        file = SD.open(path + PART_SUFFIX, FILE_WRITE);
+        file = SdCard::fs().open(path + PART_SUFFIX, FILE_WRITE);
         if(!file){
             return {FAILED, "write failed"};
         }
@@ -124,17 +124,17 @@ namespace SdFiles {
             file.close();
         }
         if(written != expected){
-            SD.remove(part);
+            SdCard::fs().remove(part);
             return {FAILED, "incomplete write"};
         }
         if(Blackbox::isRecordingPath(path.c_str())){
-            SD.remove(part);
+            SdCard::fs().remove(part);
             return {BEING_RECORDED, "being recorded"};
         }
-        if(SD.exists(path)){
-            SD.remove(path);
+        if(SdCard::fs().exists(path)){
+            SdCard::fs().remove(path);
         }
-        if(!SD.rename(part, path)){
+        if(!SdCard::fs().rename(part, path)){
             return {FAILED, "rename failed"};
         }
         Serial.printf("FILES: wrote %s (%u B)\n", path.c_str(), (unsigned)written);
@@ -147,8 +147,8 @@ namespace SdFiles {
             file.close();
         }
         String part = path + PART_SUFFIX;
-        if(SD.exists(part)){   // remove() of a missing file prints the driver's error
-            SD.remove(part);
+        if(SdCard::fs().exists(part)){   // remove() of a missing file prints the driver's error
+            SdCard::fs().remove(part);
         }
     }
 }

@@ -198,7 +198,7 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   once - the decoder shows wall clock times), marks. ~4 KB/s, ~14 MB per hour of walking.
 - **Never in the way of the control loop**: the loop copies a record into a 400-record queue (32 KB, ~8 s)
   and never waits - a full queue drops and counts. A priority 2 task on core 0 writes 4 KB blocks and
-  flushes every second (a power loss costs at most ~1 s). The SD library (FatFs) locks the card, so the web
+  flushes every second (a power loss costs at most ~1 s). FatFs locks the card, so the web
   file API can work at the same time. No card or a write error: nothing is recorded, the robot works on.
 - **Retention** (`retention.h`): before a new file the oldest go while the logs take more than 1 GB minus
   64 MB for the new one, or the card has under 10 % free (8 GB card). Other files are never touched.
@@ -213,12 +213,13 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   [13] 0x11 / 0x23` - garbled SEND_STATUS answers after a multi-block write; 1 MHz instead of 4 MHz is no
   better. **The old card** (which did not die after all) on today's firmware: 4 min, 0 errors -> that card
   model does not work over this board's SPI; use the old card (or a known brand). If another card fails
-  too: the 3.3 V rail, the IDF SDSPI driver instead of Arduino's. After every
-  flush the writer compares the size on the card with what it wrote; on a mismatch or a write error it
-  closes the file, remounts the card after 3 s (`SD.end()` + `SD.begin()`, again every 3 s until it works)
+  too: the 3.3 V rail, the IDF SDSPI driver instead of Arduino's (in use since 2026-10-23 - that card not
+  retried with it). After every flush the writer compares the size on the card with what it wrote; on a mismatch or a write error it
+  closes the file, remounts the card after 3 s (`SdCard::remount`, again every 3 s until it works)
   and goes on in the next file, which starts with a text event "continues 00001.hbb after a write error".
   The records in between are lost; `robotState.blackbox.errors` counts the errors; the error line gives
-  the file's slowest block write and flush. `Blackbox::SD_SPI_HZ`: the card's SPI clock (4 MHz).
+  the file's slowest block write and flush. `Blackbox::SD_SPI_HZ`: the card's SPI clock (20 MHz since the SDSPI
+  driver, 2026-10-23; 4 MHz before). (These 2026-10-20 measurements were with the Arduino SD driver.)
 - `robotState.blackbox`: `{state: noCard / idle / recording / failed, file, kb, dropped, marks, errors}`, `heapKb`;
   OLED: REC.
 - **Start time**: the robot has no clock; the remote's Unix time (`controlUpdate.time`) is remembered and the
@@ -322,25 +323,42 @@ the access point password. The ESP32 (no native USB) cannot appear as a USB driv
 
 **Shared by the tasks** (2026-10-23, cleanup B4, `hardware/sdCard.*`): the black box writer, AsyncTCP (this API, the
 web app's files, `/api/blackbox`) and the web task (serial `fileGet`, `blackboxList`). FatFs is thread safe, but
-the black box's remount after a write error (`SD.end` / `SD.begin`) is not safe under another task's operation or
+the black box's remount after a write error (unmount + mount) is not safe under another task's operation or
 an open file (the old fds become invalid, new files may reuse their numbers). Short operations run under
 `SdCard::Guard`; a download, an upload or a serial transfer counts as an open stream (HTTP: until the request's
 connection closes); the remount waits while one is open (or closed < 1 s ago) and is retried later. DELETE or PUT
 of the file being recorded answers 409 "being recorded" (FatFs here does not lock open files - `FF_FS_LOCK` 0).
-A remount can't be provoked on the good card: reviewed, not tested live.
+The remount itself is tested at boot by the `cpu-profile` env (below); the black box's path after a real write
+error can't be provoked on the good card.
 
-**Files go out through `SdCard::fileResponse`** (2026-10-23), never `request->send(SD, path)`: the library reads the
-card in the async_tcp task on core 0, and the Arduino SD driver waits for every SPI transfer in a loop (4 MHz: half
-of core 0's time during a download, the rest Wi-Fi / TCP). IDLE0 starved for 5 s and the task watchdog reset the
-board after 23-80 s of downloading (`blackbox.py pull`, also many web app requests; the old firmware too). Every
-read was short (max 22 ms, measured) - the core was simply full. `fileResponse` sleeps 2 ms after every read
-(~170 KB/s, ~11 % slower than without): 1 ms stopped the resets, but with some builds (only the code layout differed -
-bisected to a commit whose new code never ran during a download) the Wi-Fi stack still wedged within 1-3 downloads
-of 5 MB: no ARP answers until a reset; 2 ms: 10 of 10. Uploads the same (`fileApi` sleeps 2 ms after each written
-part; a 5 MB upload reset the board, once leaving the card unmounted until the next reset). A fast upload still
-fails now and then with "write failed": the Arduino SD driver gives up on a card busy over 500 ms (`sdWait`);
-over serial (14 KB/s) it did not happen - the CLI retries a failed upload (cleanup B16). Later: the ESP-IDF SDSPI
-driver (DMA, the CPU free during transfers, its own timeouts) - `docs/cleanup.md` F-SDSPI.
+**The driver** (2026-10-23, cleanup F-SDSPI): the ESP-IDF SDSPI driver (`esp_vfs_fat_sdspi_mount`, in the Arduino
+core's prebuilt IDF 4.4) instead of the Arduino `SD` library - `SdCard::begin` / `fs()` give the same `fs::FS` /
+`File` API (`VFSImpl` over the `/sd` mount). Data blocks go by DMA (the task sleeps; commands and the card's busy
+time are still polled), CRC on, multi-block reads / writes, the card's busy timeout 5 s instead of 500 ms (B16).
+Mounted from a task on core 0 (the SPI interrupt goes to the core that sets the bus up - not the control loop's).
+IDF 4.4 leaves the clock at 400 kHz unless it is >= 20 MHz (`sdmmc_init_host_frequency`) - `SdCard` sets a slower
+one itself. SD_MMC (native, 4-bit) is not possible: fixed pins, the board wires the card to VSPI. Measured
+(`cpu-profile` env, the robot's card, Arduino 4 MHz -> SDSPI 20 MHz): raw reads 435 -> 1370 KB/s, writes like the
+black box's 381 -> 889 KB/s (flush 35 -> 14 ms), downloads over Wi-Fi 176 -> 230 KB/s with core 0 idle 12 -> 29 %,
+uploads 142 -> 170 KB/s (5 of 5 without "write failed"), walk mode while downloading: loop max 8.6 ms, 0 overruns,
+the black box 0 dropped, 0 errors. A card the Arduino driver had left unusable after a watchdog reset mounted again.
+
+**Files go out through `SdCard::fileResponse`** (2026-10-23), never `request->send(fs(), path)`: the file is read in
+the async_tcp task on core 0, one read per ACK event, and AsyncTCP's event queue has no limit. When that task falls
+behind, the queue grows (100-450 events) and eats the heap; at ~2 KB free the Wi-Fi stack stops for good (no ARP
+answers, the station still associated; the board itself fine) - cleanup B17, found with the `cpu-profile` env. With
+the Arduino driver (busy-wait reads, half of core 0) also IDLE0 starved and the task watchdog reset the board (B15).
+Now `fileResponse` sends nothing while the free heap is under 16 KB (`RESPONSE_TRY_AGAIN`: the queue drains, the
+library asks again on the next ACK or poll) and sleeps 2 ms after every read (a shorter queue, core 0 left for the
+rest; 230 KB/s). Tested: 26 downloads of 5 MB in a row fine; three at once - without the brake the Wi-Fi died in 4 s,
+with it 4 of 6 finished and the Wi-Fi stayed up (parallel big downloads can still time out - one at a time is the
+supported case). Uploads: the TCP window keeps the queue short; `fileApi` sleeps 2 ms after each written part (the
+driver polls the busy card). The CLI still retries a failed upload (cleanup B16).
+
+**Diagnostics** (`pio run -e cpu-profile -t upload`, `diagnostics/cpuProfile.h`): at boot the SD read speed, a
+remount and a 1 MB write like the black box's; then a `PROFILE` line a second on the serial port - core idle loops,
+heap, AsyncTCP's queue (needs a one-line probe in that env's library copy, see `cpuProfile.cpp`), the downloads'
+reads, the black box's slowest write / flush.
 
 ## Control loop
 `loop()` (core 1) runs at a fixed 50 Hz (`ControlLoop`, `xTaskDelayUntil`; an overrun is counted and the

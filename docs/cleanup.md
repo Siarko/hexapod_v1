@@ -43,6 +43,8 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | F-SDSPI steps 2-4, B16, B17 | (next) | ESP-IDF SDSPI driver at 20 MHz instead of the Arduino SD library (`SdCard::begin` / `fs()`); downloads hold back below 16 KB free heap; A/B measured on the robot (docs/firmware.md "The driver") |
+| 2026-10-23 | F-SDSPI step 1, B17 found | e546873 | `cpu-profile` env (PROFILE line: idle loops, heap, AsyncTCP queue, SD reads); baseline of the Arduino driver; the Wi-Fi wedge = heap drained by AsyncTCP's queue |
 | 2026-10-23 | B15 follow-up + B16 | 48e3c54 | 2 ms pauses (downloads + uploads; bisected a Wi-Fi wedge); CLI retries uploads the card failed to write; gait-bench run on the robot: 12790 ticks, mean 1.7 ms, worst 7.3 ms |
 | 2026-10-23 | P-COMMENTS planner comments | 758b863 | 5 stale comments fixed; history (dates, user quotes, "was X") moved to gait.md; trace unchanged |
 | 2026-10-23 | P-NAMES Java / C++ names | fc6c853 | Java renamed to the C++ names (+ postureSpeed); C++ setBodyTilt returns *this; point-function params documented; trace unchanged |
@@ -137,11 +139,12 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   TCP the rest. Fix: `SdCard::fileResponse` sleeps 1 ms after every read (downloads + the web app's files). Follow-up
   the same day: 2 ms (with 1 ms the Wi-Fi stack wedged under 5 MB downloads in some builds - bisected, layout
   dependent); uploads paused the same way (a 5 MB upload reset the board).
-- [~] **B16 Firmware: fast uploads over Wi-Fi fail now and then with "write failed"** (found 2026-10-23): the SD write
+- [x] **B16 Firmware: fast uploads over Wi-Fi fail now and then with "write failed"** (found 2026-10-23): the SD write
   returns 0 at a random offset (1-3 MB into a 5 MB upload, ~1 in 2 uploads); the Arduino driver gives up on a card
   busy over 500 ms; over serial (slower) not seen. Mitigated: the CLI retries the upload (safe - `.part` + rename).
-  Proper fix with F-SDSPI (the IDF driver's timeouts) or a slower write rate.
-- [ ] **B17 Firmware: big Wi-Fi downloads wedge the Wi-Fi - the heap runs out** (measured 2026-10-23, `cpu-profile`
+  Proper fix with F-SDSPI (the IDF driver's timeouts) or a slower write rate. Fixed by F-SDSPI: the busy timeout is
+  5 s; 5 of 5 uploads of 5 MB without an error (the CLI retry stays).
+- [x] **B17 Firmware: big Wi-Fi downloads wedge the Wi-Fi - the heap runs out** (measured 2026-10-23, `cpu-profile`
   env): AsyncTCP's event queue has no limit (only poll events are dropped). Each ACK event runs the response filler
   in async_tcp: an SD read (~1.9 KB, 2.5 ms of busy-wait at 4 MHz) + the B15 2 ms sleep -> ~92 reads/s = 450 ms
   reading + 180 ms sleeping per second; the task falls behind, the queue grows to 100-450 events, the free heap
@@ -150,6 +153,10 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   the sleep makes the queue longer. Uploads: the queue stays small (the TCP window limits the sender). Fix: reads
   that cost less in async_tcp - faster SPI clock and DMA (F-SDSPI), then no sleep; maybe also reading ahead in
   another task.
+  Fixed (with F-SDSPI): `fileResponse` sends nothing below 16 KB free heap (`RESPONSE_TRY_AGAIN` - the queue drains)
+  + SDSPI at 20 MHz (reads 3x faster). 26 single 5 MB downloads fine (queue <= 62-115, heap >= 12 KB); three at
+  once: without the brake the Wi-Fi died in 4 s, with it the Wi-Fi stayed up (2 of 6 timed out - one big download at
+  a time is the supported case).
 
 ## T - tests / parity harness
 
@@ -363,7 +370,7 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
 - [ ] **F-MAGIC**: `vTaskDelay(11)` (ticks, not ms), web task stack 10000 / priority 6, `% 50` (once a second), IMU offsets
   hard-coded in `imu.cpp`; black box records straddling the 4096 B block boundary (correct but hard to read - 4080 B
   blocks = 51 records would remove the split).
-- [ ] **F-SDSPI (later, user 2026-10-23)**: the ESP-IDF SDSPI driver (`esp_vfs_fat_sdspi_mount`, already in the
+- [x] **F-SDSPI (user 2026-10-23)**: the ESP-IDF SDSPI driver (`esp_vfs_fat_sdspi_mount`, already in the
   framework) instead of the Arduino `SD` library: SPI by DMA, the task sleeps during a transfer instead of polling ->
   core 0 free during downloads (the B15 1 ms sleep could go), the black box writer cheaper, maybe a faster SPI clock
   (test on the card). An `fs::FS` over the VFS mount (`VFSImpl`, mount point `/sd`) keeps `fileApi` / black box / the
@@ -399,6 +406,12 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
      error in a test build (the good card never fails).
   4. Drop the Arduino driver and the flag; the 2 ms pauses shortened / dropped only if the measurement says so;
      B16 closed if 10 fast uploads pass. docs/firmware.md "SD card".
+  Done 2026-10-23 (steps 2-4 in one commit; numbers in docs/firmware.md "The driver"): SDSPI at 20 MHz (10 MHz not
+  needed - 20 works, CRC on; IDF 4.4 kept any clock under 20 MHz at 400 kHz until `SdCard` set it), mounted by a
+  task on core 0 (~1.7 KB of its 4 KB stack); remount tested at boot; gait-bench, black box in walk mode (0 dropped,
+  0 errors, loop max 8.6 ms), serial / Wi-Fi file transfers byte-identical, web app, a full `blackbox pull` (40 MB).
+  The 2 ms pauses stay (without: faster, but a longer AsyncTCP queue - B17). B16 closed after 5 of 5 uploads. Not
+  done: the new 16 GB card (failed with the Arduino driver) not retried.
 - [ ] **F-WEBAPP**: `main.js` - ~15 page-level globals + `MODE='prod'` dev switches; localStorage try/catch load / save x4
   (-> `persisted(slider, key)`); `updateLock()` mixes lock state, button sync, status HTML (runs every 250 ms + every
   message) -> state + render; `joyleft` vs `joyRight`; status `innerHTML` with robot values; ignores `tokenInfo` (can't

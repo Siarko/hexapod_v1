@@ -1,5 +1,5 @@
 #include "fileApi.h"
-#include <SD.h>
+#include <FS.h>
 #include "sdPath.h"
 #include "sdFiles.h"
 #include "../hardware/sdCard.h"
@@ -82,9 +82,9 @@ namespace FileApi {
                 Serial.printf("FILES: write failed at %u: %u of %u B\n", (unsigned)index, (unsigned)written, (unsigned)len);
                 request->_tempFile.close();   // card full or gone - reported as an error
             }
-            // the SD driver busy-waits its SPI writes here in async_tcp on core 0: like SdCard::fileResponse, a
-            // pause (a 5 MB upload reset the board by the task watchdog, 2026-10-23 - once leaving the card
-            // unmounted until the next reset)
+            // a pause like SdCard::fileResponse's: the SD driver still polls the card while it is busy writing, here
+            // in async_tcp on core 0 (with the Arduino driver a 5 MB upload reset the board by the task watchdog,
+            // 2026-10-23 - once leaving the card unmounted until the next reset)
             vTaskDelay(2);
         }
     }

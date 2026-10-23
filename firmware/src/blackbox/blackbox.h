@@ -18,8 +18,11 @@ namespace Blackbox {
 
     enum State : uint8_t { NO_CARD, IDLE, RECORDING, FAILED };
 
-    /** The SD card's SPI clock (SD.begin, also the remount) - the library's default is 4 MHz */
-    const uint32_t SD_SPI_HZ = 4000000;
+    /**
+     * The SD card's SPI clock (SdCard::begin, also the remount): the SDSPI driver's default speed (2026-10-23: reads
+     * 1.37 MB/s, writes ~0.85 MB/s on the robot's card, CRC on; the Arduino library ran 4 MHz)
+     */
+    const uint32_t SD_SPI_HZ = 20000000;
 
     struct Status{
         State state = NO_CARD;
@@ -30,7 +33,7 @@ namespace Blackbox {
         uint32_t errors = 0;        // write errors since boot (each: card remounted, a new file)
     };
 
-    /** After SD.begin() - nothing is recorded without a card */
+    /** After SdCard::begin() - nothing is recorded without a card */
     void begin(bool card);
     /**
      * Walk / manual began: the writer opens the file (the first call only).

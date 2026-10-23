@@ -3,9 +3,7 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include "hardware/hardware.h"
-#include <SPI.h>
 #include <Wire.h>
-#include <SD.h>
 #include <string.h>
 
 #include "U8g2lib.h"
@@ -127,7 +125,7 @@ void setup() {
 
   digitalWrite(LED_RED, HIGH);
 
-  if(SD.begin(SS, SPI, Blackbox::SD_SPI_HZ)){
+  if(SdCard::begin(Blackbox::SD_SPI_HZ)){
     configManager.setStorageAvailable(true);
     configManager.load();
     digitalWrite(LED_GREEN_1, HIGH);

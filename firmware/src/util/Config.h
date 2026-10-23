@@ -1,7 +1,8 @@
 #ifndef CONFIG_H2S_H
 #define CONFIG_H2S_H
 
-#include <SD.h>
+#include <FS.h>
+#include "../hardware/sdCard.h"
 #include <ArduinoJson.h>
 
 #define CONFIG_FILE_PATH "/config.cf"
@@ -41,7 +42,7 @@ class Config{
         if(!this->isStorageAvailable()){
             return;
         }
-        File configFile = SD.open(CONFIG_FILE_PATH, "w");
+        File configFile = SdCard::fs().open(CONFIG_FILE_PATH, "w");
         StaticJsonDocument<CONFIG_JSON_SIZE> document;
         document[CONFIG_KEY_CREATE_HOTSPOT] = this->createHotspot;
         document[CONFIG_KEY_HOTSPOT_SSID] = this->hotspotSSID;
@@ -56,10 +57,10 @@ class Config{
         if(!this->isStorageAvailable()){
             return;
         }
-        if(!SD.exists(CONFIG_FILE_PATH)){
+        if(!SdCard::fs().exists(CONFIG_FILE_PATH)){
             this->saveConfig();
         }
-        File configFile = SD.open(CONFIG_FILE_PATH, "r");
+        File configFile = SdCard::fs().open(CONFIG_FILE_PATH, "r");
         StaticJsonDocument<CONFIG_JSON_SIZE> document;
         deserializeJson(document, configFile);
         configFile.close();

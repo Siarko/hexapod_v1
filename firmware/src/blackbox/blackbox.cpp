@@ -3,7 +3,7 @@
 #include "tail.h"
 #include <Arduino.h>
 #include <esp_attr.h>
-#include <SD.h>
+#include <FS.h>
 #include <atomic>
 #include <esp_system.h>
 #include "../hardware/sdCard.h"
@@ -64,7 +64,7 @@ namespace Blackbox {
         SdCard::Guard guard;
         char path[32];
         pathOf(tail.session, path, sizeof(path));
-        File file = SD.open(path, FILE_READ);
+        File file = SdCard::fs().open(path, FILE_READ);
         if(!file){
             return;
         }
@@ -84,7 +84,7 @@ namespace Blackbox {
         }
         file.close();
         int from = tailMissingFrom(tail, haveLast ? last : nullptr);
-        file = SD.open(path, FILE_APPEND);
+        file = SdCard::fs().open(path, FILE_APPEND);
         if(!file){
             return;
         }
@@ -105,13 +105,13 @@ namespace Blackbox {
     /** Make room (retention.h) and create the next file with its header and the session event */
     static bool openFile(File& file){
         SdCard::Guard guard;   // the retention deletes files, the listing walks the directory
-        if(!SD.exists(DIRECTORY) && !SD.mkdir(DIRECTORY)){
+        if(!SdCard::fs().exists(DIRECTORY) && !SdCard::fs().mkdir(DIRECTORY)){
             Serial.print("BLACKBOX -> can't create /blackbox\n");
             return false;
         }
         static FileInfo files[MAX_FILES];
         int count = 0;
-        File dir = SD.open(DIRECTORY);
+        File dir = SdCard::fs().open(DIRECTORY);
         for(File entry = dir.openNextFile(); entry && count < MAX_FILES; entry = dir.openNextFile()){
             uint32_t number;
             if(!entry.isDirectory() && parseName(entry.name(), number)){
@@ -121,14 +121,14 @@ namespace Blackbox {
         }
         dir.close();
         static bool remove[MAX_FILES];
-        uint64_t total = SD.totalBytes();
-        uint64_t freeBytes = total - SD.usedBytes();
+        uint64_t total = SdCard::totalBytes();
+        uint64_t freeBytes = total - SdCard::usedBytes();
         if(chooseDeletions(files, count, freeBytes, total, remove) > 0){
             char path[32];
             for(int i = 0; i < count; i++){
                 if(remove[i]){
                     pathOf(files[i].number, path, sizeof(path));
-                    SD.remove(path);
+                    SdCard::fs().remove(path);
                     Serial.printf("BLACKBOX -> removed %s (old)\n", path);
                 }
             }
@@ -136,7 +136,7 @@ namespace Blackbox {
         uint32_t number = nextNumber(files, count);
         char path[32];
         pathOf(number, path, sizeof(path));
-        file = SD.open(path, FILE_WRITE);
+        file = SdCard::fs().open(path, FILE_WRITE);
         if(!file){
             Serial.printf("BLACKBOX -> can't create %s\n", path);
             return false;
@@ -170,7 +170,7 @@ namespace Blackbox {
     static uint32_t failedAt = 0;
     /** The file the last failure cut short (0 = none) - the next file says it continues it */
     static uint32_t failedSession = 0;
-    /** The slowest block write and flush of the current file, ms (a card busy for long - the SPI driver gives up at 500) */
+    /** The slowest block write and flush of the current file, ms (a card busy for long - the SDSPI driver gives up at 5 s) */
     static uint32_t slowestWriteMs = 0;
     static uint32_t slowestFlushMs = 0;
 
@@ -386,7 +386,7 @@ namespace Blackbox {
     String listJson(){
         SdCard::Guard guard;
         String json = "[";
-        File dir = SD.open(DIRECTORY);
+        File dir = SdCard::fs().open(DIRECTORY);
         if(!dir || !dir.isDirectory()){
             return "[]";
         }
