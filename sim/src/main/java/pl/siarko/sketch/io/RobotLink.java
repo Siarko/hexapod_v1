@@ -114,8 +114,9 @@ public class RobotLink {
     /** A JSON message from the robot */
     public void handle(JSONObject json) {
         String type = json.getString("type", "");
-        JSONObject data = json.getJSONObject("data");
-        if (data == null) {
+        // tokenInfo / robotState / telemetry carry an object; others (blackboxList: an array) are not ours
+        Object raw = json.hasKey("data") ? json.get("data") : null;
+        if (!(raw instanceof JSONObject data)) {
             return;
         }
         if (type.equals("tokenInfo")) {

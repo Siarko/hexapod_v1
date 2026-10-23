@@ -86,6 +86,8 @@ public class BlackboxFile {
     private final List<Event> events = new ArrayList<>();
     /** Robot ms -> Unix ms (the remote's clock event), null if none */
     private final Long clockOffset;
+    /** When the recording started (Unix ms; the remote's clock event or the header), null if not known */
+    private final Long sessionStartUnixMs;
 
     public BlackboxFile(Path path) throws IOException {
         this.path = path;
@@ -124,6 +126,7 @@ public class BlackboxFile {
         long startUnixMs = data.getLong(152);
         long startMs = data.getInt(20) & 0xFFFFFFFFL;
         clockOffset = clock != null ? clock : startUnixMs != 0 ? startUnixMs - startMs : null;
+        sessionStartUnixMs = clockOffset != null ? clockOffset + startMs : null;
     }
 
     private static Tick tick(ByteBuffer d, int o, int version) {
@@ -227,6 +230,11 @@ public class BlackboxFile {
 
     public List<Event> getEvents() {
         return events;
+    }
+
+    /** Unix ms of the recording's start, null if not known (no remote clock, older header) */
+    public Long getStartUnixMs() {
+        return sessionStartUnixMs;
     }
 
     public long getStartMs() {

@@ -1,5 +1,8 @@
 package pl.siarko.cli;
 
+import pl.siarko.cli.files.FileCommands;
+import pl.siarko.cli.files.HttpFiles;
+import pl.siarko.cli.files.SerialFiles;
 import processing.data.JSONObject;
 
 import java.io.PrintStream;
@@ -29,9 +32,24 @@ public class RobotCli {
               mark [TEXT]               a mark in the black box recording
               reset                     restart the board (the robot only accepts it in the menu)
               watch [SECONDS]           state changes and the robot's log until Ctrl+C / SECONDS
-              send JSON [SECONDS]       a raw message; prints what comes back for SECONDS (default 1)
+                send JSON [SECONDS]       a raw message; prints what comes back for SECONDS (default 1)
             A command that took the token gives it up before exiting, unless --keep (a serial client never
             disconnects - the phone would stay locked out).
+
+            SD card (the same over both links; -h: sizes in KB / MB):
+              ls [DIR] [-h]             a directory (default /)
+              tree [DIR] [-h]           everything below DIR
+              get REMOTE [LOCAL]        download a file (default: its name, here)
+              put LOCAL [REMOTE]        upload a file (default /<its name>; parents created; .part + rename)
+              rm REMOTE                 a file or an empty directory
+              mkdir REMOTE              with its parents
+              push LOCAL_DIR [REMOTE]   upload a directory tree (e.g. push firmware/sdcard = the web app)
+              pull [REMOTE] [LOCAL_DIR] download a tree (default / -> ./sdcard)
+              blackbox list [-h]        the recordings: start, length, size
+              blackbox pull [DIR]       download them (default firmware/blackbox; a recording already here
+                                        is skipped, a different one with a taken name -> 00001-1.hbb)
+            The file being recorded can't be written or removed. Over serial ~14 KB/s up, ~65 KB/s down;
+            over Wi-Fi ~180 KB/s.
             """;
 
     /** The commands' output; System.out goes to stderr (the connection code prints what it does there) */
@@ -46,19 +64,19 @@ public class RobotCli {
         List<String> rest = new ArrayList<>(List.of(args));
         String host = null;
         boolean keep = false;
-        for (int i = 0; i < rest.size(); ) {
-            String a = rest.get(i);
+        // the options before the command (after it -h means human readable sizes)
+        while (!rest.isEmpty() && rest.get(0).startsWith("-")) {
+            String a = rest.remove(0);
             if (a.equals("--wifi")) {
-                rest.remove(i);
-                host = i < rest.size() && !rest.get(i).startsWith("-") && rest.get(i).contains(".") ? rest.remove(i) : "192.168.4.1";
+                host = !rest.isEmpty() && rest.get(0).contains(".") ? rest.remove(0) : "192.168.4.1";
             } else if (a.equals("--keep")) {
-                rest.remove(i);
                 keep = true;
             } else if (a.equals("-h") || a.equals("--help")) {
                 OUT.print(USAGE);
                 return 0;
             } else {
-                i++;
+                System.err.println("unknown option " + a);
+                return 1;
             }
         }
         if (rest.isEmpty()) {
@@ -66,12 +84,23 @@ public class RobotCli {
             return 1;
         }
         String command = rest.remove(0);
-        try (RobotSession session = new RobotSession(host)) {
-            session.open();
-            new RobotCommands(session, keep).run(command, rest);
-            return 0;
+        try {
+            if (FileCommands.COMMANDS.contains(command) && host != null) {
+                // over Wi-Fi the HTTP file API - no WebSocket needed
+                new FileCommands(new HttpFiles(host), OUT).run(command, rest);
+                return 0;
+            }
+            try (RobotSession session = new RobotSession(host)) {
+                session.open();
+                if (FileCommands.COMMANDS.contains(command)) {
+                    new FileCommands(new SerialFiles(session), OUT).run(command, rest);
+                } else {
+                    new RobotCommands(session, keep).run(command, rest);
+                }
+                return 0;
+            }
         } catch (CliException e) {
-            System.err.println(e.getMessage());
+            System.err.println("\r\033[K" + e.getMessage());   // over a progress line
             return e.getExitCode();
         }
     }

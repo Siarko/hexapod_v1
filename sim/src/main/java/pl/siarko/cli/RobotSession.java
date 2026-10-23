@@ -2,6 +2,7 @@ package pl.siarko.cli;
 
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.io.ConnectionManager;
+import pl.siarko.sketch.io.IConnection;
 import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.io.serial.Serial;
 import pl.siarko.sketch.io.ws.Websocket;
@@ -26,13 +27,12 @@ public class RobotSession implements AutoCloseable {
     private static final long CONNECT_TIMEOUT_MS = 5000;
 
     private final ConnectionManager connection = new ConnectionManager();
-    private final Serial serial = new Serial();
-    private final Websocket websocket = new Websocket();
     private final RobotLink robot = new RobotLink(connection);
     private final boolean overWifi;
     private final String host;
+    private final String connectionId;
 
-    /** What arrived: JSON messages (JSONObject) and the robot's other lines (String) */
+    /** What arrived: JSON messages (JSONObject) and the robot's FILE: lines (String) */
     private final LinkedBlockingQueue<Object> received = new LinkedBlockingQueue<>();
     private volatile Object connectState = null;
     private volatile String error = null;
@@ -43,22 +43,40 @@ public class RobotSession implements AutoCloseable {
     public RobotSession(String host) {
         this.overWifi = host != null;
         this.host = host;
+        Serial serial = new Serial();
         serial.setJsonDataPrefix(Config.JSON_DATA_PREFIX);
-        serial.setLogHandler(line -> {
-            if (line.startsWith("FILE:")) {
-                received.add(line);
-            } else {
-                log.accept(line);
-            }
-        });
+        serial.setLogHandler(line -> { });   // every line also comes as a MESSAGE event: sorted out there
         connection.addConnectionMethod(Serial.CONNECTION_ID, serial);
-        connection.addConnectionMethod(Websocket.CONNECTION_ID, websocket);
+        connection.addConnectionMethod(Websocket.CONNECTION_ID, new Websocket());
+        connectionId = overWifi ? Websocket.CONNECTION_ID : Serial.CONNECTION_ID;
+        wire();
+    }
+
+    /** Over a connection of its own (the tests' fake robot): lines as MESSAGE events, messages as MESSAGE_JSON */
+    public RobotSession(IConnection link) {
+        this.overWifi = false;
+        this.host = null;
+        connection.addConnectionMethod("link", link);
+        connectionId = "link";
+        wire();
+    }
+
+    private void wire() {
         connection.setConnectHandler((type, data) -> connectState = Boolean.TRUE);
         connection.setDisconnectHandler((type, data) -> connectState = Boolean.FALSE);
         connection.setErrorHandler((type, data) -> error = String.valueOf(data));
         connection.setJsonMessageHandler((json, port) -> {
             robot.handle(json);
             received.add(json);
+        });
+        // every line / text frame: the serial port's FILE: transfers and its log (WebSocket frames are messages)
+        connection.setMessageHandler((type, data) -> {
+            String line = String.valueOf(data);
+            if (line.startsWith("FILE:")) {
+                received.add(line);
+            } else if (!overWifi && !line.startsWith(Config.JSON_DATA_PREFIX)) {
+                log.accept(line);
+            }
         });
     }
 
@@ -84,7 +102,7 @@ public class RobotSession implements AutoCloseable {
         } catch (URISyntaxException e) {
             throw new CliException(2, "bad host: " + e.getMessage());
         }
-        connection.connect(overWifi ? Websocket.CONNECTION_ID : Serial.CONNECTION_ID, config);
+        connection.connect(connectionId, config);
         long end = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
         while (connectState == null && error == null && System.currentTimeMillis() < end) {
             sleep(20);

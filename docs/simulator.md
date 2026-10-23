@@ -198,8 +198,26 @@ tools/robot.py --wifi mode walk      # over Wi-Fi: refused while the serial link
 Library prints (the serial port found...) go to stderr, the answers to stdout. The black box records one file per
 boot from the first walk / manual - `mode menu` does not close it, `reset` does.
 
+**The SD card** - the same commands over both links (`cli/files`: `SerialFiles` = the serial link's file messages,
+firmware `docs/firmware.md` "The SD card over serial"; `HttpFiles` = the HTTP file API, used with `--wifi` without a
+WebSocket):
+```sh
+tools/robot.py ls [DIR] [-h]          # also: tree [DIR] [-h]
+tools/robot.py get REMOTE [LOCAL]     # put LOCAL [REMOTE] (.part + rename), rm REMOTE, mkdir REMOTE
+tools/robot.py push ../firmware/sdcard           # the web app onto the card (pull [REMOTE] [LOCAL_DIR] back)
+tools/robot.py blackbox list [-h]     # the recordings; blackbox pull [DIR] (default firmware/blackbox)
+```
+`blackbox pull` keeps `tools/blackbox.py`'s rules (`cli/files/Recordings`): a recording is known by its header id, a
+copy already there (also below, e.g. `card1/`) is skipped, a different recording with a taken name goes to
+`00001-1.hbb`. Speeds (2026-10-23): serial ~14 KB/s up (each 512 B part acked, CRC per part, resent if damaged / lost),
+~65 KB/s down; Wi-Fi ~180 KB/s. Checked live: put / get byte-identical both ways, push + pull of the web app,
+`blackbox pull` over serial (skipping) and Wi-Fi (all 28, a name clash) identical to `tools/blackbox.py`'s copies;
+the refusals ("not found", "being recorded", "directory not empty?") are the robot's texts, exit 1. Tests:
+`SerialFilesTest` (a fake robot losing / damaging lines), `RecordingsTest`. `tools/sd.py` / `blackbox.py` still work
+(summary / csv decoding is there).
+
 ## Tests
-`mvn test` - 104 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 112 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes
