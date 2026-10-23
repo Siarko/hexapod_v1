@@ -10,7 +10,6 @@
 
 #include "U8g2lib.h"
 
-#include <Wire.h>
 #include <Adafruit_PWMServoDriver.h>
 
 #include "util/Config.h"
@@ -41,10 +40,6 @@
 
 
 #define SERVO_FREQ 50
-
-//SCREEN
-#define SCREEN_WIDTH 128 // OLED display width, in pixels
-#define SCREEN_HEIGHT 64 // OLED display height, in pixels
 
 //LED PINS
 #define LED_RED 2
@@ -96,27 +91,6 @@ TaskHandle_t WebTask;
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
 /** For now the robot always starts its own access point, the client mode config on the SD card is ignored */
 const bool ALWAYS_HOTSPOT = true;
-
-
-size_t split(const std::string &txt, std::vector<std::string> &strs, char ch)
-{
-    size_t pos = txt.find( ch );
-    size_t initialPos = 0;
-    strs.clear();
-
-    // Decompose statement
-    while( pos != std::string::npos ) {
-        strs.push_back( txt.substr( initialPos, pos - initialPos ) );
-        initialPos = pos + 1;
-
-        pos = txt.find( ch, initialPos );
-    }
-
-    // Add the last one
-    strs.push_back( txt.substr( initialPos, std::min( pos, txt.size() ) - initialPos + 1 ) );
-
-    return strs.size();
-}
 
 
 /** Gait from the start pose; it uses the current calibration (hardware.h defaults or saved in NVS) */
@@ -626,10 +600,10 @@ void webTaskCode(void * pvParameters){
 /** Access point with the hotspot config. @return true if it started */
 bool startHotspot(){
   if(WiFi.softAP(configManager.hotspotSSID.c_str(), configManager.hotspotPassword.c_str())){
-    Serial.printf("WEB -> AcessPoint => active, ip: %s\n", WiFi.softAPIP().toString().c_str());
+    Serial.printf("WEB -> AccessPoint => active, ip: %s\n", WiFi.softAPIP().toString().c_str());
     return true;
   }
-  Serial.print("WEB -> AcessPoint => ERROR\n");
+  Serial.print("WEB -> AccessPoint => ERROR\n");
   return false;
 }
 
@@ -707,7 +681,7 @@ void webSetup(){
         }
       }else{
         msg = "NO SD (500)";
-        response = request->beginResponse(500, "text/html", "SD card not avilable");
+        response = request->beginResponse(500, "text/html", "SD card not available");
       }
       request->send(response);
       Serial.printf("REQUEST[GET]: %s -> %s\n", request->url().c_str(), msg.c_str());

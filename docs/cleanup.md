@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | D4 Firmware: dead code | (next) | split(), SCREEN_*, Maestro defines, AbstractDataPacket valid, duplicate Wire.h, typos, test/README; IMU fields marked kept; client Wi-Fi path kept (user) |
 | 2026-10-23 | B14 Firmware: servo ids | (next) | std::map -> int8_t ledcChannel[32]; ids < 0, >= 32 or > 15 without LEDC are skipped (setPWM(-1) before); unused setAngle deleted (D4) |
 | 2026-10-23 | B13 Firmware: drops while FAILED | (next) | log() counts the records lost while the card fails in dropped |
 | 2026-10-23 | B4 Firmware: SD shared by the tasks | (next) | hardware/sdCard (Guard for short ops, streams counted - HTTP via request->onDisconnect, serial fileGet); remount refused while a stream is open; DELETE / PUT of the recording -> 409. Remount not testable live on the good card |
@@ -246,7 +247,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   pointless `connectionEventHandlers != null` checks in Websocket.
 - [ ] **D-PLANNER**: `describeLegs` / `describeBlock` (no callers; `describeBlock` drifted) - keep a debugging aid only
   if it is rewritten on top of `isFeasible`.
-- [ ] **D4 Firmware**: admin / retransmission path (B1); `Servo::setAngle` (only `setAngles` used); `split()` and
+- [x] **D4 Firmware**: admin / retransmission path (B1); `Servo::setAngle` (only `setAngles` used); `split()` and
   `SCREEN_WIDTH/HEIGHT` in `Hexapod.ino`; Maestro defines in `hardware.h`; `AbstractDataPacket::valid` / `setValid`
   (never set, `ModeRequestPacket` shadows it); duplicate includes (`Wire.h` twice, `stdlib`, `string`); typos
   "AcessPoint", "avilable"; `test/README` PlatformIO boilerplate; client Wi-Fi path (`connectToWifi`) unreachable while
@@ -255,6 +256,8 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
 
 ## S - simulator app structure (`sim/.../sketch`)
 
+  Done 2026-10-23: everything above deleted; the IMU fields marked as kept in `imu.h`. The client Wi-Fi path
+  (`connectToWifi`, `Config::saveConfig` / `/config.cf`) stays - user 2026-10-23: they will refine and implement it.
 - [ ] **S-VIEWSTATE (high)**: "which gait is shown" rebuilt in 5 places (`Hex.draw`, `GaitControls.refresh`,
   `ConnectionControls.update` posture button, `ReplayControls.update`, `PlaneSelectionManager.isManual`), each with
   its own `connected && != REPLAY` rule. -> one `AppMode` / `ViewState` object (mode, walk gait, connected) deriving the

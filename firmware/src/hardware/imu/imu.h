@@ -16,6 +16,10 @@
 #define INTERRUPT_PIN 27
 
 
+/*
+ * Initialised at boot, not used yet. The DMP state below (mpuIntStatus, fifoCount, mpuInterrupt, getAngle,
+ * math/vector3F) is kept on purpose for the IMU work (CLAUDE.md item 8: tilt / levelling) - not dead code.
+ */
 class Imu{
 
     private:
