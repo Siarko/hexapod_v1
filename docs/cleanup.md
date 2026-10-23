@@ -43,15 +43,15 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
-| 2026-10-23 | D4 Firmware: dead code | (next) | split(), SCREEN_*, Maestro defines, AbstractDataPacket valid, duplicate Wire.h, typos, test/README; IMU fields marked kept; client Wi-Fi path kept (user) |
-| 2026-10-23 | B14 Firmware: servo ids | (next) | std::map -> int8_t ledcChannel[32]; ids < 0, >= 32 or > 15 without LEDC are skipped (setPWM(-1) before); unused setAngle deleted (D4) |
-| 2026-10-23 | B13 Firmware: drops while FAILED | (next) | log() counts the records lost while the card fails in dropped |
-| 2026-10-23 | B4 Firmware: SD shared by the tasks | (next) | hardware/sdCard (Guard for short ops, streams counted - HTTP via request->onDisconnect, serial fileGet); remount refused while a stream is open; DELETE / PUT of the recording -> 409. Remount not testable live on the good card |
-| 2026-10-23 | Control priorities (user decision, with B2) | (next) | serial 3 > simulator over Wi-Fi 2 (hello) > other remotes 1; takeControl only from the same or a lower level; robotState controller; web app locks with the reason; simulator says who controls |
-| 2026-10-23 | B3 Firmware: serial whole lines | (next) | JSON: / FILE: frames built in one buffer, one write; every log line one printf / print ending in \\n (~50 println sites); rule in serialLink.h; driver log_e not covered |
-| 2026-10-23 | B5 Firmware: serial-only boot | (next) | packets + Websocket::init() always (no network needed), only the HTTP server under Wi-Fi success; webLoop never skips |
-| 2026-10-23 | B2 Firmware: ControlToken | (next) | web/controlToken.h (atomic owner, host test); no token on connect (it stole the serial client's / a watching simulator kept the phone out); only commands take a free token; no clientId+1 hack. Residual: sendTokenInfoToAll from the serial path walks the library's client list without its lock (as before; rare) |
-| 2026-10-23 | B1 Firmware: admin path | (next) | setSelfAdmin / adminRetransmission / adminClientIds deleted (nothing used them; every disconnected client became an admin); the admin part of D4 |
+| 2026-10-23 | D4 Firmware: dead code | ff3792d | split(), SCREEN_*, Maestro defines, AbstractDataPacket valid, duplicate Wire.h, typos, test/README; IMU fields marked kept; client Wi-Fi path kept (user) |
+| 2026-10-23 | B14 Firmware: servo ids | 368c6c4 | std::map -> int8_t ledcChannel[32]; ids < 0, >= 32 or > 15 without LEDC are skipped (setPWM(-1) before); unused setAngle deleted (D4) |
+| 2026-10-23 | B13 Firmware: drops while FAILED | 117b183 | log() counts the records lost while the card fails in dropped |
+| 2026-10-23 | B4 Firmware: SD shared by the tasks | d9c5271 | hardware/sdCard (Guard for short ops, streams counted - HTTP via request->onDisconnect, serial fileGet); remount refused while a stream is open; DELETE / PUT of the recording -> 409. Remount not testable live on the good card |
+| 2026-10-23 | Control priorities (user decision, with B2) | fe505cb | serial 3 > simulator over Wi-Fi 2 (hello) > other remotes 1; takeControl only from the same or a lower level; robotState controller; web app locks with the reason; simulator says who controls |
+| 2026-10-23 | B3 Firmware: serial whole lines | 606a672 | JSON: / FILE: frames built in one buffer, one write; every log line one printf / print ending in \\n (~50 println sites); rule in serialLink.h; driver log_e not covered |
+| 2026-10-23 | B5 Firmware: serial-only boot | 8332b61 | packets + Websocket::init() always (no network needed), only the HTTP server under Wi-Fi success; webLoop never skips |
+| 2026-10-23 | B2 Firmware: ControlToken | 25daeae | web/controlToken.h (atomic owner, host test); no token on connect (it stole the serial client's / a watching simulator kept the phone out); only commands take a free token; no clientId+1 hack. Residual: sendTokenInfoToAll from the serial path walks the library's client list without its lock (as before; rare) |
+| 2026-10-23 | B1 Firmware: admin path | 8229d49 | setSelfAdmin / adminRetransmission / adminClientIds deleted (nothing used them; every disconnected client became an admin); the admin part of D4 |
 | 2026-10-23 | B6, B8 live checks | - | passed, driven through the control port (see above) |
 | 2026-10-22 | (review) | - | this list |
 | 2026-10-22 | D3 Simulator unused members | 20d876f | all listed members + ILegMovedEvent + unused imports (onJsonMessage / WS null checks already in B11); startup checked |
