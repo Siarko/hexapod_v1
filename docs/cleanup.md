@@ -37,12 +37,13 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 ## Progress log
 Newest first.
 
-**Live checks still to do (user, in the simulator)**: B6 - Mode Blackbox for ~20 s while connected, back to Walk:
-the robot's model is not delayed, Manual starts from the robot's real pose; B8 - Manual mode, Ctrl / Alt + drag in the
-3D view moves the foot, Ctrl + click on a panel does not.
+**Live checks**: done 2026-10-23 through the simulator's control port (`sim/tools/simctl.py`), the robot over serial
+(walk mode, lying): B6 - 20 s in Blackbox, back to Walk: 4-9 samples queued (the normal buffer, no backlog), Manual
+starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's foot, Ctrl + click on a panel does not.
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B6, B8 live checks | - | passed, driven through the control port (see above) |
 | 2026-10-22 | (review) | - | this list |
 | 2026-10-22 | D3 Simulator unused members | 20d876f | all listed members + ILegMovedEvent + unused imports (onJsonMessage / WS null checks already in B11); startup checked |
 | 2026-10-22 | D2 Simulator unreferenced | 79bbf56 | Oscilator, Cone2D, ITargetUpdated removed; IK / FK part moved to S-IK |
