@@ -43,7 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
-| 2026-10-23 | B15 Firmware: Wi-Fi downloads reset the board | (next) | found live; old firmware 6291345 the same (A/B); read timing measured (no stalls, core 0 full); SdCard::fileResponse sleeps 1 ms per read; full pull 37 MB + 900 web app requests, 0 resets; F-SDSPI added for later |
+| 2026-10-23 | B15 Firmware: Wi-Fi downloads reset the board | 9db9b87 | found live; old firmware 6291345 the same (A/B); read timing measured (no stalls, core 0 full); SdCard::fileResponse sleeps 1 ms per read; full pull 37 MB + 900 web app requests, 0 resets; F-SDSPI added for later |
 | 2026-10-23 | D4 Firmware: dead code | ff3792d | split(), SCREEN_*, Maestro defines, AbstractDataPacket valid, duplicate Wire.h, typos, test/README; IMU fields marked kept; client Wi-Fi path kept (user) |
 | 2026-10-23 | B14 Firmware: servo ids | 368c6c4 | std::map -> int8_t ledcChannel[32]; ids < 0, >= 32 or > 15 without LEDC are skipped (setPWM(-1) before); unused setAngle deleted (D4) |
 | 2026-10-23 | B13 Firmware: drops while FAILED | 117b183 | log() counts the records lost while the card fails in dropped |
