@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,19 +9,20 @@
 #include "../../src/gait/dance.h"
 
 /*
- * Replays trace.csv, recorded from the Java GaitPlanner (sim: GaitTraceExport), and expects the same
- * output every tick. Run from the firmware directory (pio test does).
- * Rows (format: GaitTraceExport.java): R,height reset / Z resetResting / U,height standUp / D lieDown /
- * B,roll,pitch setBodyTilt / Q,0|1 setQuadruped / T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin,
- * swing,raised (bit i = leg i in SWING / RAISED), 6x foot in the leg frame - a tick and its expected output.
+ * Replays trace.csv, recorded from the Java GaitPlanner (sim: GaitTraceExport), and expects the same output every
+ * tick, bit for bit. Run from the firmware directory (pio test does).
+ * Rows (format: GaitTraceExport.java): R,height reset / Z resetResting (a new planner) / r,height / z (the same
+ * planner, as GaitDriver) / U,height standUp / D lieDown / B,roll,pitch setBodyTilt / Q,0|1 setQuadruped /
+ * C,name,value a tuning setter / H,value maxStepHeight() / N,bpm Dance.tick / S Dance.stop /
+ * T,vx,vy,vz,yaw, x,y,z,yaw,roll,pitch, speedScale,stabilityMargin,governorScale, swing,raised,
+ * 6x foot in the leg frame, 6x neutral point - a tick and its expected output.
  */
 
 using namespace Gait;
 
 static const char* TRACE = "test/test_gait/trace.csv";
 static const float DT = 0.02f;
-/** Same float operations, double math functions - only libm vs Java last-bit differences remain */
-static const float TOLERANCE_MM = 1e-3f;
+static const int T_FIELDS = 1 + 4 + 6 + 3 + 2 + 18 + 18;
 
 static LegKinematics kinematics(RobotGeometry::COXA_LENGTH, RobotGeometry::FEMUR_LENGTH, RobotGeometry::TIBIA_LENGTH);
 static JointLimits limits[RobotGeometry::LEG_COUNT];
@@ -41,66 +43,111 @@ static int split(char* line, char** fields, int max){
     return n;
 }
 
+/** The same float: the same bits (-0 is not 0), any NaN equals a NaN */
+static bool same(float a, float b){
+    if(isnan(a) || isnan(b)){
+        return isnan(a) && isnan(b);
+    }
+    uint32_t x, y;
+    memcpy(&x, &a, 4);
+    memcpy(&y, &b, 4);
+    return x == y;
+}
+
+static char where[256];
+
+/** Fails with the column's name and both values (also in hex float - the last bits) */
+static void expectSame(float expected, float actual, const char* column, int index){
+    if(!same(expected, actual)){
+        char message[400];
+        snprintf(message, sizeof(message), "%s, %s%s%d: expected %.9g (%a), got %.9g (%a)", where, column,
+                 index >= 0 ? " " : "", index, expected, expected, actual, actual);
+        TEST_FAIL_MESSAGE(message);
+    }
+}
+
+static void tune(GaitPlanner& planner, const char* name, float value){
+    if(strcmp(name, "maxJointSpeed") == 0) planner.setMaxJointSpeed(value);
+    else if(strcmp(name, "governorK") == 0) planner.setGovernorK(value);
+    else if(strcmp(name, "minStanceKnee") == 0) planner.setMinStanceKnee(value);
+    else if(strcmp(name, "maxCenteredStepOffset") == 0) planner.setMaxCenteredStepOffset(value);
+    else if(strcmp(name, "stepHeight") == 0) planner.setStepHeight(value);
+    else if(strcmp(name, "restHeight") == 0) planner.setRestHeight(value);
+    else TEST_FAIL_MESSAGE("unknown tuning name in trace.csv");
+}
+
 void test_planner_matches_the_java_traces(void){
     FILE* file = fopen(TRACE, "r");
     TEST_ASSERT_NOT_NULL_MESSAGE(file, "trace.csv not found - run the tests from firmware/");
 
     GaitPlanner* planner = nullptr;
     Dance dance;
-    static char line[2048];
+    static char line[4096];
     char* f[64];
-    int ticks = 0, line_no = 0;
-    float maxError = 0;
+    int ticks = 0, line_no = 0, checks = 0;
     while(fgets(line, sizeof(line), file) != nullptr){
         line_no++;
         if(line[0] == '#'){
             continue;
         }
         int n = split(line, f, 64);
-        if(f[0][0] == 'R' || f[0][0] == 'Z'){
+        snprintf(where, sizeof(where), "trace line %d (tick %d)", line_no, ticks + 1);
+        char kind = f[0][0];
+        if(kind == 'R' || kind == 'Z'){
             delete planner;
             planner = new GaitPlanner(kinematics, RobotGeometry::LEGS, limits, RobotGeometry::LEG_COUNT);
             dance = Dance();
-            TEST_ASSERT_TRUE(f[0][0] == 'R' ? planner->reset(strtof(f[1], nullptr)) : planner->resetResting());
+            TEST_ASSERT_TRUE(kind == 'R' ? planner->reset(strtof(f[1], nullptr)) : planner->resetResting());
             continue;
         }
-        if(f[0][0] == 'U'){
-            planner->standUp(strtof(f[1], nullptr));
-            continue;
-        }
-        if(f[0][0] == 'D'){
-            planner->lieDown();
-            continue;
-        }
-        if(f[0][0] == 'B'){
-            planner->setBodyTilt(strtof(f[1], nullptr), strtof(f[2], nullptr));
-            continue;
-        }
-        if(f[0][0] == 'Q'){
-            planner->setQuadruped(atoi(f[1]) != 0);
-            continue;
-        }
-        if(f[0][0] == 'N'){
-            dance.tick(*planner, RobotGeometry::LEGS, DT, strtof(f[1], nullptr),
-                       planner->getPose().roll / planner->getMaxTilt());
-            continue;
-        }
-        if(f[0][0] == 'S'){
-            Dance::stop(*planner);
-            dance.restart();
-            continue;
-        }
-        TEST_ASSERT_EQUAL_MESSAGE(1 + 4 + 4 + 2 + 2 + 18, n, "malformed trace line");
         TEST_ASSERT_NOT_NULL(planner);
-        float v[32];
+        switch(kind){
+            case 'r':
+                TEST_ASSERT_TRUE(planner->reset(strtof(f[1], nullptr)));
+                continue;
+            case 'z':
+                TEST_ASSERT_TRUE(planner->resetResting());
+                dance.restart();
+                continue;
+            case 'U':
+                planner->standUp(strtof(f[1], nullptr));
+                continue;
+            case 'D':
+                planner->lieDown();
+                continue;
+            case 'B':
+                planner->setBodyTilt(strtof(f[1], nullptr), strtof(f[2], nullptr));
+                continue;
+            case 'Q':
+                planner->setQuadruped(atoi(f[1]) != 0);
+                continue;
+            case 'C':
+                tune(*planner, f[1], strtof(f[2], nullptr));
+                continue;
+            case 'H':
+                expectSame(strtof(f[1], nullptr), planner->maxStepHeight(), "maxStepHeight", -1);
+                checks++;
+                continue;
+            case 'N':
+                dance.tick(*planner, RobotGeometry::LEGS, DT, strtof(f[1], nullptr),
+                           planner->getPose().roll / planner->getMaxTilt());
+                continue;
+            case 'S':
+                Dance::stop(*planner);
+                dance.restart();
+                continue;
+            default:
+                break;
+        }
+        TEST_ASSERT_EQUAL_MESSAGE('T', kind, "unknown trace row");
+        TEST_ASSERT_EQUAL_MESSAGE(T_FIELDS, n, "malformed trace line");
+        float v[T_FIELDS];
         for(int k = 1; k < n; k++){
             v[k] = strtof(f[k], nullptr);   // (the masks too, unused)
         }
         planner->tick(DT, v[1], v[2], v[3], v[4]);
         ticks++;
 
-        char where[96];
-        snprintf(where, sizeof(where), "trace line %d (tick %d)", line_no, ticks);
         int swing = 0, raised = 0;
         for(int i = 0; i < planner->getLegCount(); i++){
             if(planner->getPhase(i) == GaitPlanner::SWING){
@@ -109,29 +156,29 @@ void test_planner_matches_the_java_traces(void){
                 raised |= 1 << i;
             }
         }
-        TEST_ASSERT_EQUAL_INT_MESSAGE(atoi(f[11]), swing, where);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(atoi(f[12]), raised, where);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(atoi(f[14]), swing, where);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(atoi(f[15]), raised, where);
         const BodyPose& pose = planner->getPose();
-        const float expectedPose[4] = {v[5], v[6], v[7], v[8]};
-        const float actualPose[4] = {pose.x, pose.y, pose.z, pose.yaw};
-        for(int k = 0; k < 4; k++){
-            maxError = fmaxf(maxError, fabsf(actualPose[k] - expectedPose[k]));
-            TEST_ASSERT_FLOAT_WITHIN_MESSAGE(TOLERANCE_MM, expectedPose[k], actualPose[k], where);
+        const float actual[9] = {pose.x, pose.y, pose.z, pose.yaw, pose.roll, pose.pitch,
+                                 planner->getSpeedScale(), planner->getStabilityMargin(), planner->getGovernorScale()};
+        static const char* const NAMES[9] = {"x", "y", "z", "yaw", "roll", "pitch", "speedScale", "stabilityMargin",
+                                             "governorScale"};
+        for(int k = 0; k < 9; k++){
+            expectSame(v[5 + k], actual[k], NAMES[k], -1);
         }
-        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1e-3f, v[9], planner->getSpeedScale(), where);
         for(int i = 0; i < planner->getLegCount(); i++){
             const float* foot = planner->getFootInLegFrame(i);
+            const float* neutral = planner->getNeutralPoint(i);
             for(int k = 0; k < 3; k++){
-                float expected = v[13 + i * 3 + k];
-                maxError = fmaxf(maxError, fabsf(foot[k] - expected));
-                TEST_ASSERT_FLOAT_WITHIN_MESSAGE(TOLERANCE_MM, expected, foot[k], where);
+                expectSame(v[16 + i * 3 + k], foot[k], k == 0 ? "foot x, leg" : k == 1 ? "foot y, leg" : "foot z, leg", i);
+                expectSame(v[34 + i * 3 + k], neutral[k], k == 0 ? "neutral x, leg" : k == 1 ? "neutral y, leg" : "neutral z, leg", i);
             }
         }
     }
     fclose(file);
     delete planner;
-    printf("replayed %d ticks, max difference %g mm\n", ticks, maxError);
-    TEST_ASSERT_GREATER_THAN(2000, ticks);
+    printf("replayed %d ticks and %d maxStepHeight checks, every value bit-identical\n", ticks, checks);
+    TEST_ASSERT_GREATER_THAN(12000, ticks);
 }
 
 int main(int argc, char** argv){

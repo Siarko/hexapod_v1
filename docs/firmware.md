@@ -463,14 +463,20 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
 
 **Verification**: `GaitTraceExport` (sim test, run on request) records commands + full output per tick to
 `test/test_gait/trace.csv`; `test_gait` replays it. The native env uses double math functions like Java
-(`GAIT_DOUBLE_MATH`, `-ffp-contract=off`) -> **bit-identical**, 8907 ticks (since 2026-10-22 incl. the quadruped mode: row `Q,0|1`, T rows with swing and raised masks). Regenerate the trace whenever the
-planner changes:
+(`GAIT_DOUBLE_MATH`, `-ffp-contract=off`) -> **bit-identical, checked bit for bit** (since 2026-10-23, cleanup
+T-PARITY; before: a 1e-3 mm tolerance, the stability margin parsed but not checked): 12790 ticks, every tick the pose
+incl. roll / pitch, speed scale, stability margin, governor scale, phases, the feet and the neutral points; a failure
+names the line, tick, column and leg with both values in hex float. Scenarios beyond the walking ones: the tuning
+switches (`maxJointSpeed`, `governorK` 0, `minStanceKnee` / `maxCenteredStepOffset` 0, the step height slider with
+`maxStepHeight()`) and one planner reused across `resetResting` / `reset` like `GaitDriver` (rows `C`, `H`, `r`,
+`z`). Regenerate the trace whenever the planner changes:
 ```sh
 cd sim && mvn test -Dtest=GaitTraceExport -Dgait.trace=../firmware/test/test_gait/trace.csv
 ```
 On the robot the float functions are used (`sinf`...; `::sin(float)` would silently use double).
 
-**ESP32 timing** (`gait-bench` env: replays the trace from the SD card, never drives servos; prints the
+**ESP32 timing** (`gait-bench` env: replays the trace from the SD card - the same format since 2026-10-23, it had
+stopped at the first tick after the 2026-10-22 format change - never drives servos; prints the
 worst tick of each run, tilted or not):
 mean 2.3 ms, worst 10.8 ms per tick walking tilted, 7.9 ms level (budget 20 ms; 2026-10-20, the trace with
 walking tilted). Walking tilted first took 22.5 ms (level runs 18.6): `timeToLimit` bisected 12 steps (now 5),

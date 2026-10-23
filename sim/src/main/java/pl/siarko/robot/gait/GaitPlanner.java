@@ -2878,6 +2878,14 @@ public class GaitPlanner {
         return footLeg[i];
     }
 
+    /**
+     * Leg i's neutral point (level body frame, mm) as last computed - the parity trace compares it with the firmware's -
+     * do not modify
+     */
+    public float[] getNeutralPoint(int i) {
+        return neutral[i];
+    }
+
     /** Landing point of swing leg i in the level body frame (z = ground) - do not modify */
     public float[] getSwingTarget(int i) {
         return swingTarget[i];

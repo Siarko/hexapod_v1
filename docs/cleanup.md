@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | T-PARITY exact parity harness | (next) | bit-for-bit compare, +roll/pitch/governor/margin/neutral points, tuning + reused-planner scenarios; 12790 ticks identical; gait-bench parser updated (was broken since the Q / raised-mask format) |
 | 2026-10-23 | D-PLANNER Planner debug strings | f186441 | describeLegs / describeBlock deleted (no callers); gait.md Debugging updated; trace.csv regenerated - unchanged |
 | 2026-10-23 | B4 live check | - | walk mode (setMode over serial), recording 00029: DELETE, DELETE in upper case, PUT of it -> 409 "being recorded"; the recording went on (errors 0) |
 | 2026-10-23 | B15 Firmware: Wi-Fi downloads reset the board | 9db9b87 | found live; old firmware 6291345 the same (A/B); read timing measured (no stalls, core 0 full); SdCard::fileResponse sleeps 1 ms per read; full pull 37 MB + 900 web app requests, 0 resets; F-SDSPI added for later |
@@ -134,13 +135,18 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 ## T - tests / parity harness
 
-- [ ] **T-PARITY (high, before P-*)**: `test_gait` compares with a 1e-3 mm tolerance and `speedScale` to 1e-3, parses
+- [x] **T-PARITY (high, before P-*)**: `test_gait` compares with a 1e-3 mm tolerance and `speedScale` to 1e-3, parses
   `stabilityMargin` but never asserts it, doesn't trace roll / pitch / `governorScale` / neutral points; only default
   tuning (never `maxJointSpeed > 0`, governorK / minStanceKnee / maxCenteredStepOffset = 0, `setStepHeight` changes,
   `maxStepHeight()`); `GaitTraceExport` creates a new planner on every reset while `GaitDriver` reuses one - `reset()`
   leaves `governorLeg`, `governorCachedLimit`, `swingHeldTicks`, `postureStep` / `stage`, `reachHint` as they were
   (untested path). Do: exact comparison (compare Java's printed text / `%a`), add the missing columns and scenarios
-  (incl. tuning variants and a reused planner).
+  (incl. tuning variants and a reused planner). Done: every value bit for bit (a 1 ulp change fails, checked);
+  columns roll, pitch, governorScale, stability margin (asserted), 6 neutral points (`getNeutralPoint`, both
+  languages); rows `C` (tuning), `H` (`maxStepHeight`), `r` / `z` (the same planner); scenarios for each tuning
+  switch, the step height slider, a GaitDriver-like session. All bit-identical at once - the port had no hidden
+  difference there. Whether `reset()` should clear the governor / posture state is a planner question (P-HIDDEN), now
+  covered either way. `gait-bench` follows the format.
 - [ ] **T-APP (simulator)**: outgoing protocol messages (after S-PROTOCOL), RobotGait timing (resync, backlog, restart,
   undriven legs), ReplayGait seek / preroll / end, ConnectionManager routing with a fake `IConnection`, stick mapping
   parity (S-STICKS), ManualControlGait stick -> foot -> IK, BlackboxFile v1 / v2 records + new flags.

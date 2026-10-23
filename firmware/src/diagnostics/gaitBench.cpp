@@ -2,6 +2,8 @@
 #include <Arduino.h>
 #include <SD.h>
 #include "../gait/gaitPlanner.h"
+#include "../gait/dance.h"
+#include <new>
 
 namespace GaitBench {
 
@@ -13,6 +15,26 @@ namespace GaitBench {
     static LegKinematics kinematics(RobotGeometry::COXA_LENGTH, RobotGeometry::FEMUR_LENGTH, RobotGeometry::TIBIA_LENGTH);
     static JointLimits limits[RobotGeometry::LEG_COUNT];
     static GaitPlanner planner(kinematics, RobotGeometry::LEGS, limits, RobotGeometry::LEG_COUNT);
+    static Dance dance;
+    /** Fields of a T row (GaitTraceExport.java): T, command 4, pose 6, scales 3, masks 2, feet 18, neutral points 18 */
+    static const int T_FIELDS = 52;
+    static const int SWING_FIELD = 14, FEET_FIELD = 16;
+
+    /** R / Z: a new planner like the Java export (default tuning) - in place, it is too big for the stack */
+    static void newPlanner(){
+        planner.~GaitPlanner();
+        new (&planner) GaitPlanner(kinematics, RobotGeometry::LEGS, limits, RobotGeometry::LEG_COUNT);
+        dance = Dance();
+    }
+
+    static void tune(const char* name, float value){
+        if(strcmp(name, "maxJointSpeed") == 0) planner.setMaxJointSpeed(value);
+        else if(strcmp(name, "governorK") == 0) planner.setGovernorK(value);
+        else if(strcmp(name, "minStanceKnee") == 0) planner.setMinStanceKnee(value);
+        else if(strcmp(name, "maxCenteredStepOffset") == 0) planner.setMaxCenteredStepOffset(value);
+        else if(strcmp(name, "stepHeight") == 0) planner.setStepHeight(value);
+        else if(strcmp(name, "restHeight") == 0) planner.setRestHeight(value);
+    }
 
     void run(){
         for(int i = 0; i < RobotGeometry::LEG_COUNT; i++){
@@ -24,8 +46,8 @@ namespace GaitBench {
             return;
         }
         Serial.print("GAIT BENCH: replaying the Java trace...\n");
-        char line[1024];
-        char* fields[40];
+        static char line[1024];
+        char* fields[64];
         int ticks = 0, phaseMismatches = 0, firstMismatch = -1, resets = 0;
         uint32_t worstUs = 0;
         uint64_t totalUs = 0;
@@ -52,36 +74,43 @@ namespace GaitBench {
                 continue;
             }
             int n = 0;
-            for(char* token = strtok(line, ",\r"); token != nullptr && n < 40; token = strtok(nullptr, ",\r")){
+            for(char* token = strtok(line, ",\r"); token != nullptr && n < 64; token = strtok(nullptr, ",\r")){
                 fields[n++] = token;
             }
-            if(fields[0][0] == 'R' || fields[0][0] == 'Z'){
+            char kind = fields[0][0];
+            if(kind == 'R' || kind == 'Z' || kind == 'r' || kind == 'z'){
                 endRun();
-                if(fields[0][0] == 'R'){
+                if(kind == 'R' || kind == 'Z'){
+                    newPlanner();
+                }
+                if(kind == 'R' || kind == 'r'){
                     planner.reset(strtof(fields[1], nullptr));
                 }else{
                     planner.resetResting();
+                    dance.restart();
                 }
                 resets++;
                 continue;
             }
-            if(fields[0][0] == 'U'){
-                planner.standUp(strtof(fields[1], nullptr));
-                continue;
+            switch(kind){
+                case 'U': planner.standUp(strtof(fields[1], nullptr)); continue;
+                case 'D': planner.lieDown(); continue;
+                case 'B': planner.setBodyTilt(strtof(fields[1], nullptr), strtof(fields[2], nullptr)); continue;
+                case 'Q': planner.setQuadruped(atoi(fields[1]) != 0); continue;
+                case 'C': tune(fields[1], strtof(fields[2], nullptr)); continue;
+                case 'H': continue;   // maxStepHeight: the native test checks it
+                case 'N':
+                    dance.tick(planner, RobotGeometry::LEGS, DT, strtof(fields[1], nullptr),
+                               planner.getPose().roll / planner.getMaxTilt());
+                    continue;
+                case 'S': Dance::stop(planner); dance.restart(); continue;
+                default: break;
             }
-            if(fields[0][0] == 'D'){
-                planner.lieDown();
-                continue;
-            }
-            if(fields[0][0] == 'B'){
-                planner.setBodyTilt(strtof(fields[1], nullptr), strtof(fields[2], nullptr));
-                continue;
-            }
-            if(n != 30){
+            if(n != T_FIELDS){
                 Serial.printf("GAIT BENCH: malformed line (%d fields)\n", n);
                 break;
             }
-            float v[30];
+            float v[T_FIELDS];
             for(int k = 1; k < n; k++){
                 v[k] = strtof(fields[k], nullptr);
             }
@@ -109,11 +138,11 @@ namespace GaitBench {
             float diff = 0;
             for(int i = 0; i < planner.getLegCount(); i++){
                 for(int k = 0; k < 3; k++){
-                    diff = fmaxf(diff, fabsf(planner.getFootInLegFrame(i)[k] - v[12 + i * 3 + k]));
+                    diff = fmaxf(diff, fabsf(planner.getFootInLegFrame(i)[k] - v[FEET_FIELD + i * 3 + k]));
                 }
             }
             maxDiff = fmaxf(maxDiff, diff);
-            if(phases != atoi(fields[11])){
+            if(phases != atoi(fields[SWING_FIELD])){
                 phaseMismatches++;
                 if(firstMismatch < 0){
                     firstMismatch = ticks;

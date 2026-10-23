@@ -1,6 +1,7 @@
 package pl.siarko.robot.gait;
 
 import org.junit.jupiter.api.Test;
+import pl.siarko.robot.BodyPose;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -19,8 +20,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *
  * Format, one line per row:
  * <pre>
- * R,bodyHeight                       reset
- * Z                                  resetResting
+ * R,bodyHeight                       reset (a new planner: default tuning)
+ * Z                                  resetResting (a new planner)
+ * r,bodyHeight / z                   reset / resetResting of the same planner (GaitDriver reuses one: its tuning
+ *                                    and whatever reset leaves stay)
+ * C,name,value                       a tuning setter (setMaxJointSpeed, setGovernorK, setStepHeight... - name
+ *                                    without "set", first letter lower case)
+ * H,value                            maxStepHeight() returns value
  * U,bodyHeight                       standUp
  * D                                  lieDown
  * B,roll,pitch                       setBodyTilt (rad)
@@ -28,10 +34,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * N,bpm                              Dance.tick before the next tick (roll share from the pose), the dance of this
  *                                    scenario (a new one after R / Z)
  * S                                  Dance.stop (and the dance restarts from its first beat)
- * T,vx,vy,vz,yaw, x,y,z,yaw, speedScale,stabilityMargin, swing,raised, 6x foot in leg frame (x,y,z)
+ * T,vx,vy,vz,yaw, x,y,z,yaw,roll,pitch, speedScale,stabilityMargin,governorScale, swing,raised,
+ *   6x foot in the leg frame (x,y,z), 6x neutral point (x,y,z)
  * </pre>
- * swing / raised: bit i set = leg i in SWING / RAISED. Floats in Java's shortest round-trip form (strtof gives
- * the same float).
+ * swing / raised: bit i set = leg i in SWING / RAISED. Floats in Java's shortest round-trip form: strtof gives the
+ * same float, the port compares them bit for bit.
  */
 class GaitTraceExport {
 
@@ -177,6 +184,62 @@ class GaitTraceExport {
             quadruped(false);
             untilStanding(false, 30);
 
+            // GaitDriver on the robot: one planner for the session, started again from lying (begin = resetResting)
+            // with its tuning; the step height slider; standing up / lying down / four legs in between
+            restingReset();
+            tune("restHeight", 20);
+            standUp(80);
+            untilPosture(GaitPlanner.Posture.STANDING, 30);
+            run(3, 0, SPEED, 0, 0);
+            tune("stepHeight", 30);
+            maxStepHeight();
+            run(2, SPEED, 0, 0, YAW * 0.5f);
+            lieDown();
+            untilPosture(GaitPlanner.Posture.RESTING, 40);
+            restingAgain();
+            standUp(50);
+            untilPosture(GaitPlanner.Posture.STANDING, 30);
+            run(2, -SPEED, SPEED * 0.5f, 0, 0);
+            quadruped(true);
+            untilStanding(true, 30);
+            run(2, 0, SPEED, 0, 0);
+            restingAgain();         // started again in the middle of everything (the menu and back)
+            standUp(80);
+            untilPosture(GaitPlanner.Posture.STANDING, 30);
+            run(2, 0, SPEED, 0, YAW);
+            resetAgain(60);
+            run(2, SPEED, 0, 0, 0);
+
+            // tuning variants (the robot runs the defaults; the switches must stay ported too)
+            reset(HEIGHT);
+            tune("maxJointSpeed", (float) Math.toRadians(400));
+            run(3, 0, SPEED * 2, 0, 0);
+            run(2, SPEED, 0, 0, YAW);
+            run(2, 0, 0, HEIGHT_RATE, 0);
+            lieDown();
+            untilPosture(GaitPlanner.Posture.RESTING, 40);
+            reset(80);
+            tune("governorK", 0);
+            run(3, 0, 160, 0, 0);
+            run(2, 110, 110, 0, 0.3f);
+            reset(80);
+            tune("minStanceKnee", 0);
+            tune("maxCenteredStepOffset", 0);
+            run(3, 0, 160, 0, 0);
+            run(2, -110, 0, 0, -0.3f);
+            // the step height slider while walking, its limit at different heights
+            reset(HEIGHT);
+            maxStepHeight();
+            tune("stepHeight", 10);
+            run(2, 0, SPEED, 0, 0);
+            tune("stepHeight", 40);
+            maxStepHeight();
+            run(2, SPEED, 0, 0, 0);
+            reset(110);
+            maxStepHeight();
+            tune("stepHeight", 40);
+            run(2, 0, SPEED, 0, 0);
+
             // joystick-like random driving, as in GaitPlannerTest.randomDrivingKeepsAllInvariants
             for (long seed = 1; seed <= 2; seed++) {
                 reset(HEIGHT);
@@ -210,6 +273,45 @@ class GaitTraceExport {
         dance = new Dance();
         planner.resetResting();
         out.println("Z");
+    }
+
+    /** reset of the same planner (GaitDriver) */
+    private void resetAgain(float height) {
+        planner.reset(height);
+        out.println("r," + height);
+    }
+
+    /** resetResting of the same planner (GaitDriver.begin) */
+    private void restingAgain() {
+        planner.resetResting();
+        dance.restart();
+        out.println("z");
+    }
+
+    /** A tuning setter by name (the port maps the same names) */
+    private void tune(String name, float value) {
+        switch (name) {
+            case "maxJointSpeed" -> planner.setMaxJointSpeed(value);
+            case "governorK" -> planner.setGovernorK(value);
+            case "minStanceKnee" -> planner.setMinStanceKnee(value);
+            case "maxCenteredStepOffset" -> planner.setMaxCenteredStepOffset(value);
+            case "stepHeight" -> planner.setStepHeight(value);
+            case "restHeight" -> planner.setRestHeight(value);
+            default -> throw new IllegalArgumentException(name);
+        }
+        out.println("C," + name + "," + value);
+    }
+
+    private void maxStepHeight() {
+        out.println("H," + planner.maxStepHeight());
+    }
+
+    /** Idle ticks until the posture, at most maxSeconds */
+    private void untilPosture(GaitPlanner.Posture posture, float maxSeconds) {
+        for (int k = 0; k < Math.round(maxSeconds / DT) && planner.getPosture() != posture; k++) {
+            run(DT, 0, 0, 0, 0);
+        }
+        assertTrue(planner.getPosture() == posture, "not " + posture + " after " + maxSeconds + " s");
     }
 
     private void standUp(float height) {
@@ -270,8 +372,9 @@ class GaitTraceExport {
             planner.tick(DT, vx, vy, vz, yaw);
             StringBuilder line = new StringBuilder("T");
             append(line, vx, vy, vz, yaw);
-            append(line, planner.getPose().x, planner.getPose().y, planner.getPose().z, planner.getPose().yaw);
-            append(line, planner.getSpeedScale(), planner.getStabilityMargin());
+            BodyPose pose = planner.getPose();
+            append(line, pose.x, pose.y, pose.z, pose.yaw, pose.roll, pose.pitch);
+            append(line, planner.getSpeedScale(), planner.getStabilityMargin(), planner.getGovernorScale());
             int swing = 0, raised = 0;
             for (int i = 0; i < planner.getLegCount(); i++) {
                 if (planner.getPhase(i) == GaitPlanner.Phase.SWING) {
@@ -284,6 +387,10 @@ class GaitTraceExport {
             for (int i = 0; i < planner.getLegCount(); i++) {
                 float[] foot = planner.getFootInLegFrame(i);
                 append(line, foot[0], foot[1], foot[2]);
+            }
+            for (int i = 0; i < planner.getLegCount(); i++) {
+                float[] neutral = planner.getNeutralPoint(i);
+                append(line, neutral[0], neutral[1], neutral[2]);
             }
             out.println(line);
         }

@@ -104,6 +104,8 @@ namespace Gait {
         const float* getFootInBodyFrame(int i) const { return footBody[i]; }
         /** Foot position of leg i in its own frame (input for IK) */
         const float* getFootInLegFrame(int i) const { return footLeg[i]; }
+        /** Leg i's neutral point (level body frame) as last computed - for the parity trace */
+        const float* getNeutralPoint(int i) const { return neutral[i]; }
         /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
         float getSpeedScale() const { return speedScale; }
         /** The speed governor's share of the command in the last tick (1 = not limited) */
