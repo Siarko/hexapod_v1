@@ -58,7 +58,7 @@ public class GaitPlanner {
     public enum Posture {RESTING, STANDING_UP, STANDING, LYING_DOWN, RAISING_LEGS, LOWERING_LEGS}
 
     /** Iterations of every bisection search - 2^-12 of the searched range */
-    private static final int SEARCH_ITERATIONS = 12;
+    static final int SEARCH_ITERATIONS = 12;
     /** Longest distance searched along a ray when looking for the edge of a leg's reach, mm */
     private static final float RAY_LENGTH = 150;
     private static final float MIN_BODY_HEIGHT = 5;
@@ -74,13 +74,6 @@ public class GaitPlanner {
     private static final int MAX_STAGES = 4;
     /** A posture stepping step that makes no progress for this long goes on anyway, s */
     private static final float STEP_TIMEOUT = 3;
-    /**
-     * Loaded transition footholds: the middle of the reach common to the stage's start and end height,
-     * but not further out than this (less torque when the body is low), mm
-     */
-    private static final float TRANSITION_RADIUS = 115;
-    /** More than settleTolerance: a foot left within the tolerance of its foothold stays reachable */
-    private static final float TRANSITION_MARGIN = 8;
 
     /**
      * Plans keep this far from the hard servo limits, radians - absorbs rounding at the edge of reach
@@ -165,19 +158,14 @@ public class GaitPlanner {
     private final Swing[] swings;
     /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
     private final float[][] jointNow;
-    /** Neutral foot points (level body frame) for the body height and tilt they were computed at */
-    private final float[][] neutral;
-    private float neutralHeight = Float.NaN;
-    private float neutralRoll = Float.NaN, neutralPitch = Float.NaN;
+    /** The legs' neutral points */
+    private final NeutralPoints neutral;
     /** Legs the quadruped mode raises: the front pair (the largest mount y) */
     private final int raiseMask;
     /** Quadruped mode wanted (setQuadruped) / in it (the legs of raiseMask held up, STANDING) */
     private boolean quadWanted = false, quad = false;
     /** lieDown() in the quadruped mode: lie down once the legs are down */
     private boolean lieDownPending = false;
-    /** The neutral points of the four legs stance (and the raised legs' own ones, where they are put down) */
-    private boolean quadNeutral = false;
-    private boolean neutralCachedQuad = false;
     /** swayNeed: the direction of the shift (world frame) */
     private float swayX, swayY;
     /** On four legs a due leg waits for the body shift: the body does not follow the command meanwhile */
@@ -213,21 +201,7 @@ public class GaitPlanner {
     private int postureStep = 0;
     /** Time spent in the current posture step, s */
     private float postureStepTime = 0;
-    private float standHeight;
-    /**
-     * Neutral points: for this body height (NaN = the current one) and coxa direction, blended from
-     * 0 = straight out sideways (rest) to 1 = the coxa centre (walking)
-     */
-    private float neutralSpecHeight = Float.NaN;
-    private float neutralBlend = 1;
-    /** Loaded transition stage: the foothold for a stage from neutralSpecFrom to neutralSpecHeight */
-    private boolean neutralTransition = false;
-    private float neutralSpecFrom = Float.NaN;
-    /** What the cached neutral points were computed for */
-    private float neutralCachedSpec = Float.NaN;
-    private float neutralCachedBlend = 1;
-    private boolean neutralCachedTransition = false;
-    private float neutralCachedFrom = Float.NaN;
+    float standHeight;
     /** Posture transition stages: from start to end height in stageCount equal steps */
     private int stage, stageCount;
     private float stageStartHeight, stageEndHeight;
@@ -238,10 +212,10 @@ public class GaitPlanner {
      * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use reachTilt - the candidate's
      * inside isFeasible, the pose's everywhere else
      */
-    private final Tilt poseTilt = new Tilt();
+    final Tilt poseTilt = new Tilt();
     private final Tilt candidateTilt = new Tilt();
-    private Tilt reachTilt = poseTilt;
-    private static final Tilt LEVEL = new Tilt();
+    Tilt reachTilt = poseTilt;
+    static final Tilt LEVEL = new Tilt();
     /**
      * Levelling is blocked by this stance leg (-1 = not blocked): the feet stepped while the body was tilted and
      * this one would leave its reach - it steps to its neutral point (walking: as the most urgent leg)
@@ -273,8 +247,6 @@ public class GaitPlanner {
     private final float[] nextSwing = new float[3];
     private final float[] footI = new float[3];
     private final float[] footNeighbour = new float[3];
-    private final float[] range = new float[2];
-    private final float[] range2 = new float[2];
     private final float[] tilted = new float[3];
     private final float[] tiltedJ = new float[3];
     private final float[] bodyI = new float[3];
@@ -283,7 +255,7 @@ public class GaitPlanner {
      * A body tilt for the level frame <-> body frame step: cosines and sines of roll and pitch, found again only
      * when the angles change (the reach checks use them hundreds of times per tick)
      */
-    private static final class Tilt {
+    static final class Tilt {
         float roll = 0, pitch = 0;
         boolean level = true;
         float cr = 1, sr = 0, cp = 1, sp = 0;
@@ -371,7 +343,7 @@ public class GaitPlanner {
             }
         }
         this.raiseMask = mask;
-        this.neutral = new float[legCount][3];
+        this.neutral = new NeutralPoints(this, config, legs, raiseMask);
         this.urgency = new float[legCount];
         this.considered = new boolean[legCount];
         this.waiting = new boolean[legCount];
@@ -385,7 +357,8 @@ public class GaitPlanner {
      */
     public void reset(float bodyHeight) {
         posture = Posture.STANDING;
-        quadWanted = quad = quadNeutral = lieDownPending = swayHold = false;
+        quadWanted = quad = lieDownPending = swayHold = false;
+        neutral.setQuad(false);
         swayLeg = crawlLast = -1;
         heightBob = heightBobWanted = 0;
         for (int i = 0; i < legCount; i++) {
@@ -394,9 +367,7 @@ public class GaitPlanner {
             }
         }
         bodyShiftX = bodyShiftY = 0;
-        neutralSpecHeight = Float.NaN;
-        neutralBlend = 1;
-        neutralTransition = false;
+        neutral.walking();
         heightSpeed = 0;
         pose.set(0, 0, bodyHeight, 0);
         poseTilt.set(0, 0);
@@ -713,9 +684,7 @@ public class GaitPlanner {
 
     /** The rest points: straight out sideways, middle of the reach at restHeight - only ever reached unloaded */
     private void setRestNeutral() {
-        neutralSpecHeight = config.restHeight;
-        neutralBlend = 0;
-        neutralTransition = false;
+        neutral.rest(config.restHeight);
     }
 
     /** Plan the stages from fromHeight to toHeight */
@@ -737,23 +706,17 @@ public class GaitPlanner {
      * a foothold reachable over the whole stage
      */
     private void applyStage() {
-        neutralSpecHeight = stageHeight();
-        neutralSpecFrom = pose.z;
-        neutralBlend = 1;
-        neutralTransition = true;
+        neutral.stage(stageHeight(), pose.z);
     }
 
     /** Walking neutral points for the current height */
     private void setWalkingNeutral() {
-        neutralSpecHeight = Float.NaN;
-        neutralBlend = 1;
-        neutralTransition = false;
+        neutral.walking();
     }
 
     /** A leg's reach stopped the body inside a stage: footholds for where the body is */
     private void restartStageHere() {
-        neutralSpecHeight = pose.z;
-        neutralSpecFrom = pose.z;
+        neutral.stageAt(pose.z);
         setStep(1);
     }
 
@@ -840,7 +803,7 @@ public class GaitPlanner {
             case RAISING_LEGS:
                 // (0) into the four legs height range on six legs first
                 if (postureStep == 0 && isAtHeight(quadEntryHeight()) && isStill()) {
-                    quadNeutral = true;
+                    neutral.setQuad(true);
                     setStep(1);
                 } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
                     setStep(2);
@@ -857,7 +820,7 @@ public class GaitPlanner {
                 } else if (postureStep == 1 && lowerNextLeg()) {
                     quad = false;
                     governor.forgetLimit();
-                    quadNeutral = false;
+                    neutral.setQuad(false);
                     setStep(2);
                 } else if (postureStep == 2 && (areFeetSettled() || isSteppingStuck())) {
                     posture = Posture.STANDING;
@@ -1168,7 +1131,7 @@ public class GaitPlanner {
      * Whether leg i may put its foot at (x, y, z) in the body frame: reachable and clear of both
      * neighbours at their current positions
      */
-    private boolean isFootAllowedBy(int i, float x, float y, float z, boolean neighbours) {
+    boolean isFootAllowedBy(int i, float x, float y, float z, boolean neighbours) {
         if (neighbours) {
             return isFootAllowed(i, x, y, z);
         }
@@ -2318,143 +2281,9 @@ public class GaitPlanner {
                 && angles.tibia > SERVO_MARGIN;
     }
 
-    /**
-     * Neutral foot point of leg i on the ground (level body frame), cached per body height and tilt
-     */
+    /** Neutral foot point of leg i on the ground (level body frame) - see NeutralPoints */
     void neutralPoint(int i, float[] out) {
-        // walking: for the current height, recomputed when it changes by 0.5 mm;
-        // posture transitions: for a given height and coxa direction blend
-        boolean followHeight = Float.isNaN(neutralSpecHeight);
-        boolean stale = followHeight
-                ? !Float.isNaN(neutralCachedSpec) || Math.abs(neutralHeight - (pose.z - heightBob)) > 0.5f
-                : neutralCachedSpec != neutralSpecHeight;
-        // the tilt moves the floor closer to some legs, further from others (NaN: never computed)
-        stale |= !(Math.abs(neutralRoll - pose.roll) < SAME_TILT && Math.abs(neutralPitch - pose.pitch) < SAME_TILT);
-        stale |= neutralCachedTransition != neutralTransition
-                || neutralTransition && Float.compare(neutralCachedFrom, neutralSpecFrom) != 0;
-        stale |= neutralCachedQuad != quadNeutral;
-        if (stale || Float.isNaN(neutralHeight) || neutralCachedBlend != neutralBlend) {
-            // the dance's height bob does not move them (the feet would step to its beat)
-            float height = followHeight ? pose.z - heightBob : neutralSpecHeight;
-            // for the body's tilt, also when called for a candidate pose (isFeasible)
-            Tilt saved = reachTilt;
-            reachTilt = poseTilt;
-            for (int k = 0; k < legCount; k++) {
-                computeNeutralPoint(k, height, neutral[k]);
-            }
-            if (quadNeutral) {
-                centreQuadrupedNeutral(height);
-            }
-            reachTilt = saved;
-            neutralCachedQuad = quadNeutral;
-            neutralHeight = height;
-            neutralRoll = pose.roll;
-            neutralPitch = pose.pitch;
-            neutralCachedSpec = neutralSpecHeight;
-            neutralCachedBlend = neutralBlend;
-            neutralCachedTransition = neutralTransition;
-            neutralCachedFrom = neutralSpecFrom;
-        }
-        out[0] = neutral[i][0];
-        out[1] = neutral[i][1];
-        out[2] = -pose.z;
-    }
-
-    /**
-     * Neutral point of leg i (body frame, on the ground) for the given body height, in the coxa direction
-     * neutralBlend (0 = straight out sideways = leg frame X, 1 = the coxa centre): the middle of the reach;
-     * for a loaded transition stage the middle of the reach common to both stage heights, at most
-     * TRANSITION_RADIUS out
-     */
-    private void computeNeutralPoint(int i, float bodyHeight, float[] out) {
-        LegMount mount = legs[i];
-        float z = -bodyHeight;
-        float heading = neutralBlend * mount.coxaCenter;
-        if (quadNeutral && (raiseMask & (1 << i)) == 0) {
-            // towards the front: clockwise on the left, seen from above
-            heading += (mount.x < 0 ? -1 : 1) * (mount.y < 0 ? config.quadRearTurn : config.quadMiddleTurn);
-        }
-        float c = (float) Math.cos(heading);
-        float s = (float) Math.sin(heading);
-        if (!reachRange(i, bodyHeight, c, s, range)) {
-            // tilted, the floor along this ray may be out of the leg's reach: the level body's point
-            Tilt saved = reachTilt;
-            reachTilt = LEVEL;
-            boolean found = reachRange(i, bodyHeight, c, s, range);
-            reachTilt = saved;
-            if (!found) {
-                throw new IllegalStateException("No reachable foot position at body height " + bodyHeight + " mm");
-            }
-        }
-        float first = range[0], last = range[1];
-        float d = (first + last) / 2;
-        if (neutralTransition) {
-            if (!Float.isNaN(neutralSpecFrom) && reachRange(i, neutralSpecFrom, c, s, range2)
-                    && Math.max(first, range2[0]) <= Math.min(last, range2[1])) {
-                first = Math.max(first, range2[0]);
-                last = Math.min(last, range2[1]);
-            }
-            d = (first + last) / 2;
-            float closer = Math.max(first + TRANSITION_MARGIN, TRANSITION_RADIUS);
-            d = Math.min(d, Math.min(closer, last));
-            // standing up: straight to the walking neutral point of the final height if it is fine for this
-            // stage too - then no correcting step at the end
-            if (posture == Posture.STANDING_UP && reachRange(i, standHeight, c, s, range2)) {
-                float walking = (range2[0] + range2[1]) / 2;
-                if (walking >= first + TRANSITION_MARGIN && walking <= last - TRANSITION_MARGIN) {
-                    d = walking;
-                }
-            }
-        }
-        Frames.legToBody(mount, d * c, d * s, z, out);
-    }
-
-    /**
-     * Quadruped neutral points: the four legs' points move together so that their centre is under the centre of
-     * mass (the body origin) - as far as all stay reachable. Lifting any of the four then needs the same, small body
-     * shift (their triangles' long edges cross the middle). The raised legs keep their own points (put down there).
-     */
-    private void centreQuadrupedNeutral(float bodyHeight) {
-        float cx = 0, cy = 0;
-        int n = 0;
-        for (int k = 0; k < legCount; k++) {
-            if ((raiseMask & (1 << k)) == 0) {
-                cx += neutral[k][0];
-                cy += neutral[k][1];
-                n++;
-            }
-        }
-        cx /= n;
-        cy /= n;
-        float lo = 0, hi = 1;
-        if (isQuadrupedShiftReachable(bodyHeight, cx, cy)) {
-            lo = 1;
-        } else {
-            for (int k = 0; k < SEARCH_ITERATIONS; k++) {
-                float mid = (lo + hi) / 2;
-                if (isQuadrupedShiftReachable(bodyHeight, cx * mid, cy * mid)) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-        }
-        for (int k = 0; k < legCount; k++) {
-            if ((raiseMask & (1 << k)) == 0) {
-                neutral[k][0] -= cx * lo;
-                neutral[k][1] -= cy * lo;
-            }
-        }
-    }
-
-    private boolean isQuadrupedShiftReachable(float bodyHeight, float dx, float dy) {
-        for (int k = 0; k < legCount; k++) {
-            if ((raiseMask & (1 << k)) == 0
-                    && !(isReachableInBody(k, neutral[k][0] - dx, neutral[k][1] - dy, -bodyHeight) && angles.tibia >= config.minStanceKnee)) {
-                return false;
-            }
-        }
-        return true;
+        neutral.point(i, out);
     }
 
     /**
@@ -2466,7 +2295,7 @@ public class GaitPlanner {
      * calls), then a coarse scan, then every sample - outwards in growing steps, then bisection. Same result
      * as a full scan, ~20 IK calls instead of ~200 (the neutral points are recomputed every 0.5 mm of height).
      */
-    private boolean reachRange(int i, float bodyHeight, float cos, float sin, float[] out) {
+    boolean reachRange(int i, float bodyHeight, float cos, float sin, float[] out) {
         float z = -bodyHeight;
         int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
         out[0] = -1;
@@ -2645,7 +2474,7 @@ public class GaitPlanner {
      * do not modify
      */
     public float[] getNeutralPoint(int i) {
-        return neutral[i];
+        return neutral.get(i);
     }
 
     /** Landing point of swing leg i in the level body frame (z = ground) - do not modify */
