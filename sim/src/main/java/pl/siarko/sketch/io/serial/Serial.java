@@ -11,6 +11,7 @@ import pl.siarko.sketch.io.handlers.IConnectionEvent;
 import processing.data.JSONObject;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 public class Serial implements SerialPortMessageListener, IConnection {
 
@@ -27,6 +28,8 @@ public class Serial implements SerialPortMessageListener, IConnection {
 
     private IConnectionEvent eventHandler = null;
     private String JsonDataPrefix = null;
+    /** The robot's lines that are not messages (its log, FILE: transfers) - printed unless replaced */
+    private volatile Consumer<String> logHandler = line -> System.out.println("ROBOT: " + line);
 
     public boolean findAndConnect() {
         SerialPort[] ports = SerialPort.getCommPorts();
@@ -138,7 +141,7 @@ public class Serial implements SerialPortMessageListener, IConnection {
             }
             // the robot's own log lines (its messages are "JSON:..." - 15 a second)
             if (getJsonDataPrefix() == null || !message.toString().startsWith(getJsonDataPrefix())) {
-                System.out.println("ROBOT: " + message);
+                logHandler.accept(message.toString());
             }
             // Runs on jSerialComm's thread - an exception here would silently stop the listener
             try {
@@ -166,6 +169,11 @@ public class Serial implements SerialPortMessageListener, IConnection {
             return true;
         }
         return false;
+    }
+
+    /** Where the robot's non-message lines go (the CLI: stderr, a file transfer) */
+    public void setLogHandler(Consumer<String> handler) {
+        this.logHandler = handler;
     }
 
     public String getJsonDataPrefix() {

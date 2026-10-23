@@ -281,9 +281,40 @@ public class RobotLink {
 
     /** "Mark in log": an event in the robot's black box (anyone may) */
     public void markInLog() {
+        markInLog("simulator");
+    }
+
+    public void markInLog(String text) {
         if (isConnected()) {
-            connection.sendText("{\"type\":\"mark\",\"data\":{\"text\":\"simulator\"}}");
+            JSONObject data = new JSONObject().setString("text", text);
+            connection.sendText(new JSONObject().setString("type", "mark").setJSONObject("data", data).format(-1));
         }
+    }
+
+    /** Take the control token (refused if a client of a higher priority holds it - the answer is a tokenInfo) */
+    public void takeControl() {
+        connection.sendText("{\"type\":\"takeControl\"}");
+    }
+
+    /** Give the control token up (only the holder can) */
+    public void freeControl() {
+        connection.sendText("{\"type\":\"tokenFree\"}");
+    }
+
+    /** Switch the robot: "walk", "manual" or "menu" (the token holder only) */
+    public void requestMode(String mode) {
+        JSONObject data = new JSONObject().setString("mode", mode);
+        connection.sendText(new JSONObject().setString("type", "setMode").setJSONObject("data", data).format(-1));
+    }
+
+    /** The last robotState if it arrived recently, else null */
+    public JSONObject getState() {
+        return freshState();
+    }
+
+    /** tokenInfo: 1 = we hold the control token, 0 = another client, -1 = nobody */
+    public int getToken() {
+        return token;
     }
 
     /** The black box: "REC 42 #3" (recording file 42, 3 marks), "" if not recording */

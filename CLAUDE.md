@@ -21,6 +21,7 @@ The user talks in Polish; code, comments, commits and docs are in English.
 cd sim && mvn compile exec:java        # run
 cd sim && mvn test                     # 104 tests incl. randomized gait stress tests
 cd sim && tools/simctl.py launch       # simulator with the control port: drive / inspect it (docs/simulator.md)
+cd sim && tools/robot.py state         # the robot from the CLI (serial; --wifi): mode walk|manual|menu, take/free, watch...
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware

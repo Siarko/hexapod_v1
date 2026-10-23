@@ -175,6 +175,29 @@ Log: `sim/target/simctl.log`. Notes: a slider lands on the pixel nearest the val
 overlay (element tree under the mouse) is off since 2026-10-23 - `gui.getDebugOverlay().setEnabled(true)` in `Hex`.
 Ids are the `id` attributes in `gui.xml`. Used 2026-10-23 for the live checks of cleanup B6 / B8 (robot over serial).
 
+## Robot CLI (2026-10-23, `pl.siarko.cli`, `sim/tools/robot.py`)
+The robot from the command line, for the user and for Claude: one command, its answer, exit (0 done, 1 refused /
+failed, 2 no connection). Through the simulator's own connection code (`ConnectionManager` + `Serial` /
+`Websocket`, `RobotLink`), no window. The serial port by default (CP2102; the serial link's control priority - it
+takes the robot from anyone); `--wifi [HOST]` = the WebSocket (192.168.4.1; the simulator's priority via `hello`). The
+GUI simulator connected over serial holds the port. It does not ask for the telemetry. A command that took the
+control token gives it up before exiting unless `--keep` (a serial client never disconnects - the phone would stay
+locked out). `robot.py` compiles the simulator when a source changed and caches the classpath (`target/cli.*`).
+
+```sh
+cd sim
+tools/robot.py state                 # robotState JSON (mode, posture, battery, controller, black box...)
+tools/robot.py mode walk|manual|menu # menu = like holding PRESS on the board (setMode menu, firmware 2026-10-23)
+tools/robot.py take | free           # the control token
+tools/robot.py mark [TEXT]           # a black box mark
+tools/robot.py reset                 # restart the board (only in the menu) - also closes the black box file
+tools/robot.py watch [SECONDS]       # state changes + the robot's log
+tools/robot.py send '{"type":"..."}' [SECONDS]   # raw, prints the answers
+tools/robot.py --wifi mode walk      # over Wi-Fi: refused while the serial link holds the token
+```
+Library prints (the serial port found...) go to stderr, the answers to stdout. The black box records one file per
+boot from the first walk / manual - `mode menu` does not close it, `reset` does.
+
 ## Tests
 `mvn test` - 104 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
