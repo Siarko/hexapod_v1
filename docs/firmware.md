@@ -172,7 +172,12 @@ then `fileData {offset, data: base64 of <= 512 B, crc: hex CRC32 of the part}`, 
 the bytes the robot has - the host sends the part at that offset next: a damaged part (a lost byte: bad base64 or
 CRC) or a repeated one is not written and the same offset comes back; a line lost whole gets no answer and the host
 resends after 1 s; `filePutEnd {crc}` -> size + whole-file CRC checked, `<path>.part` renamed -> fileResult. No
-fileData for 5 s: aborted, the `.part` removed. One transfer (get or put) at a time; the file being recorded can't
+fileData for 5 s: aborted, the `.part` removed. `fileCancel` (the host gave up - an error, Ctrl+C): a file going out
+stops (`FILE:ERROR cancelled`; before, the rest of a 20 MB recording kept streaming for minutes and no robotState
+went out meanwhile), one coming in is dropped. A file goes out 12 lines per poll of the web task (until 2026-10-23
+"as many as `availableForWrite` allows" - it never drops, the core's write waits for room, so a whole file went out
+in one call: the web task read no message during a transfer - a cancel arrived after the end - and sent no
+robotState); the speed is the same (~66 KB/s), a cancel stops it within ~30 ms. One transfer (get or put) at a time; the file being recorded can't
 be written or removed. ~14 KB/s (1 MB in 75 s, byte-identical back, 0 resends). The UART interrupt fires at 64 bytes
 in its 128 B FIFO (the driver's 120 lost 16 characters now and then at 921600 Bd), RX buffer 2 KB.
 

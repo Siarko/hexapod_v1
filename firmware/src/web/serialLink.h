@@ -19,7 +19,8 @@
  * of the part} each answered by fileAck {offset: bytes the robot has} - the host sends the part at that offset
  * next (a damaged / repeated part is not written, the same offset comes back; no answer in 1 s: the host resends);
  * filePutEnd {crc: hex of the file} -> fileResult (size + CRC32 checked, <path>.part renamed). No fileData for 5 s:
- * aborted. One transfer at a time.
+ * aborted. One transfer at a time. fileCancel: the host gave up - a file going out stops ("FILE:ERROR cancelled"), one
+ * coming in is dropped (its .part removed).
  * Writes never wait: a line that does not fit into the TX buffer is dropped (and counted).
  *
  * Every output on Serial, in any task, is whole lines in ONE write - Serial.printf("...\n") or Serial.print of a

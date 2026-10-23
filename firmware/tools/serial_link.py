@@ -4,6 +4,7 @@ Python standard library only (termios). Port: $HEXAPOD_SERIAL or /dev/ttyUSB0, 9
 opened without touching DTR / RTS beyond what Linux does on open.
 """
 import base64
+import binascii
 import json
 import os
 import select
@@ -66,24 +67,39 @@ class SerialLink:
         raise TimeoutError(f"no {answer_type} from the robot on the serial port")
 
     def get_file(self, path, progress=None):
-        """A file from the robot's SD card -> bytes (checked: size and CRC32)"""
+        """A file from the robot's SD card -> bytes (checked: size and CRC32). On a failure or Ctrl+C the robot is told
+        to stop sending (fileCancel) - it would stream the rest of the file and no robotState meanwhile"""
         self.send({"type": "fileGet", "data": {"path": path}})
+        done = False
+        try:
+            data = self._receive_file(path, progress)
+            done = True
+            return data
+        finally:
+            if not done:
+                self.send({"type": "fileCancel"})
+
+    def _receive_file(self, path, progress):
         data, size, started = bytearray(), None, time.time()
         for line in self.lines(5):
             if not line.startswith("FILE:"):
                 continue                               # the robot's other output (logs, state)
             body = line[5:]
-            if body.startswith("ERROR"):
-                raise IOError(f"{path}: {body[6:]}")
-            if body.startswith("BEGIN"):
-                size = int(body.split()[1])
-                continue
-            if body.startswith("END"):
-                _, length, crc = body.split()
-                if int(length) != len(data) or int(crc, 16) != zlib.crc32(data):
-                    raise IOError(f"{path}: transfer damaged ({len(data)} of {length} bytes, CRC mismatch)")
-                return bytes(data)
-            data += base64.b64decode(body)
+            # control lines by their word + space: a base64 data line can start with "END" too
+            try:
+                if body.startswith("ERROR "):
+                    raise IOError(f"{path}: {body[6:]}")
+                if body.startswith("BEGIN "):
+                    size = int(body.split()[1])
+                    continue
+                if body.startswith("END "):
+                    _, length, crc = body.split()
+                    if int(length) != len(data) or int(crc, 16) != zlib.crc32(data):
+                        raise IOError(f"{path}: transfer damaged ({len(data)} of {length} bytes, CRC mismatch)")
+                    return bytes(data)
+                data += base64.b64decode(body, validate=True)
+            except (ValueError, binascii.Error) as e:
+                raise IOError(f"{path}: a damaged line ({e})")
             if progress and size:
                 progress(len(data), size, time.time() - started)
         raise TimeoutError(f"{path}: the transfer stopped ({len(data)} bytes)")

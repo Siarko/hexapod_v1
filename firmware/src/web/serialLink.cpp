@@ -87,12 +87,20 @@ namespace SerialLink {
         return sent;
     }
 
-    /** The next parts of the file going out, as many as the TX buffer takes now */
+    /**
+     * Lines of a file per poll: the web task polls every ~11 ms, 12 lines (3 KB) keep the 92 KB/s line busy. Not "as
+     * many as availableForWrite allows": it never drops (the core's write waits for room instead), so the whole file
+     * went out in one call - the web task blocked for the transfer, no message read (a fileCancel came after the
+     * end), no robotState (2026-10-23)
+     */
+    static const int FILE_LINES_PER_POLL = 12;
+
+    /** The next parts of the file going out */
     static void sendFile(){
         static uint8_t chunk[FILE_CHUNK];
         // "FILE:" + base64 + "\n" in one buffer, one write (web task only)
         static char text[5 + FILE_CHUNK / 3 * 4 + 8] = "FILE:";
-        while(sending && (size_t)Serial.availableForWrite() > sizeof(text)){
+        for(int lines = 0; sending && lines < FILE_LINES_PER_POLL; lines++){
             int n = sending.read(chunk, FILE_CHUNK);
             if(n <= 0){
                 char end[48];
@@ -248,9 +256,20 @@ namespace SerialLink {
         fileResult("put", path, outcome);
     }
 
+    /** The host gave up (an error on its side, Ctrl+C): stop the file going out / drop the one coming in */
+    static void fileCancel(){
+        if(sending){
+            SdCard::Guard guard;
+            sending.close();
+            SdCard::streamClosed();
+            Serial.print("FILE:ERROR cancelled\n");
+        }
+        abortUpload("cancelled");
+    }
+
     static bool isOwnType(const char* type){
         static const char* const OWN[] = {"blackboxList", "fileGet", "fileList", "fileRemove", "fileMkdir",
-                                           "filePut", "fileData", "filePutEnd"};
+                                           "filePut", "fileData", "filePutEnd", "fileCancel"};
         for(const char* own : OWN){
             if(strcmp(type, own) == 0){
                 return true;
@@ -271,6 +290,10 @@ namespace SerialLink {
         String type = head["type"] | "";
         if(!isOwnType(type.c_str())){
             return false;
+        }
+        if(type == "fileCancel"){
+            fileCancel();
+            return true;
         }
         if(type == "blackboxList"){
             String json = "{\"type\":\"blackboxList\",\"data\":" + Blackbox::listJson() + "}";

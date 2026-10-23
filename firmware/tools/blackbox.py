@@ -396,6 +396,14 @@ class SerialSource:
         self.link.close()
 
 
+def is_incomplete(path):
+    """A local file too short to tell which recording it is (pulled while the robot had written only its header)"""
+    if not os.path.exists(path):
+        return False
+    with open(path, "rb") as f:
+        return recording_key(f.read(HEADER_SIZE + RECORD_SIZE)) is None
+
+
 def free_name(directory, name):
     """name, or name-1, name-2... if taken"""
     stem, extension = os.path.splitext(name)
@@ -433,6 +441,8 @@ def pull(source, directory):
             key = recording_key(data)
             path = local.get(key) if key is not None else None   # the same recording, grown (or older: no id)
             note = ""
+            if path is None and is_incomplete(os.path.join(directory, f["name"])):
+                path = os.path.join(directory, f["name"])   # an earlier pull got only its header: replaced
             if path is None:
                 path = os.path.join(directory, free_name(directory, f["name"]))
                 if os.path.basename(path) != f["name"]:
