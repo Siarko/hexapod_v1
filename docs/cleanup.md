@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | P-LEGSTRUCTS Swing / Raise structs | 098708a, 502596d | 17 per-leg arrays -> swings[] / raises[] (Java + C++); trace unchanged, 115 / 108 tests |
 | 2026-10-23 | P-CONFIG tuning in GaitConfig | 5a236db, 8bdc4cf | 43 fields -> GaitConfig (Java + C++), getConfig(); setters / getters gone except setGovernorK; constants in one place; trace unchanged, 115 / 108 tests |
 | 2026-10-23 | F-SDSPI steps 2-4, B16, B17 | 40e358b | ESP-IDF SDSPI driver at 20 MHz instead of the Arduino SD library (`SdCard::begin` / `fs()`); downloads hold back below 16 KB free heap; A/B measured on the robot (docs/firmware.md "The driver") |
 | 2026-10-23 | F-SDSPI step 1, B17 found | e546873 | `cpu-profile` env (PROFILE line: idle loops, heap, AsyncTCP queue, SD reads); baseline of the Arduino driver; the Wi-Fi wedge = heap drained by AsyncTCP's queue |
@@ -200,12 +201,12 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   | Feasibility | `isFeasible(Tilted)`, `infeasibleAt`, `isLegFeasibleAt`, `footAt`, `timeToLimit`, `stepPose` | `candidate`, `candidateTilt`, `candidateFoot`, `infeasibleLeg` |
   | Stability | `currentStabilityMargin`, `isStableWithout`, `requiredMargin`, `swayNeed` | `polygon`, `stabilityMargin`, `swayX/Y` |
   | BodyMotion | `accelerate`, `moveBody`, `moveHeight`, `moveHeightBob`, `shiftBody`, `tilt` | `commandV*`, `heightSpeed`, `heightLimited`, `speedScale`, `bodyShiftX/Y`, `tiltRoll/Pitch`, `tiltBlockingLeg` |
-  | Swing | `startSwing`, `advanceSwings`, `replanSwing`, `putDown`, `wouldGetCloser`, `swingPosition`, `jointSpaceSwingPosition`, `swingTimeFor` / `stepTimeFor`, `chooseFoothold`, `isFootholdClear`, `rememberLiftOffset` | 11 per-leg arrays |
+  | Swing | `startSwing`, `advanceSwings`, `replanSwing`, `putDown`, `wouldGetCloser`, `swingPosition`, `jointSpaceSwingPosition`, `swingTimeFor` / `stepTimeFor`, `chooseFoothold`, `isFootholdClear`, `rememberLiftOffset` | `swings[]` (`Swing`) |
   | Governor (most self-contained) | `governor`, `governorLegLimit` | 17 `governor*` fields |
   | LiftScheduler (six legs) | `liftLegs`, `lift`, `liftAheadFor`, `has{Swinging,Waiting}Neighbour`, `shiftBodyTowardsSupportWithout` | `urgency`, `considered`, `waiting` |
   | Crawl (four legs) | `liftLegsOnFour`, `crawlNext`, `swap`, `indexIn`, `behindNeutral`, `swayFor`, `isAgainstMotion`, `getCrawlNext` | `swayHold`, `swayLeg`, `crawlLast`, `crawl*[4]` |
   | Settler | `shouldSettle`, `settleLegs`, `settleShifting`, `settleDuration` | `idleTime` |
-  | RaisedLegs + dance hooks | `startRaise`, `advanceRaised`, `raisedFoot`, `raisedAngles`, `raiseNextLeg`, `lowerNextLeg`, `hasRaisedOffset`, `setRaisedOffset`, `setHeightBob` | `raise*`, `raisedOffset(Wanted)`, `heightBob(Wanted)` |
+  | RaisedLegs + dance hooks | `startRaise`, `advanceRaised`, `raisedFoot`, `raisedAngles`, `raiseNextLeg`, `lowerNextLeg`, `hasRaisedOffset`, `setRaisedOffset`, `setHeightBob` | `raises[]` (`Raise`), `raiseMask`, `heightBob(Wanted)` |
   | PostureMachine | `updatePosture`, stage methods, `postureTargetHeight`, `postureHeightSpeed`, `isSteppingStuck`, `areFeetSettled`, `isStill`, `isAtHeight`, `standUp`, `lieDown`, `setQuadruped` | `posture`, `postureStep(Time)`, `stage*`, `standHeight`, `quad`, `quadWanted`, `lieDownPending` |
 
   Extraction order (each its own commit pair Java -> C++, trace unchanged): (0) T-PARITY; (1) cosmetics P-NAMES /
@@ -219,7 +220,10 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   (Java top + middle of the class; C++ `.cpp` and `.h`) - one place.
   Done 2026-10-23 (5a236db Java, 8bdc4cf C++): 43 fields in `GaitConfig` (Java class / C++ struct `gait/gaitConfig.h`)
   behind `getConfig()`, read every tick; only `setGovernorK` stays (drops the cached limit); constants in one block.
-- [ ] **P-LEGSTRUCTS**: per-leg parallel arrays (swing, raise) -> arrays of structs (`SwingState swing[MAX_LEGS]`).
+- [x] **P-LEGSTRUCTS**: per-leg parallel arrays (swing, raise) -> arrays of structs (`SwingState swing[MAX_LEGS]`).
+  Done 2026-10-23 (098708a Java, 502596d C++): 17 arrays -> `Swing swings[]` (start, target, progress, lift, time,
+  minTime, down, heldTicks, lastWalkTime, liftBehind) and `Raise raises[]` (progress, direction, ground, lifted, from,
+  offsetWanted, offset).
 - [ ] **P-HIDDEN (high)**: hidden channels - `reachTilt` swapped and restored in 3 places; `angles` an implicit IK output
   read later (comment warns); `infeasibleLeg` side output read only by `tilt()`; `heightLimited` set in `moveHeight`,
   read in `updatePosture`; `swayHold` set in `liftLegsOnFour`, read by `moveBody` next tick; `point2` overwritten by
