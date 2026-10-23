@@ -14,7 +14,8 @@
  *   Servo test   -> SERVO_TEST (servo-test build only)
  * Holding PRESS (LONG_PRESS) in any mode returns to the MENU. Leaving a mode stops sending servo
  * commands - the servos keep their last position. The remote (the controlling client) can switch between
- * walk and manual, also from the menu (requestMode) - not to the calibration or the servo test.
+ * walk and manual, also from the menu, and back to the menu (requestMode) - not to the calibration or the
+ * servo test, nor out of them.
  */
 namespace BoardMode {
 
@@ -83,9 +84,24 @@ namespace BoardMode {
 
         /**
          * The remote asks for WALK or MANUAL: from the menu with the start delay, between the two at once
-         * (a starting one keeps its delay). @return false if not allowed (other modes, calibration running...)
+         * (a starting one keeps its delay). MENU: from walk / manual like holding PRESS, in the menu nothing
+         * changes. @return false if not allowed (other modes, calibration running...)
          */
         bool requestMode(Mode target, uint32_t nowMs){
+            if(target == MENU){
+                switch(mode){
+                    case MENU:
+                        return true;
+                    case WALK_STARTING:
+                    case WALK:
+                    case MANUAL_STARTING:
+                    case MANUAL:
+                        mode = MENU;
+                        return true;
+                    default:
+                        return false;
+                }
+            }
             if(target != WALK && target != MANUAL){
                 return false;
             }

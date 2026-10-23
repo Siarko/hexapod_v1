@@ -130,6 +130,38 @@ void test_the_remote_cannot_interrupt_the_calibration(void){
     TEST_ASSERT_EQUAL(CALIBRATION, logic.getMode());
 }
 
+void test_the_remote_returns_to_the_menu(void){
+    Logic logic(false);
+    TEST_ASSERT_TRUE(logic.requestMode(MENU, 0));        // already there
+    TEST_ASSERT_EQUAL(MENU, logic.getMode());
+    logic.requestMode(WALK, 0);
+    TEST_ASSERT_TRUE(logic.requestMode(MENU, 100));      // while starting
+    TEST_ASSERT_EQUAL(MENU, logic.getMode());
+    logic.requestMode(WALK, 200);
+    logic.update(200 + WALK_DELAY_MS);
+    TEST_ASSERT_EQUAL(WALK, logic.getMode());
+    TEST_ASSERT_TRUE(logic.requestMode(MENU, 2000));
+    TEST_ASSERT_EQUAL(MENU, logic.getMode());
+    logic.requestMode(MANUAL, 3000);
+    logic.update(3000 + WALK_DELAY_MS);
+    TEST_ASSERT_EQUAL(MANUAL, logic.getMode());
+    TEST_ASSERT_TRUE(logic.requestMode(MENU, 5000));
+    TEST_ASSERT_EQUAL(MENU, logic.getMode());
+    // and walk again after it, with the delay
+    TEST_ASSERT_TRUE(logic.requestMode(WALK, 6000));
+    TEST_ASSERT_EQUAL(WALK_STARTING, logic.getMode());
+}
+
+void test_the_remote_cannot_leave_the_calibration(void){
+    Logic logic(false);
+    logic.onButton(Buttons::DOWN, 0);
+    logic.onButton(Buttons::DOWN, 0);
+    logic.onButton(Buttons::PRESS, 0);
+    TEST_ASSERT_EQUAL(CALIBRATION, logic.getMode());
+    TEST_ASSERT_FALSE(logic.requestMode(MENU, 100));
+    TEST_ASSERT_EQUAL(CALIBRATION, logic.getMode());
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_boots_into_the_menu_with_walk_selected);
@@ -140,5 +172,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_manual_starts_after_the_delay);
     RUN_TEST(test_the_remote_switches_between_walk_and_manual);
     RUN_TEST(test_the_remote_cannot_interrupt_the_calibration);
+    RUN_TEST(test_the_remote_returns_to_the_menu);
+    RUN_TEST(test_the_remote_cannot_leave_the_calibration);
     return UNITY_END();
 }

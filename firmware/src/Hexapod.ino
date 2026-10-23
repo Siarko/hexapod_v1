@@ -80,7 +80,7 @@ Manual::Driver manualDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegCon
 Mailbox<Manual::Pose> manualPoseMailbox;
 /** WebSocket -> control loop: walk / manual (setMode); seq tells a new request from the one already done */
 struct ModeRequest{
-  bool manual;
+  BoardMode::Mode target;   // WALK, MANUAL or MENU
   uint32_t seq;
 };
 Mailbox<ModeRequest> modeMailbox;
@@ -205,7 +205,7 @@ void requestMode(AbstractDataPacket* p){
   ModeRequestPacket* packet = (ModeRequestPacket*)p;
   static uint32_t seq = 0;
   if(packet->isKnown()){
-    modeMailbox.post({packet->isManual(), ++seq});
+    modeMailbox.post({packet->getTarget(), ++seq});
   }
 }
 
@@ -517,16 +517,16 @@ void loop() {
   bool fresh = received && Control::isFresh(latest, now);
 
   // menu, calibration, servo test: the board UI drives the servos (or nothing) - only WALK sends leg poses
-  // walk / manual from the remote (setMode), each request once
+  // walk / manual / menu from the remote (setMode), each request once
   static uint32_t lastModeSeq = 0;
   ModeRequest request;
   if(modeMailbox.read(request) && request.seq != lastModeSeq){
     lastModeSeq = request.seq;
-    BoardMode::Mode wanted = request.manual ? BoardMode::MANUAL : BoardMode::WALK;
+    BoardMode::Mode wanted = request.target;
     bool accepted = boardUi.requestMode(wanted, now);
     if(!accepted){
       Serial.print("REMOTE -> mode change refused (calibration or servo test running)\n");
-    }else{
+    }else if(wanted != BoardMode::MENU){
       startBlackbox();
     }
     Blackbox::logEvent(Blackbox::EV_MODE_REQUEST, now, wanted, accepted);

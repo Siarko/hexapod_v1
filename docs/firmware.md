@@ -105,8 +105,10 @@ because the new library has ambiguous overloads (still derived from the file ext
   loop only copies a struct into a queue (`control/fifo.h`, 32 ticks, a full queue drops and counts:
   `dropped` since boot); the web task formats (`control/telemetry.h`, host tested) and sends to each
   subscribed client whose send queue is not full. At most 4 clients.
-- `setMode` (2026-10-19, controlling client only): `{mode:"walk"|"manual"}` - from the menu with the 1 s start
-  delay, between walk and manual at once; refused in the calibration / servo test (`BoardMode::requestMode`).
+- `setMode` (2026-10-19, controlling client only): `{mode:"walk"|"manual"|"menu"}` - from the menu with the 1 s start
+  delay, between walk and manual at once; `menu` (2026-10-23) like holding PRESS: the servo commands stop, the
+  servos keep their position (a standing robot stays standing), the black box goes on (one file per boot); refused
+  in the calibration / servo test (`BoardMode::requestMode`).
 - `manualPose` (controlling client only, manual mode): `{joints:[j0..j17]}` - geometric joint angles of the
   planner legs in 0.1 deg, like the telemetry. See "Manual mode" below. `robotState` in manual mode:
   `holding` (the legs are posed, poses are taken - false while the gait still poses them from the menu),
