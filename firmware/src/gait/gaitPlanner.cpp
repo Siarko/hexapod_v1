@@ -4,8 +4,7 @@
 
 namespace Gait {
 
-    /** Iterations of every bisection search - 2^-12 of the searched range */
-    static const int SEARCH_ITERATIONS = 12;
+    const int GaitPlanner::SEARCH_ITERATIONS;
     /** Longest distance searched along a ray when looking for the edge of a leg's reach, mm */
     static const float RAY_LENGTH = 150;
     static const float MIN_BODY_HEIGHT = 5;
@@ -90,7 +89,8 @@ namespace Gait {
 
     GaitPlanner::GaitPlanner(const LegKinematics& kinematics, const LegMount* legs, const JointLimits* limits, int legCount)
         : governor(*this, config), kinematics(kinematics), legs(legs), limits(limits),
-          legCount(legCount > MAX_LEGS ? MAX_LEGS : legCount), clearance(kinematics){
+          legCount(legCount > MAX_LEGS ? MAX_LEGS : legCount), raiseMask(frontLegs(legs, this->legCount)),
+          neutral(*this, config, legs, this->legCount, raiseMask), clearance(kinematics){
         for(int i = 0; i < MAX_LEGS; i++){
             phase[i] = STANCE;
             swings[i].progress = 0;
@@ -107,26 +107,32 @@ namespace Gait {
             raises[i].direction = 0;
             for(int k = 0; k < 3; k++){
                 footWorld[i][k] = footBody[i][k] = footLeg[i][k] = 0;
-                swings[i].start[k] = swings[i].target[k] = neutral[i][k] = 0;
+                swings[i].start[k] = swings[i].target[k] = 0;
                 raises[i].ground[k] = raises[i].lifted[k] = raises[i].from[k] = 0;
                 raises[i].offsetWanted[k] = raises[i].offset[k] = 0;
             }
         }
-        // the quadruped mode raises the front pair: the largest mount y
+    }
+
+    /** The legs the quadruped mode raises: the front pair (the largest mount y) */
+    int GaitPlanner::frontLegs(const LegMount* legs, int legCount){
         float front = -FLT_MAX;
-        for(int i = 0; i < this->legCount; i++){
+        for(int i = 0; i < legCount; i++){
             front = GaitMath::maxf(front, legs[i].y);
         }
-        for(int i = 0; i < this->legCount; i++){
+        int mask = 0;
+        for(int i = 0; i < legCount; i++){
             if(legs[i].y == front){
-                raiseMask |= 1 << i;
+                mask |= 1 << i;
             }
         }
+        return mask;
     }
 
     bool GaitPlanner::reset(float bodyHeight){
         posture = STANDING;
-        quadWanted = quad = quadNeutral = lieDownPending = swayHold = false;
+        quadWanted = quad = lieDownPending = swayHold = false;
+        neutral.setQuad(false);
         swayLeg = crawlLast = -1;
         heightBob = heightBobWanted = 0;
         for(int i = 0; i < legCount; i++){
@@ -135,18 +141,11 @@ namespace Gait {
             }
         }
         bodyShiftX = bodyShiftY = 0;
-        neutralSpecHeight = NAN;
-        neutralBlend = 1;
-        neutralTransition = false;
+        neutral.walking();
         heightSpeed = 0;
-        // same cache rule as neutralPoint(), but a failure is reported here
-        if((fabsf(neutralHeight - bodyHeight) > 0.5f || isnan(neutralHeight) || !isnan(neutralCachedSpec)
-                || neutralCachedBlend != neutralBlend || neutralCachedTransition || neutralCachedQuad
-                || !(fabsf(neutralRoll) < SAME_TILT && fabsf(neutralPitch) < SAME_TILT))
-                && !updateNeutralPoints(bodyHeight, levelTilt)){
+        if(!neutral.prepare(bodyHeight)){
             return false;
         }
-        neutralError = false;
         pose.set(0, 0, bodyHeight, 0);
         poseTilt.set(0, 0);
         reachTilt = poseTilt;
@@ -172,7 +171,7 @@ namespace Gait {
         }
         posture = RESTING;
         setRestNeutral();
-        if(!updateNeutralPoints(neutralSpecHeight, poseTilt)){
+        if(!neutral.recompute()){
             reset(config.restHeight - config.restFootLift);
             return false;
         }
@@ -439,16 +438,12 @@ namespace Gait {
 
     /** Walking neutral points for the current height */
     void GaitPlanner::setWalkingNeutral(){
-        neutralSpecHeight = NAN;
-        neutralBlend = 1;
-        neutralTransition = false;
+        neutral.walking();
     }
 
     /** The rest points: straight out sideways, middle of the reach at restHeight - only ever reached unloaded */
     void GaitPlanner::setRestNeutral(){
-        neutralSpecHeight = config.restHeight;
-        neutralBlend = 0;
-        neutralTransition = false;
+        neutral.rest(config.restHeight);
     }
 
     /** Plan the stages from fromHeight to toHeight */
@@ -467,16 +462,12 @@ namespace Gait {
 
     /** Neutral points of the current stage (the body is where it starts): walking direction, reachable over the stage */
     void GaitPlanner::applyStage(){
-        neutralSpecHeight = stageHeight();
-        neutralSpecFrom = pose.z;
-        neutralBlend = 1;
-        neutralTransition = true;
+        neutral.stage(stageHeight(), pose.z);
     }
 
     /** A leg's reach stopped the body inside a stage: footholds for where the body is */
     void GaitPlanner::restartStageHere(){
-        neutralSpecHeight = pose.z;
-        neutralSpecFrom = pose.z;
+        neutral.stageAt(pose.z);
         setStep(1);
     }
 
@@ -562,7 +553,7 @@ namespace Gait {
             case RAISING_LEGS:
                 // (0) into the four legs height range on six legs first
                 if(postureStep == 0 && isAtHeight(quadEntryHeight()) && isStill()){
-                    quadNeutral = true;
+                    neutral.setQuad(true);
                     setStep(1);
                 }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
                     setStep(2);
@@ -579,7 +570,7 @@ namespace Gait {
                 }else if(postureStep == 1 && lowerNextLeg()){
                     quad = false;
                     governor.forgetLimit();
-                    quadNeutral = false;
+                    neutral.setQuad(false);
                     setStep(2);
                 }else if(postureStep == 2 && (areFeetSettled() || isSteppingStuck())){
                     posture = STANDING;
@@ -1996,167 +1987,9 @@ namespace Gait {
         Frames::bodyToLeg(legs[i], out[0], out[1], out[2], out);
     }
 
-    /** Neutral foot point of leg i on the ground (level body frame), cached per body height and tilt */
+    /** Neutral foot point of leg i on the ground (level body frame) - see NeutralPoints */
     void GaitPlanner::neutralPoint(int i, float* out){
-        // walking: for the current height, recomputed when it changes by 0.5 mm;
-        // posture transitions: for a given height, coxa direction blend and reach position
-        bool followHeight = isnan(neutralSpecHeight);
-        bool stale = followHeight
-            ? !isnan(neutralCachedSpec) || fabsf(neutralHeight - (pose.z - heightBob)) > 0.5f
-            : neutralCachedSpec != neutralSpecHeight;
-        stale = stale || neutralCachedTransition != neutralTransition
-            || (neutralTransition && !(neutralCachedFrom == neutralSpecFrom));
-        // the tilt moves the floor closer to some legs, further from others (NaN: never computed)
-        stale = stale || !(fabsf(neutralRoll - pose.roll) < SAME_TILT && fabsf(neutralPitch - pose.pitch) < SAME_TILT);
-        stale = stale || neutralCachedQuad != quadNeutral;
-        if(stale || isnan(neutralHeight) || neutralCachedBlend != neutralBlend){
-            // the dance's height bob does not move them (the feet would step to its beat)
-            float height = followHeight ? pose.z - heightBob : neutralSpecHeight;
-            // on failure (Java: exception) keep the old points, don't retry before the spec changes again
-            neutralError = !updateNeutralPoints(height, poseTilt);
-            neutralHeight = height;
-            neutralRoll = pose.roll;
-            neutralPitch = pose.pitch;
-            neutralCachedSpec = neutralSpecHeight;
-            neutralCachedBlend = neutralBlend;
-            neutralCachedTransition = neutralTransition;
-            neutralCachedFrom = neutralSpecFrom;
-            neutralCachedQuad = quadNeutral;
-        }
-        out[0] = neutral[i][0];
-        out[1] = neutral[i][1];
-        out[2] = -pose.z;
-    }
-
-    /** All neutral points for that body height - none is changed unless all can be computed */
-    bool GaitPlanner::updateNeutralPoints(float bodyHeight, const Tilt& tilt){
-        float computed[MAX_LEGS][3];
-        // for that tilt, also when called for a candidate pose (isFeasible)
-        Tilt saved = reachTilt;
-        reachTilt = tilt;
-        bool found = true;
-        for(int k = 0; found && k < legCount; k++){
-            found = computeNeutralPoint(k, bodyHeight, computed[k]);
-        }
-        if(found && quadNeutral){
-            centreQuadrupedNeutral(bodyHeight, computed);
-        }
-        reachTilt = saved;
-        if(!found){
-            return false;
-        }
-        for(int k = 0; k < legCount; k++){
-            copy3(computed[k], neutral[k]);
-        }
-        neutralHeight = bodyHeight;
-        neutralRoll = tilt.roll;
-        neutralPitch = tilt.pitch;
-        neutralCachedSpec = neutralSpecHeight;
-        neutralCachedBlend = neutralBlend;
-        neutralCachedTransition = neutralTransition;
-        neutralCachedFrom = neutralSpecFrom;
-        neutralCachedQuad = quadNeutral;
-        return true;
-    }
-
-    /**
-     * Quadruped neutral points: the four legs' points move together so that their centre is under the centre of
-     * mass (the body origin) - as far as all stay reachable. Lifting any of the four then needs the same, small
-     * body shift (their triangles' long edges cross the middle). The raised legs keep their own points (put down
-     * there).
-     */
-    void GaitPlanner::centreQuadrupedNeutral(float bodyHeight, float (*points)[3]){
-        float cx = 0, cy = 0;
-        int n = 0;
-        for(int k = 0; k < legCount; k++){
-            if((raiseMask & (1 << k)) == 0){
-                cx += points[k][0];
-                cy += points[k][1];
-                n++;
-            }
-        }
-        cx /= n;
-        cy /= n;
-        float lo = 0, hi = 1;
-        if(isQuadrupedShiftReachable(bodyHeight, points, cx, cy)){
-            lo = 1;
-        }else{
-            for(int k = 0; k < SEARCH_ITERATIONS; k++){
-                float mid = (lo + hi) / 2;
-                if(isQuadrupedShiftReachable(bodyHeight, points, cx * mid, cy * mid)){
-                    lo = mid;
-                }else{
-                    hi = mid;
-                }
-            }
-        }
-        for(int k = 0; k < legCount; k++){
-            if((raiseMask & (1 << k)) == 0){
-                points[k][0] -= cx * lo;
-                points[k][1] -= cy * lo;
-            }
-        }
-    }
-
-    bool GaitPlanner::isQuadrupedShiftReachable(float bodyHeight, float (*points)[3], float dx, float dy){
-        for(int k = 0; k < legCount; k++){
-            if((raiseMask & (1 << k)) == 0
-                    && !(isReachableInBody(k, points[k][0] - dx, points[k][1] - dy, -bodyHeight) && angles.tibia >= config.minStanceKnee)){
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Neutral point of leg i (body frame, on the ground) for the body height, in the coxa direction
-     * neutralBlend (0 = straight out sideways, 1 = coxa centre): the middle of the reach; for a loaded
-     * transition stage the middle of the reach common to both stage heights, at most TRANSITION_RADIUS out
-     */
-    bool GaitPlanner::computeNeutralPoint(int i, float bodyHeight, float* out){
-        const LegMount& mount = legs[i];
-        float z = -bodyHeight;
-        float heading = neutralBlend * mount.coxaCenter;
-        if(quadNeutral && (raiseMask & (1 << i)) == 0){
-            // towards the front: clockwise on the left, seen from above
-            heading += (mount.x < 0 ? -1 : 1) * (mount.y < 0 ? config.quadRearTurn : config.quadMiddleTurn);
-        }
-        float c = (float)GaitMath::cos(heading);
-        float s = (float)GaitMath::sin(heading);
-        float first, last;
-        if(!reachRange(i, bodyHeight, c, s, first, last)){
-            // tilted, the floor along this ray may be out of the leg's reach: the level body's point
-            Tilt saved = reachTilt;
-            reachTilt = levelTilt;
-            bool found = reachRange(i, bodyHeight, c, s, first, last);
-            reachTilt = saved;
-            if(!found){
-                return false;
-            }
-        }
-        float d = (first + last) / 2;
-        if(neutralTransition){
-            float first2, last2;
-            if(!isnan(neutralSpecFrom) && reachRange(i, neutralSpecFrom, c, s, first2, last2)
-                    && GaitMath::maxf(first, first2) <= GaitMath::minf(last, last2)){
-                first = GaitMath::maxf(first, first2);
-                last = GaitMath::minf(last, last2);
-            }
-            d = (first + last) / 2;
-            float closer = GaitMath::maxf(first + TRANSITION_MARGIN, TRANSITION_RADIUS);
-            d = GaitMath::minf(d, GaitMath::minf(closer, last));
-            // standing up: straight to the walking neutral point of the final height if it is fine for this
-            // stage too - then no correcting step at the end
-            float walkFirst, walkLast;
-            if(posture == STANDING_UP && reachRange(i, standHeight, c, s, walkFirst, walkLast)){
-                float walking = (walkFirst + walkLast) / 2;
-                if(walking >= first + TRANSITION_MARGIN && walking <= last - TRANSITION_MARGIN){
-                    d = walking;
-                }
-            }
-        }
-        Frames::legToBody(mount, d * c, d * s, z, out);
-        return true;
+        neutral.point(i, out);
     }
 
     /**

@@ -7,6 +7,7 @@
 #include "legClearance.h"
 #include "gaitConfig.h"
 #include "governor.h"
+#include "neutralPoints.h"
 
 namespace Gait {
 
@@ -107,7 +108,7 @@ namespace Gait {
         /** Foot position of leg i in its own frame (input for IK) */
         const float* getFootInLegFrame(int i) const { return footLeg[i]; }
         /** Leg i's neutral point (level body frame) as last computed - for the parity trace */
-        const float* getNeutralPoint(int i) const { return neutral[i]; }
+        const float* getNeutralPoint(int i) const { return neutral.get(i); }
         /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
         float getSpeedScale() const { return speedScale; }
         /** The speed governor's share of the command in the last tick (1 = not limited) */
@@ -115,7 +116,7 @@ namespace Gait {
         /** Distance of the centre of mass from the edge of the support polygon, mm (negative = falling) */
         float getStabilityMargin() const { return stabilityMargin; }
         /** No reachable neutral foot point at the current height - the neutral points were not updated */
-        bool hasNeutralError() const { return neutralError; }
+        bool hasNeutralError() const { return neutral.hasError(); }
         /** The stability margin in force, mm: on four legs quadStabilityMargin, else minStabilityMargin */
         float getMinStabilityMargin() const { return requiredMargin(); }
 
@@ -153,6 +154,8 @@ namespace Gait {
         Governor governor;
         friend class Governor;
         static constexpr float EPSILON = 1e-4f;
+        /** Iterations of every bisection search - 2^-12 of the searched range */
+        static const int SEARCH_ITERATIONS = 12;
         /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
         static constexpr float SAME_TILT = (float)(1 * M_PI / 180);
 
@@ -191,21 +194,17 @@ namespace Gait {
         Swing swings[MAX_LEGS];
         /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
         float jointNow[MAX_LEGS][3];
-        float neutral[MAX_LEGS][3];
-        float neutralHeight = NAN;
-        float neutralRoll = NAN, neutralPitch = NAN;
-        bool neutralError = false;
         /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
         int reachHint[MAX_LEGS];
         /** Legs the quadruped mode raises: the front pair (the largest mount y) */
-        int raiseMask = 0;
+        int raiseMask;
+        /** The legs' neutral points */
+        NeutralPoints neutral;
+        friend class NeutralPoints;
         /** Quadruped mode wanted (setQuadruped) / in it (the legs of raiseMask held up, STANDING) */
         bool quadWanted = false, quad = false;
         /** lieDown() in the quadruped mode: lie down once the legs are down */
         bool lieDownPending = false;
-        /** The neutral points of the four legs stance (and the raised legs' own ones, where they are put down) */
-        bool quadNeutral = false;
-        bool neutralCachedQuad = false;
         /** swayNeed: the direction of the shift (world frame) */
         float swayX = 0, swayY = 0;
         /** On four legs a due leg waits for the body shift: the body does not follow the command meanwhile */
@@ -248,19 +247,6 @@ namespace Gait {
         float postureStepTime = 0;
         float lastDt = 0;
         float standHeight = 0;
-        /**
-         * Neutral points: for this body height (NaN = the current one) and coxa direction, blended from
-         * 0 = straight out sideways (rest) to 1 = the coxa centre (walking)
-         */
-        float neutralSpecHeight = NAN;
-        float neutralBlend = 1;
-        /** Loaded transition stage: the foothold for a stage from neutralSpecFrom to neutralSpecHeight */
-        bool neutralTransition = false;
-        float neutralSpecFrom = NAN;
-        float neutralCachedSpec = NAN;
-        float neutralCachedBlend = 1;
-        bool neutralCachedTransition = false;
-        float neutralCachedFrom = NAN;
         /** Posture transition stages */
         int stage = 0, stageCount = 1;
         float stageStartHeight = 0, stageEndHeight = 0;
@@ -396,6 +382,7 @@ namespace Gait {
         int crawlNext();
         void swapCrawl(int a, int b);
         static int indexIn(const int* order, int leg);
+        static int frontLegs(const LegMount* legs, int legCount);
         bool isAgainstMotion(float dx, float dy) const;
         float behindNeutral(int i);
         float swayNeed(int lifted);
@@ -433,13 +420,9 @@ namespace Gait {
         void levelLegToLeg(int i, float x, float y, float z, float* out, const Tilt& t);
         void legToLevelLeg(int i, float x, float y, float z, float* out, const Tilt& t);
         void neutralPoint(int i, float* out);
-        bool computeNeutralPoint(int i, float bodyHeight, float* out);
         bool reachRange(int i, float bodyHeight, float c, float s, float& first, float& last);
         int reachEdge(int i, int inside, int direction, int samples, float c, float s, float z);
         bool isReachableAtSample(int i, int k, float c, float s, float z);
-        bool updateNeutralPoints(float bodyHeight, const Tilt& tilt);
-        void centreQuadrupedNeutral(float bodyHeight, float (*points)[3]);
-        bool isQuadrupedShiftReachable(float bodyHeight, float (*points)[3], float dx, float dy);
         bool isStableWithout(int lifted);
         float currentStabilityMargin();
         void updateFeet();
