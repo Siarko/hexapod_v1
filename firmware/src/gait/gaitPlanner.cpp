@@ -34,7 +34,7 @@ namespace Gait {
     static const float URGENCY_HORIZON = 1.5f;
     /** Step of that look-ahead, s (marching: a foot path can leave the reachable area and come back) */
     static const float URGENCY_STEP = 0.1f;
-    /** Bisection steps of timeToLimit: 3 ms is plenty to order the legs (12 made the slowest ticks on the ESP32) */
+    /** Bisection steps of timeToLimit: 3 ms is plenty to order the legs (more steps cost the ESP32 its slowest ticks) */
     static const int URGENCY_SEARCH_ITERATIONS = 5;
     /** Speed of the automatic body shift towards the remaining feet before a leg can be lifted, mm/s */
     static const float BODY_SHIFT_SPEED = 20;
@@ -209,7 +209,7 @@ namespace Gait {
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
         lastDt = dt;
         bool standing = posture == STANDING;
-        // the tilt first (user 2026-10-20: it has priority), walking takes the reach left; the posture
+        // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
         tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
         if(standing){
@@ -275,8 +275,8 @@ namespace Gait {
                 tiltBlockingLeg = infeasibleLeg;
             }
             // beyond the reach: towards the furthest feasible tilt on the way from level to the candidate - the
-            // body slides along the edge of its reach towards the target (a step towards a target beyond it used
-            // to find nothing feasible and the body stuck, user 2026-10-19)
+            // body slides along the edge of its reach towards the target (a step towards a target beyond it would
+            // find nothing feasible and the body would stick)
             float lo = 0, hi = 1;
             for(int i = 0; i < TILT_SEARCH_ITERATIONS; i++){
                 float mid = (lo + hi) / 2;
@@ -394,7 +394,7 @@ namespace Gait {
         switch(posture){
             case STANDING:
                 // not while the stick tilts the body: the neutral points move with the tilt, the feet would
-                // shuffle (standing tilted they stay put as before 2026-10-20)
+                // shuffle (standing tilted they stay put)
                 return idleTime > settleDelay && tiltRoll == 0 && tiltPitch == 0;
             case LYING_DOWN:
                 return postureStep == 1 || postureStep == 4;
@@ -1299,8 +1299,8 @@ namespace Gait {
         for(int i = 0; i < legCount; i++){
             if(phase[i] == SWING){
                 // While a leg is in the air the body does not run past the edge of the next leg's triangle (its
-                // landing point counts): it would have to come back before that leg (user 2026-10-22: "a strange
-                // little step back after every second step"). It stops instead.
+                // landing point counts): it would have to come back before that leg (a small step back after every
+                // second step - the middle legs, ~13 mm). It stops instead.
                 if(next >= 0 && swayNeed(next) > -SWAY_EXTRA && isAgainstMotion(swayX, swayY)){
                     swayHold = true;
                 }

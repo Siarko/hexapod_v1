@@ -36,7 +36,7 @@ namespace Gait {
         /**
          * RESTING: lying on the floor, legs straight out sideways (parallel), feet just above the floor -
          * the belly takes the weight. STANDING: walking; motion commands are ignored otherwise.
-         * Transitions go in stages (~10 mm, 2-4): every foot steps to a foothold reachable over the whole
+         * Transitions go in stages of ~STAGE_HEIGHT (20 mm): every foot steps to a foothold reachable over the whole
          * next stage (at most 115 mm out - less torque), then the body moves to the stage height on the
          * planted feet; loaded legs keep the walking coxa direction, the sideways rest points are reached
          * in the air while the belly carries the body. The feet never slide. See GaitPlanner.java.
@@ -135,7 +135,7 @@ namespace Gait {
         float getStepHeight() const { return stepHeight; }
         /**
          * Highest foot lift the servos allow at every leg's neutral point at the current height, mm (at most
-         * 60) - higher steps are cut there anyway. For a remote's slider.
+         * MAX_STEP_SEARCH) - higher steps are cut there anyway. For a remote's slider.
          */
         float maxStepHeight();
         GaitPlanner& setLiftAheadTime(float value){ liftAheadTime = value; return *this; }
@@ -174,11 +174,11 @@ namespace Gait {
         /** Stroke centring: a foothold as far ahead as the foot was behind at lift-off, at most this, mm (0 = off) */
         float maxCenteredStepOffset = 55.0f;
         /**
-         * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep 2026-10-19
-         * (20-120 mm): 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32
+         * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep (20-120 mm):
+         * 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32
          */
         float governorK = 2.0f;
-        /** Largest body tilt (roll and pitch together), rad - user 2026-10-19: 20 deg to start with */
+        /** Largest body tilt (roll and pitch together), rad */
         float maxTilt = (float)(20 * M_PI / 180);
         /** A stance knee stays bent at least this much, rad (the body waits; "not further"), 0 = off */
         float minStanceKnee = (float)(8 * M_PI / 180);
@@ -191,7 +191,7 @@ namespace Gait {
         /**
          * Fastest a joint may turn, rad/s (0 = no limit) - 300 deg/s, the servos do 460 without load. Swings
          * take as long as their joint moves need (at least swingDuration), the body slows down for its stance
-         * legs. Off by default (stalls on the robot at 300 deg/s, 2026-10-19) - see GaitPlanner.java.
+         * legs. Off by default (stalls on the robot at 300 deg/s) - see GaitPlanner.java.
          */
         float maxJointSpeed = 0;
         /** Idle this long -> feet step back to their neutral points, s */
@@ -208,7 +208,7 @@ namespace Gait {
         float maxHeightAcceleration = 40.0f;
         /**
          * Lying down / standing up (and the four legs transitions): body height speed (mm/s), its acceleration
-         * (mm/s^2), the steps' duration (s) - faster since 2026-10-22 (user): 6.3 -> 3.7 s from the floor to 50 mm
+         * (mm/s^2), the steps' duration (s) - 3.7 s from the floor to 50 mm (see GaitPlanner.java)
          */
         float postureHeightSpeed = 40.0f;
         float postureHeightAcceleration = 150.0f;
@@ -235,7 +235,7 @@ namespace Gait {
          */
         float quadShiftSpeed = 40.0f;
         float quadGovernorK = 8.0f;
-        /** Body height range on four legs, mm (the way in moves the body into it) - sweep 2026-10-22 */
+        /** Body height range on four legs, mm (the way in moves the body into it) - see GaitPlanner.java */
         float quadMinHeight = 40.0f, quadMaxHeight = 100.0f;
         /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
         float quadLiftAheadTime = 1.5f;
@@ -329,8 +329,8 @@ namespace Gait {
         float lastDt = 0;
         float standHeight = 0;
         /**
-         * Neutral points: for this body height (NaN = the current one), coxa direction blend (0 = straight
-         * out sideways, 1 = coxa centre) and position along the reach (0.5 = middle)
+         * Neutral points: for this body height (NaN = the current one) and coxa direction, blended from
+         * 0 = straight out sideways (rest) to 1 = the coxa centre (walking)
          */
         float neutralSpecHeight = NAN;
         float neutralBlend = 1;

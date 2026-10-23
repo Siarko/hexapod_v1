@@ -97,7 +97,7 @@ public class GaitPlanner {
      * path can leave the reachable area for a moment and come back, which bisection would miss.
      */
     private static final float URGENCY_STEP = 0.1f;
-    /** Bisection steps of timeToLimit: 3 ms is plenty to order the legs (12 made the slowest ticks on the ESP32) */
+    /** Bisection steps of timeToLimit: 3 ms is plenty to order the legs (more steps cost the ESP32 its slowest ticks) */
     private static final int URGENCY_SEARCH_ITERATIONS = 5;
     /** Speed of the automatic body shift towards the remaining feet before a leg can be lifted, mm/s */
     private static final float BODY_SHIFT_SPEED = 20;
@@ -107,7 +107,7 @@ public class GaitPlanner {
      * A stance foot goes at most this far beyond comfortRadius from its neutral point - further the body waits,
      * mm. comfortRadius alone only made a leg urgent: at 160 mm/s and 80 mm body height the body dragged two
      * neighbours that couldn't step to ~95 mm, where one found no foothold and the other could not be lifted
-     * (the robot stalled every few steps - user, 2026-10-19).
+     * (the robot stalled every few steps).
      */
     private static final float STANCE_OFFSET_MARGIN = 10;
     /** Raising a leg: this share of the way lifts the foot straight up, the rest turns the joints to the raised pose */
@@ -146,9 +146,8 @@ public class GaitPlanner {
     /** Required distance of the centre of mass from the support polygon edge, mm */
     private float minStabilityMargin = 10f;
     /**
-     * minStabilityMargin on four legs, mm - every lift there needs a body shift of about this much (user 2026-10-22:
-     * 10 made the body step back before every middle leg; "I want to see what happens" - the real centre of mass
-     * with the front legs up is not measured yet)
+     * minStabilityMargin on four legs, mm - every lift there needs a body shift of about this much (10 made the
+     * body step back before every middle leg; the real centre of mass with the front legs up is not measured yet)
      */
     private float quadStabilityMargin = 5f;
     /**
@@ -163,20 +162,20 @@ public class GaitPlanner {
     /** New foothold at most this far from the leg's neutral point, mm */
     private float maxStepOffset = 35f;
     /**
-     * Stroke centring (2026-10-19): a new foothold goes as far ahead of the neutral point as the foot was
+     * Stroke centring: a new foothold goes as far ahead of the neutral point as the foot was
      * behind it at lift-off, at least maxStepOffset, at most this (mm) - the stance stroke stays centred on
      * the neutral point. Without it, fast walking dragged the feet 50-64 mm behind the neutral points but
      * put them down at most 35 mm ahead: the rear legs ended their strokes almost straight (knee down to the
-     * 1 deg limit at 160 mm/s), the front legs close to the body. 0 = off (the old behaviour).
+     * 1 deg limit at 160 mm/s), the front legs close to the body. 0 = off.
      */
     private float maxCenteredStepOffset = 55f;
     /**
-     * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep 2026-10-19
-     * (20-120 mm): 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32.
+     * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep (20-120 mm):
+     * 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32.
      * The body goes slower but smoothly instead of stopping and going.
      */
     private float governorK = 2.0f;
-    /** Largest body tilt (roll and pitch together), rad - user 2026-10-19: 20 deg to start with */
+    /** Largest body tilt (roll and pitch together), rad */
     private float maxTilt = (float) Math.toRadians(20);
     /**
      * A stance leg's knee stays bent at least this much, rad (0 = only the 1 deg geometric limit) - the body
@@ -206,7 +205,7 @@ public class GaitPlanner {
     private float minFootRadius = RobotGeometry.COXA_LENGTH + 20;
     /**
      * Highest body height when walking, mm. Up there the reach left for stepping is a few centimetres
-     * (the legs are almost straight) and the planner stalls when turning (120 since 2026-10-19, user; was 110).
+     * (the legs are almost straight) and the planner stalls when turning.
      */
     private float maxBodyHeight = 120f;
     /**
@@ -214,8 +213,8 @@ public class GaitPlanner {
      * 6 V without load (460 deg/s); with the fixed 0.3 s swing the plans asked for 450-700 deg/s, the servos
      * lagged and the steps came out lower than planned. 300 deg/s leaves room for the load. Swings take as
      * long as their joint moves need (at least swingDuration), the body slows down for its stance legs.
-     * Off by default since 2026-10-19: with 300 deg/s the robot stalled every few steps at ~80 mm body height
-     * and was much slower (user) - to be redone with a speed governor, see docs/gait.md.
+     * Off by default: with 300 deg/s the robot stalled every few steps at ~80 mm body height and was much
+     * slower; the speed governor (governorK) does the slowing down now - see docs/gait.md.
      */
     private float maxJointSpeed = 0;
     /**
@@ -242,9 +241,9 @@ public class GaitPlanner {
     private float maxHeightAcceleration = 40f;
     /**
      * Lying down / standing up (and the four legs transitions): body height speed (mm/s), its acceleration
-     * (mm/s^2) and the steps' duration (s) - user 2026-10-22 "faster standing up and lying down": 15 mm/s,
-     * 40 mm/s^2 and 0.5 s took 6.3 s from the floor to 50 mm, 8.8 s to 80 (the body mostly speeding up and slowing
-     * down in each ~20 mm stage); now 3.7 / 4.9 s. 150 mm/s^2 is 0.015 g, the steps as long as walking ones.
+     * (mm/s^2) and the steps' duration (s): 3.7 s from the floor to 50 mm, 4.9 s to 80 - the body mostly speeds up
+     * and slows down in each ~20 mm stage, so the acceleration matters most. 150 mm/s^2 is 0.015 g, the steps as
+     * long as walking ones.
      */
     private float postureHeightSpeed = 40f;
     private float postureHeightAcceleration = 150f;
@@ -254,7 +253,7 @@ public class GaitPlanner {
     /** At rest the feet are this far above the floor - the weight is on the belly, mm */
     private float restFootLift = 2f;
     /**
-     * Quadruped mode (user 2026-10-22: the front legs up and forward, walking on four, one leg in the air at a time):
+     * Quadruped mode (the front legs up and forward, walking on four, one leg in the air at a time):
      * the neutral points of the four legs left turn towards the front - the middle ones by this, the rear ones by
      * quadRearTurn - and then move together so that their centre is under the centre of mass, rad
      */
@@ -272,7 +271,7 @@ public class GaitPlanner {
     private float quadShiftSpeed = 40f;
     private float quadGovernorK = 8f;
     /**
-     * Body height range on four legs, mm (the way in moves the body into it). Sweep 2026-10-22, every 45 deg, 40 mm/s:
+     * Body height range on four legs, mm (the way in moves the body into it). Sweep every 45 deg, 40 mm/s:
      * 40-100 every way (20-37 mm/s); 110 only sideways, 30 and 120 can't raise the legs.
      */
     private float quadMinHeight = 40f, quadMaxHeight = 100f;
@@ -660,7 +659,7 @@ public class GaitPlanner {
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
         lastDt = dt;
         boolean standing = posture == Posture.STANDING;
-        // the tilt first (user 2026-10-20: it has priority), walking takes the reach left; the posture
+        // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
         tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
         if (standing) {
@@ -726,8 +725,8 @@ public class GaitPlanner {
                 tiltBlockingLeg = infeasibleLeg;
             }
             // beyond the reach: towards the furthest feasible tilt on the way from level to the candidate - the
-            // body slides along the edge of its reach towards the target (a step towards a target beyond it used
-            // to find nothing feasible and the body stuck, user 2026-10-19)
+            // body slides along the edge of its reach towards the target (a step towards a target beyond it would
+            // find nothing feasible and the body would stick)
             float lo = 0, hi = 1;
             for (int i = 0; i < TILT_SEARCH_ITERATIONS; i++) {
                 float mid = (lo + hi) / 2;
@@ -838,7 +837,7 @@ public class GaitPlanner {
         switch (posture) {
             case STANDING:
                 // not while the stick tilts the body: the neutral points move with the tilt, the feet would
-                // shuffle (standing tilted they stay put as before 2026-10-20)
+                // shuffle (standing tilted they stay put)
                 return idleTime > settleDelay && tiltRoll == 0 && tiltPitch == 0;
             case LYING_DOWN:
                 return postureStep == 1 || postureStep == 4;
@@ -1804,8 +1803,8 @@ public class GaitPlanner {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.SWING) {
                 // While a leg is in the air the body does not run past the edge of the next leg's triangle (its
-                // landing point counts): it would have to come back before that leg (user, 2026-10-22: "a strange
-                // little step back after every second step" - the middle legs, ~13 mm). It stops instead.
+                // landing point counts): it would have to come back before that leg (a small step back after every
+                // second step - the middle legs, ~13 mm). It stops instead.
                 if (next >= 0 && swayNeed(next) > -SWAY_EXTRA && isAgainstMotion(swayX, swayY)) {
                     swayHold = true;
                 }
@@ -2418,7 +2417,6 @@ public class GaitPlanner {
         }
     }
 
-    /** Velocity of a stance foot in the body frame: opposite to the body's own motion at that point */
     /**
      * Speed governor: the share (0..1] of the command the legs can keep up with - the body goes slower
      * smoothly instead of stopping and going (speedScale). Per leg: its stance lasts stroke / foot speed, at
@@ -2892,7 +2890,7 @@ public class GaitPlanner {
         return swingTarget[i];
     }
 
-    /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
+    /** How high a swing lifts the foot, mm */
     public float getStepHeight() {
         return stepHeight;
     }
@@ -2926,6 +2924,7 @@ public class GaitPlanner {
         return result;
     }
 
+    /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
     public float getSpeedScale() {
         return speedScale;
     }

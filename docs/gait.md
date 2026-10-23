@@ -342,11 +342,25 @@ leg in the air), `liesDownFromFourLegs`.
 | `settleSwingDuration` / `settleStepHeight` | 0.5 s / 10 mm | settling and posture steps; their lift is `stepHeight` - 5 mm, at least 10 |
 | `settleTolerance` | 6 mm | 8 mm while the body goes up or down; smaller steps are not worth it |
 | `maxAcceleration` / yaw / height | 200 mm/s^2, 2 rad/s^2, 40 mm/s^2 | |
-| `postureHeightSpeed` | 15 mm/s | lying down / standing up |
+| `postureHeightSpeed` / acceleration / `postureSwingDuration` | 40 mm/s, 150 mm/s^2, 0.3 s | lying down / standing up / the four legs transitions |
 | `restHeight` / `restFootLift` | 20 mm / 2 mm | firmware: `BODY_REST_HEIGHT` in `hardware.h` (to measure) |
 | servo planning margin | 1 deg | |
 | sim: body height | 80 mm | `FreeGait`, like the robot's `BODY_STAND_HEIGHT` |
 | sim: max speed / yaw / height rate | 40 mm/s, 0.6 rad/s, 20 mm/s | `FreeGait` |
+
+### Where the defaults came from
+History moved out of the planner's comments (cleanup P-COMMENTS, 2026-10-23); the code keeps the rule and its reason.
+- 2026-10-19: `STANCE_OFFSET_MARGIN` - the robot stalled every few steps at 160 mm/s, 80 mm (user). Stroke centring
+  (`maxCenteredStepOffset`) added; 0 = the earlier behaviour. `governorK` 2.0 from a 20-120 mm sweep. `maxTilt`
+  20 deg - the user's starting value. `maxBodyHeight` 110 -> 120 mm (user). `maxJointSpeed` off: 300 deg/s stalled
+  the robot every few steps at ~80 mm and made it much slower (user); the governor does the slowing down since. The
+  tilt search: a step towards a tilt beyond the reach found nothing feasible and the body stuck (user).
+- 2026-10-20: the tilt has priority over walking (user); standing tilted the feet stay put instead of settling.
+- 2026-10-22: faster standing up / lying down (user): 15 mm/s, 40 mm/s^2, 0.5 s steps took 6.3 s to 50 mm and 8.8 s
+  to 80 mm; now 3.7 / 4.9 s. Quadruped mode (user's idea); `quadStabilityMargin` 10 -> 5 mm - 10 made the body
+  step back before every middle leg ("I want to see what happens", user). The quadruped height range from a sweep
+  every 45 deg at 40 mm/s. The body stops instead of running past the next leg's triangle during a swing (user: "a
+  strange little step back after every second step").
 
 ## Emergent patterns
 Straight: diagonal pairs (1+4, 0+2, 3+5). Turning in place: two legs at a time. Curves: wave (one leg).

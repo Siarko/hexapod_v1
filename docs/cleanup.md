@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | P-COMMENTS planner comments | (next) | 5 stale comments fixed; history (dates, user quotes, "was X") moved to gait.md; trace unchanged |
 | 2026-10-23 | P-NAMES Java / C++ names | fc6c853 | Java renamed to the C++ names (+ postureSpeed); C++ setBodyTilt returns *this; point-function params documented; trace unchanged |
 | 2026-10-23 | T-PARITY exact parity harness | 495e979 | bit-for-bit compare, +roll/pitch/governor/margin/neutral points, tuning + reused-planner scenarios; 12790 ticks identical; gait-bench parser updated (was broken since the Q / raised-mask format) |
 | 2026-10-23 | D-PLANNER Planner debug strings | f186441 | describeLegs / describeBlock deleted (no callers); gait.md Debugging updated; trace.csv regenerated - unchanged |
@@ -217,10 +218,12 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Careful: `neutralOffset` (sqrt) and `settleShifting` (`Math.hypot`) round differently - don't merge.
 - [ ] **P-STEPS**: posture steps 0-4 bare ints -> per-posture enums (same values); magic numbers 0.5f (cache step, reach
   grid x3), 0.2f (foothold fraction step), 3 (min stance legs), 4 (crawl), `Float.MAX_VALUE` as a priority.
-- [ ] **P-COMMENTS**: comments telling history (dates, "before", "12 made the slowest ticks") -> `docs/gait.md`, keep a
+- [x] **P-COMMENTS**: comments telling history (dates, "before", "12 made the slowest ticks") -> `docs/gait.md`, keep a
   one-line why. Stale: `.h` Posture doc says stages ~10 mm (STAGE_HEIGHT 20); `neutralSpecHeight` doc mentions a
   non-existent field; `maxStepHeight` hard-codes "60"; Java orphan Javadoc before the governor; `getStepHeight` carries
-  `speedScale`'s doc.
+  `speedScale`'s doc. Done: the five stale ones fixed; dates, "user" attributions and "was X" stories out of the
+  planner's comments (both languages) into `docs/gait.md` "Where the defaults came from" - the measured reasons stay
+  at the values (they explain the numbers); `gait.md`'s stale `postureHeightSpeed` (15 -> 40 mm/s) fixed.
 - [x] **P-NAMES**: Java / C++ naming differences - `next` / `previous` vs `nextLeg` / `previousLeg`, `swap` vs
   `swapCrawl`, `postureHeightSpeed()` vs `postureSpeed()`, `reachRange(.., float[] out)` vs `(.., float& first, float&
   last)`, `centreQuadrupedNeutral` field vs parameter, locals `cos/sin` vs `c/s`; `setBodyTilt` returns `this` in Java,
