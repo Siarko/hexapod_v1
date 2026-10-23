@@ -377,8 +377,10 @@ Stress test after all fixes: 0 failures, blocked 1.1 % of driving time (was 9.5 
 speed, min stability margin 10.1 mm, min neighbour distance 24.3 mm.
 
 ## Debugging
-`describeLegs()` - per leg: phase, time to limit, why it can't lift (`neighbourInAir`, `unstableWithout`,
-`noFoothold`). `describeBlock(dt)` - which constraint stops the body. Both allocate; not for the robot.
+The planner's getters (phases, `getNeighbourDistance`, `getStabilityMargin`, the governor) and the black box /
+telemetry in the simulator. `describeLegs()` / `describeBlock()` were deleted 2026-10-23 (cleanup D-PLANNER): no
+callers, `describeBlock` a drifted copy of the feasibility check, `describeLegs` called `chooseFoothold` (changes
+scratch state - a debug print could change the gait).
 
 Cost: ~34 us per tick on a desktop JIT. On the ESP32 (2026-10-19, measured on the robot): 4.5 ms median /
 6.9 ms max walking (budget 20 ms at 50 Hz, shared with the servo and display I2C). The expensive part was

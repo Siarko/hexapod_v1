@@ -21,7 +21,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   lambdas / interfaces in hot paths (a capturing lambda allocates in Java).
 - Keep the order of float operations and of side effects on scratch buffers when moving code (see P-HIDDEN).
 - `sketch/uiLib` is the user's work in progress: targeted fixes only.
-- Tests: `cd sim && mvn test` (114), `cd firmware && pio test -e native` (93) after every step; screenshots for
+- Tests: `cd sim && mvn test` (115), `cd firmware && pio test -e native` (108) after every step; screenshots for
   rendering changes (`docs/simulator.md`).
 
 ## Plan (agreed order)
@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | D-PLANNER Planner debug strings | (next) | describeLegs / describeBlock deleted (no callers); gait.md Debugging updated; trace.csv regenerated - unchanged |
 | 2026-10-23 | B4 live check | - | walk mode (setMode over serial), recording 00029: DELETE, DELETE in upper case, PUT of it -> 409 "being recorded"; the recording went on (errors 0) |
 | 2026-10-23 | B15 Firmware: Wi-Fi downloads reset the board | 9db9b87 | found live; old firmware 6291345 the same (A/B); read timing measured (no stalls, core 0 full); SdCard::fileResponse sleeps 1 ms per read; full pull 37 MB + 900 web app requests, 0 resets; F-SDSPI added for later |
 | 2026-10-23 | D4 Firmware: dead code | ff3792d | split(), SCREEN_*, Maestro defines, AbstractDataPacket valid, duplicate Wire.h, typos, test/README; IMU fields marked kept; client Wi-Fi path kept (user) |
@@ -251,8 +252,9 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `ManualControlGait.registerLegMovedEventHandler`; shadowed `Gamepad.eventQueue`; unused imports (IDE warnings:
   `AbstractEventManager` HashAttributeSet, Websocket Serial, ConnectionControls Config / EventType, HexLeg PConstants ...);
   pointless `connectionEventHandlers != null` checks in Websocket.
-- [ ] **D-PLANNER**: `describeLegs` / `describeBlock` (no callers; `describeBlock` drifted) - keep a debugging aid only
-  if it is rewritten on top of `isFeasible`.
+- [x] **D-PLANNER**: `describeLegs` / `describeBlock` (no callers; `describeBlock` drifted) - keep a debugging aid only
+  if it is rewritten on top of `isFeasible`. Deleted (Java only; `describeLegs` also called `chooseFoothold`, which
+  changes scratch state).
 - [x] **D4 Firmware**: admin / retransmission path (B1); `Servo::setAngle` (only `setAngles` used); `split()` and
   `SCREEN_WIDTH/HEIGHT` in `Hexapod.ino`; Maestro defines in `hardware.h`; `AbstractDataPacket::valid` / `setValid`
   (never set, `ModeRequestPacket` shadows it); duplicate includes (`Wire.h` twice, `stdlib`, `string`); typos

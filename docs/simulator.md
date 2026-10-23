@@ -232,7 +232,7 @@ driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % bloc
   `hexModel.setMoveDirection(...)` in `Hex.draw()` (never commit it). Rendering was verified pixel-identical
   after the mm refactor this way.
 - **Gait diagnostics**: small throwaway Java mains against `target/classes` (scenario speed, random stress,
-  explaining blocks via `describeLegs()`/`describeBlock()`) were the main tuning tool.
+  explaining blocks - the `describeLegs()` / `describeBlock()` of then, deleted 2026-10-23) were the main tuning tool.
 - Maven is not on PATH: `/usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn`.
 
 ## Environment gotchas (history)
