@@ -25,7 +25,7 @@ namespace Blackbox {
         State state = NO_CARD;
         uint32_t session = 0;       // the file number
         uint32_t bytes = 0;         // written to the file so far
-        uint32_t dropped = 0;       // records lost (the queue was full) since boot
+        uint32_t dropped = 0;       // records lost (the queue was full, or the card failed) since boot
         uint32_t marks = 0;         // "Mark in log" received
         uint32_t errors = 0;        // write errors since boot (each: card remounted, a new file)
     };

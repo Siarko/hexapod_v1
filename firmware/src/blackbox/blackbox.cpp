@@ -332,6 +332,9 @@ namespace Blackbox {
 
     void log(const void* record){
         if(!isStarted()){
+            if(started && state == FAILED){
+                dropped++;   // lost while the card is remounted - counted like a full queue
+            }
             return;
         }
         if(xQueueSend(queue, record, 0) != pdTRUE){

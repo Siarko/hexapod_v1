@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B13 Firmware: drops while FAILED | (next) | log() counts the records lost while the card fails in dropped |
 | 2026-10-23 | B4 Firmware: SD shared by the tasks | (next) | hardware/sdCard (Guard for short ops, streams counted - HTTP via request->onDisconnect, serial fileGet); remount refused while a stream is open; DELETE / PUT of the recording -> 409. Remount not testable live on the good card |
 | 2026-10-23 | Control priorities (user decision, with B2) | (next) | serial 3 > simulator over Wi-Fi 2 (hello) > other remotes 1; takeControl only from the same or a lower level; robotState controller; web app locks with the reason; simulator says who controls |
 | 2026-10-23 | B3 Firmware: serial whole lines | (next) | JSON: / FILE: frames built in one buffer, one write; every log line one printf / print ending in \\n (~50 println sites); rule in serialLink.h; driver log_e not covered |
@@ -118,7 +119,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 - [x] **B12 Simulator: small ones.** `MovementController.initialize` never sets `initialized = true`;
   `MovementControls.initializeGamepad` calls `System.exit(1)`; `parableSize` input `Integer.parseInt` unguarded
   (goes with D1).
-- [ ] **B13 Firmware: black box `log()` drops records silently while FAILED** (not counted in `dropped`).
+- [x] **B13 Firmware: black box `log()` drops records silently while FAILED** (not counted in `dropped`).
 - [ ] **B14 Firmware: `Servo::setAngles`** looks up a `std::map` per servo per tick; an id < 0 reaches
   `PCAPwm->setPWM(-1, ...)`. Fixed array, reject bad ids.
 
