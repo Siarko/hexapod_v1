@@ -35,6 +35,10 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 7. Shared constants / formats across firmware, simulator, tools, web app (X-*).
 
 ## Progress log
+
+Next (paused 2026-10-23 evening): P-SPLIT step (6) Reach with P-HIDDEN (`reachTilt` as a parameter); then (7) RaisedLegs ...
+Only hexapod / gait-bench / gait_sweep were built after step 5 (not the other 3 envs); the robot still runs the F-SDSPI firmware.
+
 Newest first.
 
 **Live checks**: done 2026-10-23 through the simulator's control port (`sim/tools/simctl.py`), the robot over serial
@@ -43,6 +47,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | P-SPLIT step 5: NeutralPoints + P-NEUTRALCACHE | 5fa3e34, fc9e0da | NeutralPoints class (Java + C++ gait/neutralPoints.{h,cpp}); one Spec key incl. standUpTo; trace changed in 3 rows (neutral columns only, stale cache fixed), C++ matches; 115 / 108 tests |
 | 2026-10-23 | P-SPLIT step 4: Governor | 3bf07be, 42deacb | Governor class (Java package-private, C++ gait/governor.{h,cpp}, friend); planner keeps governorScale; trace unchanged, 115 / 108 tests |
 | 2026-10-23 | P-LEGSTRUCTS Swing / Raise structs | 098708a, 502596d | 17 per-leg arrays -> swings[] / raises[] (Java + C++); trace unchanged, 115 / 108 tests |
 | 2026-10-23 | P-CONFIG tuning in GaitConfig | 5a236db, 8bdc4cf | 43 fields -> GaitConfig (Java + C++), getConfig(); setters / getters gone except setGovernorK; constants in one place; trace unchanged, 115 / 108 tests |
@@ -198,7 +203,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   | Component | Members | Own state |
   |---|---|---|
   | Reach (tilt-aware queries) | `isReachableIn{Body,Leg,RealLeg}`, `levelLegToLeg` / `legToLevelLeg`, `isFootAllowed(By)`, `isClearOf`, `legDistance`, `reachAlongRay`, `reachRange` / `reachEdge` / `isReachableAtSample`, `maxStepHeight` | `reachTilt`, `reachHint[]`, `angles` (hidden output), `minFootRadius`, `minStanceKnee`, `legClearance` |
-  | NeutralPoints | `neutralPoint`, `computeNeutralPoint`, `centreQuadrupedNeutral`, `isQuadrupedShiftReachable`, `neutralOffset` | `neutral[][]`, spec + cache fields, `quadNeutral`, `raiseMask` |
+  | NeutralPoints - **done** | `neutralPoint`, `computeNeutralPoint`, `centreQuadrupedNeutral`, `isQuadrupedShiftReachable`, `neutralOffset` | `neutral[][]`, spec + cache fields, `quadNeutral`, `raiseMask` |
   | Feasibility | `isFeasible(Tilted)`, `infeasibleAt`, `isLegFeasibleAt`, `footAt`, `timeToLimit`, `stepPose` | `candidate`, `candidateTilt`, `candidateFoot`, `infeasibleLeg` |
   | Stability | `currentStabilityMargin`, `isStableWithout`, `requiredMargin`, `swayNeed` | `polygon`, `stabilityMargin`, `swayX/Y` |
   | BodyMotion | `accelerate`, `moveBody`, `moveHeight`, `moveHeightBob`, `shiftBody`, `tilt` | `commandV*`, `heightSpeed`, `heightLimited`, `speedScale`, `bodyShiftX/Y`, `tiltRoll/Pitch`, `tiltBlockingLeg` |
@@ -234,10 +239,13 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `hasRaisedLegs()` (from phases, 9 uses; true during RAISING step 2 while `quad` is false), RAISING / LOWERING
   postures, `raiseMask`; `lieDown()` re-enters itself via `lieDownPending` from `updatePosture`. One clear model
   (e.g. stance mode enum + transition) in the PostureMachine.
-- [ ] **P-NEUTRALCACHE (high)**: the neutral point cache key is a NaN sentinel (`neutralSpecHeight` NaN = follow
+- [x] **P-NEUTRALCACHE (high)**: the neutral point cache key is a NaN sentinel (`neutralSpecHeight` NaN = follow
   the height) + 4 spec fields + 4 cached copies + `neutralHeight/Roll/Pitch` + `neutralCachedQuad`; it misses
   `posture == STANDING_UP` and `standHeight`, which `computeNeutralPoint` reads (works only because they change with
   the spec); C++ `reset()` has a third copy of the staleness rule. -> a `NeutralSpec` value compared as one unit.
+  Done 2026-10-23 (5fa3e34 Java, fc9e0da C++): `NeutralPoints` with a `Spec` (height, blend, transition + from, quad,
+  standUpTo) compared as one unit; `reset()` uses the same rule (`prepare`). standUpTo in the key changed trace.csv in
+  3 rows (neutral point columns only: standUp during lying down kept stale points for 3 ticks); feet / pose identical.
 - [ ] **P-SPECIALS**: `tiltBlockingLeg` override in 5 places; `governorCachedLimit = NaN` invalidation in 3.
 - [ ] **P-DUP (medium)**: `behindNeutral` == `rememberLiftOffset`'s formula; `describeBlock` an old drifted copy of
   `isFeasibleTilted` (delete with D-PLANNER); two near-duplicate branches of `isLegFeasibleAt`; best-leg selection in
