@@ -22,6 +22,8 @@
 class RobotStatePacket : public AbstractDataPacket{
     private:
     Control::RobotState state;
+    /** Websocket::controllerName() - a string literal */
+    const char* controller = "none";
 
     /**
      * Numbers as short text (a float goes out as 7.599999905) - serialized() keeps a pointer, nothing is
@@ -41,11 +43,17 @@ class RobotStatePacket : public AbstractDataPacket{
         state = value;
     }
 
+    /** Who controls the robot: "serial", "simulator", "app", "none" */
+    void setController(const char* name){
+        controller = name;
+    }
+
     virtual void deserialize(JsonVariant variant){}
 
     virtual void serialize(JsonObject object){
         object["mode"] = Control::modeName(state.mode);
         object["accepts"] = Control::acceptsRemote(state);
+        object["controller"] = controller;
         if(state.mode == BoardMode::WALK_STARTING || state.mode == BoardMode::MANUAL_STARTING){
             object["startsInMs"] = state.walkStartsInMs;
         }

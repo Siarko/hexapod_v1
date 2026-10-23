@@ -91,6 +91,8 @@ public class RobotLink {
         state = null;
         token = -1;
         samples.clear();
+        // first: over Wi-Fi the simulator's control priority (serial link > simulator > other remotes)
+        connection.sendText("{\"type\":\"hello\",\"data\":{\"client\":\"simulator\"}}");
         connection.sendText("{\"type\":\"telemetry\",\"data\":{\"on\":true}}");
         manualReady = false;
         if (controlling) {
@@ -407,6 +409,10 @@ public class RobotLink {
         }
         if (dropped > 0) {
             sb.append(" lost ").append(dropped);
+        }
+        // Control robot ticked but refused: a client of a higher priority (or the same, it took it later) controls
+        if (controlling && token != 1) {
+            sb.append(" | ").append(s.getString("controller", "?")).append(" controls");
         }
         return sb.toString();
     }

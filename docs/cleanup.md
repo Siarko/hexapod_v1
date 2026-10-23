@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | Control priorities (user decision, with B2) | (next) | serial 3 > simulator over Wi-Fi 2 (hello) > other remotes 1; takeControl only from the same or a lower level; robotState controller; web app locks with the reason; simulator says who controls |
 | 2026-10-23 | B3 Firmware: serial whole lines | (next) | JSON: / FILE: frames built in one buffer, one write; every log line one printf / print ending in \\n (~50 println sites); rule in serialLink.h; driver log_e not covered |
 | 2026-10-23 | B5 Firmware: serial-only boot | (next) | packets + Websocket::init() always (no network needed), only the HTTP server under Wi-Fi success; webLoop never skips |
 | 2026-10-23 | B2 Firmware: ControlToken | (next) | web/controlToken.h (atomic owner, host test); no token on connect (it stole the serial client's / a watching simulator kept the phone out); only commands take a free token; no clientId+1 hack. Residual: sendTokenInfoToAll from the serial path walks the library's client list without its lock (as before; rare) |

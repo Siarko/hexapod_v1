@@ -70,6 +70,8 @@ let connected = false;
 let robotState = null;
 let stateTime = 0;
 let wasLocked = true;
+/** tokenInfo: 1 = this page controls the robot, 0 = another remote, -1 = nobody (a command takes it then) */
+let token = -1;
 
 function initWebSocket() {
     console.log('Trying to open a WebSocket connection...');
@@ -90,6 +92,7 @@ function onClose(event) {
     console.log('Connection closed');
     connected = false;
     robotState = null;
+    token = -1;
     let e = document.getElementById('mainContainer');
     e.classList.add('inactive');
     e.classList.remove('active');
@@ -109,6 +112,26 @@ function onMessage(event) {
         stateTime = Date.now();
         updateLock();
         showStep();
+    } else if (message.type === 'tokenInfo') {
+        token = message.data.token;
+        updateLock();
+    }
+}
+
+/**
+ * [title, detail] if another remote controls the robot (firmware web/controlToken.h): the serial link and the
+ * simulator come before this page; another page keeps it until it disconnects
+ */
+function controllerLock() {
+    switch (robotState.controller) {
+        case 'serial':
+            return ["Controlled over USB", "A computer on the robot's serial port controls it"];
+        case 'simulator':
+            return ["The simulator controls the robot", "Untick \"Control robot\" in the simulator to drive from here"];
+        case 'app':
+            return token === 0 ? ["Another remote controls the robot", "It drives until it disconnects"] : null;
+        default:
+            return null;
     }
 }
 
@@ -122,8 +145,8 @@ function lockReason() {
     }
     switch (robotState.mode) {
         case 'walk':
-            return robotState.accepts ? null
-                : ["Walking could not start", "No reachable start pose - see the robot's display"];
+            return !robotState.accepts ? ["Walking could not start", "No reachable start pose - see the robot's display"]
+                : controllerLock();
         case 'walkStarting':
             return ["Walk mode is starting...", "Hands off the robot"];
         case 'manualStarting':

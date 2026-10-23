@@ -34,6 +34,11 @@ class Websocket{
     /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
     static void sendTokenInfoToAll();
 
+    /** Who controls the robot, for robotState: "serial", "simulator", "app" or "none" */
+    static const char* controllerName();
+    /** The WebSocket client introduced itself as the simulator (hello) */
+    static bool isSimulator(uint32_t clientId);
+
     /** Some client asked for the telemetry ({"type":"telemetry","data":{"on":true}}) */
     static bool hasTelemetryClients();
     /** The text to every client that asked for the telemetry, unless its send queue is full. @return how many got it */
@@ -60,6 +65,9 @@ class Websocket{
     static uint32_t telemetryClients[MAX_TELEMETRY_CLIENTS];
     static portMUX_TYPE telemetryLock;
     static void setTelemetry(uint32_t clientId, bool on);
+    /** WebSocket clients that said {type:"hello",data:{client:"simulator"}} - control priority 2; under telemetryLock */
+    static uint32_t simulatorClients[MAX_TELEMETRY_CLIENTS];
+    static void setSimulator(uint32_t clientId, bool on);
 
 
     static void onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client);

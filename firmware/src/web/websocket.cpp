@@ -13,30 +13,68 @@ AsyncWebSocket* Websocket::wsServer = nullptr;
 std::vector<AbstractDataPacket*> Websocket::packetPool;
 std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
 uint32_t Websocket::telemetryClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
+uint32_t Websocket::simulatorClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
 volatile bool Websocket::testResetAllowed = false;
 portMUX_TYPE Websocket::telemetryLock = portMUX_INITIALIZER_UNLOCKED;
 /** Who controls the robot - lock-free (web/controlToken.h says why) */
 static ControlToken token;
 
-/* TELEMETRY (client ids are never 0 - AsyncWebSocket counts from 1) */
-void Websocket::setTelemetry(uint32_t clientId, bool on){
-    portENTER_CRITICAL(&telemetryLock);
+/* CLIENT SETS (client ids are never 0 - AsyncWebSocket counts from 1) */
+/** Adds / removes the id in a small set of client ids (0 = a free slot); the caller holds telemetryLock */
+static void setMember(uint32_t* set, int size, uint32_t clientId, bool on){
     int freeSlot = -1;
     bool found = false;
-    for(int i = 0; i < MAX_TELEMETRY_CLIENTS; i++){
-        if(telemetryClients[i] == clientId){
+    for(int i = 0; i < size; i++){
+        if(set[i] == clientId){
             found = true;
             if(!on){
-                telemetryClients[i] = 0;
+                set[i] = 0;
             }
-        }else if(telemetryClients[i] == 0 && freeSlot < 0){
+        }else if(set[i] == 0 && freeSlot < 0){
             freeSlot = i;
         }
     }
     if(on && !found && freeSlot >= 0){
-        telemetryClients[freeSlot] = clientId;
+        set[freeSlot] = clientId;
+    }
+}
+void Websocket::setTelemetry(uint32_t clientId, bool on){
+    portENTER_CRITICAL(&telemetryLock);
+    setMember(telemetryClients, MAX_TELEMETRY_CLIENTS, clientId, on);
+    portEXIT_CRITICAL(&telemetryLock);
+}
+void Websocket::setSimulator(uint32_t clientId, bool on){
+    portENTER_CRITICAL(&telemetryLock);
+    setMember(simulatorClients, MAX_TELEMETRY_CLIENTS, clientId, on);
+    portEXIT_CRITICAL(&telemetryLock);
+}
+
+/* CONTROL PRIORITY (user 2026-10-23): the serial link, then the simulator over Wi-Fi, then the other remotes */
+static ControlToken::Level levelOf(uint32_t clientId){
+    if(clientId == Websocket::SERIAL_CLIENT){
+        return ControlToken::SERIAL_LINK;   // the connection decides: the simulator over USB, the tools
+    }
+    return Websocket::isSimulator(clientId) ? ControlToken::SIMULATOR : ControlToken::APP;
+}
+bool Websocket::isSimulator(uint32_t clientId){
+    bool found = false;
+    portENTER_CRITICAL(&telemetryLock);
+    for(int i = 0; i < MAX_TELEMETRY_CLIENTS; i++){
+        found |= simulatorClients[i] == clientId;
     }
     portEXIT_CRITICAL(&telemetryLock);
+    return found;
+}
+const char* Websocket::controllerName(){
+    uint32_t holder = token.holder();
+    if(holder == 0){
+        return "none";
+    }
+    switch(levelOf(holder)){
+        case ControlToken::SERIAL_LINK: return "serial";
+        case ControlToken::SIMULATOR: return "simulator";
+        default: return "app";
+    }
 }
 bool Websocket::hasTelemetryClients(){
     bool any = false;
@@ -160,6 +198,7 @@ void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
 void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u disconnected\n", client->id());
     Websocket::setTelemetry(client->id(), false);
+    Websocket::setSimulator(client->id(), false);
     if(token.release(client->id())){
         Websocket::sendTokenInfoToAll();
     }
@@ -205,12 +244,25 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         Blackbox::mark(millis(), doc["data"]["text"] | "");
         return;
     }
-    // the sender becomes the controller (the simulator's "Control robot"): the other remotes' commands are
-    // ignored from now on; it gives the token back with tokenFree, then the next remote to send a command takes it
+    // the simulator says who it is (any connection): over Wi-Fi it gets the simulator's control priority
+    if(doc["type"] == "hello"){
+        if(clientId != SERIAL_CLIENT && strcmp(doc["data"]["client"] | "", "simulator") == 0){
+            Websocket::setSimulator(clientId, true);
+        }
+        return;
+    }
+    // the sender becomes the controller (the simulator's "Control robot") unless a client of a higher priority
+    // holds it: the other remotes' commands are ignored from now on; it gives the token back with tokenFree,
+    // then the next remote to send a command takes it
     if(doc["type"] == "takeControl"){
-        token.take(clientId);
-        Websocket::sendTokenInfoToAll();
-        Serial.printf("WEB -> control token taken by %s\n", who);
+        if(token.take(clientId, levelOf)){
+            Websocket::sendTokenInfoToAll();
+            Serial.printf("WEB -> control token taken by %s\n", who);
+        }else{
+            TokenInfoPacket tokenPacket(token.viewFor(clientId));
+            Websocket::sendTo(clientId, &tokenPacket);
+            Serial.printf("WEB -> control token refused to %s (%s holds it)\n", who, Websocket::controllerName());
+        }
         return;
     }
     if(doc["type"] == "tokenFree"){

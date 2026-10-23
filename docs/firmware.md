@@ -82,7 +82,8 @@ because the new library has ambiguous overloads (still derived from the file ext
   `maxStepHeight`: foot lift now and the highest the servos allow at this body height (walk mode, updated
   every 10 ticks while standing); `governor` - the speed governor's share of the command (walk mode,
   1 = not limited; the web app says "limited to ~N mm/s - the legs can't keep up" under the speed slider);
-  battery `null`
+  `controller` (2026-10-23) - who holds the control token: `serial` / `simulator` / `app` / `none` (the web app
+  locks its controls with the reason while the serial link, the simulator or another page drives); battery `null`
   if unknown. The control loop posts a plain struct every tick (1-slot queue, `control/mailbox.h`); the web
   task formats and sends it - no JSON or allocation in the control loop.
 - Web app: two joysticks, STAND UP / LIE DOWN (`active`), max speed slider 20..160 mm/s (default 80,
@@ -112,12 +113,19 @@ because the new library has ambiguous overloads (still derived from the file ext
   `control` (a fresh pose arrived).
 - `tokenInfo`: only one client controls the robot (its commands - `controlUpdate`, `setMode`, `manualPose` - count,
   the others' are ignored). A command takes the token while nobody holds it; `tokenFree` from the holder or the
-  holder's disconnect frees it. `{type:"takeControl"}` (2026-10-19, the simulator's "Control robot") gives it to
-  the sender, anyone may. Since 2026-10-23 (cleanup B2) connecting takes no token (the first WebSocket client got it
-  before - even from the serial client, and a simulator merely watching kept the phone's commands out), and junk /
-  unknown types no longer take it. The token is `web/controlToken.h` (lock-free, host tested).
-  `tokenInfo` `{token}` per client: 1 = you, 0 = another client, -1 = nobody. The web app ignores the token:
-  while another remote holds it, its commands silently do nothing.
+  holder's disconnect frees it. `tokenInfo` `{token}` per client: 1 = you, 0 = another client, -1 = nobody.
+  **Priorities** (user 2026-10-23): the serial link (3 - the connection decides: the simulator over USB, the tools),
+  the simulator over Wi-Fi (2 - it says `{type:"hello", data:{client:"simulator"}}` first; no password, the robot's
+  own network), the other remotes (1 - the web app). `{type:"takeControl"}` (the simulator's "Control robot") takes
+  the token from a holder of the same or a lower level, refused otherwise (the sender gets its `tokenInfo` 0 and the
+  simulator says "<controller> controls"); a command never takes a held token. Remotes of level 1 pass it on by
+  `tokenFree` / disconnecting. Anyone, controlling or not, gets `robotState` and may ask for the telemetry - the
+  simulator always watches the robot, over either link. Since 2026-10-23 (cleanup B2) connecting takes no token
+  (the first WebSocket client got it before - even from the serial client, and a simulator merely watching kept
+  the phone's commands out), and junk / unknown types no longer take it. The token is `web/controlToken.h`
+  (lock-free, host tested).
+  The web app locks its controls with the reason (robotState `controller`, its own `tokenInfo`) while another
+  remote drives.
 - (`setSelfAdmin` / `adminRetransmission` removed 2026-10-23: nothing used them, and every disconnected client
   became an "admin" - cleanup B1.)
 
