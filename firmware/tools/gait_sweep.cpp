@@ -6,7 +6,7 @@
 // (Until 2026-10-19 "stuck" was the planner's speed scale < 0.05 for 1 s - it missed a body pushed forward
 // by the walk and back by the support shift every tick: scale 0.12, no progress.)
 //
-//   g++ -O2 -Isrc -o /tmp/gait_sweep tools/gait_sweep.cpp src/gait/gaitPlanner.cpp && /tmp/gait_sweep
+//   g++ -O2 -Isrc -o /tmp/gait_sweep tools/gait_sweep.cpp src/gait/*.cpp && /tmp/gait_sweep
 //
 // Options (environment): SIM=1 simulator servo limits, HMAX=110 highest height, HSTEP=10,
 // JOINT_SPEED=deg/s joint speed limit (0 = none; default: the planner's), CENTER=mm stroke centring limit

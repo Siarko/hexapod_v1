@@ -9,7 +9,7 @@ namespace Gait {
     /** Longest distance searched along a ray when looking for the edge of a leg's reach, mm */
     static const float RAY_LENGTH = 150;
     static const float MIN_BODY_HEIGHT = 5;
-    static const float EPSILON = 1e-4f;
+    constexpr float GaitPlanner::EPSILON;
     /** A posture transition counts as at its target height within this, mm */
     static const float HEIGHT_TOLERANCE = 0.05f;
     /**
@@ -74,17 +74,9 @@ namespace Gait {
     static const float TILT_RATE = (float)(45 * M_PI / 180);
     /** Bisection steps of a tilt step blocked by the reach: 1/64 of a step is enough (12 made slow ticks on the ESP32) */
     static const int TILT_SEARCH_ITERATIONS = 6;
-    /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
-    static const float SAME_TILT = (float)(1 * M_PI / 180);
+    constexpr float GaitPlanner::SAME_TILT;
     /** A leg that blocks levelling steps only if its neutral point is at least this far, mm */
     static const float SETTLE_MIN_OFFSET = 2;
-    /** Governor, mm: a turn counts as this much speed per rad/s */
-    static const float GOVERNOR_YAW_RADIUS = 100;
-    /** cos 3 deg */
-    static const float GOVERNOR_SAME_DIRECTION = 0.9986f;
-    /** Governor: its limit is found again when the body height changes by this (mm), at most every this many ticks */
-    static const float GOVERNOR_SAME_HEIGHT = 2;
-    static const int GOVERNOR_PERIOD = 5;
 
     static float clampf(float value, float min, float max){
         return GaitMath::maxf(min, GaitMath::minf(max, value));
@@ -97,7 +89,7 @@ namespace Gait {
     }
 
     GaitPlanner::GaitPlanner(const LegKinematics& kinematics, const LegMount* legs, const JointLimits* limits, int legCount)
-        : kinematics(kinematics), legs(legs), limits(limits),
+        : governor(*this, config), kinematics(kinematics), legs(legs), limits(limits),
           legCount(legCount > MAX_LEGS ? MAX_LEGS : legCount), clearance(kinematics){
         for(int i = 0; i < MAX_LEGS; i++){
             phase[i] = STANCE;
@@ -228,7 +220,7 @@ namespace Gait {
         // transitions level the body first
         tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
         if(standing){
-            governorScale = governor(vx, vy, yawRate);
+            governorScale = governor.scale(vx, vy, yawRate);
             vx *= governorScale;
             vy *= governorScale;
             yawRate *= governorScale;
@@ -576,7 +568,7 @@ namespace Gait {
                     setStep(2);
                 }else if(postureStep == 2 && raiseNextLeg()){
                     quad = true;
-                    governorCachedLimit = NAN;
+                    governor.forgetLimit();
                     posture = STANDING;
                     idleTime = 0;
                 }
@@ -586,7 +578,7 @@ namespace Gait {
                     setStep(1);
                 }else if(postureStep == 1 && lowerNextLeg()){
                     quad = false;
-                    governorCachedLimit = NAN;
+                    governor.forgetLimit();
                     quadNeutral = false;
                     setStep(2);
                 }else if(postureStep == 2 && (areFeetSettled() || isSteppingStuck())){
@@ -1910,80 +1902,6 @@ namespace Gait {
         }else{
             copy3(footBody[i], out);
         }
-    }
-
-    /**
-     * Speed governor: the share (0..1] of the command the legs can keep up with - the body goes slower
-     * smoothly instead of stopping and going (speedScale). Per leg: its stance lasts stroke / foot speed, at
-     * least governorK swings (it may wait for a neighbour's swing first); stroke = landing point ahead of the
-     * neutral point + room behind it, along the foot's motion. The foot speeds grow with the command, so the
-     * limit is found once per command direction (vx, vy, yaw x GOVERNOR_YAW_RADIUS) and body height, and
-     * reused while they stay (recomputed at most every GOVERNOR_PERIOD ticks - ~200 IK calls).
-     */
-    float GaitPlanner::governor(float vx, float vy, float yawRate){
-        float yaw = yawRate * GOVERNOR_YAW_RADIUS;
-        float norm = (float)GaitMath::sqrt(vx * vx + vy * vy + yaw * yaw);
-        if(config.governorK <= 0 || norm < EPSILON){
-            return 1;
-        }
-        float dx = vx / norm, dy = vy / norm, dz = yaw / norm;
-        bool same = !isnan(governorCachedLimit) && dx * governorDir[0] + dy * governorDir[1] + dz * governorDir[2] > GOVERNOR_SAME_DIRECTION
-                && fabsf(pose.z - governorHeight) < GOVERNOR_SAME_HEIGHT && config.stepHeight == governorStepHeight
-                && fabsf(pose.roll - governorRoll) < SAME_TILT && fabsf(pose.pitch - governorPitch) < SAME_TILT;
-        if(!same && governorLeg < 0 && (isnan(governorCachedLimit) || ++governorTicks >= GOVERNOR_PERIOD)){
-            // a new limit, one leg per tick (all at once took ~10 ms on the ESP32: ticks over 20 ms)
-            governorTicks = 0;
-            governorLeg = 0;
-            governorPartial = INFINITY;
-            governorNext[0] = dx;
-            governorNext[1] = dy;
-            governorNext[2] = dz;
-            governorNextHeight = pose.z;
-            governorNextRoll = pose.roll;
-            governorNextPitch = pose.pitch;
-        }
-        if(governorLeg >= 0){
-            if(phase[governorLeg] != RAISED){
-                governorPartial = GaitMath::minf(governorPartial, governorLegLimit(governorLeg, governorNext[0], governorNext[1],
-                                                                                   governorNext[2] / GOVERNOR_YAW_RADIUS));
-            }
-            if(++governorLeg >= legCount){
-                governorLeg = -1;
-                copy3(governorNext, governorDir);
-                governorHeight = governorNextHeight;
-                governorRoll = governorNextRoll;
-                governorPitch = governorNextPitch;
-                governorStepHeight = config.stepHeight;
-                governorCachedLimit = governorPartial;
-            }
-        }
-        // until the first limit is found: none (the body is still accelerating then)
-        return !isnan(governorCachedLimit) && norm > governorCachedLimit ? governorCachedLimit / norm : 1;
-    }
-
-    /** Largest command (governor norm units) along the unit command (vx, vy, yawRate) leg i keeps up with */
-    float GaitPlanner::governorLegLimit(int i, float vx, float vy, float yawRate){
-        float maxAhead = config.maxCenteredStepOffset > config.maxStepOffset ? config.maxCenteredStepOffset : config.maxStepOffset;
-        neutralPoint(i, governorFrom);
-        float ux = -(vx - yawRate * governorFrom[1]);
-        float uy = -(vy + yawRate * governorFrom[0]);
-        float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
-        if(speed < EPSILON){
-            return INFINITY;
-        }
-        float tx = ux / speed, ty = uy / speed;
-        float x = governorFrom[0], y = governorFrom[1], z = governorFrom[2];
-        float behind = GaitMath::minf(reachAlongRay(i, x, y, z, tx, ty, false), config.comfortRadius);
-        float ahead = GaitMath::minf(reachAlongRay(i, x, y, z, -tx, -ty, false) * config.footholdFraction, maxAhead);
-        if(behind < 0 || ahead < 0){
-            return INFINITY;
-        }
-        governorTo[0] = x - tx * ahead;
-        governorTo[1] = y - ty * ahead;
-        governorFrom[0] = x + tx * behind;
-        governorFrom[1] = y + ty * behind;
-        float swing = stepTimeFor(i, governorFrom, governorTo, config.stepHeight, config.swingDuration);
-        return (ahead + behind) / ((hasRaisedLegs() ? config.quadGovernorK : config.governorK) * swing * speed);
     }
 
     /** Velocity of a stance foot at (x, y) in the body frame: opposite to the body's own motion there (each component needs one coordinate) */

@@ -21,7 +21,7 @@ namespace Gait {
         /** Stroke centring: a foothold as far ahead as the foot was behind at lift-off, at most this, mm (0 = off) */
         float maxCenteredStepOffset = 55.0f;
         /**
-         * Speed governor: a stance lasts at least this many swings (0 = off) - see governor(). Sweep (20-120 mm):
+         * Speed governor: a stance lasts at least this many swings (0 = off) - see Governor. Sweep (20-120 mm):
          * 2.0 = no stuck case, braking at 160 mm/s 19 % -> 4 %; 1.6: 1 stuck; 1.0-1.3: 20-32
          */
         float governorK = 2.0f;

@@ -6,6 +6,7 @@
 #include "supportPolygon.h"
 #include "legClearance.h"
 #include "gaitConfig.h"
+#include "governor.h"
 
 namespace Gait {
 
@@ -142,13 +143,18 @@ namespace Gait {
          */
         GaitPlanner& setBodyTilt(float roll, float pitch);
         /** @param value stance time at least this many swings (0 = no governor) */
-        GaitPlanner& setGovernorK(float value){ config.governorK = value; governorCachedLimit = NAN; governorLeg = -1; return *this; }
+        GaitPlanner& setGovernorK(float value){ config.governorK = value; governor.restart(); return *this; }
         /** The tuning - see GaitConfig */
         GaitConfig& getConfig(){ return config; }
         const GaitConfig& getConfig() const { return config; }
 
     private:
         GaitConfig config;
+        Governor governor;
+        friend class Governor;
+        static constexpr float EPSILON = 1e-4f;
+        /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
+        static constexpr float SAME_TILT = (float)(1 * M_PI / 180);
 
         const LegKinematics& kinematics;
         const LegMount* legs;
@@ -259,7 +265,7 @@ namespace Gait {
         int stage = 0, stageCount = 1;
         float stageStartHeight = 0, stageEndHeight = 0;
         float speedScale = 1;
-        /** Governor: its share of the command, the cached limit (NAN = none) and what it was found for */
+        /** The speed governor's share of the command in the last tick */
         float governorScale = 1;
         /** Body tilt wanted (setBodyTilt), rad */
         float tiltRoll = 0, tiltPitch = 0;
@@ -298,19 +304,6 @@ namespace Gait {
         int tiltBlockingLeg = -1;
         /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
         int infeasibleLeg = -1;
-        float governorCachedLimit = NAN;
-        float governorDir[3] = {0, 0, 0};
-        float governorHeight = 0;
-        float governorRoll = 0, governorPitch = 0;
-        float governorStepHeight = 0;
-        int governorTicks = 0;
-        /** A limit being found, one leg per tick: the next leg (-1 = none), the minimum so far, for what */
-        int governorLeg = -1;
-        float governorPartial = INFINITY;
-        float governorNext[3] = {0, 0, 0};
-        float governorNextHeight = 0;
-        float governorNextRoll = 0, governorNextPitch = 0;
-        float governorFrom[3], governorTo[3];
         float stabilityMargin = 0;
 
         // --- scratch ---
@@ -432,10 +425,8 @@ namespace Gait {
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy);
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
-        float governor(float vx, float vy, float yawRate);
         void tilt(float dt, float roll, float pitch);
         bool isTiltFeasible(float roll, float pitch);
-        float governorLegLimit(int i, float vx, float vy, float yawRate);
         bool isReachableInBody(int i, float x, float y, float z);
         bool isReachableInLeg(int i, float x, float y, float z);
         bool isReachableInRealLeg(int i, float x, float y, float z);
