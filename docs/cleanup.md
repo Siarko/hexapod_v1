@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | B2 Firmware: ControlToken | (next) | web/controlToken.h (atomic owner, host test); no token on connect (it stole the serial client's / a watching simulator kept the phone out); only commands take a free token; no clientId+1 hack. Residual: sendTokenInfoToAll from the serial path walks the library's client list without its lock (as before; rare) |
 | 2026-10-23 | B1 Firmware: admin path | (next) | setSelfAdmin / adminRetransmission / adminClientIds deleted (nothing used them; every disconnected client became an admin); the admin part of D4 |
 | 2026-10-23 | B6, B8 live checks | - | passed, driven through the control port (see above) |
 | 2026-10-22 | (review) | - | this list |
@@ -66,7 +67,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   `passPacketToAdmin` walks it on every controlUpdate (20 Hz). `setSelfAdmin` lets anyone become admin. Nothing
   (web app, simulator, tools) sends `setSelfAdmin` or reads `adminRetransmission` -> delete the whole admin /
   retransmission path (~60 lines + `AdminRetransmissionPacket.h`); fixes the bug too.
-- [ ] **B2 Firmware: control token state touched from two tasks without the mutex.** `handleMessage` takes a mutex
+- [x] **B2 Firmware: control token state touched from two tasks without the mutex.** `handleMessage` takes a mutex
   (WebSocket on the AsyncTCP task, serial on the web task), but `onConnect` / `onDisconnect` change the
   `TokenInfoPacket` (its `requestingUser` / token) and `adminClientIds` without it. The token lives inside a packet
   object that is also the serialisation buffer. Direction: a `ControlToken` class (owner id, take / free / isOwner, one
@@ -303,7 +304,7 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   `text[10][12]` (`format(7, ...)`). -> dispatch table `{const char* type, bool (*parse)(JsonObjectConst, T&)}` producing the
   existing POD types (`Control::Command`, `Manual::Pose`, `ModeRequest`) posted to the mailboxes; host-testable
   (ArduinoJson is header-only); rename to `ControlUpdate`.
-- [ ] **F-TOKEN**: see B2 (token class, grant hack, any message takes a free token).
+- [x] **F-TOKEN**: see B2 (token class, grant hack, any message takes a free token) - done with B2.
 - [ ] **F-BOARD (medium, reusable driver)**: board definition spread - `hardware.h` 6 legs x 9 per-leg `#define`s + `LEG_*`,
   no include guard, Maestro defines; `legConfig.cpp` token-pastes them (`LEG_CALIBRATION(n)`); LED pins, `SERVO_FREQ`
   (duplicates `SERVO_FREQUENCY`), PCA address 0x40 in `.ino` and again in `servo.h`; internal PWM servos 16 / 17 -> pins

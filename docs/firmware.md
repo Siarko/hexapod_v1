@@ -110,9 +110,12 @@ because the new library has ambiguous overloads (still derived from the file ext
   planner legs in 0.1 deg, like the telemetry. See "Manual mode" below. `robotState` in manual mode:
   `holding` (the legs are posed, poses are taken - false while the gait still poses them from the menu),
   `control` (a fresh pose arrived).
-- `tokenInfo`: only one client controls the robot (its `controlUpdate` count, the others' are ignored); the
-  first client to connect or to send gets the token, `tokenFree` (holder only) releases it.
-  `{type:"takeControl"}` (2026-10-19, the simulator's "Control robot") gives it to the sender, anyone may.
+- `tokenInfo`: only one client controls the robot (its commands - `controlUpdate`, `setMode`, `manualPose` - count,
+  the others' are ignored). A command takes the token while nobody holds it; `tokenFree` from the holder or the
+  holder's disconnect frees it. `{type:"takeControl"}` (2026-10-19, the simulator's "Control robot") gives it to
+  the sender, anyone may. Since 2026-10-23 (cleanup B2) connecting takes no token (the first WebSocket client got it
+  before - even from the serial client, and a simulator merely watching kept the phone's commands out), and junk /
+  unknown types no longer take it. The token is `web/controlToken.h` (lock-free, host tested).
   `tokenInfo` `{token}` per client: 1 = you, 0 = another client, -1 = nobody. The web app ignores the token:
   while another remote holds it, its commands silently do nothing.
 - (`setSelfAdmin` / `adminRetransmission` removed 2026-10-23: nothing used them, and every disconnected client

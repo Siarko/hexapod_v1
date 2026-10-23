@@ -3,49 +3,25 @@
 
 #include "../AbstractDataPacket.h"
 
+/**
+ * Robot -> remote: who holds the control token, as this client sees it (ControlToken::viewFor) - 1 = you,
+ * 0 = another client, -1 = nobody. A value made per send; the token itself is web/controlToken.h.
+ */
 class TokenInfoPacket : public AbstractDataPacket{
-    private:
-    uint32_t token = 0, requestingUser = 0;
+    int view;
 public:
     static const String ID;
+
+    explicit TokenInfoPacket(int view) : view(view) {}
+
     virtual void deserialize(JsonVariant variant){}
 
     virtual void serialize(JsonObject object){
-        if(this->isFree()){
-            object["token"] = -1;
-        }else if(this->isAuthorized()){
-            object["token"] = 1;
-        }else{
-            object["token"] = 0;
-        }
+        object["token"] = view;
     }
 
     virtual String getID(){
         return TokenInfoPacket::ID;
-    }
-
-    void setRequestingClient(uint32_t id){
-        this->requestingUser = id;
-    }
-
-    void setToken(uint32_t token){
-        this->token = token;
-    }
-
-    uint32_t getToken(){
-        return this->token;
-    }
-
-    bool isFree(){
-        return this->getToken() == 0;
-    }
-
-    void freeToken(){
-        this->setToken(0);
-    }
-
-    bool isAuthorized(){
-        return this->getToken() == this->requestingUser;
     }
 };
 

@@ -4,6 +4,7 @@
 #include <functional>
 
 #include "dataPacketTypes/TokenInfoPacket.h"
+#include "controlToken.h"
 #include "dataPacketTypes/ControllUpdatePacket.h"
 #include "../blackbox/blackbox.h"
 #include "serialLink.h"
@@ -14,6 +15,8 @@ std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
 uint32_t Websocket::telemetryClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
 volatile bool Websocket::testResetAllowed = false;
 portMUX_TYPE Websocket::telemetryLock = portMUX_INITIALIZER_UNLOCKED;
+/** Who controls the robot - lock-free (web/controlToken.h says why) */
+static ControlToken token;
 
 /* TELEMETRY (client ids are never 0 - AsyncWebSocket counts from 1) */
 void Websocket::setTelemetry(uint32_t clientId, bool on){
@@ -97,16 +100,15 @@ void Websocket::send(AbstractDataPacket* packet){
     SerialLink::sendJson(json.c_str(), json.length());
 }
 void Websocket::sendTokenInfoToAll(){
-    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
     for(AsyncWebSocketClient& client : Websocket::getServer()->getClients()){
         if(client.status() == WS_CONNECTED){
-            tokenPacket->setRequestingClient(client.id());
-            Websocket::send(&client, tokenPacket);
+            TokenInfoPacket tokenPacket(token.viewFor(client.id()));
+            Websocket::send(&client, &tokenPacket);
         }
     }
     if(SerialLink::isActive()){
-        tokenPacket->setRequestingClient(SERIAL_CLIENT);
-        Websocket::sendTo(SERIAL_CLIENT, tokenPacket);
+        TokenInfoPacket tokenPacket(token.viewFor(SERIAL_CLIENT));
+        Websocket::sendTo(SERIAL_CLIENT, &tokenPacket);
     }
 }
 void Websocket::addPacket(AbstractDataPacket* packet){
@@ -126,7 +128,6 @@ AsyncWebSocket* Websocket::init(){
     Websocket::wsServer = new AsyncWebSocket("/ws");
     Websocket::wsServer->onEvent(Websocket::handleEvent);
 
-    Websocket::packetPool.push_back(new TokenInfoPacket());
     Websocket::packetPool.push_back(new ControllUpdatePacket());
     
     return Websocket::wsServer;
@@ -150,22 +151,17 @@ void Websocket::handleEvent(AsyncWebSocket *server, AsyncWebSocketClient *client
 
 void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u connected from %s\n", client->id(), client->remoteIP().toString().c_str());
-    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
-    tokenPacket->setRequestingClient(client->id());
-    if(server->count() == 1){
-        tokenPacket->setToken(client->id());
-    }
-    Websocket::send(client, tokenPacket);
+    // its view only - connecting takes no token (until 2026-10-23 the first WebSocket client got it, even from
+    // the serial client, and an observing simulator connected first kept the phone's commands out)
+    TokenInfoPacket tokenPacket(token.viewFor(client->id()));
+    Websocket::send(client, &tokenPacket);
 }
 
 void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u disconnected\n", client->id());
     Websocket::setTelemetry(client->id(), false);
-    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
-    tokenPacket->setRequestingClient(client->id());
-    if(tokenPacket->isAuthorized()){
-        tokenPacket->freeToken();
-        Websocket::send(tokenPacket);
+    if(token.release(client->id())){
+        Websocket::sendTokenInfoToAll();
     }
 }
 void Websocket::onError(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){}
@@ -174,7 +170,9 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
 }
 
 void Websocket::handleMessage(uint32_t clientId, const char* who, char* data){
-    // the AsyncTCP task (WebSocket) and the web task (serial) share the packets and the token
+    // the AsyncTCP task (WebSocket) and the web task (serial) share the packets (their parse buffers). Lock order:
+    // this mutex, then the library's locks - never taken in onConnect / onDisconnect, which run under the library's
+    // client list lock (the token is lock-free for them)
     static SemaphoreHandle_t lock = xSemaphoreCreateMutex();
     xSemaphoreTake(lock, portMAX_DELAY);
     handleMessageLocked(clientId, who, data);
@@ -207,45 +205,38 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         Blackbox::mark(millis(), doc["data"]["text"] | "");
         return;
     }
-    TokenInfoPacket* tokenPacket = (TokenInfoPacket*)Websocket::getPacketById(TokenInfoPacket::ID);
     // the sender becomes the controller (the simulator's "Control robot"): the other remotes' commands are
-    // ignored from now on; it gives the token back with tokenFree, then the next remote to send takes it
+    // ignored from now on; it gives the token back with tokenFree, then the next remote to send a command takes it
     if(doc["type"] == "takeControl"){
-        tokenPacket->setToken(clientId);
+        token.take(clientId);
         Websocket::sendTokenInfoToAll();
         Serial.printf("WEB -> control token taken by %s\n", who);
         return;
     }
-    tokenPacket->setRequestingClient(clientId);
-    //no one is authorized - grant perms to first user that sends packets 
-    if(tokenPacket->isFree()){
-        tokenPacket->setToken(clientId+1);
-        Websocket::send(tokenPacket);
-        tokenPacket->setToken(clientId);
-        Websocket::sendTo(clientId, tokenPacket);
-        Serial.printf("Usage token granted to %s\n", who);
-    }
-    //client is authorized and is dumping token
-    if(tokenPacket->isAuthorized() && doc["type"] == "tokenFree"){
-        tokenPacket->freeToken();
-        Websocket::send(tokenPacket);
-        return;
-    }
-    //client not authorized - ignore packet
-    if(!tokenPacket->isAuthorized()){
+    if(doc["type"] == "tokenFree"){
+        if(token.release(clientId)){
+            Websocket::sendTokenInfoToAll();
+        }
         return;
     }
 
     String requestType((const char*)doc["type"]);
     AbstractDataPacket* packet = Websocket::getPacketById(requestType);
-    if(packet != nullptr){
-        if(doc.containsKey("data")){
-            JsonVariant variant = doc["data"];
-            packet->deserialize(variant);
-            Websocket::executePacketHandler(requestType, packet);
-        }
-    }else{
+    if(packet == nullptr){
         Serial.printf("No parser found for request type: %s\n", requestType.c_str());
+        return;
     }
-
+    // a command: takes the token if nobody holds it, ignored if another client does
+    if(!token.isOwner(clientId)){
+        if(!token.takeIfFree(clientId)){
+            return;
+        }
+        Websocket::sendTokenInfoToAll();
+        Serial.printf("WEB -> control token granted to %s\n", who);
+    }
+    if(doc.containsKey("data")){
+        JsonVariant variant = doc["data"];
+        packet->deserialize(variant);
+        Websocket::executePacketHandler(requestType, packet);
+    }
 }
