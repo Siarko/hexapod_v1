@@ -43,7 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
-| 2026-10-23 | T-PARITY exact parity harness | (next) | bit-for-bit compare, +roll/pitch/governor/margin/neutral points, tuning + reused-planner scenarios; 12790 ticks identical; gait-bench parser updated (was broken since the Q / raised-mask format) |
+| 2026-10-23 | T-PARITY exact parity harness | 495e979 | bit-for-bit compare, +roll/pitch/governor/margin/neutral points, tuning + reused-planner scenarios; 12790 ticks identical; gait-bench parser updated (was broken since the Q / raised-mask format) |
 | 2026-10-23 | D-PLANNER Planner debug strings | f186441 | describeLegs / describeBlock deleted (no callers); gait.md Debugging updated; trace.csv regenerated - unchanged |
 | 2026-10-23 | B4 live check | - | walk mode (setMode over serial), recording 00029: DELETE, DELETE in upper case, PUT of it -> 409 "being recorded"; the recording went on (errors 0) |
 | 2026-10-23 | B15 Firmware: Wi-Fi downloads reset the board | 9db9b87 | found live; old firmware 6291345 the same (A/B); read timing measured (no stalls, core 0 full); SdCard::fileResponse sleeps 1 ms per read; full pull 37 MB + 900 web app requests, 0 resets; F-SDSPI added for later |
