@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | P-CONFIG tuning in GaitConfig | 5a236db, 8bdc4cf | 43 fields -> GaitConfig (Java + C++), getConfig(); setters / getters gone except setGovernorK; constants in one place; trace unchanged, 115 / 108 tests |
 | 2026-10-23 | F-SDSPI steps 2-4, B16, B17 | 40e358b | ESP-IDF SDSPI driver at 20 MHz instead of the Arduino SD library (`SdCard::begin` / `fs()`); downloads hold back below 16 KB free heap; A/B measured on the robot (docs/firmware.md "The driver") |
 | 2026-10-23 | F-SDSPI step 1, B17 found | e546873 | `cpu-profile` env (PROFILE line: idle loops, heap, AsyncTCP queue, SD reads); baseline of the Arduino driver; the Wi-Fi wedge = heap drained by AsyncTCP's queue |
 | 2026-10-23 | B15 follow-up + B16 | 48e3c54 | 2 ms pauses (downloads + uploads; bisected a Wi-Fi wedge); CLI retries uploads the card failed to write; gait-bench run on the robot: 12790 ticks, mean 1.7 ms, worst 7.3 ms |
@@ -211,11 +212,13 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   P-COMMENTS; (2) P-CONFIG; (3) P-LEGSTRUCTS; (4) Governor; (5) NeutralPoints (with P-NEUTRALCACHE); (6) Reach (with
   P-HIDDEN `reachTilt` as a parameter); (7) RaisedLegs; (8) Stability; (9) Swing; (10) Crawl + LiftScheduler; (11)
   Settler; (12) PostureMachine (with P-FLAGS, P-STEPS).
-- [ ] **P-CONFIG**: the 45 tuning values -> `GaitConfig` (Java class with public fields, C++ POD); ~30 non-final fields
+- [x] **P-CONFIG**: the 45 tuning values -> `GaitConfig` (Java class with public fields, C++ POD); ~30 non-final fields
   without setters are de facto constants; setters only used by tests / `tools/gait_sweep.cpp` / nothing
   (`setSwingDuration`, `setLiftAheadTime`, `setFootholdFraction`, `setMinStabilityMargin`, `setMinFootRadius`,
   `setMaxBodyHeight`, `setMaxAcceleration`) go through the config. Constants are declared in two places on each side
   (Java top + middle of the class; C++ `.cpp` and `.h`) - one place.
+  Done 2026-10-23 (5a236db Java, 8bdc4cf C++): 43 fields in `GaitConfig` (Java class / C++ struct `gait/gaitConfig.h`)
+  behind `getConfig()`, read every tick; only `setGovernorK` stays (drops the cached limit); constants in one block.
 - [ ] **P-LEGSTRUCTS**: per-leg parallel arrays (swing, raise) -> arrays of structs (`SwingState swing[MAX_LEGS]`).
 - [ ] **P-HIDDEN (high)**: hidden channels - `reachTilt` swapped and restored in 3 places; `angles` an implicit IK output
   read later (comment warns); `infeasibleLeg` side output read only by `tilt()`; `heightLimited` set in `moveHeight`,
