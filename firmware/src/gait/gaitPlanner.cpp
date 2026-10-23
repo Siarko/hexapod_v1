@@ -326,7 +326,7 @@ namespace Gait {
         return isFeasible(candidate);
     }
 
-    void GaitPlanner::setBodyTilt(float roll, float pitch){
+    GaitPlanner& GaitPlanner::setBodyTilt(float roll, float pitch){
         float angle = (float)GaitMath::sqrt(roll * roll + pitch * pitch);
         if(angle > maxTilt){
             roll *= maxTilt / angle;
@@ -334,6 +334,7 @@ namespace Gait {
         }
         tiltRoll = roll;
         tiltPitch = pitch;
+        return *this;
     }
 
     void GaitPlanner::accelerate(float dt, float vx, float vy, float yawRate){
@@ -1592,7 +1593,7 @@ namespace Gait {
     }
 
     /**
-     * How long a step of leg i from `from` (body frame) to `to` (on the floor) lifted `lift` must take so that
+     * How long a step of leg i from `from` (body frame) to `to` (on the floor: its z is not used) lifted `lift` must take so that
      * no joint turns faster than maxJointSpeed, at least minTime - see swingTimeFor
      */
     float GaitPlanner::stepTimeFor(int i, const float* from, const float* to, float lift, float minTime){
@@ -1970,7 +1971,7 @@ namespace Gait {
         return (ahead + behind) / ((hasRaisedLegs() ? quadGovernorK : governorK) * swing * speed);
     }
 
-    /** Velocity of a stance foot in the body frame: opposite to the body's own motion at that point */
+    /** Velocity of a stance foot at (x, y) in the body frame: opposite to the body's own motion there (each component needs one coordinate) */
     float GaitPlanner::footVelocityX(float x, float y) const {
         return -(commandVx - commandYawRate * y);
     }

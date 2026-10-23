@@ -43,6 +43,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-23 | P-NAMES Java / C++ names | (next) | Java renamed to the C++ names (+ postureSpeed); C++ setBodyTilt returns *this; point-function params documented; trace unchanged |
 | 2026-10-23 | T-PARITY exact parity harness | 495e979 | bit-for-bit compare, +roll/pitch/governor/margin/neutral points, tuning + reused-planner scenarios; 12790 ticks identical; gait-bench parser updated (was broken since the Q / raised-mask format) |
 | 2026-10-23 | D-PLANNER Planner debug strings | f186441 | describeLegs / describeBlock deleted (no callers); gait.md Debugging updated; trace.csv regenerated - unchanged |
 | 2026-10-23 | B4 live check | - | walk mode (setMode over serial), recording 00029: DELETE, DELETE in upper case, PUT of it -> 409 "being recorded"; the recording went on (errors 0) |
@@ -220,11 +221,14 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   one-line why. Stale: `.h` Posture doc says stages ~10 mm (STAGE_HEIGHT 20); `neutralSpecHeight` doc mentions a
   non-existent field; `maxStepHeight` hard-codes "60"; Java orphan Javadoc before the governor; `getStepHeight` carries
   `speedScale`'s doc.
-- [ ] **P-NAMES**: Java / C++ naming differences - `next` / `previous` vs `nextLeg` / `previousLeg`, `swap` vs
+- [x] **P-NAMES**: Java / C++ naming differences - `next` / `previous` vs `nextLeg` / `previousLeg`, `swap` vs
   `swapCrawl`, `postureHeightSpeed()` vs `postureSpeed()`, `reachRange(.., float[] out)` vs `(.., float& first, float&
   last)`, `centreQuadrupedNeutral` field vs parameter, locals `cos/sin` vs `c/s`; `setBodyTilt` returns `this` in Java,
   `void` in C++. Unused params: `footVelocityX(x, y)` ignores x, `footVelocityY` ignores y; `stepTimeFor` ignores
-  `to[2]`.
+  `to[2]`. Done: Java `nextLeg` / `previousLeg` / `swapCrawl`, the method `postureSpeed()` (it shared the field's
+  name), `c` / `s` locals; C++ `setBodyTilt` returns `*this`. Kept on purpose: `footVelocityX/Y(x, y)` and
+  `stepTimeFor`'s `to` are functions of a point (documented); `reachRange` out-array vs references = the languages'
+  idioms; `centreQuadrupedNeutral(points)` goes with the NeutralPoints step (P-NEUTRALCACHE / P-STRUCTDIFF).
 - [ ] **P-STRUCTDIFF (parity, medium)**: C++ only - `updateNeutralPoints` / `neutralError` (keeps old points where Java
   throws); the `candidateEnd` / `segmentEndAt` IK reuse; trig caches in `BodyPose` / `LegMount`; per-leg `JointLimits`
   (Java has only the symmetric model -> calibrated limits tested only by `test_gait_driver`, no parity check); `minf` /

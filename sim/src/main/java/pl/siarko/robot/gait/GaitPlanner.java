@@ -672,7 +672,7 @@ public class GaitPlanner {
             governorScale = 1;
         }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
-        heightSpeed = approach(heightSpeed, standing ? vz : postureHeightSpeed(),
+        heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(),
                 (standing ? maxHeightAcceleration : postureHeightAcceleration) * dt);
 
         heightLimited = false;
@@ -803,7 +803,7 @@ public class GaitPlanner {
      * Height speed a posture transition wants: towards its target height, slowing down to arrive
      * without overshooting (v = sqrt(2 a d)); 0 when there or not moving the body.
      */
-    private float postureHeightSpeed() {
+    private float postureSpeed() {
         float target = postureTargetHeight();
         if (Float.isNaN(target)) {
             return 0;
@@ -1294,7 +1294,7 @@ public class GaitPlanner {
             if (phase[i] == Phase.RAISED) {
                 continue;
             }
-            int j = next(i);
+            int j = nextLeg(i);
             float after = legDistance(i, candidateFoot[i], j, candidateFoot[j], candidateTilt);
             if (after < legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
                 return false;
@@ -1344,8 +1344,8 @@ public class GaitPlanner {
         if (!isReachableInBody(i, x, y, z) || angles.tibia < minStanceKnee) {
             return false;
         }
-        int next = next(i);
-        int previous = previous(i);
+        int next = nextLeg(i);
+        int previous = previousLeg(i);
         return isClearOf(i, x, y, z, next, footBody[next]) && isClearOf(i, x, y, z, previous, footBody[previous]);
     }
 
@@ -1353,7 +1353,7 @@ public class GaitPlanner {
      * Legs are numbered around the body: the neighbours of leg i are the next legs either way that are not RAISED
      * (out of the gait) - i + 1 and i - 1 on six legs
      */
-    private int next(int i) {
+    private int nextLeg(int i) {
         int j = (i + 1) % legCount;
         while (phase[j] == Phase.RAISED && j != i) {
             j = (j + 1) % legCount;
@@ -1361,7 +1361,7 @@ public class GaitPlanner {
         return j;
     }
 
-    private int previous(int i) {
+    private int previousLeg(int i) {
         int j = (i + legCount - 1) % legCount;
         while (phase[j] == Phase.RAISED && j != i) {
             j = (j + legCount - 1) % legCount;
@@ -1370,7 +1370,7 @@ public class GaitPlanner {
     }
 
     private int neighbour(int i, int k) {
-        return k > 0 ? next(i) : previous(i);
+        return k > 0 ? nextLeg(i) : previousLeg(i);
     }
 
     private boolean isClearOf(int i, float x, float y, float z, int j, float[] footJ) {
@@ -1872,7 +1872,7 @@ public class GaitPlanner {
         }
         for (int a = 1; a < 4; a++) {
             for (int b = a; b > 0 && crawlKey[b] < crawlKey[b - 1]; b--) {
-                swap(b, b - 1);
+                swapCrawl(b, b - 1);
             }
         }
         // the sequence: hind A, the fore leg on its side, hind B, the other fore leg
@@ -1892,7 +1892,7 @@ public class GaitPlanner {
         return crawlOrder[(last + 1) % 4];
     }
 
-    private void swap(int a, int b) {
+    private void swapCrawl(int a, int b) {
         int leg = crawlLegs[a];
         crawlLegs[a] = crawlLegs[b];
         crawlLegs[b] = leg;
@@ -2032,11 +2032,11 @@ public class GaitPlanner {
     }
 
     private boolean hasSwingingNeighbour(int i) {
-        return phase[next(i)] == Phase.SWING || phase[previous(i)] == Phase.SWING;
+        return phase[nextLeg(i)] == Phase.SWING || phase[previousLeg(i)] == Phase.SWING;
     }
 
     private boolean hasWaitingNeighbour(int i) {
-        return waiting[next(i)] || waiting[previous(i)];
+        return waiting[nextLeg(i)] || waiting[previousLeg(i)];
     }
 
     private boolean lift(int i) {
@@ -2094,7 +2094,7 @@ public class GaitPlanner {
     }
 
     /**
-     * How long a step of leg i from `from` (body frame) to `to` (on the floor) lifted `lift` must take so that
+     * How long a step of leg i from `from` (body frame) to `to` (on the floor: its z is not used) lifted `lift` must take so that
      * no joint turns faster than maxJointSpeed, at least minTime - see swingTimeFor
      */
     private float stepTimeFor(int i, float[] from, float[] to, float lift, float minTime) {
@@ -2493,6 +2493,7 @@ public class GaitPlanner {
         return (ahead + behind) / ((hasRaisedLegs() ? quadGovernorK : governorK) * swing * speed);
     }
 
+    /** Velocity of a stance foot at (x, y) in the body frame: opposite to the body's own motion there (each component needs one coordinate) */
     private float footVelocityX(float x, float y) {
         return -(commandVx - commandYawRate * y);
     }
@@ -2612,13 +2613,13 @@ public class GaitPlanner {
             // towards the front: clockwise on the left, seen from above
             heading += (mount.x < 0 ? -1 : 1) * (mount.y < 0 ? quadRearTurn : quadMiddleTurn);
         }
-        float cos = (float) Math.cos(heading);
-        float sin = (float) Math.sin(heading);
-        if (!reachRange(i, bodyHeight, cos, sin, range)) {
+        float c = (float) Math.cos(heading);
+        float s = (float) Math.sin(heading);
+        if (!reachRange(i, bodyHeight, c, s, range)) {
             // tilted, the floor along this ray may be out of the leg's reach: the level body's point
             Tilt saved = reachTilt;
             reachTilt = LEVEL;
-            boolean found = reachRange(i, bodyHeight, cos, sin, range);
+            boolean found = reachRange(i, bodyHeight, c, s, range);
             reachTilt = saved;
             if (!found) {
                 throw new IllegalStateException("No reachable foot position at body height " + bodyHeight + " mm");
@@ -2627,7 +2628,7 @@ public class GaitPlanner {
         float first = range[0], last = range[1];
         float d = (first + last) / 2;
         if (neutralTransition) {
-            if (!Float.isNaN(neutralSpecFrom) && reachRange(i, neutralSpecFrom, cos, sin, range2)
+            if (!Float.isNaN(neutralSpecFrom) && reachRange(i, neutralSpecFrom, c, s, range2)
                     && Math.max(first, range2[0]) <= Math.min(last, range2[1])) {
                 first = Math.max(first, range2[0]);
                 last = Math.min(last, range2[1]);
@@ -2637,14 +2638,14 @@ public class GaitPlanner {
             d = Math.min(d, Math.min(closer, last));
             // standing up: straight to the walking neutral point of the final height if it is fine for this
             // stage too - then no correcting step at the end
-            if (posture == Posture.STANDING_UP && reachRange(i, standHeight, cos, sin, range2)) {
+            if (posture == Posture.STANDING_UP && reachRange(i, standHeight, c, s, range2)) {
                 float walking = (range2[0] + range2[1]) / 2;
                 if (walking >= first + TRANSITION_MARGIN && walking <= last - TRANSITION_MARGIN) {
                     d = walking;
                 }
             }
         }
-        Frames.legToBody(mount, d * cos, d * sin, z, out);
+        Frames.legToBody(mount, d * c, d * s, z, out);
     }
 
     /**
@@ -2977,7 +2978,7 @@ public class GaitPlanner {
         if (phase[i] == Phase.RAISED) {
             return Float.POSITIVE_INFINITY;
         }
-        int j = next(i);
+        int j = nextLeg(i);
         return legDistance(i, footBody[i], j, footBody[j], poseTilt);
     }
 

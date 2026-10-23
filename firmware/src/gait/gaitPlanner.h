@@ -150,7 +150,7 @@ namespace Gait {
          * Body tilt to reach while standing (rad; roll and pitch together at most maxTilt, 20 deg) - see BodyPose
          * for the directions. It has priority over walking; lying down / standing up level the body first.
          */
-        void setBodyTilt(float roll, float pitch);
+        GaitPlanner& setBodyTilt(float roll, float pitch);
         float getMaxTilt() const { return maxTilt; }
         /** @param value stance time at least this many swings (0 = no governor) */
         GaitPlanner& setGovernorK(float value){ governorK = value; governorCachedLimit = NAN; governorLeg = -1; return *this; }
