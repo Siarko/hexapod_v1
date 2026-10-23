@@ -360,6 +360,32 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   (test on the card). An `fs::FS` over the VFS mount (`VFSImpl`, mount point `/sd`) keeps `fileApi` / black box / the
   web server code. Check the black box remount after a write error. SD_MMC (native host) is not possible: fixed pins,
   the board wires the card to VSPI (18 / 19 / 23, CS 5) - the user won't change the board for this.
+  Research (2026-10-23, IDF 4.4.7 in Arduino core 2.0.17 - `esp_vfs_fat_sdspi_mount`, `sdspi_host_*` are in the
+  prebuilt libs, no IDF build needed):
+  - Data blocks (512 B) go by DMA with `spi_device_transmit`: the task sleeps on a semaphore during the transfer.
+    Everything else still polls without yielding: commands, the read data token wait, and `poll_busy` after every
+    written block (the card's busy time). So reads get most of the gain; writes spin while the card is busy, as
+    now.
+  - The write busy timeout is 5000 ms (`SDMMC_WRITE_CMD_TIMEOUT_MS`) vs the Arduino driver's 500 ms -> the likely
+    fix for B16. But a 5 s spin on core 0 = the task watchdog: keep the upload pauses.
+  - CRC is on in SPI mode (CMD59); multi-block reads / writes (CMD18 / CMD25); non-DMA buffers go through a
+    one-sector bounce buffer. Same FatFs (LFN, UTF-8, `FF_FS_LOCK 0`, per-file cache) - the files and names stay the same.
+  - Arduino glue: a `fs::FS` subclass with `VFSImpl` + `mountpoint("/sd")` (as `SDFS` does) -> `File`, `open`,
+    `exists`, `openNextFile`... unchanged; `totalBytes` / `usedBytes` via `f_getfree`.
+  - The SPI ISR is allocated on the core that initialises the bus: mount on core 0 (boot from a core 0 task; the
+    remount already runs in the black box writer there). Otherwise every block interrupts the control loop on core 1.
+  Plan (each step a commit, A/B on the robot):
+  1. Baseline on today's driver: download / upload speed, core 0 idle share during a 5 MB download, the black box's
+     slowest write / flush, the control loop timing (13 ms max) - the same scripts as B15.
+  2. `hardware/sdCard`: `SdCard::begin(hz)` / `end()` / `fs()` (bus on SPI3_HOST, DMA auto, internal pull-ups,
+     `format_if_mount_failed = false` - never formats, max_files 5 as now), `remount` over it. All `SD.` call sites
+     (Config.h, sdFiles, fileApi, serialLink, blackbox, gaitBench, Hexapod.ino - ~40) -> `SdCard::fs()`. A build
+     flag keeps the Arduino driver for the A/B until step 4.
+  3. Measure as in 1 at 4 MHz; then 10 / 20 MHz (download speed, 10x 5 MB get + put, byte-identical, no errors).
+     Black box: record in walk mode, then `blackbox pull` - no errors, no drops. The remount: only by forcing an
+     error in a test build (the good card never fails).
+  4. Drop the Arduino driver and the flag; the 2 ms pauses shortened / dropped only if the measurement says so;
+     B16 closed if 10 fast uploads pass. docs/firmware.md "SD card".
 - [ ] **F-WEBAPP**: `main.js` - ~15 page-level globals + `MODE='prod'` dev switches; localStorage try/catch load / save x4
   (-> `persisted(slider, key)`); `updateLock()` mixes lock state, button sync, status HTML (runs every 250 ms + every
   message) -> state + render; `joyleft` vs `joyRight`; status `innerHTML` with robot values; ignores `tokenInfo` (can't
