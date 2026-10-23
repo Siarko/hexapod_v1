@@ -81,6 +81,8 @@ public class Hex extends PApplet {
     RobotLink robotLink;
 
     GUI gui;
+    /** The control port for automated tests (-Dsim.control=PORT), null when off */
+    private SimControl control;
 
     public Hex(){
         gui = GUI.loadFromUrl(this, Hex.class.getResource("/assets/gui/gui.xml"));
@@ -136,11 +138,15 @@ public class Hex extends PApplet {
         this.renderQueue.addJob(planeSelectionManager);
 
         this.uiConfiguratorManager.configure();
+        control = SimControl.startIfRequested(this);
 
         lights();
     }
 
     public void draw(){
+        if (control != null) {
+            control.beforeFrame();
+        }
 
         translate(camera.getTranslation().x,camera.getTranslation().y, camera.getTranslation().z);
         camera.update();
@@ -208,6 +214,9 @@ public class Hex extends PApplet {
         uiConnectionControls.update();
         uiReplayControls.update();
         gui.draw();
+        if (control != null) {
+            control.afterFrame();
+        }
     }
 
     @Override

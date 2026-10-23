@@ -152,13 +152,36 @@ Checkbox **Four legs** under Servo model: the local Free gait raises the front l
 (`docs/gait.md` Quadruped mode - every way at 40-100 mm); unticked it puts them down again. Controlling the robot, it is sent to it. **Dance** + the tempo slider
 (60-160 bpm): on four legs the claws and the body move to the beat, the right stick tilts (stick mode TILT forced).
 
+## Control port (2026-10-23, `sketch/SimControl`, `sim/tools/simctl.py`)
+Drives the running app for automated tests, at the app level (no system input injection - an xdotool click once
+nearly hit another window). Off unless started with `-Dsim.control=PORT`; HTTP on 127.0.0.1 only, `POST /cmd` with a
+JSON command, a JSON reply. Clicks / keys go in as Processing mouse / key events at the element's place (the GUI and
+the 3D view handle them like the user's), the on-screen joysticks are set every frame. Commands run on the draw
+thread after the frame; multi-frame ones (a dropdown opens, then its option is clicked) reply when done; a failing
+command answers `ok: false` and the drawing goes on.
+
+```sh
+cd sim
+tools/simctl.py launch                       # mvn compile exec:java -Dsim.control=7777, waits for an answer
+tools/simctl.py state                        # mode, gait, pose, free gait (posture, phases...), robot link
+tools/simctl.py ui [ID]                      # elements with an id: type, shown, value / options / text, bounds
+tools/simctl.py select modeSelect MANUAL     # also: click ID, check ID on|off, slider ID V, input ID TEXT
+tools/simctl.py sticks 0 60 0 0; tools/simctl.py frames 120; tools/simctl.py sticks off
+tools/simctl.py keydown ctrl; tools/simctl.py mouse press 600 900; ...drag...; release; keyup ctrl
+tools/simctl.py screenshot /path/x.png       # the simulator's own frame (no grim needed)
+tools/simctl.py stop                         # SIGTERM to the process group launch started, waits for it
+```
+Log: `sim/target/simctl.log`. Notes: a slider lands on the pixel nearest the value (120 -> 119.5); the uiLib debug
+overlay shows over the element under the (synthetic) mouse, as for the user - `mouse move` elsewhere to hide it.
+Ids are the `id` attributes in `gui.xml`. Used 2026-10-23 for the live checks of cleanup B6 / B8 (robot over serial).
+
 ## Tests
-`mvn test` - 92 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 104 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes
 
-- **Screenshot check of rendering changes** (Hyprland): run the app, find the window with
+- **Screenshot check of rendering changes**: `tools/simctl.py screenshot` (Control port above); or (Hyprland) run the app, find the window with
   `hyprctl clients -j`, capture with `grim -g "x,y wxh"`. For motion without a joystick, temporarily force
   `hexModel.setMoveDirection(...)` in `Hex.draw()` (never commit it). Rendering was verified pixel-identical
   after the mm refactor this way.

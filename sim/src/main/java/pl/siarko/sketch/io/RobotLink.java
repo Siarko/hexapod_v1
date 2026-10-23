@@ -411,6 +411,11 @@ public class RobotLink {
         return sb.toString();
     }
 
+    /** Telemetry samples waiting to be played */
+    public int getSamplesQueued() {
+        return samples.size();
+    }
+
     public long getSamplesReceived() {
         return samplesReceived;
     }

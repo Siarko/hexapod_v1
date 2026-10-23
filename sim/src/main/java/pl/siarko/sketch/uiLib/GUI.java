@@ -86,6 +86,11 @@ public class GUI implements IMouseEventHandler, IKeyEventHandler {
         sketch.pop();
     }
 
+    /** The views, for tools walking the whole element tree (the simulator's control port) - do not modify */
+    public Iterable<View> getViews(){
+        return views;
+    }
+
     public void addView(View view){
         this.views.add(view);
         view.setContainer(view.getContainer());

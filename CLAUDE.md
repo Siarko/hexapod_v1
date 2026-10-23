@@ -19,12 +19,13 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 113 tests incl. randomized gait stress tests
+cd sim && mvn test                     # 104 tests incl. randomized gait stress tests
+cd sim && tools/simctl.py launch       # simulator with the control port: drive / inspect it (docs/simulator.md)
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 93 tests; sim 113)
+cd firmware && pio test -e native               # host unit tests (no board, 93 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmware/blackbox (Wi-Fi or USB serial)
@@ -44,7 +45,8 @@ cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmw
   behaviour that moves physical servos differently (e.g. the unused `INVERT_*` flags).
 - **Never rely on the feet sliding on the floor** (user, 2026-10-18): big height changes go in stages with
   steps in between, loaded legs stay close to the body, far poses are reached only unloaded.
-- Verify sim rendering changes with screenshots (grim + hyprctl, see `docs/simulator.md`).
+- Verify sim rendering / UI changes with screenshots and the control port (`sim/tools/simctl.py`; never
+  system-level input injection - it can hit the user's other windows).
 - Commit each logical step separately.
 
 ## Status (2026-10-18)
