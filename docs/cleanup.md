@@ -522,6 +522,8 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   Step 2 done 2026-10-24: `blackbox/tickBuilder.h` (`buildTick`, pure, test_blackbox case), the telemetry sample filled
   once per tick for the telemetry and the black box, `Battery::Monitor::isValid()` (x3).
   Step 3 done 2026-10-24: `control/stateSnapshot.h` (`fillGaitState`, `fillBatteryState`; test_control case).
+  Step 4 done 2026-10-24: the walk / manual OLED screens -> `diagnostics/walkScreens.cpp` (next to `boardUi`, not a new
+  `ui/`).
 - [ ] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
   get `AbstractDataPacket*` and cast C-style; IDs `static const String` in headers ("include in one TU only"),
   `ControllUpdatePacket` (typo) with a 2-line `.cpp`; `std::map<String, fnptr>` lookup; `RobotStatePacket` magic slots
