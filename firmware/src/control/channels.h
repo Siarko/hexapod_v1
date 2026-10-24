@@ -1,0 +1,47 @@
+#ifndef CONTROL_CHANNELS_H2S_H
+#define CONTROL_CHANNELS_H2S_H
+
+#include "commandMailbox.h"
+#include "fifo.h"
+#include "mailbox.h"
+#include "manualDriver.h"
+#include "robotState.h"
+#include "telemetry.h"
+#include "../diagnostics/boardMode.h"
+
+namespace Control {
+
+    /** WebSocket -> control loop: walk / manual / menu (setMode); seq tells a new request from the one already done */
+    struct ModeRequest{
+        BoardMode::Mode target;   // WALK, MANUAL or MENU
+        uint32_t seq;
+    };
+
+    /** What the control loop (core 1) and the web side (the web task, AsyncTCP - core 0) hand each other */
+    struct Channels{
+        /** The remote's latest command (controlUpdate) */
+        CommandMailbox commands;
+        Mailbox<ModeRequest> modes;
+        /** The simulator's leg pose (manualPose) */
+        Mailbox<Manual::Pose> manualPoses;
+        /** What the robot is doing, sent to the remotes (robotState) */
+        Mailbox<RobotState> states;
+        /** What each tick commanded, only while a client asked for it (telemetry) */
+        Fifo<TelemetrySample> telemetry;
+        /** Set by the web task: some client wants the telemetry */
+        volatile bool telemetryWanted = false;
+        /** Samples the control loop could not queue (the web task was too slow), since boot */
+        volatile uint32_t telemetryDropped = 0;
+
+        /** Before the web task starts */
+        void begin(){
+            commands.begin();
+            states.begin();
+            manualPoses.begin();
+            modes.begin();
+            telemetry.begin(TELEMETRY_QUEUE);
+        }
+    };
+}
+
+#endif

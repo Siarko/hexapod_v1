@@ -1,7 +1,4 @@
 #include <stdlib.h>
-#include <WiFi.h>
-#include <AsyncTCP.h>
-#include <ESPAsyncWebServer.h>
 #include "hardware/hardware.h"
 #include <Wire.h>
 #include <string.h>
@@ -14,25 +11,20 @@
 #include "hardware/servo.h"
 #include "hardware/imu/imu.h"
 #include "web/websocket.h"
-#include "web/fileApi.h"
 #include "web/serialLink.h"
-#include "web/dataPacketTypes/ControllUpdatePacket.h"
-#include "web/dataPacketTypes/RobotStatePacket.h"
-#include "web/dataPacketTypes/ModeRequestPacket.h"
+#include "web/network.h"
+#include "control/channels.h"
 #include <driver/uart.h>
-#include "web/dataPacketTypes/ManualPosePacket.h"
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
 #include "diagnostics/walkScreens.h"
 #include "diagnostics/gaitBench.h"
 #include "diagnostics/cpuProfile.h"
 #include "control/command.h"
-#include "control/commandMailbox.h"
 #include "control/robotState.h"
 #include "control/telemetry.h"
 #include "control/robotController.h"
 #include "control/stateSnapshot.h"
-#include "control/fifo.h"
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
 #include "control/manualDriver.h"
@@ -51,8 +43,6 @@
 #define LED_GREEN_2 16
 #define LED_YELLOW 17
 
-AsyncWebServer server(80);
-
 Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver(0x40);
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
@@ -62,16 +52,8 @@ Config configManager;
 BoardUi boardUi;
 /** FreeRTOS priority of loop() - above the network tasks (AsyncTCP 10 is pinned to core 0 anyway) */
 const UBaseType_t CONTROL_LOOP_PRIORITY = 12;
-CommandMailbox commandMailbox;
-/** Control loop -> web task: what the robot is doing, sent to the remotes (robotState) */
-Mailbox<Control::RobotState> stateMailbox;
-RobotStatePacket statePacket;
-/** Control loop -> web task: what each tick commanded, only while a client asked for it (telemetry) */
-Fifo<Control::TelemetrySample> telemetryFifo;
-/** Set by the web task: some client wants the telemetry */
-volatile bool telemetryWanted = false;
-/** Samples the control loop could not queue (the web task was too slow), since boot */
-volatile uint32_t telemetryDropped = 0;
+/** Control loop <-> the web side (web/network.cpp) */
+Control::Channels channels;
 ControlLoop controlLoop;
 DisplayPager displayPager;
 
@@ -82,21 +64,6 @@ Manual::Driver manualDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegCon
                             gaitDriver.getKinematics());
 /** Walk / manual: the gait, the simulator's pose, the steps back, the controller lost */
 Control::RobotController robotController(gaitDriver, manualDriver, ControlLoop::PERIOD_MS / 1000.0f);
-/** WebSocket -> control loop: the simulator's leg pose (manualPose) */
-Mailbox<Manual::Pose> manualPoseMailbox;
-/** WebSocket -> control loop: walk / manual (setMode); seq tells a new request from the one already done */
-struct ModeRequest{
-  BoardMode::Mode target;   // WALK, MANUAL or MENU
-  uint32_t seq;
-};
-Mailbox<ModeRequest> modeMailbox;
-
-TaskHandle_t WebTask;
-
-/** Client mode gives up and starts the hotspot after this */
-const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
-/** For now the robot always starts its own access point, the client mode config on the SD card is ignored */
-const bool ALWAYS_HOTSPOT = true;
 
 
 // the setup function runs once when you press reset or power the board
@@ -135,13 +102,9 @@ void setup() {
  
   Serial.print("WEB -> Registering web thread\n");
 
-  commandMailbox.begin();   // before the web task can post
-  stateMailbox.begin();
-  manualPoseMailbox.begin();
-  modeMailbox.begin();
-  telemetryFifo.begin(Control::TELEMETRY_QUEUE);
+  channels.begin();   // before the web task can post
   Blackbox::begin(configManager.isStorageAvailable());
-  xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, &WebTask, 0);
+  Network::start(configManager, channels);
   digitalWrite(LED_GREEN_2, HIGH);
 
 
@@ -187,38 +150,6 @@ void lap(Control::LoopPart part, uint32_t& since){
   }
   since = now;
 }
-
-/** WebSocket (AsyncTCP task) -> control loop */
-void updateControls(AbstractDataPacket* p){
-    ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
-    Blackbox::clock(millis(), packet->timestamp);   // the remote's Unix time, once per file
-    commandMailbox.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
-                                            packet->getRightX(), packet->getRightY(), millis(),
-                                            packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight(),
-                                            packet->isTilt(), packet->isQuadruped(), packet->isDance(),
-                                            packet->getTempo()));
-}
-
-/** WebSocket (AsyncTCP task) -> control loop */
-void requestMode(AbstractDataPacket* p){
-  ModeRequestPacket* packet = (ModeRequestPacket*)p;
-  static uint32_t seq = 0;
-  if(packet->isKnown()){
-    modeMailbox.post({packet->getTarget(), ++seq});
-  }
-}
-
-/** WebSocket (AsyncTCP task) -> control loop */
-void updateManualPose(AbstractDataPacket* p){
-  ManualPosePacket* packet = (ManualPosePacket*)p;
-  if(packet->isComplete()){
-    Manual::Pose pose;
-    packet->copyTo(pose);
-    pose.receivedMs = millis();
-    manualPoseMailbox.post(pose);
-  }
-}
-
 
 /** The black box starts recording (its file is created) with the calibration as it is now */
 void startBlackbox(){
@@ -302,7 +233,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxMarks = blackbox.marks;
   state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
-  stateMailbox.post(state);
+  channels.states.post(state);
 }
 
 /** Fixed 50 Hz: input -> servos, then one row of the display */
@@ -319,15 +250,15 @@ void loop() {
   lap(Control::PART_BATTERY, since);
 
   Control::Command latest;
-  bool received = commandMailbox.read(latest);
+  bool received = channels.commands.read(latest);
   Control::Command command = Control::effective(received ? &latest : nullptr, now);
   bool fresh = received && Control::isFresh(latest, now);
 
   // menu, calibration, servo test: the board UI drives the servos (or nothing) - only WALK sends leg poses
   // walk / manual / menu from the remote (setMode), each request once
   static uint32_t lastModeSeq = 0;
-  ModeRequest request;
-  if(modeMailbox.read(request) && request.seq != lastModeSeq){
+  Control::ModeRequest request;
+  if(channels.modes.read(request) && request.seq != lastModeSeq){
     lastModeSeq = request.seq;
     BoardMode::Mode wanted = request.target;
     bool accepted = boardUi.requestMode(wanted, now);
@@ -350,7 +281,7 @@ void loop() {
   input.command = command;
   input.fresh = fresh;
   Manual::Pose pose;
-  input.pose = mode == BoardMode::MANUAL && manualPoseMailbox.read(pose) ? &pose : nullptr;
+  input.pose = mode == BoardMode::MANUAL && channels.manualPoses.read(pose) ? &pose : nullptr;
   input.nowMs = now;
   input.startMs = millis();
   input.legMapValid = LegConfig::isLegMapValid();
@@ -372,9 +303,9 @@ void loop() {
     sample = &tickSample;
   }
   if(Control::RobotController::isDriving(mode)){
-    if(telemetryWanted && sample != nullptr){
-      if(!telemetryFifo.push(*sample)){
-        telemetryDropped++;
+    if(channels.telemetryWanted && sample != nullptr){
+      if(!channels.telemetry.push(*sample)){
+        channels.telemetryDropped++;
       }
     }
   }
@@ -389,8 +320,10 @@ void loop() {
     boardUi.requestMode(out.request, now);
   }
 
-  postState(mode, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
-  logBlackbox(mode, command, mode == BoardMode::MANUAL ? poseFresh : fresh, now, sample);
+  // fresh from the remote: its pose in manual, its command otherwise
+  bool remoteFresh = mode == BoardMode::MANUAL ? poseFresh : fresh;
+  postState(mode, remoteFresh, now);
+  logBlackbox(mode, command, remoteFresh, now, sample);
 
   if(displayPager.startsFrame()){
     memcpy(lastFramePartUs, partUs, sizeof(partUs));
@@ -411,184 +344,3 @@ void loop() {
   displayPager.sendPiece(display);
   lap(Control::PART_DISPLAY_SEND, since);
 }
-
-void webTaskCode(void * pvParameters){
-  Serial.printf("WEB -> thread running on core %d\n", xPortGetCoreID());
-  webSetup();
-  for(;;){
-    webLoop();
-    vTaskDelay(11);
-  }
-}
-
-/** Access point with the hotspot config. @return true if it started */
-bool startHotspot(){
-  if(WiFi.softAP(configManager.hotspotSSID.c_str(), configManager.hotspotPassword.c_str())){
-    Serial.printf("WEB -> AccessPoint => active, ip: %s\n", WiFi.softAPIP().toString().c_str());
-    return true;
-  }
-  Serial.print("WEB -> AccessPoint => ERROR\n");
-  return false;
-}
-
-/** Client mode with the wifi config, gives up after WIFI_CONNECT_TIMEOUT_MS. @return true if connected */
-bool connectToWifi(){
-  WiFi.begin(configManager.wifiSSID.c_str(), configManager.wifiPassword.c_str());
-  wl_status_t lastStatus = WiFi.status();
-  Serial.printf("WEB -> WiFi => Connecting to %s p:[%s]...\n", configManager.wifiSSID.c_str(), configManager.wifiPassword.c_str());
-  uint32_t startMs = millis();
-  while(millis() - startMs < WIFI_CONNECT_TIMEOUT_MS){
-    if(WiFi.status() == WL_CONNECTED){
-      Serial.printf("WEB -> WiFi => Connected, ip:%s\n", WiFi.localIP().toString().c_str());
-      return true;
-    }else if(WiFi.status() == WL_CONNECT_FAILED){
-      Serial.print("WEB -> WiFi => Connection failed\n");
-      return false;
-    }else if(lastStatus != WiFi.status()){
-      Serial.printf("WEB -> WiFi => %d\n", WiFi.status());
-    }
-    lastStatus = WiFi.status();
-    vTaskDelay(11);
-  }
-  Serial.print("WEB -> WiFi => Timeout\n");
-  return false;
-}
-
-void webSetup(){
-  bool success = false;
-  // the Wi-Fi settings come from the code/SD card at every boot - don't let the Wi-Fi stack rewrite them
-  // in NVS each time (it filled the partition and the servo calibration stored there got lost)
-  WiFi.persistent(false);
-  if(ALWAYS_HOTSPOT || configManager.createHotspot){
-    success = startHotspot();
-  }else{
-    success = connectToWifi();
-    if(!success){
-      // the configured network is out of reach - make the robot reachable anyway
-      Serial.print("WEB -> WiFi => falling back to the hotspot\n");
-      WiFi.disconnect(true);
-      success = startHotspot();
-    }
-  }
-
-  // the remote protocol also without Wi-Fi: the serial client uses the same packets and gets robotState
-  Websocket::addPacketHandler(ControllUpdatePacket::ID, updateControls);
-  Websocket::addPacket(new ModeRequestPacket());
-  Websocket::addPacketHandler(ModeRequestPacket::ID, requestMode);
-  Websocket::addPacket(new ManualPosePacket());
-  Websocket::addPacketHandler(ManualPosePacket::ID, updateManualPose);
-  AsyncWebSocket* ws = Websocket::init();
-  if(success){
-    server.addHandler(ws);
-
-    FileApi::registerHandlers(server);   // before the catch-all below
-    // the black box recordings with their start time and length, from their headers (tools/blackbox.py list)
-    server.on("/api/blackbox", HTTP_GET, [](AsyncWebServerRequest* request){
-      request->send(200, "application/json", Blackbox::listJson());
-    });
-
-    server.on("/*", HTTP_GET, [](AsyncWebServerRequest *request){
-      AsyncWebServerResponse *response;
-      String msg = "";
-      if(configManager.isStorageAvailable()){
-        String url = request->url();
-        url = url.endsWith("/") ? url+"index.html":url;
-        SdCard::Guard guard;
-        response = SdCard::fileResponse(request, url);   // content type from the extension
-        if(response != nullptr){
-          msg = "OK (200)";
-        }else{
-          response = request->beginResponse(404, "text/html", "Requested file was not found");
-          msg = "Not found (404)";
-        }
-      }else{
-        msg = "NO SD (500)";
-        response = request->beginResponse(500, "text/html", "SD card not available");
-      }
-      request->send(response);
-      Serial.printf("REQUEST[GET]: %s -> %s\n", request->url().c_str(), msg.c_str());
-    });
-
-    server.begin();
-  }
-
-  Serial.print("WEB -> Initialization complete\n");
-}
-
-/** Web task: the queued telemetry samples to the clients that asked, a few ticks per message */
-void sendTelemetry(){
-  static Control::TelemetrySample batch[Control::TELEMETRY_QUEUE / 2];
-  static char text[4096];
-  telemetryWanted = Websocket::hasTelemetryClients();
-  // drained even with nobody listening - no stale samples for the next client
-  int count;
-  do{
-    count = 0;
-    while(count < Control::TELEMETRY_QUEUE / 2 && telemetryFifo.pop(batch[count])){
-      count++;
-    }
-    int length = count > 0 ? Control::formatTelemetry(text, sizeof(text), batch, count, telemetryDropped) : 0;
-    if(length > 0 && telemetryWanted){
-      Websocket::sendTelemetry(text, length);
-    }
-  }while(count == Control::TELEMETRY_QUEUE / 2);
-}
-
-/**
- * Web task: the servo travel from the calibration (planner legs, as the gait plans with it) to the telemetry clients -
- * to a client that just subscribed, and to all when the calibration changed (checked once a second)
- */
-void sendServoLimits(bool force){
-  static float sentCenter[LegConfig::LEG_COUNT][3], sentHalf[LegConfig::LEG_COUNT][3];
-  static bool sent = false;
-  float center[LegConfig::LEG_COUNT][3], half[LegConfig::LEG_COUNT][3];
-  for(int i = 0; i < LegConfig::LEG_COUNT; i++){
-    Gait::JointLimits l = Gait::limitsFromCalibration(LegConfig::calibration[LegConfig::PLANNER_TO_FIRMWARE_LEG[i]],
-                                                      Gait::RobotGeometry::LEGS[i]);
-    for(int j = 0; j < 3; j++){
-      center[i][j] = l.center[j];
-      half[i][j] = l.half[j];
-    }
-  }
-  bool changed = !sent || memcmp(center, sentCenter, sizeof(center)) != 0 || memcmp(half, sentHalf, sizeof(half)) != 0;
-  if(!force && !changed){
-    return;
-  }
-  static char text[512];
-  int length = Control::formatServoLimits(text, sizeof(text), center, half, LegConfig::LEG_COUNT);
-  if(length > 0){
-    Websocket::sendTelemetry(text, length);
-    memcpy(sentCenter, center, sizeof(center));
-    memcpy(sentHalf, half, sizeof(half));
-    sent = true;
-  }
-}
-
-/** Web task: the robot state to every remote, every Control::STATE_PERIOD_MS; the telemetry */
-void webLoop(){
-  static uint32_t lastStateMs = 0, lastTelemetryMs = 0, lastLimitsMs = 0;
-  uint32_t now = millis();
-  AsyncWebSocket* ws = Websocket::getServer();
-  SerialLink::poll();   // the serial remote: its messages, a file going out
-  bool started = Websocket::takeTelemetryStart();
-  if(started || now - lastLimitsMs >= 1000){
-    lastLimitsMs = now;
-    sendServoLimits(started);
-  }
-  if(now - lastTelemetryMs >= Control::TELEMETRY_PERIOD_MS){
-    lastTelemetryMs = now;
-    sendTelemetry();
-  }
-  if(now - lastStateMs < Control::STATE_PERIOD_MS){
-    return;
-  }
-  lastStateMs = now;
-  ws->cleanupClients();
-  Control::RobotState state;
-  if((ws->count() > 0 || SerialLink::isActive()) && stateMailbox.read(state)){
-    statePacket.set(state);
-    statePacket.setController(Websocket::controllerName());
-    Websocket::sendLive(&statePacket);
-  }
-}
-

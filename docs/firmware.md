@@ -40,7 +40,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 
 | Path | Role |
 |---|---|
-| `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()` |
+| `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()`: the inputs (`Control::Channels`), `RobotController`, servos, telemetry, robotState, black box, OLED |
 | `control/` | `command.h` (remote input, clamping, timeout - host tested), `commandMailbox.h` (WebSocket -> loop), `controlLoop.h` (fixed rate + timing stats), `stateSnapshot.h` (robotState from the gait / battery), `robotController.h` (walk / manual / back from manual / controller lost - one tick in, servo commands, mode request and log events out; host tested), `controllerWatchdog.h` |
 | `hardware/displayPager.h` | sends the OLED buffer half an 8 px row per tick, drawing in a tick of its own |
 | `hardware/hardware.h` | pins, leg lengths, servo channels, calibration offsets, `INVERT_*` flags |
@@ -50,7 +50,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `math/` | `Vector3F` (the IMU's angles) |
 | `hardware/imu/` | MPU6050 with DMP (yaw/pitch/roll) |
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
-| `web/` | AsyncWebServer: WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
+| `web/` | `network.cpp` (the web task: Wi-Fi, the HTTP server, packet handlers -> `control/channels.h`, robotState / telemetry / servo limits out), WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
 | `sdcard/` | contents of the robot's SD card (web app: `index.html`, `style.css`, `assets/js/main.js`, joy.js MIT) |
 | `tools/sd.py` | SD card over Wi-Fi from the computer |
 | `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `Hexapod.ino`); client mode, when enabled, falls back to the hotspot after 20 s |

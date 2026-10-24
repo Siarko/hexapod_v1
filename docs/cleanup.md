@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) done (B25, B26 to check on the robot). S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) done (B25, B26 to check on the robot). F-INO done 2026-10-24 (to flash and test); B27 waits for the user. S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -507,7 +507,7 @@ Sizes: `Hexapod.ino` 769, `tools/blackbox.py` 480, `test_gait_driver` 480, `blac
 381, `gaitDriver.h` 315, `websocket.cpp` 297. Good shape (Arduino-free, host-tested): command, robotState, telemetry,
 gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, servoMath.
 
-- [ ] **F-INO (high)**: `Hexapod.ino` (~35 globals) holds control orchestration (`loop()` 88 lines, `manualTick`,
+- [x] **F-INO (high)**: `Hexapod.ino` (~35 globals) holds control orchestration (`loop()` 88 lines, `manualTick`,
   `returnFromManualTick`, near-identical `controlTick` / `manualDriverTick`), black box record building (`logBlackbox` 65
   lines, `startBlackbox`), the robotState snapshot (`postState`), two OLED screens (`drawStatus`, `drawManual`), Wi-Fi
   bring-up + HTTP catch-all route, the web task loop + telemetry batching - none tested. Split: `control/robotController`
@@ -524,6 +524,11 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   Step 3 done 2026-10-24: `control/stateSnapshot.h` (`fillGaitState`, `fillBatteryState`; test_control case).
   Step 4 done 2026-10-24: the walk / manual OLED screens -> `diagnostics/walkScreens.cpp` (next to `boardUi`, not a new
   `ui/`).
+  Step 5 done 2026-10-24: `web/network.cpp` (Wi-Fi, HTTP routes, the web task loop, telemetry batching, servo limits,
+  the packet handlers) + `control/channels.h` (the mailboxes / telemetry FIFO between the loop and the web side as one
+  struct). `Hexapod.ino` 775 -> ~350 lines: setup, the inputs, `loop()`, postState / logBlackbox glue.
+  Left for later: the telemetry/black box `driving` predicate vs `RobotController::isDriving` (the black box also counts
+  *_STARTING), F-PACKETS. To check on the robot (flash + walk / manual / lost controller).
 - [ ] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
   get `AbstractDataPacket*` and cast C-style; IDs `static const String` in headers ("include in one TU only"),
   `ControllUpdatePacket` (typo) with a 2-line `.cpp`; `std::map<String, fnptr>` lookup; `RobotStatePacket` magic slots
