@@ -150,14 +150,7 @@ final class SimControl {
                 case "state" -> result.complete(state());
                 case "ui" -> result.complete(ui(c.getString("id", null)));
                 case "click" -> clickAndReply(element(c.getString("id")), result);
-                case "check" -> {
-                    Checkbox box = (Checkbox) element(c.getString("id"));
-                    if (box.isChecked() == c.getBoolean("on", true)) {
-                        result.complete(ok().setBoolean("changed", false));
-                    } else {
-                        clickAndReply(box, result);
-                    }
-                }
+                case "check" -> check((Checkbox) element(c.getString("id")), c.getBoolean("on", true), result);
                 case "select" -> select((DropdownList) element(c.getString("id")), c.getString("value"), result);
                 case "slider" -> slider((Slider) element(c.getString("id")), c.getFloat("value"), result);
                 case "input" -> input((Input) element(c.getString("id")), c.getString("text"), result);
@@ -176,43 +169,18 @@ final class SimControl {
                     afterFrames(1, result, () -> result.complete(ok()));
                 }
                 case "sticks" -> {
-                    if (c.getString("off", null) != null || !c.hasKey("lx")) {
-                        sticks = null;
-                        joystick("joyLeft").setValues(new PVector());
-                        joystick("joyRight").setValues(new PVector());
-                    } else {
-                        sticks = new float[]{c.getFloat("lx"), c.getFloat("ly"), c.getFloat("rx"), c.getFloat("ry")};
-                    }
+                    sticks(c);
                     result.complete(ok());
                 }
                 case "frames" -> afterFrames(Math.max(1, c.getInt("n", 1)), result, () -> result.complete(ok().setInt("frame", frame)));
-                case "pause", "step", "reset" -> {
-                    if (!(hex.gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait free)) {
-                        throw new IllegalStateException("no Free gait");
-                    }
-                    if (cmd.equals("reset")) {
-                        free.restart();
-                    } else if (cmd.equals("pause")) {
-                        free.setPaused(c.getBoolean("on", true));
-                    } else {
-                        free.step(c.getInt("n", 1));
-                    }
-                    // the next frame runs the steps
-                    afterFrames(1, result, () -> result.complete(ok().setBoolean("paused", free.isPaused())
-                            .setLong("ticks", free.getTicks())));
-                }
+                case "pause", "step", "reset" -> freeGait(cmd, c, result);
                 case "legs" -> result.complete(ok().setJSONObject("dump",
                         GaitDump.dump(hex.gaitController.getActiveGait(), hex.robotLink)));
                 case "camera" -> {
                     camera(c);
                     afterFrames(1, result, () -> result.complete(cameraState()));
                 }
-                case "render" -> {
-                    String path = c.getString("path");
-                    int w = c.getInt("width", hex.width), h = c.getInt("height", hex.height);
-                    hex.renderTo(path, w, h, c.getBoolean("schematic", false));
-                    result.complete(ok().setString("path", path).setInt("width", w).setInt("height", h));
-                }
+                case "render" -> result.complete(render(c));
                 case "screenshot" -> {
                     String path = c.getString("path");
                     hex.saveFrame(path);   // the frame just drawn
@@ -224,6 +192,47 @@ final class SimControl {
             e.printStackTrace();   // the log (simctl.py launch: target/simctl.log)
             result.complete(error(e.toString()));
         }
+    }
+
+    /** Tick / untick a checkbox: a click if it differs */
+    private void check(Checkbox box, boolean on, CompletableFuture<JSONObject> result) {
+        if (box.isChecked() == on) {
+            result.complete(ok().setBoolean("changed", false));
+        } else {
+            clickAndReply(box, result);
+        }
+    }
+
+    /** The on-screen joysticks held at lx ly rx ry (applied every frame), or released ("off" / no values) */
+    private void sticks(JSONObject c) {
+        if (c.getString("off", null) != null || !c.hasKey("lx")) {
+            sticks = null;
+            joystick("joyLeft").setValues(new PVector());
+            joystick("joyRight").setValues(new PVector());
+        } else {
+            sticks = new float[]{c.getFloat("lx"), c.getFloat("ly"), c.getFloat("rx"), c.getFloat("ry")};
+        }
+    }
+
+    /** pause on|off, step n, reset of the Free gait - the reply after the next frame (it runs the steps) */
+    private void freeGait(String cmd, JSONObject c, CompletableFuture<JSONObject> result) {
+        if (!(hex.gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait free)) {
+            throw new IllegalStateException("no Free gait");
+        }
+        switch (cmd) {
+            case "reset" -> free.restart();
+            case "pause" -> free.setPaused(c.getBoolean("on", true));
+            default -> free.step(c.getInt("n", 1));
+        }
+        afterFrames(1, result, () -> result.complete(ok().setBoolean("paused", free.isPaused()).setLong("ticks", free.getTicks())));
+    }
+
+    /** The scene into a PNG (width x height, the window's by default), drawn offscreen */
+    private JSONObject render(JSONObject c) {
+        String path = c.getString("path");
+        int w = c.getInt("width", hex.width), h = c.getInt("height", hex.height);
+        hex.renderTo(path, w, h, c.getBoolean("schematic", false));
+        return ok().setString("path", path).setInt("width", w).setInt("height", h);
     }
 
     /** Runs `then` after n more frames; an exception in it is the command's error reply, the drawing goes on */

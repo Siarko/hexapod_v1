@@ -57,6 +57,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-BIG (rest) | this commit | SimControl.start, drawTargetVector; renders identical; gamepad left (no device) |
 | 2026-10-24 | F-WEBAPP | this commit | main.js regrouped, text-only status, webapp_test.js (old vs new: only the TILT note) |
 | 2026-10-24 | X-CONST limits | this commit | limits message on connect / hello; web app sliders, simulator check; live serial + Wi-Fi |
 | 2026-10-24 | X-BLACKBOX v4 + system record | this commit | 96 B records, SYSTEM 1 Hz; decoders 1-4; board recording decoded |
@@ -554,7 +555,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   indexing [0..3]. -> `IGait.getServos()` default method, a stats record from ServoMonitor.
   Done 2026-10-24 (20082cc): as proposed; the show-all flag in PlaneSelectionManager (LegLimitsRenderer still injects
   that one - it decides the plane selection it draws).
-- [ ] **S-BIG**: `GaitControls.configure` (~90 lines: joint sliders, legacy parable input, leg radios built in code),
+- [x] **S-BIG**: `GaitControls.configure` (~90 lines: joint sliders, legacy parable input, leg radios built in code),
   `LegMovementAreaResolver.getBorderByVector` 89, `HexBody.loadModels` 71 / `HexLeg.loadModels` 64 (hard-coded STL
   offsets -> data), `Hex.draw` 61, `ConnectionControls.configure` 58, `FreeGait.renderWorld` 58,
   `GaitControls.configureFreeGait` 49, `MovementControls.initializeGamepad` 47. Biggest files: uiLib `Element` 469,
@@ -563,6 +564,10 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   D1). Open: HexBody / HexLeg.loadModels (STL offsets -> data), ConnectionControls.configure / update, FreeGait.renderWorld,
   SimControl.start, HexModel.drawTargetVector, MovementControls.initializeGamepad.
   HexBody / HexLeg.loadModels -> `StlPart` tables done 2026-10-24 (renders before / after byte-identical, 3 views).
+  Closed 2026-10-24 (this commit): `SimControl.start` (a dispatcher: check, sticks, the Free gait's pause / step /
+  reset and render as methods, 95 -> 51 lines), `HexModel.drawTargetVector` (elevation + drawArrow); renders
+  byte-identical (2 views with the arrow), the moved commands driven live. Left: `MovementControls.initializeGamepad`
+  (repetitive, but no gamepad here to check a change on - not worth an untested edit).
 - [x] **S-CONST**: leg count 6 in `RobotLink`, `ReplayGait`, `BlackboxFile` (use `RobotGeometry.LEG_COUNT`); 0.02 s tick in
   FreeGait `TICK`, `ReplayGait`, `RobotGait`; governor display threshold 0.97 twice; status refresh counters 15 / 5
   frames; dead zones 0.1 / 0.08 / 5; gamepad buttons `_3/_4/_5`; mutable public statics `Environment.size / spacing /

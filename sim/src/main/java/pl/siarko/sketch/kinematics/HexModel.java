@@ -118,59 +118,44 @@ public class HexModel implements IRenderJob {
         return new Class[0];
     }
 
-    /**
-     * Draw red arrow above the model to indicate walking direction
-     */
+    /** The walking direction as a red arrow above the model (its length: how far the sticks are out) */
     private void drawTargetVector(){
-        if(this.moveDirection.mag() > 0){
-            float arrowLen = 50*this.moveDirection.mag();
-
-            //create "ground" - horizontal vector so that we have something to measure vertical angle to
-            PVector ground = new PVector(
-                    this.moveDirection.x,
-                    this.moveDirection.y,
-                    0
-            );
-            // both x and y are 0 - lets set x to 1 so that we have any axis available for measurement
-            // doesn't matter if it's x = 1 of -1 - angle is the same
-            if(ground.mag() == 0){
-                ground.x = 1;
-            }
-
-            // measure angle between x/y axis and z
-            float zxAngle = PVector.angleBetween(this.moveDirection, ground);
-            // let's see if arrow should be up or down depending on direction and change angle
-            // because angle doesn't have a sign
-            zxAngle *= (this.moveDirection.z < 0 ? 1 : -1);
-
-            this.sketch.push();
-            //translate up to move origin above the model
-            this.sketch.translate(0,0,50);
-
-            //rotate on x/y
-            this.sketch.rotateZ(this.moveDirection.heading());
-            // now rotate by z
-            this.sketch.rotateY(zxAngle);
-
-            //draw arrow shaft
-            this.sketch.stroke(255,0,0);
-            this.sketch.strokeWeight(10);
-            this.sketch.line(0,0,0, arrowLen, 0, 0);
-            this.sketch.fill(255,0,0);
-            this.sketch.strokeWeight(1);
-            this.sketch.stroke(200,0,0);
-
-
-            this.sketch.noLights();
-            // cylinder is always drawn towards positive X so let's rotate it to y+
-            this.sketch.rotateZ((float)-Math.PI/2);
-            // move to the end of arrow shaft
-            this.sketch.translate(0,arrowLen,0);
-            Shape.cylinder(this.sketch, 5, 0, 15, 20);
-            this.sketch.lights();
-
-            this.sketch.pop();
+        if(this.moveDirection.mag() == 0){
+            return;
         }
+        this.sketch.push();
+        this.sketch.translate(0,0,50);   // above the model
+        this.sketch.rotateZ(this.moveDirection.heading());
+        this.sketch.rotateY(elevation(this.moveDirection));
+        drawArrow(50*this.moveDirection.mag());
+        this.sketch.pop();
+    }
+
+    /** The angle that turns the +X axis (already turned to direction's heading) up / down onto direction, rad */
+    private static float elevation(PVector direction){
+        // the horizontal part to measure the vertical angle from; straight up / down: any horizontal axis
+        PVector ground = new PVector(direction.x, direction.y, 0);
+        if(ground.mag() == 0){
+            ground.x = 1;
+        }
+        // angleBetween has no sign: rotateY by a positive angle turns +X down
+        return PVector.angleBetween(direction, ground) * (direction.z < 0 ? 1 : -1);
+    }
+
+    /** An arrow along +X from the origin: the shaft, a cone at its end */
+    private void drawArrow(float length){
+        this.sketch.stroke(255,0,0);
+        this.sketch.strokeWeight(10);
+        this.sketch.line(0,0,0, length, 0, 0);
+        this.sketch.fill(255,0,0);
+        this.sketch.strokeWeight(1);
+        this.sketch.stroke(200,0,0);
+        this.sketch.noLights();
+        // Shape.cylinder points along +Y: turn it to +X, at the end of the shaft
+        this.sketch.rotateZ((float)-Math.PI/2);
+        this.sketch.translate(0,length,0);
+        Shape.cylinder(this.sketch, 5, 0, 15, 20);
+        this.sketch.lights();
     }
 
     /**
