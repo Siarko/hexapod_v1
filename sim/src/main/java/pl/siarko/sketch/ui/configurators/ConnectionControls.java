@@ -141,10 +141,13 @@ public class ConnectionControls extends AbstractUiConfigurator{
 
     @Override
     public void configure() {
-        Button connect = (Button) gui.getById("connectBtn");
-        Input ipInput = (Input) gui.getById("ipInput");
-        this.connectButton = connect;
-        this.ipInput = ipInput;
+        configureRobotRow();
+        configureConnectButton();
+        listenToConnection();
+    }
+
+    /** The status line, Control robot, Mark in log, STAND UP / LIE DOWN */
+    private void configureRobotRow() {
         robotStatus = gui.getById(Label.class, "robotStatus");
         robotControlRow = gui.getById("robotControlRow");
         markButton = gui.getById(Button.class, "markBtn");
@@ -153,7 +156,14 @@ public class ConnectionControls extends AbstractUiConfigurator{
         postureButton.setOnClick(event -> togglePosture());
         Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");
         robotControl.setOnChange(event -> robotLink.setControlling(((Checkbox) event.getInitiator()).isChecked()));
+    }
 
+    /** Connect / Disconnect with the link picked (Wi-Fi: the address field) */
+    private void configureConnectButton() {
+        Button connect = (Button) gui.getById("connectBtn");
+        Input ipInput = (Input) gui.getById("ipInput");
+        this.connectButton = connect;
+        this.ipInput = ipInput;
         DropdownList connectionType = (DropdownList) gui.getById("connectType");
         connectionType.onOptionSelect(event -> {
             if(((DropdownListOption)event.getInitiator()).getValue().equals(Websocket.CONNECTION_ID)){
@@ -179,7 +189,10 @@ public class ConnectionControls extends AbstractUiConfigurator{
             }
             connectionManager.connect(connectionType.getValue(), config);
         });
+    }
 
+    /** The connection's events to RobotLink - they run on the connection's thread */
+    private void listenToConnection() {
         // these run on the connection's thread: no GUI here (update() follows the connection)
         connectionManager.setConnectHandler((type, data) -> {
             connectedName = (String) data;
@@ -195,8 +208,6 @@ public class ConnectionControls extends AbstractUiConfigurator{
             lastError = String.valueOf(data);
             System.err.println("Connection: " + data);
         });
-
-
         // tokenInfo, robotState, telemetry: RobotLink (the token is shown in the status line)
         connectionManager.setJsonMessageHandler((object, port) -> robotLink.handle(object));
     }
