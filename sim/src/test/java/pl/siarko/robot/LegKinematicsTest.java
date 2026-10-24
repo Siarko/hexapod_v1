@@ -27,7 +27,7 @@ class LegKinematicsTest {
     @Test
     void typicalStancePositionIsWithinServoLimits() {
         LegMount middle = RobotGeometry.LEGS[4];
-        assertTrue(kinematics.isReachable(middle, 100, 0, -50, angles));
+        assertTrue(kinematics.isReachable(JointLimits.simulator(middle), 100, 0, -50, angles, 0));
     }
 
     @Test
@@ -35,14 +35,14 @@ class LegKinematicsTest {
         // Middle leg range is centered on 0, so 80 degrees sideways is outside its +-72.5 degree range
         LegMount middle = RobotGeometry.LEGS[4];
         float a = (float) Math.toRadians(80);
-        assertFalse(kinematics.isReachable(middle, 100 * (float) Math.cos(a), 100 * (float) Math.sin(a), -50, angles));
+        assertFalse(kinematics.isReachable(JointLimits.simulator(middle), 100 * (float) Math.cos(a), 100 * (float) Math.sin(a), -50, angles, 0));
         // ...but within range of a leg centered on +45 degrees
         LegMount front = RobotGeometry.LEGS[5];
-        assertTrue(kinematics.isReachable(front, 100 * (float) Math.cos(a), 100 * (float) Math.sin(a), -50, angles));
+        assertTrue(kinematics.isReachable(JointLimits.simulator(front), 100 * (float) Math.cos(a), 100 * (float) Math.sin(a), -50, angles, 0));
     }
 
     @Test
     void footTooCloseToBodyIsUnreachable() {
-        assertFalse(kinematics.isReachable(RobotGeometry.LEGS[4], 5, 0, -50, angles));
+        assertFalse(kinematics.isReachable(JointLimits.simulator(RobotGeometry.LEGS[4]), 5, 0, -50, angles, 0));
     }
 }

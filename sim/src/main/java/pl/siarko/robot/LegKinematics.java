@@ -57,42 +57,11 @@ public final class LegKinematics {
     }
 
     /**
-     * Whether the servos can reach these angles. Servo ranges are centered on: coxa - mount.coxaCenter,
-     * femur - horizontal, tibia - RobotGeometry.TIBIA_ANGLE_OFFSET.
+     * Inverse kinematics + servo travel check
+     *
+     * @param margin how far from the ends of the travel the angles must stay, radians
      */
-    public static boolean withinServoLimits(LegMount mount, JointAngles angles) {
-        return withinServoLimits(mount, angles, 0);
-    }
-
-    /**
-     * @param margin how far from the hard limits the angles must stay, radians
-     */
-    public static boolean withinServoLimits(LegMount mount, JointAngles angles, float margin) {
-        float half = RobotGeometry.SERVO_RANGE / 2 - margin;
-        return isWithin(angles.coxa - mount.coxaCenter, half)
-                && isWithin(angles.femur, half)
-                && isWithin(angles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET, half);
-    }
-
-    /**
-     * Offset from the centre of a servo range inside +-half. The same form as the firmware port
-     * (firmware/src/gait), which has per-leg ranges - keeps both bit-identical.
-     */
-    private static boolean isWithin(float offsetFromCenter, float half) {
-        return offsetFromCenter > -half && offsetFromCenter < half;
-    }
-
-    /**
-     * Inverse kinematics + servo limits check
-     */
-    public boolean isReachable(LegMount mount, float x, float y, float z, JointAngles scratch) {
-        return isReachable(mount, x, y, z, scratch, 0);
-    }
-
-    /**
-     * @param margin how far from the hard servo limits the angles must stay, radians
-     */
-    public boolean isReachable(LegMount mount, float x, float y, float z, JointAngles scratch, float margin) {
-        return inverse(x, y, z, scratch) && withinServoLimits(mount, scratch, margin);
+    public boolean isReachable(JointLimits limits, float x, float y, float z, JointAngles scratch, float margin) {
+        return inverse(x, y, z, scratch) && limits.contains(scratch, margin);
     }
 }

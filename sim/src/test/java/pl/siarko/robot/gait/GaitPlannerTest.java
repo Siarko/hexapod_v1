@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLimits;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.RobotGeometry;
 
@@ -51,7 +52,7 @@ class GaitPlannerTest {
         int stance = 0;
         for (int i = 0; i < planner.getLegCount(); i++) {
             float[] f = planner.getFootInLegFrame(i);
-            assertTrue(LegKinematics.DEFAULT.isReachable(RobotGeometry.LEGS[i], f[0], f[1], f[2], angles),
+            assertTrue(LegKinematics.DEFAULT.isReachable(JointLimits.simulator(RobotGeometry.LEGS[i]), f[0], f[1], f[2], angles, 0),
                     "leg " + i + " (" + planner.getPhase(i) + ") unreachable at " + f[0] + "," + f[1] + "," + f[2]);
             // never under the coxa (high up the servos would allow it)
             assertTrue(Math.hypot(f[0], f[1]) >= MIN_FOOT_RADIUS - 1e-3f,

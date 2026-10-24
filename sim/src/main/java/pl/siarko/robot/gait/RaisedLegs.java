@@ -3,9 +3,9 @@ package pl.siarko.robot.gait;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLimits;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
-import pl.siarko.robot.RobotGeometry;
 
 /**
  * Legs out of the gait (phase RAISED - quadruped mode: the front legs): their way up from a foothold to the raised
@@ -38,6 +38,8 @@ final class RaisedLegs {
     private final GaitConfig config;
     private final LegKinematics kinematics;
     private final LegMount[] legs;
+    /** Servo travel of each leg - the raised pose stays within it */
+    private final JointLimits[] limits;
     private final int legCount;
     /** The legs the quadruped mode raises */
     private final int raiseMask;
@@ -48,11 +50,13 @@ final class RaisedLegs {
     private final float[] point = new float[3];
     private final float[] foothold = new float[3];
 
-    RaisedLegs(GaitPlanner planner, GaitConfig config, LegKinematics kinematics, LegMount[] legs, int raiseMask) {
+    RaisedLegs(GaitPlanner planner, GaitConfig config, LegKinematics kinematics, LegMount[] legs, JointLimits[] limits,
+               int raiseMask) {
         this.planner = planner;
         this.config = config;
         this.kinematics = kinematics;
         this.legs = legs;
+        this.limits = limits;
         this.legCount = legs.length;
         this.raiseMask = raiseMask;
         this.raises = new Raise[legCount];
@@ -214,11 +218,11 @@ final class RaisedLegs {
     private void pose(int i, JointAngles out) {
         LegMount mount = legs[i];
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
-        float half = RobotGeometry.SERVO_RANGE / 2 - Reach.SERVO_MARGIN;
+        JointLimits l = limits[i];
         float[] offset = raises[i].offset;
-        out.set(GaitPlanner.clamp(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
-                GaitPlanner.clamp(-config.raisedFemur + offset[1], -half, half),
-                GaitPlanner.clamp(config.raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
+        out.set(l.clamp(0, mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], Reach.SERVO_MARGIN),
+                l.clamp(1, -config.raisedFemur + offset[1], Reach.SERVO_MARGIN),
+                l.clamp(2, config.raisedTibia + offset[2], Reach.SERVO_MARGIN));
     }
 
     /** RAISED leg i: its foot in its real frame (footLeg) and in the level body frame (footBody) */

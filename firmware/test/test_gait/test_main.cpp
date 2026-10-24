@@ -100,6 +100,15 @@ void test_planner_matches_the_java_traces(void){
             TEST_ASSERT_TRUE(kind == 'R' ? planner->reset(strtof(f[1], nullptr)) : planner->resetResting());
             continue;
         }
+        if(kind == 'L'){
+            // the servo travel of a leg, read live by the planners (Java: JointLimits)
+            JointLimits& l = limits[atoi(f[1])];
+            for(int j = 0; j < 3; j++){
+                l.center[j] = strtof(f[2 + j], nullptr);
+                l.half[j] = strtof(f[5 + j], nullptr);
+            }
+            continue;
+        }
         TEST_ASSERT_NOT_NULL(planner);
         switch(kind){
             case 'r':

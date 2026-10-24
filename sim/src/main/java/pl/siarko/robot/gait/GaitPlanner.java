@@ -3,6 +3,7 @@ package pl.siarko.robot.gait;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLimits;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
@@ -102,6 +103,8 @@ public class GaitPlanner {
     final Governor governor = new Governor(this, config);
     private final LegKinematics kinematics;
     private final LegMount[] legs;
+    /** Servo travel of each leg */
+    private final JointLimits[] limits;
     private final int legCount;
 
     // --- state ---
@@ -189,9 +192,20 @@ public class GaitPlanner {
         this(LegKinematics.DEFAULT, RobotGeometry.LEGS);
     }
 
+    /** With the simulator's symmetric servo travel (JointLimits.simulator) */
     public GaitPlanner(LegKinematics kinematics, LegMount[] legs) {
+        this(kinematics, legs, JointLimits.simulator(legs));
+    }
+
+    /**
+     * @param legs   mounts, numbered around the body (neighbours are i-1 and i+1)
+     * @param limits servo travel of each leg - the planner never plans a pose outside it; read live (the robot's
+     *               calibration may change them between ticks)
+     */
+    public GaitPlanner(LegKinematics kinematics, LegMount[] legs, JointLimits[] limits) {
         this.kinematics = kinematics;
         this.legs = legs;
+        this.limits = limits;
         this.legCount = legs.length;
         this.phase = new Phase[legCount];
         this.footWorld = new float[legCount][3];
@@ -213,13 +227,13 @@ public class GaitPlanner {
         this.raiseMask = mask;
         this.neutral = new NeutralPoints(this, config, legs, raiseMask);
         this.postures = new PostureMachine(this, config);
-        this.raised = new RaisedLegs(this, config, kinematics, legs, raiseMask);
+        this.raised = new RaisedLegs(this, config, kinematics, legs, limits, raiseMask);
         this.settler = new Settler(this, config, legCount);
         this.lifts = new LiftScheduler(this, config, legCount);
         this.crawl = new Crawl(this, legCount);
         this.stability = new Stability(this, config, legCount);
         this.clearance = new LegClearance(kinematics, RobotGeometry.COXA_LENGTH, RobotGeometry.FEMUR_LENGTH);
-        this.reach = new Reach(kinematics, legs, config, clearance);
+        this.reach = new Reach(kinematics, legs, limits, config, clearance);
         this.angles = reach.angles;
         this.candidateFoot = new float[legCount][3];
     }
@@ -1003,6 +1017,11 @@ public class GaitPlanner {
 
     public BodyPose getPose() {
         return pose;
+    }
+
+    /** Servo travel of leg i (planner joint angles) */
+    public JointLimits getLimits(int i) {
+        return limits[i];
     }
 
     public int getLegCount() {

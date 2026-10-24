@@ -2,6 +2,9 @@ package pl.siarko.robot.gait;
 
 import org.junit.jupiter.api.Test;
 import pl.siarko.robot.BodyPose;
+import pl.siarko.robot.JointLimits;
+import pl.siarko.robot.LegKinematics;
+import pl.siarko.robot.RobotGeometry;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -34,6 +37,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * N,bpm                              Dance.tick before the next tick (roll share from the pose), the dance of this
  *                                    scenario (a new one after R / Z)
  * S                                  Dance.stop (and the dance restarts from its first beat)
+ * L,leg,c0,c1,c2,h0,h1,h2            the servo travel of a leg (JointLimits: centre, half - coxa, femur, tibia, rad)
+ *                                    for the planners from now on (read live; the simulator's model until then)
  * T,vx,vy,vz,yaw, x,y,z,yaw,roll,pitch, speedScale,stabilityMargin,governorScale, swing,raised,
  *   6x foot in the leg frame (x,y,z), 6x neutral point (x,y,z)
  * </pre>
@@ -51,6 +56,8 @@ class GaitTraceExport {
     private PrintWriter out;
     private GaitPlanner planner;
     private Dance dance = new Dance();
+    /** Servo travel of each leg, shared by the planners (L rows) */
+    private final JointLimits[] limits = JointLimits.simulator(RobotGeometry.LEGS);
 
     @Test
     void export() throws IOException {
@@ -273,18 +280,62 @@ class GaitTraceExport {
                     time += hold;
                 }
             }
+
+            // the robot's servo travel (the calibration defaults in hardware.h: shifted centres) and one narrower joint
+            // - per-leg limits in reach, neutral points, the raised pose; then back to the simulator's model
+            for (int i = 0; i < ROBOT_LIMITS.length; i++) {
+                limits(i, ROBOT_LIMITS[i]);
+            }
+            float[] narrow = ROBOT_LIMITS[4].clone();
+            narrow[4] = 1.0f;
+            limits(4, narrow);
+            restingReset();
+            standUp(80);
+            untilPosture(GaitPlanner.Posture.STANDING, 30);
+            run(3, 0, SPEED, 0, 0);
+            run(2, SPEED, 0, 0, YAW);
+            run(2, 0, 0, HEIGHT_RATE, 0);
+            quadruped(true);
+            untilStanding(true, 30);
+            run(3, 0, SPEED, 0, 0);
+            danceRun(2, 120);
+            danceStop();
+            quadruped(false);
+            untilStanding(false, 30);
+            lieDown();
+            untilPosture(GaitPlanner.Posture.RESTING, 40);
+            for (int i = 0; i < limits.length; i++) {
+                JointLimits l = JointLimits.simulator(RobotGeometry.LEGS[i]);
+                limits(i, new float[]{l.center[0], l.center[1], l.center[2], l.half[0], l.half[1], l.half[2]});
+            }
         }
     }
 
+    /** limitsFromCalibration of the hardware.h defaults, planner legs 0-5: centre coxa / femur / tibia, half x3 (rad) */
+    private static final float[][] ROBOT_LIMITS = {
+            {-0.67195183f, 0.235619426f, 1.108284f, 1.26536369f, 1.26536369f, 1.26536369f},
+            {-0.0610865355f, 0.165806293f, 1.12573743f, 1.26536369f, 1.26536369f, 1.26536369f},
+            {0.794124782f, 0.130899668f, 0.933751106f, 1.26536369f, 1.26536369f, 1.26536369f},
+            {-0.689405024f, 0.165806293f, 1.06465077f, 1.26536369f, 1.26536369f, 1.26536369f},
+            {0.00872659683f, 0.270526052f, 0.933751106f, 1.26536369f, 1.26536369f, 1.26536369f},
+            {0.794124782f, 0.218166113f, 1.02101755f, 1.26536369f, 1.26536369f, 1.26536369f},
+    };
+
+    /** Servo travel of leg i for the planners from now on (read live) */
+    private void limits(int i, float[] v) {
+        limits[i].set(v[0], v[1], v[2], v[3], v[4], v[5]);
+        out.println("L," + i + "," + v[0] + "," + v[1] + "," + v[2] + "," + v[3] + "," + v[4] + "," + v[5]);
+    }
+
     private void reset(float height) {
-        planner = new GaitPlanner();
+        planner = new GaitPlanner(LegKinematics.DEFAULT, RobotGeometry.LEGS, limits);
         dance = new Dance();
         planner.reset(height);
         out.println("R," + height);
     }
 
     private void restingReset() {
-        planner = new GaitPlanner();
+        planner = new GaitPlanner(LegKinematics.DEFAULT, RobotGeometry.LEGS, limits);
         dance = new Dance();
         planner.resetResting();
         out.println("Z");
@@ -364,7 +415,7 @@ class GaitTraceExport {
     /** Standing still, dancing at the tempo */
     private void danceRun(float seconds, float bpm) {
         for (int k = 0; k < Math.round(seconds / DT); k++) {
-            dance.tick(planner, pl.siarko.robot.RobotGeometry.LEGS, DT, bpm, planner.getPose().roll / planner.getConfig().maxTilt);
+            dance.tick(planner, RobotGeometry.LEGS, DT, bpm, planner.getPose().roll / planner.getConfig().maxTilt);
             out.println("N," + bpm);
             tickAndWrite(0, 0, 0, 0);
         }

@@ -2,6 +2,7 @@ package pl.siarko.robot.gait;
 
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.JointLimits;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
@@ -28,6 +29,8 @@ final class Reach {
 
     private final LegKinematics kinematics;
     private final LegMount[] legs;
+    /** Servo travel of each leg */
+    private final JointLimits[] limits;
     private final GaitConfig config;
     private final LegClearance clearance;
 
@@ -43,9 +46,10 @@ final class Reach {
     private final float[] tilted = new float[3];
     private final float[] tiltedJ = new float[3];
 
-    Reach(LegKinematics kinematics, LegMount[] legs, GaitConfig config, LegClearance clearance) {
+    Reach(LegKinematics kinematics, LegMount[] legs, JointLimits[] limits, GaitConfig config, LegClearance clearance) {
         this.kinematics = kinematics;
         this.legs = legs;
+        this.limits = limits;
         this.config = config;
         this.clearance = clearance;
         this.hint = new int[legs.length];
@@ -80,7 +84,7 @@ final class Reach {
     /** inLeg in the leg's real frame */
     boolean inRealLeg(int i, float x, float y, float z) {
         return x * x + y * y >= config.minFootRadius * config.minFootRadius
-                && kinematics.isReachable(legs[i], x, y, z, angles, SERVO_MARGIN)
+                && kinematics.isReachable(limits[i], x, y, z, angles, SERVO_MARGIN)
                 && angles.tibia > SERVO_MARGIN;
     }
 
