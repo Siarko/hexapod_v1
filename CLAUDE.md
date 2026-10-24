@@ -47,6 +47,10 @@ cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmw
   behaviour that moves physical servos differently (e.g. the unused `INVERT_*` flags).
 - **Never rely on the feet sliding on the floor** (user, 2026-10-18): big height changes go in stages with
   steps in between, loaded legs stay close to the body, far poses are reached only unloaded.
+- Test firmware changes yourself (user, 2026-10-24): flash (no need to ask), then drive the board from the simulator
+  in Control robot mode (`simctl.py`: connect, Control robot, mode, sticks; `robot.py` state / black box) - with the
+  servo power unplugged nothing moves, the Robot view shows the commanded legs from the telemetry. The user does the
+  final tests on the powered robot only.
 - Verify sim rendering / UI changes with screenshots and the control port (`sim/tools/simctl.py`; never
   system-level input injection - it can hit the user's other windows).
 - Commit each logical step separately.
