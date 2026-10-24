@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit;
  * input id text; key key [mods] (key: a character or ctrl / alt / shift / enter / backspace; mods: "ctrl,alt");
  * keydown / keyup (same, one half); mouse action x y [mods] [button] (press, release, click, drag, move, wheel);
  * sticks lx ly rx ry (-100..100, held until changed; "off" = let go); frames n; screenshot path; legs (GaitDump);
- * camera [yaw pitch fov dist x y]; pause on|off,
+ * camera [yaw pitch fov dist x y]; render path [width height] (the scene, no panels); pause on|off,
  * step n, reset (the Free gait: exact ticks, from the start again).
  */
 final class SimControl {
@@ -206,6 +206,12 @@ final class SimControl {
                     camera(c);
                     afterFrames(1, result, () -> result.complete(cameraState()));
                 }
+                case "render" -> {
+                    String path = c.getString("path");
+                    int w = c.getInt("width", hex.width), h = c.getInt("height", hex.height);
+                    hex.renderTo(path, w, h);
+                    result.complete(ok().setString("path", path).setInt("width", w).setInt("height", h));
+                }
                 case "screenshot" -> {
                     String path = c.getString("path");
                     hex.saveFrame(path);   // the frame just drawn
@@ -214,6 +220,7 @@ final class SimControl {
                 default -> result.complete(error("unknown command '" + cmd + "'"));
             }
         } catch (RuntimeException e) {
+            e.printStackTrace();   // the log (simctl.py launch: target/simctl.log)
             result.complete(error(e.toString()));
         }
     }

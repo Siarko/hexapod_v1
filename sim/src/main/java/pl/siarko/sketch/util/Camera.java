@@ -176,16 +176,7 @@ public class Camera implements IMouseEventHandler {
     private void update(boolean force) {
 
         if(force || windowSizeChanged()) {
-            float radFOV =  PApplet.PI * fov/180;
-            float aspectRatio = 1f * pApplet.width / pApplet.height;
-            focusDist = PApplet.min(pApplet.width, pApplet.height)/2f / PApplet.tan(radFOV/2);
-
-            pApplet.camera(0, 0, focusDist, 0, 0, 0, 0, 1, 0);
-            //pApplet.perspective(radFOV, aspectRatio, PApplet.abs(focusDist)/10, PApplet.abs(focusDist)*2);
-            pApplet.perspective(radFOV, aspectRatio, PApplet.abs(focusDist)/10, 3000);
-
-            pheight = pApplet.height;
-            pwidth = pApplet.width;
+            applyProjection();
         }
 
         if(cameraDraggingEnabled){
@@ -199,6 +190,23 @@ public class Camera implements IMouseEventHandler {
         lastFocus = System.currentTimeMillis();
     }
 
+
+    /**
+     * The eye and the perspective for the current size (pApplet.width / height). camera() resets the matrix: call it
+     * before any translation of the frame - update() does it on its own when the size changed, after the translation
+     * the caller made (that frame lost it); a picture of another size (Hex.renderTo) calls it first.
+     */
+    public void applyProjection() {
+        float radFOV =  PApplet.PI * fov/180;
+        float aspectRatio = 1f * pApplet.width / pApplet.height;
+        focusDist = PApplet.min(pApplet.width, pApplet.height)/2f / PApplet.tan(radFOV/2);
+
+        pApplet.camera(0, 0, focusDist, 0, 0, 0, 0, 1, 0);
+        pApplet.perspective(radFOV, aspectRatio, PApplet.abs(focusDist)/10, 3000);
+
+        pheight = pApplet.height;
+        pwidth = pApplet.width;
+    }
 
     /**
     * call this on mouse button press + MouseEvent.DRAG

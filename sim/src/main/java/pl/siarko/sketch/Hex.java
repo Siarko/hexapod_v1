@@ -24,6 +24,7 @@ import pl.siarko.sketch.uiLib.GUI;
 import pl.siarko.sketch.uiLib.element.*;
 import pl.siarko.sketch.util.Camera;
 import processing.core.PApplet;
+import processing.core.PGraphics;
 import processing.core.PVector;
 import pl.siarko.sketch.models.Environment;
 
@@ -153,9 +154,15 @@ public class Hex extends PApplet {
         if (control != null) {
             control.beforeFrame();
         }
-        applyCamera();
-        this.environment.render(this);
+        simulate();
+        drawScene(true);
+        if (control != null) {
+            control.afterFrame();
+        }
+    }
 
+    /** One frame of time: input, the gaits move on, the panels follow */
+    private void simulate() {
         gamepad.checkEvents();
         uiMovementControls.updateGamePadCamera(camera);
         Joystick joyLeft = (Joystick)gui.getById("joyLeft");
@@ -168,14 +175,55 @@ public class Hex extends PApplet {
         uiGaitControls.updateManual(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueY());
 
         hexModel.updatePosition();
-        this.renderQueue.dispatch();
         uiGaitControls.update();
         uiConnectionControls.update();
         uiReplayControls.update();
-        gui.draw();
-        if (control != null) {
-            control.afterFrame();
+    }
+
+    /** The picture of the current state - no time passes (drawn again into a file by renderTo) */
+    private void drawScene(boolean withGui) {
+        applyCamera();
+        this.environment.render(this);
+        this.renderQueue.dispatch();
+        if (withGui) {
+            gui.draw();
         }
+    }
+
+    /**
+     * The scene as it is now (no panels) into a PNG of any size (testing: simctl.py render). The applet's drawing goes
+     * through its PGraphics `g`: an offscreen one takes its place for one drawScene. No text there - Processing finds
+     * the fonts through parent.g, the offscreen one during the swap (the panels failed: fontMap null).
+     */
+    void renderTo(String path, int w, int h) {
+        PGraphics image = createGraphics(w, h, P3D);
+        PGraphics window = g;
+        int windowWidth = width, windowHeight = height;
+        // the same framing as the window, scaled to the picture's height (the field of view is vertical): the eye stays
+        // as far from the robot - Camera puts it at focusDist (from the shorter side) minus the shift towards the robot
+        PVector shift = camera.getTranslation().copy();
+        float tan = (float) Math.tan(Math.toRadians(camera.getFOV()) / 2);
+        float focusWindow = Math.min(windowWidth, windowHeight) / 2f / tan, focusImage = Math.min(w, h) / 2f / tan;
+        float k = (float) h / windowHeight;
+        camera.setTranslation(shift.x * k, shift.y * k, shift.z + focusImage - focusWindow);
+        image.beginDraw();
+        g = image;
+        width = w;
+        height = h;
+        try {
+            camera.applyProjection();   // before drawScene's translation (camera() resets the matrix)
+            drawScene(false);
+        } finally {
+            // the window's g back before endDraw: an offscreen PGraphicsOpenGL reaches the framebuffer stack through
+            // parent.g (endDraw with the swap still in place: "popFramebuffer call is unbalanced", an NPE)
+            g = window;
+            width = windowWidth;
+            height = windowHeight;
+            camera.setTranslation(shift.x, shift.y, shift.z);
+            image.endDraw();
+            camera.applyProjection();   // the window's again
+        }
+        image.save(path);
     }
 
     /** The camera, in the robot's frame, following the body when a gait moves it */
