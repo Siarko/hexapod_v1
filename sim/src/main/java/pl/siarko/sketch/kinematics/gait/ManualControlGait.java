@@ -1,5 +1,6 @@
 package pl.siarko.sketch.kinematics.gait;
 
+import pl.siarko.robot.gait.StickCommand;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
@@ -25,8 +26,6 @@ public class ManualControlGait implements IGait {
     public static final float FOOT_SPEED = 50;
     /** Joints stay this far inside their servo travel, rad (the robot refuses a pose outside; as the planner's margin) */
     private static final float MARGIN = (float) Math.toRadians(1);
-    /** Joysticks within this (of 100) count as 0 */
-    private static final float DEADZONE = 5;
 
     private final int legCount = RobotGeometry.LEG_COUNT;
     private final float[] joints = new float[legCount * 3];
@@ -71,9 +70,10 @@ public class ManualControlGait implements IGait {
 
     /** Sticks -100..100 (left x / y: foot right / forward in the body frame, right y: foot up) */
     public void setSticks(float leftX, float leftY, float rightY) {
-        this.leftX = Math.abs(leftX) < DEADZONE ? 0 : leftX / 100;
-        this.leftY = Math.abs(leftY) < DEADZONE ? 0 : leftY / 100;
-        this.rightY = Math.abs(rightY) < DEADZONE ? 0 : rightY / 100;
+        // the robot's dead zone (StickCommand)
+        this.leftX = Math.abs(leftX) < StickCommand.DEADZONE ? 0 : leftX / 100;
+        this.leftY = Math.abs(leftY) < StickCommand.DEADZONE ? 0 : leftY / 100;
+        this.rightY = Math.abs(rightY) < StickCommand.DEADZONE ? 0 : rightY / 100;
     }
 
     /** Every frame while manual control is selected: the sticks move the selected leg's foot */

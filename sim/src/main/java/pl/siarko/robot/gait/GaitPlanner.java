@@ -56,6 +56,8 @@ public class GaitPlanner {
      */
     public enum Posture {RESTING, STANDING_UP, STANDING, LYING_DOWN, RAISING_LEGS, LOWERING_LEGS}
 
+    /** The robot's control period, s (firmware ControlLoop: 50 Hz) - the simulator ticks the planner at it too */
+    public static final float TICK = 0.02f;
     /** Iterations of every bisection search - 2^-12 of the searched range */
     static final int SEARCH_ITERATIONS = 12;
     /** Longest distance searched along a ray when looking for the edge of a leg's reach, mm */

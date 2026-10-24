@@ -7,7 +7,9 @@ import java.awt.*;
  */
 public class Config {
     public static final String JSON_DATA_PREFIX = "JSON:";
-    public static boolean MODEL_DEBUG = false;
+    public static final boolean MODEL_DEBUG = false;
+    /** The speed governor's share is shown (status lines) below this - 1 = not limiting */
+    public static final float GOVERNOR_SHOWN_BELOW = 0.97f;
 
     //DRAWING ONLY CONFIGURATION -> Can't be used for movement logic etc.
     public static final float FLOOR_LEG_Z_POSITION = 0;

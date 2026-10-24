@@ -1,5 +1,6 @@
 package pl.siarko.sketch.kinematics.gait;
 
+import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.JointLoad;
@@ -93,7 +94,7 @@ public class RobotGait implements IGait {
             }
         }
         pose.set(sample.x, sample.y, sample.z, sample.yaw, sample.roll, sample.pitch);
-        float dt = any ? Math.max(0, (sample.ms - lastSampleMs) / 1000f) : 0.02f;
+        float dt = any ? Math.max(0, (sample.ms - lastSampleMs) / 1000f) : GaitPlanner.TICK;
         servos.afterTick(commanded, pose, sample.swinging, dt);
         lastSampleMs = sample.ms;
         lastDriven = sample.driven;

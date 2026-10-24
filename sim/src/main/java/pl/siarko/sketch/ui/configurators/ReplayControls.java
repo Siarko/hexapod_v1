@@ -1,5 +1,6 @@
 package pl.siarko.sketch.ui.configurators;
 
+import pl.siarko.sketch.Config;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.sketch.io.BlackboxFile;
 import pl.siarko.sketch.io.RobotLink;
@@ -190,7 +191,7 @@ public class ReplayControls extends AbstractUiConfigurator {
             }
         }
         String battery = (t.flags & BlackboxFile.FLAG_BATTERY_VALID) != 0 ? String.format("%.2f V", t.batteryV) : "battery ?";
-        String governor = t.governor < 0.97f ? String.format(" governor %.0f%%", t.governor * 100) : "";
+        String governor = t.governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" governor %.0f%%", t.governor * 100) : "";
         return String.format("%.2f / %.1f s%s | %s %s | h %.0f | %.0f mm/s%s | %s | tick %.1f ms | %s",
                 (now - file.getStartMs()) / 1000.0, (file.getEndMs() - file.getStartMs()) / 1000.0,
                 clock.isEmpty() ? "" : " " + clock, t.modeName(), t.mode == 2 || t.mode == 4 ? t.postureName() : "",

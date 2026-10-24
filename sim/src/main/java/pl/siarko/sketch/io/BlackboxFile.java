@@ -1,5 +1,6 @@
 package pl.siarko.sketch.io;
 
+import pl.siarko.robot.RobotGeometry;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -20,7 +21,7 @@ public class BlackboxFile {
 
     public static final int HEADER_SIZE = 512;
     public static final int RECORD_SIZE = 80;
-    public static final int LEGS = 6;
+    public static final int LEGS = RobotGeometry.LEG_COUNT;
     /** The header starts with it */
     public static final byte[] MAGIC = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
     /** Header fields (record.h Header): robot millis() at the start, Unix ms of the start (0 = unknown), random id */

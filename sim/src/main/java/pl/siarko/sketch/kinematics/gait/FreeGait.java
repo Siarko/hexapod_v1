@@ -29,8 +29,6 @@ public class FreeGait implements IGait {
     public static final float MAX_SPEED = 80;
     /** Longest time step accepted - protects against hiccups (window drag, GC) */
     private static final float MAX_DT = 0.1f;
-    /** The planner runs at the robot's control rate (firmware ControlLoop), s */
-    private static final float TICK = 0.02f;
 
     /** Plans within the servo travel in force: the robot's while connected, the simulator's model otherwise */
     private final GaitPlanner planner = new GaitPlanner(LegKinematics.DEFAULT, RobotGeometry.LEGS, ServoTravel.get().limits());
@@ -80,25 +78,25 @@ public class FreeGait implements IGait {
         // fixed ticks like the robot; the servos move in between
         float covered = sinceTick; // the servo model is this far past the last tick
         sinceTick += dt;
-        while (sinceTick >= TICK) {
-            servos.advance(TICK - covered);
+        while (sinceTick >= GaitPlanner.TICK) {
+            servos.advance(GaitPlanner.TICK - covered);
             covered = 0;
-            sinceTick -= TICK;
+            sinceTick -= GaitPlanner.TICK;
             // the sticks as the robot maps them (StickCommand, firmware GaitDriver); dancing: on the spot, the right
             // stick tilts and leans the dance
             boolean dance = isDancing();
             command.set(leftX, leftY, rightX, rightY, Math.round(maxSpeed), tiltMode, dance);
             planner.setBodyTilt(command.roll, command.pitch);
             if (dance) {
-                this.dance.tick(planner, RobotGeometry.LEGS, TICK, tempo, planner.getPose().roll / planner.getConfig().maxTilt);
+                this.dance.tick(planner, RobotGeometry.LEGS, GaitPlanner.TICK, tempo, planner.getPose().roll / planner.getConfig().maxTilt);
                 dancing = true;
             } else if (dancing) {
                 Dance.stop(planner);
                 this.dance.restart();
                 dancing = false;
             }
-            planner.tick(TICK, command.vx, command.vy, command.vz, command.yawRate);
-            servos.afterTick(planner, TICK);
+            planner.tick(GaitPlanner.TICK, command.vx, command.vy, command.vz, command.yawRate);
+            servos.afterTick(planner, GaitPlanner.TICK);
         }
         servos.advance(sinceTick - covered);
 

@@ -1,5 +1,7 @@
 package pl.siarko.sketch.kinematics.gait;
 
+import pl.siarko.robot.RobotGeometry;
+import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.JointLoad;
@@ -16,7 +18,7 @@ public class ReplayGait implements IGait {
 
     /** Seeking: the servo model gets this much of the recording before the target, ms */
     private static final long PREROLL_MS = 1000;
-    private static final int LEG_COUNT = 6;
+    private static final int LEG_COUNT = RobotGeometry.LEG_COUNT;
 
     private BlackboxFile file;
     private ServoMonitor servos = new ServoMonitor(LEG_COUNT);
@@ -74,7 +76,7 @@ public class ReplayGait implements IGait {
                 }
             }
             pose.set(t.pose[0], t.pose[1], t.pose[2], t.pose[3], t.roll, t.pitch);
-            servos.afterTick(commanded, pose, t.swinging, 0.02f);
+            servos.afterTick(commanded, pose, t.swinging, GaitPlanner.TICK);
             any = true;
         }
         if (any && ms > timeMs) {
