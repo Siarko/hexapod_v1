@@ -173,6 +173,12 @@ public class ReplayControls extends AbstractUiConfigurator {
         status.set(describe());
     }
 
+    /** The loaded recording's file name, null if none (the view label) */
+    public String recordingName() {
+        BlackboxFile file = replay.getFile();
+        return file != null ? file.getPath().getFileName().toString() : null;
+    }
+
     private String describe() {
         if (!message.isEmpty()) {
             return message;

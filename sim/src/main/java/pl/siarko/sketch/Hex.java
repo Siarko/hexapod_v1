@@ -176,10 +176,24 @@ public class Hex extends PApplet {
         // manual: the left stick moves the selected foot in the body's horizontal plane, the right one up / down
         uiGaitControls.updateManual(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueY());
 
+        showViewSource(view);
+
         hexModel.updatePosition();
         uiGaitControls.update();
         uiConnectionControls.update();
         uiReplayControls.update();
+    }
+
+    private String shownSource = "";
+
+    /** The label at the top edge: what the 3D view shows (set when it changes) */
+    private void showViewSource(ViewState view) {
+        String text = view.describeShown(uiConnectionControls.describeLink(), robotLink.isControlling(),
+                uiReplayControls.recordingName());
+        if (!text.equals(shownSource)) {
+            shownSource = text;
+            ((Label) gui.getById("viewSource")).set(text);
+        }
     }
 
     /** The picture of the current state - no time passes (drawn again into a file by renderTo) */

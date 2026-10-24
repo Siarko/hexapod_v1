@@ -47,6 +47,24 @@ public final class ViewState {
         return connected.getAsBoolean() && mode != Mode.BLACKBOX ? GaitController.GAIT_ID.ROBOT : selectedGait();
     }
 
+    /**
+     * What the 3D view shows, for the label at the top edge (user 2026-10-24: "today it has to be guessed"): the local
+     * simulation, the robot's stream (its link; controlled from here or only watched) or a recording
+     *
+     * @param link        the robot link ("Wi-Fi 192.168.4.1", "serial ttyUSB0"), null when not connected
+     * @param controlling the simulator controls the robot (Control robot)
+     * @param recording   the replayed recording's file name, null when none is loaded
+     */
+    public String describeShown(String link, boolean controlling, String recording) {
+        if (mode == Mode.BLACKBOX) {
+            return recording != null ? "RECORDING " + recording : "RECORDING - none loaded";
+        }
+        if (connected.getAsBoolean()) {
+            return "ROBOT over " + (link != null ? link : "a link") + (controlling ? " - controlled from here" : " - watching");
+        }
+        return mode == Mode.MANUAL ? "SIMULATION - manual" : "SIMULATION - free gait";
+    }
+
     public boolean isReplay() {
         return mode == Mode.BLACKBOX;
     }

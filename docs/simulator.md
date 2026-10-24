@@ -103,6 +103,10 @@ plans within the same travel. (The drawn leg limit arcs still show the model.)
 Blackbox leaves the robot as it is (the sticks send zeros meanwhile) and shows the recording even while
 connected.
 
+The label at the top edge (2026-10-24, user: "today it has to be guessed") says what the 3D view shows:
+`SIMULATION - free gait / manual`, `ROBOT over Wi-Fi 192.168.4.1` / `over serial ttyUSB0` `- controlled from here` /
+`- watching`, `RECORDING 00039.hbb` (`ViewState.describeShown`, unit tested; `simctl.py ui viewSource`).
+
 ## Replay (2026-10-19)
 Mode **Blackbox** (gait Replay): a black box recording of the robot (`docs/firmware.md` Black box) played back
 through the servo model, in the recording's own time - slow motion shows what the legs did before a stall

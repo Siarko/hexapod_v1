@@ -43,4 +43,20 @@ class ViewStateTest {
         assertFalse(view.postureButtonUseful(false));         // watching the robot
         assertTrue(view.postureButtonUseful(true));           // controlling it
     }
+
+    /** The label at the top edge says what the 3D view shows */
+    @Test
+    void describesWhatIsShown() {
+        boolean[] connected = {false};
+        ViewState view = new ViewState(() -> connected[0]);
+        assertEquals("SIMULATION - free gait", view.describeShown(null, false, null));
+        view.setMode(ViewState.Mode.MANUAL);
+        assertEquals("SIMULATION - manual", view.describeShown(null, false, null));
+        connected[0] = true;
+        assertEquals("ROBOT over Wi-Fi 192.168.4.1 - watching", view.describeShown("Wi-Fi 192.168.4.1", false, null));
+        assertEquals("ROBOT over serial ttyUSB0 - controlled from here", view.describeShown("serial ttyUSB0", true, null));
+        view.setMode(ViewState.Mode.BLACKBOX);
+        assertEquals("RECORDING 00039.hbb", view.describeShown("serial ttyUSB0", true, "00039.hbb"));
+        assertEquals("RECORDING - none loaded", view.describeShown(null, false, null));
+    }
 }

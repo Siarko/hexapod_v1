@@ -38,6 +38,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
      * last error. The GUI is changed only in update(), on the draw thread (uiLib is not thread safe).
      */
     private volatile String connectedName = null;
+    /** The Wi-Fi address connected to (the address field at the time; the link's own name is "WS") */
+    private volatile String wifiAddress = "";
     private volatile String lastError = null;
     /** What the connect button shows now: the connection's name, null = Connect */
     private String shownName = "";
@@ -117,6 +119,15 @@ public class ConnectionControls extends AbstractUiConfigurator{
         }
     }
 
+    /** The robot link for the view label: "Wi-Fi <address>" / "serial <port>", null when not connected */
+    public String describeLink() {
+        String name = connectedName;
+        if (!robotLink.isConnected() || name == null) {
+            return null;
+        }
+        return name.equals("WS") ? "Wi-Fi " + wifiAddress : "serial " + name;
+    }
+
     /** Standing (or getting up): the robot when controlling it, else the local free gait */
     private boolean isUp() {
         if (robotLink.isControlling()) {
@@ -178,6 +189,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
                 return;
             }
             ConnectionManager.ConnectionConfig config = connectionManager.createConfig();
+            wifiAddress = ipInput.get().replaceFirst("/ws$", "");
             if(connectionType.getValue().equals(Websocket.CONNECTION_ID)){
                 try {
                     config.setTarget("ws://"+ipInput.get());

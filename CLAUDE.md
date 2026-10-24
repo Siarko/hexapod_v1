@@ -175,7 +175,7 @@ Open (2026-10-19, in the proposed order):
    one being recorded is not offered).
 20. A label at the top edge of the simulator's window: what the 3D view shows - the local simulation (Free / Manual), the
    robot's stream (Robot, with the link: Wi-Fi / serial) or a recording (Blackbox, its file) - today it has to be
-   guessed (user, 2026-10-24).
+   guessed (user, 2026-10-24). Done 2026-10-24 (`docs/simulator.md` Mode list).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
