@@ -33,6 +33,8 @@ public class RobotCli {
               reset                     restart the board (the robot only accepts it in the menu)
               watch [SECONDS]           state changes and the robot's log until Ctrl+C / SECONDS
               send JSON [SECONDS]       a raw message; prints what comes back for SECONDS (default 1)
+              limits [FILE]             the servo travel the robot plans with (servoLimits JSON) - for
+                                        tools/gaitrun.py --limits FILE
             A command that took the token gives it up before exiting, unless --keep (a serial client never
             disconnects - the phone would stay locked out).
 

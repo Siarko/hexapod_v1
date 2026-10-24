@@ -280,6 +280,8 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   moves. Tried (not kept): the out-of-room leg first - better at 50 mm, worse turning in place. Needs a design: the
   order from each foot's real velocity (translation + yaw x r), or the most behind leg first when one is out of room,
   checked by a quadruped sweep (forward / sideways / turn combinations x heights) before Java + C++ + traces.
+  The jam stays: a straight forward segment after it moves 0-4 mm in 10 s (`gaitrun.py --quad vy=110,yaw=0.4,t=20
+  vy=110,t=10`).
   **Motion - user's decision.**
 
 

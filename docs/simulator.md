@@ -232,6 +232,14 @@ a failed or interrupted (Ctrl+C: a shutdown hook) transfer sends `fileCancel`; W
 only on a terminal (`robot.py` passes `-Dhexapod.tty`), 10 updates / s. An upload the card failed to write ("write failed": a card busy
 over 500 ms, mostly on fast Wi-Fi uploads - cleanup B16) is sent again, up to 3 times.
 
+## Gait runs (2026-10-24, `pl.siarko.cli.GaitRun`, `sim/tools/gaitrun.py`)
+
+The planner without a window, as fast as the CPU goes: a start (`--height`, `--resting`, `--quad`), the servo travel
+(`--limits sim` or a file from `robot.py limits FILE` - the robot's calibration) and segments of commands
+(`vx= vy= vz= yaw= roll= pitch= t=`, `stand=MM`, `lie`, `quad=on|off`). Per segment: distance, turn, seconds nearly
+still, the lowest stability margin, the mean speed scale, the posture / height at the end; `--csv FILE` every tick.
+`gaitrun.py --quad vy=110,yaw=0.4,t=20` shows B28 in a second. `simjava.py` runs both it and `robot.py`.
+
 ## Tests
 `mvn test` - 127 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.

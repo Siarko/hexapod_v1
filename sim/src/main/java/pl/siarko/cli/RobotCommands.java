@@ -44,6 +44,7 @@ class RobotCommands {
             case "reset" -> reset();
             case "watch" -> watch(args.isEmpty() ? Long.MAX_VALUE : seconds(args.get(0)));
             case "send" -> send(args);
+            case "limits" -> limits(args);
             default -> throw new CliException(1, "unknown command: " + command + " (-h for the list)");
         }
     }
@@ -107,6 +108,32 @@ class RobotCommands {
         }
         session.send("{\"type\":\"testReset\"}");
         RobotCli.OUT.println("restarting");
+    }
+
+    /** The servo travel the robot plans with (servoLimits, from its calibration): printed or saved for gaitrun */
+    private void limits(List<String> args) throws CliException {
+        session.clearReceived();
+        session.send("{\"type\":\"telemetry\",\"data\":{\"on\":true}}");
+        JSONObject limits;
+        try {
+            limits = session.awaitMessage(m -> m.getString("type", "").equals("servoLimits"), ANSWER_MS);
+        } finally {
+            session.send("{\"type\":\"telemetry\",\"data\":{\"on\":false}}");
+        }
+        if (limits == null) {
+            throw new CliException(1, "no servoLimits from the robot (firmware before 2026-10-24?)");
+        }
+        String text = limits.format(-1);
+        if (args.isEmpty()) {
+            RobotCli.OUT.println(text);
+            return;
+        }
+        try {
+            java.nio.file.Files.writeString(java.nio.file.Path.of(args.get(0)), text + "\n");
+        } catch (java.io.IOException e) {
+            throw new CliException(1, "cannot write " + args.get(0) + ": " + e.getMessage());
+        }
+        RobotCli.OUT.println("servo limits -> " + args.get(0));
     }
 
     private void watch(long ms) {
