@@ -7,7 +7,6 @@ import pl.siarko.robot.JointLoad;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
-import pl.siarko.sketch.kinematics.IK;
 import processing.core.PApplet;
 import processing.core.PVector;
 import pl.siarko.sketch.models.modelLoader.ModelLoader;
@@ -34,16 +33,12 @@ public class HexLeg extends DrawableModel {
     @AutoDependency(instanceType = InstanceType.NEW, injectParent = true)
     private LegLimitsRenderer legLimitsRenderer;
 
-    IK ik;
+    /** move / isInRangeOfMotion: the geometric angles of a target (LegKinematics) */
+    private final JointAngles targetAngles = new JointAngles();
 
     public HexLeg(PApplet sketch) {
         super(sketch);
 
-        ik = new IK();
-        ik.setOffsets(0, 0, -RobotGeometry.TIBIA_ANGLE_OFFSET);
-        ik.setCoxaLength(RobotGeometry.COXA_LENGTH);
-        ik.setFemurLength(RobotGeometry.FEMUR_LENGTH);
-        ik.setTibiaLength(RobotGeometry.TIBIA_LENGTH);
 
         coxa = new Segment(new PVector(), RobotGeometry.COXA_LENGTH, sketch);
         femur = new Segment(coxa, RobotGeometry.FEMUR_LENGTH, sketch);
@@ -163,10 +158,12 @@ public class HexLeg extends DrawableModel {
         }else{
             //System.err.println("Trying to move out of bounds! "+target+" D: "+new PVector().set(this.lastTargetNormalized).sub(target).mag()+" L:"+target.mag());
         }
-        IK.IKResult angles = ik.calculate(this.lastTargetNormalized);
-        this.setRotation(angles.getAngleCoxa(), HexLeg.Joint.COXA);
-        this.setRotation(angles.getAngleFemur(), HexLeg.Joint.FEMUR);
-        this.setRotation(angles.getAngleTibia(), HexLeg.Joint.TIBIA);
+        PVector t = this.lastTargetNormalized;
+        LegKinematics.DEFAULT.inverse(t.x, t.y, t.z, targetAngles);
+        // the tibia segment's rotation is measured from its offset (RobotGeometry.TIBIA_ANGLE_OFFSET)
+        this.setRotation(targetAngles.coxa, HexLeg.Joint.COXA);
+        this.setRotation(targetAngles.femur, HexLeg.Joint.FEMUR);
+        this.setRotation(targetAngles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET, HexLeg.Joint.TIBIA);
     }
 
 
@@ -204,10 +201,10 @@ public class HexLeg extends DrawableModel {
     }
 
     public boolean isInRangeOfMotion(PVector target) {
-        IK.IKResult angles = ik.calculate(new PVector().set(target));
-        return this.coxa.isAngleInRange(angles.getAngleCoxa()) &&
-                this.femur.isAngleInRange(angles.getAngleFemur()) &&
-                this.tibia.isAngleInRange(angles.getAngleTibia());
+        LegKinematics.DEFAULT.inverse(target.x, target.y, target.z, targetAngles);
+        return this.coxa.isAngleInRange(targetAngles.coxa) &&
+                this.femur.isAngleInRange(targetAngles.femur) &&
+                this.tibia.isAngleInRange(targetAngles.tibia - RobotGeometry.TIBIA_ANGLE_OFFSET);
     }
 
     @Override
