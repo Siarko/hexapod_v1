@@ -88,6 +88,8 @@ namespace Gait {
         /** Transition stages: from start to end height in stageCount equal steps */
         int stage = 0, stageCount = 1;
         float stageStartHeight = 0, stageEndHeight = 0;
+        /** RAISING_LEGS TO_QUAD_HEIGHT: the height it goes to, mm (fixed at its start: the approach slows down to it) */
+        float quadEntry = 0;
         /** lieDown() in the quadruped mode: lie down once the legs are down */
         bool lieDownPending = false;
 

@@ -78,7 +78,7 @@ namespace Gait {
             case GaitPlanner::STANDING_UP:
                 return step == Step::STAGE_MOVE ? stageHeight() : NAN;
             case GaitPlanner::RAISING_LEGS:
-                return step == Step::TO_QUAD_HEIGHT ? quadEntryHeight() : NAN;
+                return step == Step::TO_QUAD_HEIGHT ? quadEntry : NAN;
             default:
                 return NAN;
         }
@@ -243,14 +243,18 @@ namespace Gait {
                 if(quadWanted != quad){
                     posture = quadWanted ? GaitPlanner::RAISING_LEGS : GaitPlanner::LOWERING_LEGS;
                     setStep(quadWanted ? Step::TO_QUAD_HEIGHT : Step::WAIT_STILL);
+                    quadEntry = quadEntryHeight();
                 }else if(lieDownPending){
                     lieDownPending = false;
                     lieDown();
                 }
                 break;
             case GaitPlanner::RAISING_LEGS:
-                // (0) into the four legs height range on six legs first
-                if(step == Step::TO_QUAD_HEIGHT && isAtHeight(quadEntryHeight()) && isStill()){
+                // into the four legs height range on six legs first; a leg's reach stopped the body: from here
+                if(step == Step::TO_QUAD_HEIGHT && planner.heightLimited){
+                    quadEntry = planner.pose.z;
+                }
+                if(step == Step::TO_QUAD_HEIGHT && isAtHeight(quadEntry) && isStill()){
                     planner.neutral.setQuad(true);
                     setStep(Step::FEET_TO_QUAD);
                 }else if(step == Step::FEET_TO_QUAD && (areFeetSettled() || isSteppingStuck())){
