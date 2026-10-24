@@ -94,12 +94,8 @@ public class GaitPlanner {
      * (the robot stalled every few steps).
      */
     private static final float STANCE_OFFSET_MARGIN = 10;
-    /** Below this body speed (mm/s) the crawl order is the one for turning in place */
-    private static final float CRAWL_MIN_SPEED = 2;
-    /** sin 45 deg: |sin 2 x direction| above it = within 22.5 deg of a diagonal */
-    private static final float DIAGONAL_SIN = 0.7071f;
     /** Speed scale below this: the body is blocked, waiting for the legs */
-    private static final float BLOCKED_SCALE = 0.05f;
+    static final float BLOCKED_SCALE = 0.05f;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     private static final float ARC_MIN_TURN = 1e-4f;
     /** Settling (and posture) steps are this much lower than walking steps, but at least settleStepHeight, mm */
@@ -133,7 +129,7 @@ public class GaitPlanner {
     /** The legs in the air (SWING) */
     final SwingLegs swingLegs;
     /** Each leg's swing (SwingLegs.swings) */
-    private final SwingLegs.Swing[] swings;
+    final SwingLegs.Swing[] swings;
     /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
     private final float[][] jointNow;
     /** The legs' neutral points */
@@ -144,18 +140,9 @@ public class GaitPlanner {
     private boolean quadWanted = false, quad = false;
     /** lieDown() in the quadruped mode: lie down once the legs are down */
     private boolean lieDownPending = false;
-    /** swayNeed: the direction of the shift (world frame) */
-    private final float[] sway = new float[2];
-    /** On four legs a due leg waits for the body shift: the body does not follow the command meanwhile */
-    private boolean swayHold = false;
-    /** On four legs: the leg the body shifts for (-1 = none) and the last leg of the crawl that stepped */
-    private int swayLeg = -1;
-    private int crawlLast = -1;
-    /** crawlNext scratch: the four legs, their position along the motion and side of it, the order */
-    private final int[] crawlLegs = new int[4];
-    private final float[] crawlKey = new float[4];
-    private final float[] crawlSide = new float[4];
-    private final int[] crawlOrder = new int[4];
+    /** Stepping on six legs / on four */
+    final LiftScheduler lifts;
+    private final Crawl crawl;
     /** The legs out of the gait (RAISED) */
     private final RaisedLegs raised;
     /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
@@ -181,7 +168,7 @@ public class GaitPlanner {
     /** Posture transition stages: from start to end height in stageCount equal steps */
     private int stage, stageCount;
     private float stageStartHeight, stageEndHeight;
-    private float speedScale = 1;
+    float speedScale = 1;
     /** Body tilt wanted (setBodyTilt), rad */
     private float tiltRoll = 0, tiltPitch = 0;
     /**
@@ -194,7 +181,7 @@ public class GaitPlanner {
      * Levelling is blocked by this stance leg (-1 = not blocked): the feet stepped while the body was tilted and
      * this one would leave its reach - it steps to its neutral point (walking: as the most urgent leg)
      */
-    private int tiltBlockingLeg = -1;
+    int tiltBlockingLeg = -1;
     /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
     private int infeasibleLeg = -1;
     /** The speed governor's share of the command in the last tick */
@@ -207,10 +194,8 @@ public class GaitPlanner {
     private final JointAngles angles;
     private final float[] point = new float[3];
     private final float[] point2 = new float[3];
-    private final float[] urgency;
+    /** settleLegs: legs already judged */
     private final boolean[] considered;
-    /** liftLegs: urgent legs that wait for a neighbour to land - their other neighbours let them go first */
-    private final boolean[] waiting;
     /** Support polygon, stability margins */
     final Stability stability;
     private final LegClearance clearance;
@@ -250,9 +235,9 @@ public class GaitPlanner {
         this.raiseMask = mask;
         this.neutral = new NeutralPoints(this, config, legs, raiseMask);
         this.raised = new RaisedLegs(this, config, kinematics, legs, raiseMask);
-        this.urgency = new float[legCount];
         this.considered = new boolean[legCount];
-        this.waiting = new boolean[legCount];
+        this.lifts = new LiftScheduler(this, config, legCount);
+        this.crawl = new Crawl(this, legCount);
         this.stability = new Stability(this, config, legCount);
         this.clearance = new LegClearance(kinematics, RobotGeometry.COXA_LENGTH, RobotGeometry.FEMUR_LENGTH);
         this.reach = new Reach(kinematics, legs, config, clearance);
@@ -265,9 +250,9 @@ public class GaitPlanner {
      */
     public void reset(float bodyHeight) {
         posture = Posture.STANDING;
-        quadWanted = quad = lieDownPending = swayHold = false;
+        quadWanted = quad = lieDownPending = false;
+        crawl.reset();
         neutral.setQuad(false);
-        swayLeg = crawlLast = -1;
         heightBob = heightBobWanted = 0;
         raised.reset();
         bodyShiftX = bodyShiftY = 0;
@@ -399,10 +384,14 @@ public class GaitPlanner {
         if (isMovingCommanded()) {
             idleTime = 0;
             bodyShiftX = bodyShiftY = 0;
-            liftLegs(dt);
+            if (hasRaisedLegs()) {
+                crawl.liftLegs(dt);
+            } else {
+                lifts.liftLegs(dt);
+            }
         } else {
             idleTime += dt;
-            swayLeg = -1;
+            crawl.idle();
             if (shouldSettle()) {
                 settleLegs();
             }
@@ -780,10 +769,10 @@ public class GaitPlanner {
     private void moveBody(float dt) {
         if (!isMovingCommanded()) {
             speedScale = 1;
-            swayHold = false;
+            crawl.release();
             return;
         }
-        if (swayHold) {
+        if (crawl.isHolding()) {
             speedScale = 0;
             return;
         }
@@ -988,7 +977,7 @@ public class GaitPlanner {
      * Legs are numbered around the body: the neighbours of leg i are the next legs either way that are not RAISED
      * (out of the gait) - i + 1 and i - 1 on six legs
      */
-    private int nextLeg(int i) {
+    int nextLeg(int i) {
         int j = (i + 1) % legCount;
         while (phase[j] == Phase.RAISED && j != i) {
             j = (j + 1) % legCount;
@@ -996,7 +985,7 @@ public class GaitPlanner {
         return j;
     }
 
-    private int previousLeg(int i) {
+    int previousLeg(int i) {
         int j = (i + legCount - 1) % legCount;
         while (phase[j] == Phase.RAISED && j != i) {
             j = (j + legCount - 1) % legCount;
@@ -1050,61 +1039,6 @@ public class GaitPlanner {
         return Math.max(min, Math.min(max, value));
     }
 
-    private void liftLegs(float dt) {
-        if (hasRaisedLegs()) {
-            liftLegsOnFour(dt);
-            return;
-        }
-        int blockedByStability = -1;
-        int stanceCount = 0;
-        for (int i = 0; i < legCount; i++) {
-            considered[i] = phase[i] != Phase.STANCE;
-            waiting[i] = false;
-            if (phase[i] == Phase.STANCE) {
-                stanceCount++;
-                urgency[i] = i == tiltBlockingLeg ? 0 : timeToLimit(i);
-            }
-        }
-        // Most urgent first; at most one pass over the legs
-        while (stanceCount > 3) {
-            int best = -1;
-            for (int i = 0; i < legCount; i++) {
-                if (!considered[i] && (best < 0 || urgency[i] < urgency[best])) {
-                    best = i;
-                }
-            }
-            if (best < 0) {
-                break;
-            }
-            considered[best] = true;
-            if (urgency[best] > liftAheadFor(best)) {
-                continue; // a less urgent leg with slower steps may still be due
-            }
-            if (hasSwingingNeighbour(best)) {
-                waiting[best] = true;
-                continue;
-            }
-            // A less urgent leg must not take the turn of a waiting neighbour: when the step is shorter
-            // than liftAheadTime (fast walking) a leg is due again as soon as it lands, and lifting it
-            // again would keep its neighbour waiting forever (seen: one tripod stepping on the spot)
-            if (hasWaitingNeighbour(best)) {
-                continue;
-            }
-            if (!stability.isStableWithout(best)) {
-                if (blockedByStability < 0) {
-                    blockedByStability = best;
-                }
-                continue;
-            }
-            if (lift(best)) {
-                stanceCount--;
-            }
-        }
-        if (blockedByStability >= 0 && phase[blockedByStability] == Phase.STANCE) {
-            shiftBodyTowardsSupportWithout(blockedByStability, dt);
-        }
-    }
-
     boolean hasRaisedLegs() {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.RAISED) {
@@ -1120,7 +1054,7 @@ public class GaitPlanner {
      */
     void shiftBodyTowardsSupportWithout(int lifted, float dt) {
         if (hasRaisedLegs()) {
-            swayFor(lifted, dt);
+            crawl.swayFor(lifted, dt);
             return;
         }
         float cx = 0, cy = 0;
@@ -1139,164 +1073,11 @@ public class GaitPlanner {
     }
 
     /**
-     * liftLegs on four legs: the crawl - one leg in the air at a time, in a fixed order (crawlOrder): a hind leg, the
-     * fore leg on its side, the other hind leg, the other fore leg (hind / fore along the motion). Every lift needs the
-     * body shifted first (the other three's triangle has the middle on its edge); the order makes each shift short (a
-     * hind leg put forward moves its fore leg's triangle forward). Choosing the leg freely (urgency, slack, cost) kept
-     * swinging the body between legs or stepping one leg on the spot. The body shifts for the next leg at once; once
-     * the leg is due (or the body is blocked) the body waits for the shift, and the leg steps when stable.
-     */
-    private void liftLegsOnFour(float dt) {
-        // the body could not follow the command (not waiting for a shift: speedScale is 0 then)
-        boolean blocked = !swayHold && speedScale <= BLOCKED_SCALE;
-        swayHold = false;
-        int next = crawlNext();
-        swayLeg = next;
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.SWING) {
-                // While a leg is in the air the body does not run past the edge of the next leg's triangle (its
-                // landing point counts): it would have to come back before that leg (a small step back after every
-                // second step - the middle legs, ~13 mm). It stops instead.
-                if (next >= 0 && stability.swayNeed(next, sway) > -Stability.SWAY_EXTRA && isAgainstMotion(sway[0], sway[1])) {
-                    swayHold = true;
-                }
-                return;
-            }
-        }
-        if (next < 0) {
-            return;
-        }
-        boolean due = blocked;
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.STANCE) {
-                urgency[i] = i == tiltBlockingLeg ? 0 : timeToLimit(i);
-                due |= i == next ? urgency[i] <= liftAheadFor(i) : urgency[i] <= 0;
-            }
-        }
-        if (!stability.isStableWithout(next)) {
-            if (!swayFor(next, dt) && due) {
-                // the shift is not possible (a leg out of its reach that way): the next leg in the order goes first
-                crawlLast = next;
-            }
-            // a due leg: the body waits for the shift (walking it often runs away from the triangle faster)
-            swayHold = due;
-        } else if (due && lift(next)) {
-            crawlLast = next;
-        }
-    }
-
-    /**
-     * The next leg of the crawl: the order hind A, fore A, hind B, fore B goes on from the last leg that stepped
-     * (crawlLast). Hind / fore: the two feet behind / ahead along the body's motion (their neutral points), A / B: the
-     * two sides of it. Turning in place: around the body against the turn. -1: no motion or fewer than four legs.
-     */
-    private int crawlNext() {
-        int count = 0;
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] != Phase.RAISED) {
-                crawlLegs[count++] = i;
-            }
-        }
-        if (count != 4) {
-            return -1;
-        }
-        float mx = commandVx, my = commandVy;
-        float speed = (float) Math.sqrt(mx * mx + my * my);
-        if (speed < CRAWL_MIN_SPEED) {
-            if (commandYawRate == 0) {
-                return -1;
-            }
-            // turning in place: around the body (the legs' order around it), against the turn
-            int last = indexIn(crawlLegs, crawlLast);
-            if (last < 0) {
-                return crawlLegs[0];
-            }
-            return crawlLegs[(last + (commandYawRate > 0 ? 3 : 1)) % 4];
-        }
-        mx /= speed;
-        my /= speed;
-        // sort by the neutral point along the motion: [0], [1] hind, [2], [3] fore
-        for (int k = 0; k < 4; k++) {
-            neutralPoint(crawlLegs[k], point2);
-            crawlKey[k] = point2[0] * mx + point2[1] * my;
-            crawlSide[k] = mx * point2[1] - my * point2[0];
-        }
-        for (int a = 1; a < 4; a++) {
-            for (int b = a; b > 0 && crawlKey[b] < crawlKey[b - 1]; b--) {
-                swapCrawl(b, b - 1);
-            }
-        }
-        // the sequence: hind A, the fore leg on its side, hind B, the other fore leg
-        boolean sameSide = crawlSide[0] * crawlSide[2] > 0;
-        crawlOrder[0] = crawlLegs[0];
-        // walking diagonally (within 22.5 deg of 45 deg): the diagonal order - hind A, the fore leg on the other side
-        boolean diagonal = Math.abs(2 * mx * my) > DIAGONAL_SIN;
-        boolean firstFore2 = sameSide != diagonal;
-        crawlOrder[1] = firstFore2 ? crawlLegs[2] : crawlLegs[3];
-        crawlOrder[2] = crawlLegs[1];
-        crawlOrder[3] = firstFore2 ? crawlLegs[3] : crawlLegs[2];
-        int last = indexIn(crawlOrder, crawlLast);
-        if (last < 0) {
-            // start with the hind leg further behind its neutral point
-            return behindNeutral(crawlOrder[0]) >= behindNeutral(crawlOrder[2]) ? crawlOrder[0] : crawlOrder[2];
-        }
-        return crawlOrder[(last + 1) % 4];
-    }
-
-    private void swapCrawl(int a, int b) {
-        int leg = crawlLegs[a];
-        crawlLegs[a] = crawlLegs[b];
-        crawlLegs[b] = leg;
-        float key = crawlKey[a];
-        crawlKey[a] = crawlKey[b];
-        crawlKey[b] = key;
-        float side = crawlSide[a];
-        crawlSide[a] = crawlSide[b];
-        crawlSide[b] = side;
-    }
-
-    private static int indexIn(int[] legs, int leg) {
-        for (int k = 0; k < legs.length; k++) {
-            if (legs[k] == leg) {
-                return k;
-            }
-        }
-        return -1;
-    }
-
-    /** Whether the direction (world frame) is against the commanded motion of the body */
-    private boolean isAgainstMotion(float dx, float dy) {
-        float cos = (float) Math.cos(pose.yaw), sin = (float) Math.sin(pose.yaw);
-        return dx * (commandVx * cos - commandVy * sin) + dy * (commandVx * sin + commandVy * cos) < 0;
-    }
-
-    /**
      * On four legs: the leg the crawl lifts next (-1: none, not on four legs) - its support triangle is the other
      * three feet (a leg in the air: where it lands). For the simulator's floor overlay.
      */
     public int getCrawlNext() {
-        return hasRaisedLegs() && swayLeg >= 0 && phase[swayLeg] != Phase.RAISED ? swayLeg : -1;
-    }
-
-    /** How far behind its neutral point the foot of stance leg i is along the foot's motion, mm */
-    private float behindNeutral(int i) {
-        neutralPoint(i, point2);
-        float ux = footVelocityX(point2[0], point2[1]);
-        float uy = footVelocityY(point2[0], point2[1]);
-        float speed = (float) Math.sqrt(ux * ux + uy * uy);
-        return speed < EPSILON ? 0 : ((footBody[i][0] - point2[0]) * ux + (footBody[i][1] - point2[1]) * uy) / speed;
-    }
-
-    /**
-     * On four legs: shift the body as little as it takes to lift leg `lifted` (swayNeed) - towards the middle of the
-     * triangle it was ~45 mm, and every shift costs the legs reach (walking stalled)
-     */
-    private boolean swayFor(int lifted, float dt) {
-        float need = stability.swayNeed(lifted, sway);
-        if (need > 0 && need < Float.POSITIVE_INFINITY) {
-            return shiftBody(sway[0] * need, sway[1] * need, dt);
-        }
-        return true;
+        return hasRaisedLegs() ? crawl.nextLeg() : -1;
     }
 
     /**
@@ -1304,7 +1085,7 @@ public class GaitPlanner {
      *
      * @return false if it could not move at all (infeasibleLeg: the leg in the way, if any)
      */
-    private boolean shiftBody(float dx, float dy, float dt) {
+    boolean shiftBody(float dx, float dy, float dt) {
         float distance = (float) Math.sqrt(dx * dx + dy * dy);
         if (distance < EPSILON) {
             return true;
@@ -1335,34 +1116,6 @@ public class GaitPlanner {
         bodyShiftX += (dx * cos + dy * sin) * lo;
         bodyShiftY += (-dx * sin + dy * cos) * lo;
         return lo > 0;
-    }
-
-    private boolean hasSwingingNeighbour(int i) {
-        return phase[nextLeg(i)] == Phase.SWING || phase[previousLeg(i)] == Phase.SWING;
-    }
-
-    private boolean hasWaitingNeighbour(int i) {
-        return waiting[nextLeg(i)] || waiting[previousLeg(i)];
-    }
-
-    private boolean lift(int i) {
-        swingLegs.rememberLiftOffset(i);
-        // the body waits (blocked): the neighbours won't move as the command says - don't predict them
-        if (!swingLegs.chooseFoothold(i, swings[i].target, speedScale > BLOCKED_SCALE)) {
-            return false;
-        }
-        swingLegs.start(i, config.swingDuration, config.stepHeight);
-        swings[i].lastWalkTime = swings[i].time;
-        return true;
-    }
-
-    /**
-     * liftAheadTime is for swingDuration steps: a leg may wait for a neighbour's whole swing, then needs its
-     * own. Legs whose steps take longer (the joint speed limit: high steps, a high body) look ahead as much
-     * longer - from their last walking step.
-     */
-    private float liftAheadFor(int i) {
-        return (hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * Math.max(1, swings[i].lastWalkTime / config.swingDuration);
     }
 
     /**
@@ -1398,7 +1151,8 @@ public class GaitPlanner {
                 break;
             }
             considered[best] = true;
-            if (hasSwingingNeighbour(best) || !stability.isStableWithout(best)) {
+            if (phase[nextLeg(best)] == Phase.SWING || phase[previousLeg(best)] == Phase.SWING
+                    || !stability.isStableWithout(best)) {
                 continue;
             }
             neutralPoint(best, nextSwing);
@@ -1490,11 +1244,11 @@ public class GaitPlanner {
      * Any time beyond liftAheadTime means the same to liftLegs (not lifted now) - infinity is returned
      * as soon as that is certain, the rest of the look-ahead would only cost time (on the ESP32).
      */
-    private float timeToLimit(int i) {
+    float timeToLimit(int i) {
         if (!isLegFeasibleAt(i, pose)) {
             return 0;
         }
-        float liftAhead = liftAheadFor(i);
+        float liftAhead = lifts.liftAheadFor(i);
         float horizon = Math.max(URGENCY_HORIZON, liftAhead + URGENCY_STEP);
         float lo = 0, hi = -1;
         for (float t = URGENCY_STEP; t <= horizon + EPSILON; t += URGENCY_STEP) {
