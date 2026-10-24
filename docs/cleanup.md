@@ -292,6 +292,20 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   checked by a quadruped sweep (forward / sideways / turn combinations x heights) before Java + C++ + traces.
   The jam stays: a straight forward segment after it moves 0-4 mm in 10 s (`gaitrun.py --quad vy=110,yaw=0.4,t=20
   vy=110,t=10`).
+  2026-10-24, the robot (black box 00038, 7427-7468 s, 85 mm, 160 mm/s, forward + turn, then straight / idle: stuck
+  until the menu) - reproduced by `gaitrun.py --quad --height 85 vy=160,yaw=0.12,t=8 vy=160,yaw=0.6,t=6
+  vy=160,yaw=-0.6,t=3 vy=160,t=5 t=5`, the same feet as the robot's. Two mechanisms:
+  (1) the next leg (RB) has no reachable stable body pose (a grid search over shifts: 0 poses), but `swayFor` moves
+  the body 0.8 mm a tick to and fro between two triangle edges - each tick's bit is feasible, so the "shift not
+  possible -> the next leg" fallback never fires; only LB could lift (a ~5 mm shift).
+  (2) LB's step lands where it already is: walking forward the foothold is the neutral point + the step offset, and
+  LB already stands ~25 mm ahead of its neutral point (it stepped while the body waited) - it does not make room for
+  LM (the fore leg of that side, 60 mm behind its neutral point, out of the comfort radius = due), whose triangle
+  needs LB further back (user: "the rear legs should move and make room for the front ones").
+  Idle (`Settler.settleShifting`): always the furthest leg (LM), its shift blocked, no other leg tried.
+  Prototype (scratch, not committed): no progress of the need for 0.3 s = the shift is impossible; a crawl step
+  shorter than 10 mm goes to the neutral point. B28 scenario 83 -> 162 mm, 20 -> 61 deg in 20 s, the stuck
+  straight after it still mostly stuck (22 mm / 10 s) - not enough yet.
   **Motion - user's decision.**
 
 
