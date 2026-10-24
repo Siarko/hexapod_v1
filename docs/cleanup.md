@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-Next: P-SPLIT step (7) RaisedLegs; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
+Next: P-SPLIT step (8) Stability; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-SPLIT step 7: RaisedLegs | d16c76b, 1268e2d | RaisedLegs (Java + C++ gait/raisedLegs.{h,cpp}): Raise state, raise / lower, raised pose, dance offsets, foot(); trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 6: Reach + P-HIDDEN reachTilt | 481cc87, 8f9d1c8 | Reach (Java + C++ gait/reach.{h,cpp}), Tilt own file; reachTilt + swaps gone, tilt passed explicitly; trace unchanged, 115 / 108 tests |
 | 2026-10-23 | P-SPLIT step 5: NeutralPoints + P-NEUTRALCACHE | 5fa3e34, fc9e0da | NeutralPoints class (Java + C++ gait/neutralPoints.{h,cpp}); one Spec key incl. standUpTo; trace changed in 3 rows (neutral columns only, stale cache fixed), C++ matches; 115 / 108 tests |
 | 2026-10-23 | P-SPLIT step 4: Governor | 3bf07be, 42deacb | Governor class (Java package-private, C++ gait/governor.{h,cpp}, friend); planner keeps governorScale; trace unchanged, 115 / 108 tests |
@@ -212,7 +213,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   | LiftScheduler (six legs) | `liftLegs`, `lift`, `liftAheadFor`, `has{Swinging,Waiting}Neighbour`, `shiftBodyTowardsSupportWithout` | `urgency`, `considered`, `waiting` |
   | Crawl (four legs) | `liftLegsOnFour`, `crawlNext`, `swap`, `indexIn`, `behindNeutral`, `swayFor`, `isAgainstMotion`, `getCrawlNext` | `swayHold`, `swayLeg`, `crawlLast`, `crawl*[4]` |
   | Settler | `shouldSettle`, `settleLegs`, `settleShifting`, `settleDuration` | `idleTime` |
-  | RaisedLegs + dance hooks | `startRaise`, `advanceRaised`, `raisedFoot`, `raisedAngles`, `raiseNextLeg`, `lowerNextLeg`, `hasRaisedOffset`, `setRaisedOffset`, `setHeightBob` | `raises[]` (`Raise`), `raiseMask`, `heightBob(Wanted)` |
+  | RaisedLegs + dance hooks - **done** (`RaisedLegs`; heightBob stays in the planner: a body motion) | `startRaise`, `advanceRaised`, `raisedFoot`, `raisedAngles`, `raiseNextLeg`, `lowerNextLeg`, `hasRaisedOffset`, `setRaisedOffset`, `setHeightBob` | `raises[]` (`Raise`), `raiseMask`, `heightBob(Wanted)` |
   | PostureMachine | `updatePosture`, stage methods, `postureTargetHeight`, `postureHeightSpeed`, `isSteppingStuck`, `areFeetSettled`, `isStill`, `isAtHeight`, `standUp`, `lieDown`, `setQuadruped` | `posture`, `postureStep(Time)`, `stage*`, `standHeight`, `quad`, `quadWanted`, `lieDownPending` |
 
   Extraction order (each its own commit pair Java -> C++, trace unchanged): (0) T-PARITY; (1) cosmetics P-NAMES /
