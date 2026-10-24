@@ -10,6 +10,7 @@
 #include "gaitConfig.h"
 #include "governor.h"
 #include "neutralPoints.h"
+#include "raisedLegs.h"
 
 namespace Gait {
 
@@ -127,9 +128,7 @@ namespace Gait {
          * bent more) - followed at raisedOffsetSpeed, within the servo travel, only while standing on four legs
          */
         void setRaisedOffset(int i, float coxa, float femur, float tibia){
-            raises[i].offsetWanted[0] = coxa;
-            raises[i].offsetWanted[1] = femur;
-            raises[i].offsetWanted[2] = tibia;
+            raised.setOffset(i, coxa, femur, tibia);
         }
         /** Dance: the body this far above (+) / below its height, mm - followed standing still, as far as reachable */
         void setHeightBob(float dz){ heightBobWanted = dz; }
@@ -214,23 +213,9 @@ namespace Gait {
         int crawlLast = -1;
         /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
         float bodyShiftX = 0, bodyShiftY = 0;
-        /** A RAISED leg (quadruped mode: the front legs) */
-        struct Raise{
-            /** 0 = on the ground .. 1 = held up */
-            float progress;
-            /** +1 raising, -1 lowering, 0 still */
-            int direction;
-            /** The foot on the ground where the path starts / ends and above it (level body frame) */
-            float ground[3];
-            float lifted[3];
-            /** Joint angles at lifted (coxa, femur, tibia) - the path turns them to the raised pose */
-            float from[3];
-            /** Dance (setRaisedOffset): the joints turned from the raised pose (rad, coxa / femur / tibia), wanted and now */
-            float offsetWanted[3];
-            float offset[3];
-        };
-        /** RAISED legs: each leg's way up / down and its dance offset */
-        Raise raises[MAX_LEGS];
+        /** The legs out of the gait (RAISED) */
+        RaisedLegs raised;
+        friend class RaisedLegs;
         /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
         float heightBobWanted = 0, heightBob = 0;
 
@@ -316,8 +301,6 @@ namespace Gait {
         void setStep(int step);
         float quadEntryHeight() const;
         bool isStill() const;
-        bool raiseNextLeg();
-        bool lowerNextLeg();
 
         bool isSteppingStuck() const;
         float stageHeight() const;
@@ -340,14 +323,9 @@ namespace Gait {
         bool wouldGetCloser(int i, const float* next);
         void swingPosition(int i, float* out);
         void jointSpaceSwingPosition(int i, float s, float* out);
-        void startRaise(int i, const float* ground, int direction);
-        void advanceRaised(float dt);
-        bool hasRaisedOffset(int i) const;
         /** Settling steps standing (slow) or in a posture transition (as walking steps), s */
         float settleDuration() const { return posture == STANDING ? config.settleSwingDuration : config.postureSwingDuration; }
         void moveHeightBob(float dt);
-        void raisedAngles(int i, JointAngles& out) const;
-        void raisedFoot(int i);
         void liftLegs(float dt);
         float requiredMargin() const;
         bool hasRaisedLegs() const;

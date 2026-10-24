@@ -211,7 +211,7 @@ final class RaisedLegs {
     }
 
     /** The raised pose of leg i (planner joint angles), within the servo limits */
-    private void raisedPose(int i, JointAngles out) {
+    private void pose(int i, JointAngles out) {
         LegMount mount = legs[i];
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float half = RobotGeometry.SERVO_RANGE / 2 - Reach.SERVO_MARGIN;
@@ -242,7 +242,7 @@ final class RaisedLegs {
         }
         float t = (p - LIFT_SHARE) / (1 - LIFT_SHARE);
         float s = t * t * (3 - 2 * t);
-        raisedPose(i, raisedPose);
+        pose(i, raisedPose);
         angles.set(r.from[0] + (raisedPose.coxa - r.from[0]) * s,
                 r.from[1] + (raisedPose.femur - r.from[1]) * s,
                 r.from[2] + (raisedPose.tibia - r.from[2]) * s);
