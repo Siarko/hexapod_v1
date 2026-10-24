@@ -158,6 +158,8 @@ public class GaitPlanner {
      * this one would leave its reach - it steps to its neutral point (walking: as the most urgent leg)
      */
     int tiltBlockingLeg = -1;
+    /** At least this many feet stay on the ground (a lift leaves the rest a support polygon) */
+    static final int MIN_STANCE_LEGS = 3;
     /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
     private int infeasibleLeg = -1;
     /** The speed governor's share of the command in the last tick */
@@ -822,6 +824,11 @@ public class GaitPlanner {
         float dx = footBody[i][0] - point2[0];
         float dy = footBody[i][1] - point2[1];
         return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+
+    /** timeToLimit, except the leg that blocks levelling (tiltBlockingLeg): 0 - it is due at once */
+    float urgency(int i) {
+        return i == tiltBlockingLeg ? 0 : timeToLimit(i);
     }
 
     /**

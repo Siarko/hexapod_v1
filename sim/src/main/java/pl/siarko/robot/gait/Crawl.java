@@ -10,6 +10,8 @@ import pl.siarko.robot.BodyPose;
  */
 final class Crawl {
 
+    /** The legs the crawl walks on */
+    static final int LEGS = 4;
     /** Below this body speed (mm/s) the crawl order is the one for turning in place */
     private static final float MIN_SPEED = 2;
     /** sin 45 deg: |sin 2 x direction| above it = within 22.5 deg of a diagonal */
@@ -25,10 +27,10 @@ final class Crawl {
     /** swayNeed: the direction of the shift (world frame) */
     private final float[] sway = new float[2];
     // --- scratch (next): the four legs, their position along the motion and side of it, the order ---
-    private final int[] fourLegs = new int[4];
-    private final float[] keys = new float[4];
-    private final float[] sides = new float[4];
-    private final int[] order = new int[4];
+    private final int[] fourLegs = new int[LEGS];
+    private final float[] keys = new float[LEGS];
+    private final float[] sides = new float[LEGS];
+    private final int[] order = new int[LEGS];
     private final float[] point = new float[3];
 
     Crawl(GaitPlanner planner, int legCount) {
@@ -93,7 +95,7 @@ final class Crawl {
         boolean due = blocked;
         for (int i = 0; i < legCount; i++) {
             if (planner.phase[i] == GaitPlanner.Phase.STANCE) {
-                float urgency = i == planner.tiltBlockingLeg ? 0 : planner.timeToLimit(i);
+                float urgency = planner.urgency(i);
                 due |= i == next ? urgency <= planner.lifts.liftAheadFor(i) : urgency <= 0;
             }
         }
@@ -121,7 +123,7 @@ final class Crawl {
                 fourLegs[count++] = i;
             }
         }
-        if (count != 4) {
+        if (count != LEGS) {
             return -1;
         }
         float mx = planner.commandVx, my = planner.commandVy;
@@ -135,17 +137,17 @@ final class Crawl {
             if (last < 0) {
                 return fourLegs[0];
             }
-            return fourLegs[(last + (planner.commandYawRate > 0 ? 3 : 1)) % 4];
+            return fourLegs[(last + (planner.commandYawRate > 0 ? LEGS - 1 : 1)) % LEGS];
         }
         mx /= speed;
         my /= speed;
         // sort by the neutral point along the motion: [0], [1] hind, [2], [3] fore
-        for (int k = 0; k < 4; k++) {
+        for (int k = 0; k < LEGS; k++) {
             planner.neutralPoint(fourLegs[k], point);
             keys[k] = point[0] * mx + point[1] * my;
             sides[k] = mx * point[1] - my * point[0];
         }
-        for (int a = 1; a < 4; a++) {
+        for (int a = 1; a < LEGS; a++) {
             for (int b = a; b > 0 && keys[b] < keys[b - 1]; b--) {
                 swap(b, b - 1);
             }
@@ -164,7 +166,7 @@ final class Crawl {
             // start with the hind leg further behind its neutral point
             return behindNeutral(order[0]) >= behindNeutral(order[2]) ? order[0] : order[2];
         }
-        return order[(last + 1) % 4];
+        return order[(last + 1) % LEGS];
     }
 
     private void swap(int a, int b) {

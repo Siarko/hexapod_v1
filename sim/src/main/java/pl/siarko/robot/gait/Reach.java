@@ -21,6 +21,8 @@ final class Reach {
      * (and on the real robot: servo inaccuracy)
      */
     static final float SERVO_MARGIN = (float) Math.toRadians(1);
+    /** range: the grid along a ray, mm (multiples of 0.5 are exact floats) */
+    private static final float GRID = 0.5f;
     /** range: coarse scan step when looking for a reachable sample, samples (4 mm) */
     private static final int COARSE_STEP = 8;
 
@@ -93,7 +95,7 @@ final class Reach {
      */
     boolean range(int i, float bodyHeight, float cos, float sin, float[] out, Tilt t) {
         float z = -bodyHeight;
-        int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
+        int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / GRID) + 1;
         out[0] = -1;
         out[1] = -1;
         int inside = -1;
@@ -117,8 +119,8 @@ final class Reach {
         int lowest = edge(i, inside, -1, samples, cos, sin, z, t);
         int highest = edge(i, inside, 1, samples, cos, sin, z, t);
         hint[i] = (lowest + highest) / 2;
-        out[0] = lowest * 0.5f;
-        out[1] = highest * 0.5f;
+        out[0] = lowest * GRID;
+        out[1] = highest * GRID;
         return true;
     }
 
@@ -149,7 +151,7 @@ final class Reach {
     }
 
     private boolean isAtSample(int i, int k, float cos, float sin, float z, Tilt t) {
-        float d = k * 0.5f;
+        float d = k * GRID;
         return inLeg(i, d * cos, d * sin, z, t);
     }
 

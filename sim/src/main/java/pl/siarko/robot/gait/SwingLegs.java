@@ -13,6 +13,8 @@ import pl.siarko.robot.LegMount;
  */
 final class SwingLegs {
 
+    /** chooseFoothold: shorter steps by this fraction of the reach until one is clear of the neighbours */
+    private static final float FRACTION_STEP = 0.2f;
     /** A swing leg held this many ticks by a neighbour in its way picks a new foothold */
     private static final int HOLD_REPLAN_TICKS = 3;
     /**
@@ -340,7 +342,7 @@ final class SwingLegs {
         float reach = Math.min(planner.reachAlongRay(i, point2[0], point2[1], point2[2], dx, dy),
                 offset / config.footholdFraction);
         // Shorter and shorter steps until the foothold is clear of the neighbours
-        for (float fraction = config.footholdFraction; fraction >= 0 && reach >= 0; fraction -= 0.2f) {
+        for (float fraction = config.footholdFraction; fraction >= 0 && reach >= 0; fraction -= FRACTION_STEP) {
             out[0] = point2[0] + dx * reach * Math.max(0, fraction);
             out[1] = point2[1] + dy * reach * Math.max(0, fraction);
             out[2] = point2[2];

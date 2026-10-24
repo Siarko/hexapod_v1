@@ -12,6 +12,9 @@ final class Settler {
     /** Settling (and posture) steps are this much lower than walking steps, but at least settleStepHeight, mm */
     private static final float STEP_LOWER = 5;
 
+    /** The offset of the leg that blocks levelling (tiltBlockingLeg): it goes first */
+    private static final float FIRST = Float.MAX_VALUE;
+
     private final GaitPlanner planner;
     private final GaitConfig config;
     private final int legCount;
@@ -45,12 +48,12 @@ final class Settler {
                 stanceCount++;
             }
         }
-        while (stanceCount > 3) {
+        while (stanceCount > GaitPlanner.MIN_STANCE_LEGS) {
             int best = -1;
             float bestOffset = planner.heightSpeed != 0 ? config.movingSettleTolerance : config.settleTolerance;
             for (int i = 0; i < legCount; i++) {
                 if (!considered[i]) {
-                    float offset = i == planner.tiltBlockingLeg ? Float.MAX_VALUE : planner.neutralOffset(i);
+                    float offset = i == planner.tiltBlockingLeg ? FIRST : planner.neutralOffset(i);
                     if (offset > bestOffset) {
                         best = i;
                         bestOffset = offset;
@@ -95,7 +98,7 @@ final class Settler {
             }
             count++;
         }
-        if (count < 4) {
+        if (count < Crawl.LEGS) {
             return;
         }
         int best = -1;
@@ -105,7 +108,7 @@ final class Settler {
                 continue;
             }
             planner.neutralPoint(i, point2);
-            float offset = i == planner.tiltBlockingLeg ? Float.MAX_VALUE
+            float offset = i == planner.tiltBlockingLeg ? FIRST
                     : (float) Math.hypot(planner.footBody[i][0] - point2[0] + planner.bodyShiftX, planner.footBody[i][1] - point2[1] + planner.bodyShiftY);
             if (offset > bestOffset) {
                 best = i;

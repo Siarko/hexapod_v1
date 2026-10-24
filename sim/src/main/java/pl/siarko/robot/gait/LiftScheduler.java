@@ -40,11 +40,11 @@ final class LiftScheduler {
             waiting[i] = false;
             if (planner.phase[i] == GaitPlanner.Phase.STANCE) {
                 stanceCount++;
-                urgency[i] = i == planner.tiltBlockingLeg ? 0 : planner.timeToLimit(i);
+                urgency[i] = planner.urgency(i);
             }
         }
         // Most urgent first; at most one pass over the legs
-        while (stanceCount > 3) {
+        while (stanceCount > GaitPlanner.MIN_STANCE_LEGS) {
             int best = -1;
             for (int i = 0; i < legCount; i++) {
                 if (!considered[i] && (best < 0 || urgency[i] < urgency[best])) {
