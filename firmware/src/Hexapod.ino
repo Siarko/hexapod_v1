@@ -1,5 +1,5 @@
 #include <stdlib.h>
-#include "hardware/hardware.h"
+#include "hardware/boardConfig.h"
 #include <Wire.h>
 #include <string.h>
 
@@ -32,15 +32,8 @@
 #include "hardware/sdCard.h"
 
 
-#define SERVO_FREQ 50
 
-//LED PINS
-#define LED_RED 2
-#define LED_GREEN_1 4
-#define LED_GREEN_2 16
-#define LED_YELLOW 17
-
-Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver(0x40);
+Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver(Board::PCA_ADDRESS);
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
 Imu imu;
@@ -55,7 +48,7 @@ ControlLoop controlLoop;
 DisplayPager displayPager;
 
 GaitDriver::Driver gaitDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG,
-                              BODY_REST_HEIGHT, BODY_STAND_HEIGHT);
+                              Board::BODY_REST_HEIGHT, Board::BODY_STAND_HEIGHT);
 /** Manual mode: the legs where the simulator sets them; the gait's planner is frozen meanwhile */
 Manual::Driver manualDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG,
                             gaitDriver.getKinematics());
@@ -75,22 +68,22 @@ void setup() {
   display.begin();
   Serial.print("==== HEX INIT ====\n");
   
-  pinMode(LED_RED, OUTPUT);
-  pinMode(LED_GREEN_1, OUTPUT);
-  pinMode(LED_GREEN_2, OUTPUT);
-  pinMode(LED_YELLOW, OUTPUT);
+  pinMode(Board::LED_RED, OUTPUT);
+  pinMode(Board::LED_GREEN_1, OUTPUT);
+  pinMode(Board::LED_GREEN_2, OUTPUT);
+  pinMode(Board::LED_YELLOW, OUTPUT);
 
 
-  digitalWrite(LED_RED, HIGH);
+  digitalWrite(Board::LED_RED, HIGH);
 
   if(SdCard::begin(Blackbox::SD_SPI_HZ)){
     configManager.setStorageAvailable(true);
     configManager.load();
-    digitalWrite(LED_GREEN_1, HIGH);
+    digitalWrite(Board::LED_GREEN_1, HIGH);
     Serial.print("SD card -> OK\n");
   }else{
     configManager.setStorageAvailable(false);
-    digitalWrite(LED_GREEN_1, LOW);
+    digitalWrite(Board::LED_GREEN_1, LOW);
     Serial.print("SD card -> Error\n");
   }
 
@@ -101,20 +94,21 @@ void setup() {
 
   Blackbox::begin(configManager.isStorageAvailable());
   Network::start(configManager, channels);
-  digitalWrite(LED_GREEN_2, HIGH);
+  digitalWrite(Board::LED_GREEN_2, HIGH);
 
 
 
   BatterySense::begin();
 
-  Serial.printf("Servo calibration -> %s\n", LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (hardware.h)");
+  Serial.printf("Servo calibration -> %s\n", LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (boardConfig.h)");
 
   pwm.begin();
-  pwm.setPWMFreq(SERVO_FREQ);
+  pwm.setPWMFreq(Board::SERVO_FREQUENCY_HZ);
   Servo::setPCA(&pwm);
-  Servo::setInternalPWMFreq(SERVO_FREQ);
-  Servo::addInternalPwm(16, 25);
-  Servo::addInternalPwm(17, 26);
+  Servo::setInternalPWMFreq(Board::SERVO_FREQUENCY_HZ);
+  for(int i = 0; i < Board::INTERNAL_PWM_COUNT; i++){
+    Servo::addInternalPwm(Board::INTERNAL_PWM[i].servo, Board::INTERNAL_PWM[i].pin);
+  }
 
   boardUi.begin();   // start menu - no servo is driven until a mode is picked
 
@@ -127,7 +121,7 @@ void setup() {
 
   Serial.print("==== MAIN SETUP COMPLETE ====\n");
 
-  digitalWrite(LED_YELLOW, HIGH);
+  digitalWrite(Board::LED_YELLOW, HIGH);
 
   // the control loop before anything else on core 1 (Arduino starts it at priority 1); it blocks in
   // ControlLoop::waitForNextTick for the rest of every 20 ms period

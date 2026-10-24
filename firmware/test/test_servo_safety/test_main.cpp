@@ -11,16 +11,16 @@ void tearDown(void){}
 /* --- ServoMath --- */
 
 void test_pulse_spans_servo_range(void){
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, SERVO_MIN, ServoMath::pulseUs(0));
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, (SERVO_MIN + SERVO_MAX) / 2.0f, ServoMath::pulseUs(SERVO_MOVEMENT_ANGLE / 2.0f));
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, SERVO_MAX, ServoMath::pulseUs(SERVO_MOVEMENT_ANGLE));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, Board::SERVO_MIN_US, ServoMath::pulseUs(0));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, (Board::SERVO_MIN_US + Board::SERVO_MAX_US) / 2.0f, ServoMath::pulseUs(Board::SERVO_RANGE_DEG / 2.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, Board::SERVO_MAX_US, ServoMath::pulseUs(Board::SERVO_RANGE_DEG));
 }
 
 void test_ticks_at_50hz(void){
     // 12-bit timer at 50 Hz: 4096 ticks per 20 ms, 750 us = 153.6, 2250 us = 460.8
     TEST_ASSERT_EQUAL_UINT16(154, ServoMath::ticks(0, 50));
-    TEST_ASSERT_EQUAL_UINT16(307, ServoMath::ticks(SERVO_MOVEMENT_ANGLE / 2.0f, 50));
-    TEST_ASSERT_EQUAL_UINT16(461, ServoMath::ticks(SERVO_MOVEMENT_ANGLE, 50));
+    TEST_ASSERT_EQUAL_UINT16(307, ServoMath::ticks(Board::SERVO_RANGE_DEG / 2.0f, 50));
+    TEST_ASSERT_EQUAL_UINT16(461, ServoMath::ticks(Board::SERVO_RANGE_DEG, 50));
 }
 
 void test_fractional_degrees_are_not_truncated(void){
@@ -30,14 +30,14 @@ void test_fractional_degrees_are_not_truncated(void){
 
 void test_out_of_range_angles_are_clamped(void){
     TEST_ASSERT_EQUAL_UINT16(ServoMath::ticks(0, 50), ServoMath::ticks(-30, 50));
-    TEST_ASSERT_EQUAL_UINT16(ServoMath::ticks(SERVO_MOVEMENT_ANGLE, 50), ServoMath::ticks(400, 50));
+    TEST_ASSERT_EQUAL_UINT16(ServoMath::ticks(Board::SERVO_RANGE_DEG, 50), ServoMath::ticks(400, 50));
 }
 
 void test_range_check_rejects_nan_and_infinity(void){
     TEST_ASSERT_TRUE(ServoMath::isInRange(0));
-    TEST_ASSERT_TRUE(ServoMath::isInRange(SERVO_MOVEMENT_ANGLE));
+    TEST_ASSERT_TRUE(ServoMath::isInRange(Board::SERVO_RANGE_DEG));
     TEST_ASSERT_FALSE(ServoMath::isInRange(-0.1f));
-    TEST_ASSERT_FALSE(ServoMath::isInRange(SERVO_MOVEMENT_ANGLE + 0.1f));
+    TEST_ASSERT_FALSE(ServoMath::isInRange(Board::SERVO_RANGE_DEG + 0.1f));
     TEST_ASSERT_FALSE(ServoMath::isInRange(NAN));
     TEST_ASSERT_FALSE(ServoMath::isInRange(INFINITY));
 }

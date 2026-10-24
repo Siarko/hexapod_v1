@@ -1,10 +1,10 @@
 #include "boardUi.h"
 #include <Arduino.h>
-#include "../hardware/hardware.h"
+#include "../hardware/boardConfig.h"
 #include "../hardware/battery.h"
 
 // same order as Buttons::Poller::update
-static const uint8_t PINS[Buttons::COUNT] = {JOY_PRESS, JOY_UP, JOY_DOWN, JOY_LEFT, JOY_RIGHT};
+static const uint8_t PINS[Buttons::COUNT] = {Board::JOY_PRESS, Board::JOY_UP, Board::JOY_DOWN, Board::JOY_LEFT, Board::JOY_RIGHT};
 
 void BoardUi::begin(){
     for(int i = 0; i < Buttons::COUNT; i++){

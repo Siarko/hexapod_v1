@@ -40,7 +40,7 @@ namespace WalkScreens {
 
         const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
         if(!gaitDriver.isStarted()){
-            snprintf(line, sizeof(line), LegConfig::isLegMapValid() ? "GAIT: no start pose" : "GAIT: set LEG_* map");
+            snprintf(line, sizeof(line), LegConfig::isLegMapValid() ? "GAIT: no start pose" : "GAIT: no LEG_AT map");
         }else{
             // legs in the planner's order around the body, '^' = stepping, '"' = raised (four legs mode)
             char legs[GaitDriver::LEG_COUNT + 1];

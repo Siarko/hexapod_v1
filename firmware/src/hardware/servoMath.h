@@ -3,15 +3,15 @@
 
 #include <math.h>
 #include <stdint.h>
-#include "hardware.h"
+#include "boardConfig.h"
 
 /*
  * Servo command math - no Arduino dependencies, unit tested on the host (pio test -e native).
- * Angles are servo commands in degrees: 0..SERVO_MOVEMENT_ANGLE maps linearly to SERVO_MIN..SERVO_MAX us.
+ * Angles are servo commands in degrees: 0..Board::SERVO_RANGE_DEG maps linearly to SERVO_MIN_US..SERVO_MAX_US.
  */
 namespace ServoMath {
 
-    const float RANGE_DEG = SERVO_MOVEMENT_ANGLE;
+    const float RANGE_DEG = Board::SERVO_RANGE_DEG;
 
     /** A real number within the servo travel */
     inline bool isInRange(float degrees){
@@ -27,7 +27,7 @@ namespace ServoMath {
 
     /** Pulse width in microseconds, angle clamped to the servo travel */
     inline float pulseUs(float degrees){
-        return SERVO_MIN + clamp(degrees) / RANGE_DEG * (SERVO_MAX - SERVO_MIN);
+        return Board::SERVO_MIN_US + clamp(degrees) / RANGE_DEG * (Board::SERVO_MAX_US - Board::SERVO_MIN_US);
     }
 
     /** Duty cycle in ticks of a 12-bit PWM timer (PCA9685 / LEDC) running at the given frequency */

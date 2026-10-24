@@ -12,8 +12,8 @@
 
 #include "../../math/vector3F.h"
 #include <Arduino.h>
+#include "../boardConfig.h"
 
-#define INTERRUPT_PIN 27
 
 
 /*

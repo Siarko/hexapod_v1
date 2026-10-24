@@ -39,7 +39,7 @@ namespace Control {
             /** Manual mode: the simulator's last pose, nullptr if none came yet */
             const Manual::Pose* pose = nullptr;
             uint32_t nowMs = 0;
-            /** The LEG_* map in hardware.h is set - without it no leg is driven */
+            /** Board::LEG_AT names every leg - without it no leg is driven */
             bool legMapValid = true;
         };
 
@@ -161,10 +161,10 @@ namespace Control {
             }
         }
 
-        /** Gait from the start pose; it uses the current calibration (hardware.h defaults or saved in NVS) */
+        /** Gait from the start pose; it uses the current calibration (boardConfig.h defaults or saved in NVS) */
         void startGait(const Input& in, Output& out){
             if(!in.legMapValid){
-                log(out, "GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven\n");
+                log(out, "GAIT -> leg positions (Board::LEG_AT in boardConfig.h) not set - legs are not driven\n");
                 return;
             }
             bool started = gait.begin();

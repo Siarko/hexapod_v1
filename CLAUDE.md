@@ -46,7 +46,7 @@ cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmw
   ESP-IDF. It is meant as a reusable "driver" that could serve another hexapod.
 - Hotspot password in `firmware/src/util/Config.h` may stay in git (user's decision).
 - Safety before features on real hardware: never send unchecked servo commands; ask before changing
-  behaviour that moves physical servos differently (e.g. the unused `INVERT_*` flags).
+  behaviour that moves physical servos differently (e.g. the `inverted` flags in `Board::LEGS`).
 - **Never rely on the feet sliding on the floor** (user, 2026-10-18): big height changes go in stages with
   steps in between, loaded legs stay close to the body, far poses are reached only unloaded.
 - Test firmware changes yourself (user, 2026-10-24): flash (no need to ask), then drive the board from the simulator

@@ -2,12 +2,12 @@
 #include <Arduino.h>
 #include <esp_adc_cal.h>
 #include <stdio.h>
-#include "hardware.h"
+#include "boardConfig.h"
 
 namespace BatterySense {
 
-    static const Battery::Calibration CALIBRATION = {BATTERY_OFFSET_V, BATTERY_SCALE};
-    static Battery::Monitor batteryMonitor(CALIBRATION, BATTERY_CELLS);
+    static const Battery::Calibration CALIBRATION = {Board::BATTERY_OFFSET_V, Board::BATTERY_SCALE};
+    static Battery::Monitor batteryMonitor(CALIBRATION, Board::BATTERY_CELLS);
     static const uint32_t LOG_INTERVAL_MS = 5000;
     static uint32_t lastLogMs = 0;
     static int lastRaw = 0;
@@ -19,23 +19,23 @@ namespace BatterySense {
 
     void begin(){
         // 2S: at most ~0.4 V on the pin - the most sensitive range; 3S: up to ~1.4 V
-        adc_atten_t attenuation = BATTERY_CELLS <= 2 ? ADC_ATTEN_DB_0 : ADC_ATTEN_DB_11;
-        analogSetPinAttenuation(BATTERY_SENSE_PIN, (adc_attenuation_t)attenuation);
+        adc_atten_t attenuation = Board::BATTERY_CELLS <= 2 ? ADC_ATTEN_DB_0 : ADC_ATTEN_DB_11;
+        analogSetPinAttenuation(Board::BATTERY_SENSE_PIN, (adc_attenuation_t)attenuation);
         // as analogReadMilliVolts(): ADC1 (pin 33), 12 bits, default Vref 1100 mV when the eFuse has none
         esp_adc_cal_characterize(ADC_UNIT_1, attenuation, ADC_WIDTH_BIT_12, 1100, &adcCharacteristics);
         update(millis());
         if(batteryMonitor.isBelowRange()){
             // the pin reads nothing (no battery, or under the zener's offset): the volts would be a constant
-            Serial.printf("Battery -> %dS, below range (< %.1f V or not connected)\n", BATTERY_CELLS, BATTERY_OFFSET_V);
+            Serial.printf("Battery -> %dS, below range (< %.1f V or not connected)\n", Board::BATTERY_CELLS, Board::BATTERY_OFFSET_V);
         }else{
-            Serial.printf("Battery -> %dS, pin %.0f mV, %.2f V\n", BATTERY_CELLS,
+            Serial.printf("Battery -> %dS, pin %.0f mV, %.2f V\n", Board::BATTERY_CELLS,
                           batteryMonitor.getLastPinMv(), batteryMonitor.getVolts());
         }
     }
 
     void update(uint32_t nowMs){
         // one reading: mV calibrated with the eFuse reference of this chip; raw to tell "nothing measurable"
-        int raw = analogRead(BATTERY_SENSE_PIN);
+        int raw = analogRead(Board::BATTERY_SENSE_PIN);
         float pinMv = (float)esp_adc_cal_raw_to_voltage(raw, &adcCharacteristics);
         batteryMonitor.update(pinMv, raw, nowMs);
         lastRaw = raw;
@@ -55,7 +55,7 @@ namespace BatterySense {
 
     void describe(char* out, int size){
         if(batteryMonitor.isBelowRange()){
-            snprintf(out, size, "BAT<%.0fV", BATTERY_OFFSET_V);
+            snprintf(out, size, "BAT<%.0fV", Board::BATTERY_OFFSET_V);
         }else if(batteryMonitor.isLow()){
             snprintf(out, size, "LOW %.1fV", batteryMonitor.getVolts());
         }else{

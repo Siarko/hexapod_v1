@@ -359,7 +359,7 @@ every tick - change them between ticks (`governorK` through `setGovernorK`, it d
 | `settleTolerance` | 6 mm | 8 mm while the body goes up or down; smaller steps are not worth it |
 | `maxAcceleration` / yaw / height | 200 mm/s^2, 2 rad/s^2, 40 mm/s^2 | |
 | `postureHeightSpeed` / acceleration / `postureSwingDuration` | 40 mm/s, 150 mm/s^2, 0.3 s | lying down / standing up / the four legs transitions |
-| `restHeight` / `restFootLift` | 20 mm / 2 mm | firmware: `BODY_REST_HEIGHT` in `hardware.h` (to measure) |
+| `restHeight` / `restFootLift` | 20 mm / 2 mm | firmware: `Board::BODY_REST_HEIGHT` in `hardware/boardConfig.h` (to measure) |
 | servo planning margin | 1 deg | |
 | sim: body height | 80 mm | `FreeGait`, like the robot's `BODY_STAND_HEIGHT` |
 | sim: max speed / yaw / height rate | 40 mm/s, 0.6 rad/s, 20 mm/s | `FreeGait` |

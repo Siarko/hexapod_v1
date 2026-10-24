@@ -1,22 +1,20 @@
 #include "legConfig.h"
 #include <Arduino.h>
 #include <Preferences.h>
-#include "hardware.h"
+#include "boardConfig.h"
 
 namespace LegConfig {
 
+    // a leg's three channels (Board::LEGS) - one row of SERVO_IDS
+#define BOARD_SERVOS(i) {Board::LEGS[i].servo[0], Board::LEGS[i].servo[1], Board::LEGS[i].servo[2]}
     const int SERVO_IDS[LEG_COUNT][3] = {
-        {COXA_1, FEMUR_1, TIBIA_1},
-        {COXA_2, FEMUR_2, TIBIA_2},
-        {COXA_3, FEMUR_3, TIBIA_3},
-        {COXA_4, FEMUR_4, TIBIA_4},
-        {COXA_5, FEMUR_5, TIBIA_5},
-        {COXA_6, FEMUR_6, TIBIA_6},
+        BOARD_SERVOS(0), BOARD_SERVOS(1), BOARD_SERVOS(2), BOARD_SERVOS(3), BOARD_SERVOS(4), BOARD_SERVOS(5),
     };
+#undef BOARD_SERVOS
 
     const int PLANNER_TO_FIRMWARE_LEG[LEG_COUNT] = {
-        LEG_LEFT_FRONT - 1, LEG_LEFT_MIDDLE - 1, LEG_LEFT_BACK - 1,
-        LEG_RIGHT_BACK - 1, LEG_RIGHT_MIDDLE - 1, LEG_RIGHT_FRONT - 1,
+        Board::LEG_AT[0] - 1, Board::LEG_AT[1] - 1, Board::LEG_AT[2] - 1,
+        Board::LEG_AT[3] - 1, Board::LEG_AT[4] - 1, Board::LEG_AT[5] - 1,
     };
 
     bool isLegMapValid(){
@@ -31,18 +29,19 @@ namespace LegConfig {
         return true;
     }
 
-#define LEG_CALIBRATION(n) { \
-    OFFSET_COXA_##n * LegMath::DEG_TO_RAD_F, OFFSET_FEMUR_##n * LegMath::DEG_TO_RAD_F, \
-    OFFSET_TIBIA_##n * LegMath::DEG_TO_RAD_F, INVERT_COXA_##n, INVERT_FEMUR_##n, INVERT_TIBIA_##n }
+    /** Board::LEGS[l]'s default calibration (offsets in degrees as double times DEG_TO_RAD_F - as the old hardware.h #defines did) */
+    static LegMath::Calibration defaults(int l){
+        const Board::LegHardware& h = Board::LEGS[l];
+        return {(float)(h.offsetDeg[0] * LegMath::DEG_TO_RAD_F), (float)(h.offsetDeg[1] * LegMath::DEG_TO_RAD_F),
+                (float)(h.offsetDeg[2] * LegMath::DEG_TO_RAD_F), h.inverted[0], h.inverted[1], h.inverted[2]};
+    }
 
     static const LegMath::Calibration DEFAULTS[LEG_COUNT] = {
-        LEG_CALIBRATION(1), LEG_CALIBRATION(2), LEG_CALIBRATION(3),
-        LEG_CALIBRATION(4), LEG_CALIBRATION(5), LEG_CALIBRATION(6),
+        defaults(0), defaults(1), defaults(2), defaults(3), defaults(4), defaults(5),
     };
 
     LegMath::Calibration calibration[LEG_COUNT] = {
-        LEG_CALIBRATION(1), LEG_CALIBRATION(2), LEG_CALIBRATION(3),
-        LEG_CALIBRATION(4), LEG_CALIBRATION(5), LEG_CALIBRATION(6),
+        defaults(0), defaults(1), defaults(2), defaults(3), defaults(4), defaults(5),
     };
 
     // NVS: offsets in degrees, [leg][coxa, femur, tibia]
@@ -69,7 +68,7 @@ namespace LegConfig {
         }
         for(int i = 0; i < VALUE_COUNT; i++){
             if(!isfinite(degrees[i]) || fabsf(degrees[i]) > MAX_OFFSET_DEG){
-                Serial.print("Calibration: saved offsets are corrupt, using hardware.h\n");
+                Serial.print("Calibration: saved offsets are corrupt, using boardConfig.h\n");
                 return false;
             }
         }
@@ -102,14 +101,13 @@ namespace LegConfig {
     }
 
     void printCalibration(Print& out){
-        static const char* NAMES[3] = {"COXA", "FEMUR", "TIBIA"};
-        out.println("//LEG SERVO ANGLE OFFSET");
-        for(int j = 0; j < 3; j++){
-            for(int l = 0; l < LEG_COUNT; l++){
-                out.printf("#define OFFSET_%s_%d %.1f\n", NAMES[j],
-                           l + 1, LegMath::offset(calibration[l], j) * LegMath::RAD_TO_DEG_F);
-            }
-            out.println();
+        out.println("//Board::LEGS - paste into hardware/boardConfig.h to make these the defaults");
+        for(int l = 0; l < LEG_COUNT; l++){
+            const Board::LegHardware& h = Board::LEGS[l];
+            out.printf("        {{%d, %d, %d}, {%.1f, %.1f, %.1f}, {%s, %s, %s}},   // %d\n", h.servo[0], h.servo[1], h.servo[2],
+                       LegMath::offset(calibration[l], 0) * LegMath::RAD_TO_DEG_F, LegMath::offset(calibration[l], 1) * LegMath::RAD_TO_DEG_F,
+                       LegMath::offset(calibration[l], 2) * LegMath::RAD_TO_DEG_F, h.inverted[0] ? "true" : "false",
+                       h.inverted[1] ? "true" : "false", h.inverted[2] ? "true" : "false", l + 1);
         }
     }
 }

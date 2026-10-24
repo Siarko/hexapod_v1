@@ -561,13 +561,18 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   (`Websocket::setCommandHandlers`); all packet classes + AbstractDataPacket gone; test_remote_commands (8), ArduinoJson
   in the native env. Checked on the board: serial + Wi-Fi state, take / free, setMode, Control robot (walk, manual).
 - [x] **F-TOKEN**: see B2 (token class, grant hack, any message takes a free token) - done with B2.
-- [ ] **F-BOARD (medium, reusable driver)**: board definition spread - `hardware.h` 6 legs x 9 per-leg `#define`s + `LEG_*`,
+- [x] **F-BOARD (medium, reusable driver)**: board definition spread - `hardware.h` 6 legs x 9 per-leg `#define`s + `LEG_*`,
   no include guard, Maestro defines; `legConfig.cpp` token-pastes them (`LEG_CALIBRATION(n)`); LED pins, `SERVO_FREQ`
   (duplicates `SERVO_FREQUENCY`), PCA address 0x40 in `.ino` and again in `servo.h`; internal PWM servos 16 / 17 -> pins
   25 / 26 as literals; `INTERRUPT_PIN 27` in `imu.h`; the I2C clock (400 kHz) set inside `Imu::begin()` (PCA + OLED bus
   speed depends on IMU init; it also runs a blocking calibration at boot). -> one `boardConfig.h/.cpp` with `constexpr`
   structs (`LegHardware{servo[3], offsetDeg[3], inverted[3]}` x 6, pins, PCA address / frequency); `printCalibration`
   prints that format.
+  Done 2026-10-24: `hardware/boardConfig.h` (namespace `Board`: `LegHardware LEGS[6]`, `LEG_AT`, pins, LEDs, PCA
+  address, `INTERNAL_PWM`, battery, IMU pin, body heights); `legConfig.cpp` builds its tables from it; `printCalibration`
+  prints `LEGS` rows. Checked: a host dump of every value (channels, offsets, the calibration floats bit for bit, pins)
+  identical before / after; on the board `servoLimits` identical, walking. Not done: the I2C clock set in `Imu::begin`
+  (moving it changes the init order of the OLED / PCA bus - not worth it while the IMU is unused).
 - [x] **F-DRIVERS**: `gaitDriver.h` / `manualDriver.h` duplicate the servo emission loop and the pose copy in
   `fillTelemetry` -> `emitLeg(...)`, `fillPose(...)`.
   Done 2026-10-24: `GaitDriver::appendCommands` / `fillJointsAndPose`, used by both drivers.

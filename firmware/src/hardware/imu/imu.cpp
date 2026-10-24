@@ -13,7 +13,7 @@ bool Imu::begin(bool callibrate)
     mpu.initialize();
     
     if((this->available = mpu.testConnection())){
-        pinMode(INTERRUPT_PIN, INPUT);
+        pinMode(Board::IMU_INTERRUPT_PIN, INPUT);
         this->dmpState = mpu.dmpInitialize();
 
         // a starting point measured once on this board; CalibrateAccel / CalibrateGyro below find the real ones
@@ -29,7 +29,7 @@ bool Imu::begin(bool callibrate)
             mpu.CalibrateGyro(6);
             mpu.PrintActiveOffsets();
             mpu.setDMPEnabled(true);
-            attachInterrupt(digitalPinToInterrupt(INTERRUPT_PIN), Imu::dmpDataReady, RISING);
+            attachInterrupt(digitalPinToInterrupt(Board::IMU_INTERRUPT_PIN), Imu::dmpDataReady, RISING);
             mpuIntStatus = mpu.getIntStatus();
 
             // set our DMP Ready flag so the main loop() function knows it's okay to use it

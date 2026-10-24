@@ -4,7 +4,7 @@
 #include <Wire.h>
 
 Adafruit_PWMServoDriver* Servo::PCAPwm = nullptr;
-uint8_t Servo::pcaAddress = 0x40;
+uint8_t Servo::pcaAddress = Board::PCA_ADDRESS;
 uint16_t Servo::pcaTicks[16] = {};
 uint16_t Servo::pcaPending = 0;
 int Servo::internalPinChannel = 0;
@@ -40,7 +40,7 @@ void Servo::setAngles(const int* ids, const float* angles, int count){
         if(!isfinite(angles[i]) || id < 0 || id >= MAX_SERVO_ID){
             continue;
         }
-        uint16_t ticks = ServoMath::ticks(angles[i], SERVO_FREQUENCY);
+        uint16_t ticks = ServoMath::ticks(angles[i], Board::SERVO_FREQUENCY_HZ);
         if(ledcChannel[id] >= 0){
             ledcWrite(ledcChannel[id], ticks);
         }else if(id < 16){

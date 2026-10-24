@@ -45,7 +45,7 @@ namespace LegMath {
     }
 
     /**
-     * Geometric joint angles from IK (radians) to servo commands (degrees, 0..SERVO_MOVEMENT_ANGLE):
+     * Geometric joint angles from IK (radians) to servo commands (degrees, 0..Board::SERVO_RANGE_DEG):
      * servo = offset + direction * angle.
      * @return false if any angle is not a number (target out of reach) or outside the servo travel -
      *         the leg must not move at all then: moving only some joints would put the foot elsewhere

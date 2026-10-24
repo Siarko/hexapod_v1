@@ -129,7 +129,7 @@ namespace ServoCal {
         /** Position in the walk through, 0..JOINT_COUNT-1 */
         int getIndex() const { return selected; }
         int getServo() const { return servoIds[getLeg()][getJoint()]; }
-        /** Offset of the selected joint, degrees (the value in hardware.h) */
+        /** Offset of the selected joint, degrees (the value in boardConfig.h's Board::LEGS) */
         float getOffsetDeg() const {
             return LegMath::offset(calibrations[getLeg()], getJoint()) * LegMath::RAD_TO_DEG_F;
         }

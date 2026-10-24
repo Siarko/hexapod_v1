@@ -6,8 +6,8 @@
 
 /*
  * Servo channels and calibration of the six legs. The calibration lives in RAM, starts from the
- * hardware.h values and is overridden by the offsets saved in NVS (flash) by the calibration mode -
- * the INVERT_* directions always come from hardware.h.
+ * Board::LEGS values (hardware/boardConfig.h) and is overridden by the offsets saved in NVS (flash) by the
+ * calibration mode - the inverted directions always come from Board::LEGS.
  */
 namespace LegConfig {
 
@@ -18,17 +18,17 @@ namespace LegConfig {
 
     /**
      * Firmware leg index (0-5) of each gait planner leg (Gait::RobotGeometry::LEGS order: left front,
-     * left middle, left back, right back, right middle, right front), from the LEG_* positions in hardware.h
+     * left middle, left back, right back, right middle, right front), from Board::LEG_AT
      */
     extern const int PLANNER_TO_FIRMWARE_LEG[LEG_COUNT];
-    /** The LEG_* positions in hardware.h name every leg exactly once */
+    /** Board::LEG_AT names every leg exactly once */
     bool isLegMapValid();
 
     /** Current calibration (radians), edited in place by the calibration mode */
     extern LegMath::Calibration calibration[LEG_COUNT];
 
     /**
-     * hardware.h defaults, then the offsets saved in NVS if there are any.
+     * Board::LEGS defaults, then the offsets saved in NVS if there are any.
      * @return true if a saved calibration was loaded
      */
     bool loadCalibration();
@@ -36,7 +36,7 @@ namespace LegConfig {
     /** Save the current offsets to NVS. @return false if the write failed */
     bool saveCalibration();
 
-    /** Current offsets in the hardware.h format - can be pasted there as new defaults */
+    /** Current offsets as Board::LEGS rows - can be pasted into boardConfig.h as new defaults */
     void printCalibration(Print& out);
 }
 

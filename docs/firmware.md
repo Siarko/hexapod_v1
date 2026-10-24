@@ -43,7 +43,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()`: the inputs (`Control::Channels`), `RobotController`, servos, telemetry, robotState, black box, OLED |
 | `control/` | `command.h` (remote input, clamping, timeout - host tested), `channels.h` (loop <-> web side: command / mode / manual pose / robotState mailboxes, the telemetry FIFO), `commandMailbox.h`, `manualPose.h`, `controlLoop.h` (fixed rate + timing stats), `stateSnapshot.h` (robotState from the gait / battery), `robotController.h` (walk / manual / back from manual / controller lost - one tick in, servo commands, mode request and log events out; host tested), `controllerWatchdog.h` |
 | `hardware/displayPager.h` | sends the OLED buffer half an 8 px row per tick, drawing in a tick of its own |
-| `hardware/hardware.h` | pins, leg lengths, servo channels, calibration offsets, `INVERT_*` flags |
+| `hardware/boardConfig.h` | this robot (namespace `Board`, was `hardware.h` until 2026-10-24): pins, LEDs, servo pulses / PCA address, per leg (`LEGS`) channels + default offsets + `inverted`, leg positions `LEG_AT`, battery sense, body heights |
 | `hardware/servo.*` | 16 servos on PCA9685 (I2C 0x40) + 2 on ESP32 LEDC (servo 16 -> GPIO 25, 17 -> GPIO 26), 50 Hz |
 | `hardware/servoMath.h` | angle -> pulse -> 12-bit ticks; range check (host tested) |
 | `leg/legMath.h` | geometric joint angles -> servo angles with per-servo offsets; rejects the whole move if invalid |
@@ -54,7 +54,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `sdcard/` | contents of the robot's SD card (web app: `index.html`, `style.css`, `assets/js/main.js`, joy.js MIT) |
 | `tools/sd.py` | SD card over Wi-Fi from the computer |
 | `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `web/network.cpp`); client mode, when enabled, falls back to the hotspot after 20 s |
-| `hardware/legConfig.*` | servo channels per leg, current calibration (hardware.h defaults overridden by NVS) |
+| `hardware/legConfig.*` | servo channels per leg, current calibration (`Board::LEGS` defaults overridden by NVS) |
 | `diagnostics/` | on-board joystick + OLED: the menu (`boardUi`), servo calibration (every build), servo test (`servo-test` build), the walk / manual screens (`walkScreens`) |
 
 ### Protocol (WebSocket, JSON `{type, data}`)
@@ -149,8 +149,8 @@ because the new library has ambiguous overloads (still derived from the file ext
 
 ### Servo conventions
 Servo command 0..145 deg -> 750..2250 us. `LegMath::toServoAngles`: `servo = offset + direction * angle`
-with direction +1 for coxa and tibia, -1 for femur in the standard mounting; `INVERT_*` flips a joint
-(all false - checked with the servo test, every leg behaves the same). Offsets in `hardware.h` are the
+with direction +1 for coxa and tibia, -1 for femur in the standard mounting; `Board::LEGS[].inverted` flips a joint
+(all false - checked with the servo test, every leg behaves the same). Offsets in `Board::LEGS` are the
 servo command at geometric angle 0 (~73 coxa = straight out, ~83 femur = level, ~8-19 tibia = straight).
 Out of reach (NaN) or out of travel -> the leg does not move at all.
 
@@ -158,7 +158,7 @@ Out of reach (NaN) or out of travel -> the leg does not move at all.
 *not* negate one side: leg frames on -X are *rotated* 180 deg, not mirrored, and a rotation keeps the
 sense of rotation - a growing IK coxa angle is counter-clockwise seen from above for every leg. So one
 formula fits all legs, provided a growing servo command turns the coxa counter-clockwise seen from above.
-On the robot it turns **clockwise** (servo test 2026-10-18), so `INVERT_COXA_1..6 = true` - all legs, not
+On the robot it turns **clockwise** (servo test 2026-10-18), so every coxa is `inverted` - all legs, not
 one side. Offsets are unaffected (inversion does nothing at angle 0, which is all the old firmware used).
 
 ## Serial link (2026-10-20, `web/serialLink.*`)
@@ -295,13 +295,13 @@ once (6 deg) so it can be found. U/D move it by 0.5 deg in its geometric directi
 foot towards/away from the body, coxa counter-clockwise/clockwise from above) by changing its offset.
 Do the femur before the tibia - "tibia vertical" assumes a level femur. A step that would leave the servo
 travel is refused (`LIMIT: re-seat horn` - the horn is a spline tooth off). PRESS saves to NVS and prints
-all offsets to serial in the `hardware.h` format (paste there to make them the defaults); every change is
+all offsets to serial as `Board::LEGS` rows (paste into `boardConfig.h` to make them the defaults); every change is
 logged too. Leaving with unsaved changes keeps them until reboot.
 
 Storage: `LegConfig` (`hardware/legConfig.*`) - NVS namespace `hexcal`, key `offsets` = 18 floats in
-degrees, [leg][coxa, femur, tibia]. Loaded at boot over the `hardware.h` defaults (logged as
-`Servo calibration -> saved (NVS)` / `defaults (hardware.h)`); corrupt data (non-finite, |x| > 360) is
-ignored. `INVERT_*` always come from `hardware.h`.
+degrees, [leg][coxa, femur, tibia]. Loaded at boot over the `Board::LEGS` defaults (logged as
+`Servo calibration -> saved (NVS)` / `defaults (boardConfig.h)`); corrupt data (non-finite, |x| > 360) is
+ignored. `inverted` always comes from `Board::LEGS`.
 **Lost save (2026-10-18)**: the OLED said SAVED, after a reboot `offsets NOT_FOUND`. Dump of the NVS
 partition (`esptool read_flash 0x9000 0x6000`): all four versions of `hexcal/offsets` were marked erased,
 the partition was nearly full of Wi-Fi stack entries (`sta.apinfo` 700 B, `ap.mac`... rewritten at every
@@ -318,10 +318,10 @@ stops. Stopped servos keep their position. OLED: selection, servo channel, angle
 Serial log on every button event. Logic in `diagnostics/servoTestLogic.h` (host tested).
 
 The sweep uses raw servo commands (no calibration). The last U/D option, **CAL POSE**, poses all legs with
-the current calibration (offsets from NVS or `hardware.h` + `INVERT_*`, through `LegMath` like the kinematics): coxa 0, femur level, tibia
+the current calibration (offsets from NVS or `Board::LEGS` + `inverted`, through `LegMath` like the kinematics): coxa 0, femur level, tibia
 vertical - all six legs should look identical. Legs move one after another (0.4 s apart) to avoid the
 current spike of 18 servos starting at once. A leg whose calibration would put a joint out of the servo
-travel is skipped and shown as `ERR legs n`. Expected commands with the `hardware.h` offsets
+travel is skipped and shown as `ERR legs n`. Expected commands with the `Board::LEGS` offsets
 (coxa/femur/tibia): leg 1 73/85/104, 2 73/88/109, 3 78/82/101.5, 4 73/80/109, 5 69/82/98, 6 79/86/99.
 
 ## SD card over Wi-Fi
@@ -421,7 +421,7 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
   Walking up to 160 mm/s - the speed vector (left y, right x) is limited as a whole. Deadzone +-5. Fast walking while turning can stall the planner (`docs/gait.md`).
 - Planner body frame on the robot: +Y forward, +X right, Z up (right handed, matches the calibrated coxa
   direction). Planner legs: left front, left middle, left back, right back, right middle, right front -
-  mapped to firmware legs 1-6 by `LEG_*` in `hardware.h`. **Unset (0) = the legs are not driven at all.**
+  mapped to firmware legs 1-6 by `Board::LEG_AT` in `boardConfig.h`. **Unset (0) = the legs are not driven at all.**
 - Servo travel for the planner from the calibration (`gait/servoLimits.h`); coxa: planner angle =
   firmware angle + `coxaCenter`.
 - Start (every time Walk is picked in the menu): legs go one after another (0.3 s apart) to the **rest
@@ -466,7 +466,7 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
   ~60 ms filtered signal in the last full second (sags under load). `LOW` under 3.5 V per cell, `BAT<7V`
   when the ADC reads raw 0 (at 0 dB the ESP32 ADC reads 0 below ~75 mV and `analogReadMilliVolts` then
   returns a constant ~75 mV - the raw value decides). Serial log every 5 s with pin mV and raw.
-  `BATTERY_CELLS`, `BATTERY_OFFSET_V`, `BATTERY_SCALE` in `hardware.h`; `Battery::calibrate` = two point
+  `Board::BATTERY_CELLS`, `BATTERY_OFFSET_V`, `BATTERY_SCALE` in `boardConfig.h`; `Battery::calibrate` = two point
   calibration. **Calibrated 2026-10-18** (lab supply, pin mV from the serial log, least squares):
 
   | VBAT | 7.00 | 7.40 | 7.80 | 8.20 | 8.40 | (6.47) |

@@ -109,7 +109,7 @@ void test_without_the_leg_map_nothing_moves(){
     Rig r;
     r.legMapValid = false;
     r.tick(BoardMode::WALK, nullptr);
-    TEST_ASSERT_TRUE(r.printed("LEG_*"));
+    TEST_ASSERT_TRUE(r.printed("LEG_AT"));
     TEST_ASSERT_FALSE(r.logged(Blackbox::EV_GAIT_START, 1));
     TEST_ASSERT_EQUAL(0, r.out.count);
 }

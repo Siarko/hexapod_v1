@@ -8,7 +8,7 @@ namespace Gait {
 
     /**
      * The robot's real servo travel in the planner's joint angles, from the calibration:
-     * servo = offset + direction * angle must stay within 0..SERVO_MOVEMENT_ANGLE (LegMath).
+     * servo = offset + direction * angle must stay within 0..Board::SERVO_RANGE_DEG (LegMath).
      * The firmware leg frame has the coxa servo centre at angle 0, the planner's at mount.coxaCenter:
      * planner coxa = firmware coxa + coxaCenter.
      */
