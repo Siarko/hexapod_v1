@@ -107,6 +107,63 @@ class BlackboxFileTest {
                 + " 7.6 0.6 2 leg 3 looked weak 80.0 1 3 80100 0.35", out);
     }
 
+    /** A recording of an older format (record.h before version 4: 80 B records): a tick and an event */
+    private static Path olderFormat(int version, java.nio.file.Path dir) throws Exception {
+        ByteBuffer b = ByteBuffer.allocate(BlackboxFile.HEADER_SIZE + 2 * BlackboxFile.RECORD_SIZE_V3).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(BlackboxFile.MAGIC);
+        b.putShort(8, (short) version).putShort(10, (short) BlackboxFile.HEADER_SIZE)
+                .putShort(12, (short) BlackboxFile.RECORD_SIZE_V3).putShort(14, (short) 6);
+        b.putInt(16, 5).putInt(BlackboxFile.HEADER_START_MS, 100);
+        int o = BlackboxFile.HEADER_SIZE;
+        b.put(o, (byte) 1).put(o + 1, (byte) BlackboxFile.MODE_WALK).put(o + 2, (byte) 2).putInt(o + 4, 120);
+        b.put(o + 9, (byte) (BlackboxFile.FLAG_FRESH | BlackboxFile.FLAG_DANCE));
+        b.putFloat(o + 28, 70);                   // z
+        b.putShort(o + 36, (short) 450);          // leg 0 coxa, 0.1 deg
+        b.putShort(o + 72, (short) 7400);         // battery mV
+        if (version == 3) {
+            b.put(o + 74, (byte) 10).put(o + 75, (byte) -4);   // roll 5 deg, pitch -2 deg (0.5 deg)
+        } else {
+            b.putShort(o + 74, (short) 7300);     // the battery minimum
+        }
+        b.putShort(o + 76, (short) 9000);         // work us
+        if (version == 1) {
+            b.putShort(o + 78, (short) 300);      // dropped, 16 bit
+        } else {
+            b.put(o + 78, (byte) 7).put(o + 79, (byte) 100);   // dropped 8 bit, governor x 200
+        }
+        o += BlackboxFile.RECORD_SIZE_V3;
+        b.put(o, (byte) 2).put(o + 1, (byte) BlackboxFile.EV_MARK).putInt(o + 4, 130).putInt(o + 8, 1);
+        b.put(o + 16, "old mark".getBytes(StandardCharsets.UTF_8));
+        Path path = dir.resolve("v" + version + ".hbb");
+        Files.write(path, b.array());
+        return path;
+    }
+
+    @Test
+    void readsTheOlderFormats(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        for (int version = 1; version <= 3; version++) {
+            BlackboxFile file = new BlackboxFile(olderFormat(version, dir));
+            assertEquals(1, file.getTicks().size(), "version " + version);
+            BlackboxFile.Tick t = file.getTicks().get(0);
+            assertEquals(120, t.ms);
+            assertEquals("walk", t.modeName());
+            assertEquals(70, t.pose[2], 1e-4);
+            assertEquals(Math.PI / 4, t.joints[0], 1e-4);
+            assertEquals(7.4f, t.batteryV, 1e-4);
+            assertEquals(9000, t.workUs);
+            assertEquals(BlackboxFile.FLAG_FRESH | BlackboxFile.FLAG_DANCE, t.flags);
+            assertFalse(t.hasVelocity);
+            assertEquals(-1, t.crawlNext);
+            assertEquals(version == 3 ? 7.4f : 7.3f, t.batteryMinV, 1e-4);
+            assertEquals(version == 3 ? Math.toRadians(5) : 0, t.roll, 1e-4);
+            assertEquals(version == 3 ? Math.toRadians(-2) : 0, t.pitch, 1e-4);
+            assertEquals(version == 1 ? 300 : 7, t.dropped);
+            assertEquals(version == 1 ? 1 : 0.5f, t.governor, 1e-4);
+            assertEquals("old mark", file.getEvents().get(0).text);
+            assertTrue(file.getSystem().isEmpty());
+        }
+    }
+
     @Test
     void findsTheTickAtATime() throws Exception {
         BlackboxFile file = new BlackboxFile(sample());

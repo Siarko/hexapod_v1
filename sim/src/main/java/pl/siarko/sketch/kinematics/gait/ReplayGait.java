@@ -101,8 +101,20 @@ public class ReplayGait implements IGait {
         long now = System.nanoTime();
         double dt = lastNanos == 0 ? 0 : Math.min(0.1, (now - lastNanos) / 1e9);
         lastNanos = now;
+        if (update(dt)) {
+            for (int i = 0; i < LEG_COUNT; i++) {
+                movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
+            }
+        }
+    }
+
+    /**
+     * dt seconds of local time: while playing, the recording on by dt x speed (stops at its end).
+     * @return a tick was played (the legs have angles to show)
+     */
+    boolean update(double dt) {
         if (file == null) {
-            return;
+            return false;
         }
         if (playing) {
             playTo(timeMs + dt * 1000 * speed);
@@ -111,12 +123,10 @@ public class ReplayGait implements IGait {
             }
         }
         if (!any) {
-            return;
+            return false;
         }
         drawnPose.interpolate(previousPose, pose, (float) Math.min(1, (timeMs - tickMs) / tickDtMs));
-        for (int i = 0; i < LEG_COUNT; i++) {
-            movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
-        }
+        return true;
     }
 
     @Override

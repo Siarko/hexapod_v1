@@ -54,7 +54,18 @@ public class RobotGait implements IGait {
 
     @Override
     public void advance(MovementController movementController) {
-        double now = System.nanoTime() / 1e6;
+        if (update(System.nanoTime() / 1e6)) {
+            for (int i = 0; i < RobotGeometry.LEG_COUNT; i++) {
+                movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
+            }
+        }
+    }
+
+    /**
+     * The samples due by local time now (ms) played, the servo model advanced to it.
+     * @return something was played since the start / the last resync (the legs have angles to show)
+     */
+    boolean update(double now) {
         while (true) {
             if (pending == null) {
                 pending = link.pollSample();
@@ -80,12 +91,10 @@ public class RobotGait implements IGait {
             modelMs = now;
         }
         if (!any) {
-            return;
+            return false;
         }
         drawnPose.interpolate(previousPose, pose, (float) Math.min(1, (now - playedAt) / 1000 / playedDt));
-        for (int i = 0; i < RobotGeometry.LEG_COUNT; i++) {
-            movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
-        }
+        return true;
     }
 
     private void play(RobotProtocol.Sample sample, double at) {

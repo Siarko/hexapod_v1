@@ -19,7 +19,7 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 143 tests incl. randomized gait stress tests
+cd sim && mvn test                     # 162 tests incl. randomized gait stress tests
 cd sim && tools/simctl.py launch       # simulator with the control port: drive / inspect it (docs/simulator.md)
 # simctl.py: legs (JSON dump), pause / step N / reset (repeatable), camera yaw= pitch=, render PATH WxH --schematic
 cd sim && tools/robot.py state         # the robot from the CLI (serial; --wifi): mode walk|manual|menu, take/free, watch...
@@ -29,7 +29,7 @@ cd sim && tools/gaitrun.py --quad vy=110,yaw=0.4,t=20   # the planner without a 
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 137 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 138 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)

@@ -21,7 +21,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   lambdas / interfaces in hot paths (a capturing lambda allocates in Java).
 - Keep the order of float operations and of side effects on scratch buffers when moving code (see P-HIDDEN).
 - `sketch/uiLib` is the user's work in progress: targeted fixes only.
-- Tests: `cd sim && mvn test` (127), `cd firmware && pio test -e native` (112) after every step; screenshots for
+- Tests: `cd sim && mvn test` (162), `cd firmware && pio test -e native` (138), `node firmware/tools/webapp_test.js` after every step; screenshots for
   rendering changes (`docs/simulator.md`).
 
 ## Plan (agreed order)
@@ -42,12 +42,11 @@ system data (CPU, memory...) in the black box. X-CONST: send the limits to the r
 of the six / four legs modes accepted if it improves things. Remaining order: P-HIDDEN, P-STRUCTDIFF, P-FLAGS,
 P-OTHER, X-BLACKBOX v4 + system data, X-CONST limits, F-WEBAPP, S-BIG, T-APP, T-FW.
 
-Status 2026-10-24 evening: B-* done except B28 (four legs walking + turning jams - needs a design, user). P-SPLIT, S-*
-done except the rest of S-BIG (SimControl.start, HexModel.drawTargetVector, MovementControls.initializeGamepad). F-*
-done except F-WEBAPP. X-ENUMS done; X-BLACKBOX / X-CONST parts done, open: the v4 record (tilt mode) and the limits in
-robotState - format / protocol decisions for the user. Later: P-HIDDEN, P-FLAGS, P-STRUCTDIFF, P-OTHER, T-APP, T-FW.
-The firmware on the robot: 8bf12e2 (everything above), checked on the board with the servos unpowered from the
-simulator's Control robot; the user's final tests on the powered robot are pending.
+Status 2026-10-24 night: **the cleanup list is done** - every item closed except B28 (four legs walking + turning
+jams), which moves to the four legs plan (`quadruped-plan.md`). The firmware on the robot: the black box format 4 +
+system record, the limits message, BlockPacker (f22e062); the web app on the card (0a9816b). Checked on the board with
+the servos unpowered; the user's tests on the powered robot pending (the web app on the phone: sliders from the
+robot's limits, the TILT note; a walk recording decoded with its system records).
 
 Newest first.
 
@@ -57,6 +56,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | T-APP, T-FW | f22e062, this commit | RobotGait / ReplayGait / ManualControlGait / formats 1-3 tests, BlockPacker; Java 162, native 138 |
 | 2026-10-24 | S-BIG (rest) | this commit | SimControl.start, drawTargetVector; renders identical; gamepad left (no device) |
 | 2026-10-24 | F-WEBAPP | this commit | main.js regrouped, text-only status, webapp_test.js (old vs new: only the TILT note) |
 | 2026-10-24 | X-CONST limits | this commit | limits message on connect / hello; web app sliders, simulator check; live serial + Wi-Fi |
@@ -337,10 +337,17 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   switch, the step height slider, a GaitDriver-like session. All bit-identical at once - the port had no hidden
   difference there. Whether `reset()` should clear the governor / posture state is a planner question (P-HIDDEN), now
   covered either way. `gait-bench` follows the format.
-- [ ] **T-APP (simulator)**: outgoing protocol messages (after S-PROTOCOL), RobotGait timing (resync, backlog, restart,
+- [x] **T-APP (simulator)**: outgoing protocol messages (after S-PROTOCOL), RobotGait timing (resync, backlog, restart,
   undriven legs), ReplayGait seek / preroll / end, ConnectionManager routing with a fake `IConnection`, stick mapping
   parity (S-STICKS), ManualControlGait stick -> foot -> IK, BlackboxFile v1 / v2 records + new flags.
-- [ ] **T-FW**: `Hexapod.ino` orchestration (after F-INO), web layer (token / dispatch, packet parsers' defaults,
+  Done 2026-10-24 (this commit): RobotGaitTest (the playback delay, resync on a stall / a restarted robot, undriven
+  legs keep their command, resync() forgets), ReplayGaitTest (seek with the preroll, the ends, speed, the end and
+  starting over), ManualControlGaitTest (stick -> foot in the body frame, dead zone, unreachable, joint clamp),
+  BlackboxFileTest formats 1-3 built in the test (v4 by the firmware's sample). `RobotGait.update(now)`,
+  `ReplayGait.update(dt)`, `ManualControlGait.moveFoot(dt)` take the time instead of reading the clock. Already
+  covered: the outgoing messages (RobotProtocolTest), ConnectionManager routing, StickCommand parity, flags
+  (EnumParityTest).
+- [x] **T-FW**: `Hexapod.ino` orchestration (after F-INO), web layer (token / dispatch, packet parsers' defaults,
   `RobotStatePacket` JSON shape), `serialLink` framing / base64 / crc32 vs `tools/serial_link.py`, black box writer
   (block split, fail / remount, header clock patch), `DisplayPager`, `Mailbox` / `Fifo`; Python tools; Java decoding of
   the C-generated sample `.hbb` (`test_blackbox` writes `.pio/blackbox_sample.hbb`; the Java test reads a checked-in
@@ -354,6 +361,12 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
 `computeNeutralPoint` 48, `neutralPoint` 45, `describeBlock` 44, `liftLegsOnFour` 44, `swayNeed` 43, `governor` /
 `isLegFeasibleAt` / `isFootholdClear` 42.
 
+  Closed 2026-10-24 (this commit): covered by now - the orchestration (test_robot_controller), token / dispatch /
+  parsers / robotState / limits (test_control_token, test_remote_commands), base64 / CRC32 / uploads
+  (test_serial_upload), the C sample decoded by Java and Python, the writer's block packing (`BlockPacker`, the
+  writer uses it). Not worth host stubs: `Mailbox` / `Fifo` (one FreeRTOS call each), `DisplayPager` (U8g2), the
+  writer's remount / header patch (Arduino `File`; checked live - B16, a write error test 2026-10-20). The serial
+  framing is checked end to end by the CLI's SerialFilesTest and live transfers.
 - [x] **P-SPLIT** - decomposition (both languages): `GaitPlanner` stays the facade (public API + `tick()` order, ~400
   lines); shared `PlannerState` (pose, phase, feet, command) referenced by member components (Java final fields, C++
   by-value members), cross-calls through references, no interfaces / lambdas. Components and their state:

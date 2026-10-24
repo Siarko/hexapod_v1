@@ -81,6 +81,11 @@ public class ManualControlGait implements IGait {
         long now = System.nanoTime();
         float dt = lastNanos == 0 ? 0 : Math.min(0.1f, (now - lastNanos) / 1e9f);
         lastNanos = now;
+        moveFoot(dt);
+    }
+
+    /** The selected leg's foot moved by the sticks for dt seconds - if its joints can go there */
+    void moveFoot(float dt) {
         if (dt == 0 || (leftX == 0 && leftY == 0 && rightY == 0)) {
             return;
         }
@@ -157,9 +162,6 @@ public class ManualControlGait implements IGait {
         }
     }
 
-    /**
-     * @param handler gets new successful selected target
-     */
     /** The angles changed (sliders follow them) */
     public void onJointsChanged(Runnable handler) {
         jointsChangedHandlers.add(handler);
