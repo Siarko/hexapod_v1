@@ -14,10 +14,10 @@ namespace Gait {
         /**
          * RESTING: lying on the floor, legs straight out sideways (parallel), feet just above the floor -
          * the belly takes the weight. STANDING: walking; motion commands are ignored otherwise.
-         * Transitions go in stages of ~STAGE_HEIGHT (20 mm): every foot steps to a foothold reachable over the whole
-         * next stage (at most 115 mm out - less torque), then the body moves to the stage height on the
-         * planted feet; loaded legs keep the walking coxa direction, the sideways rest points are reached
-         * in the air while the belly carries the body. The feet never slide. See GaitPlanner.java.
+         * Transitions go in stages of ~20 mm (PostureMachine STAGE_HEIGHT): every foot steps to a foothold reachable
+         * over the whole next stage (at most 115 mm out, NeutralPoints TRANSITION_RADIUS - less torque), then the body
+         * moves to the stage height on the planted feet; loaded legs keep the walking coxa direction, the sideways
+         * rest points are reached in the air while the belly carries the body. The feet never slide. See GaitPlanner.java.
          * RAISING_LEGS / LOWERING_LEGS: into / out of the quadruped mode (setQuadruped), standing.
          */
         enum Posture { RESTING, STANDING_UP, STANDING, LYING_DOWN, RAISING_LEGS, LOWERING_LEGS };

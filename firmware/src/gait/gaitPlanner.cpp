@@ -9,13 +9,6 @@ namespace Gait {
     static const float RAY_LENGTH = 150;
     static const float MIN_BODY_HEIGHT = 5;
     constexpr float GaitPlanner::EPSILON;
-    /**
-     * Loaded transition footholds: the middle of the reach common to the stage's start and end height, but
-     * not further out than this, mm (less torque when the body is low), and this far from the inner edge, mm
-     */
-    static const float TRANSITION_RADIUS = 115;
-    static const float TRANSITION_MARGIN = 8;   // more than settleTolerance: a foot left within it stays reachable
-
     /** Look-ahead of the time to limit, s - beyond liftAheadTime the exact value does not matter */
     static const float URGENCY_HORIZON = 1.5f;
     /** Step of that look-ahead, s (marching: a foot path can leave the reachable area and come back) */
