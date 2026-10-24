@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) recorded, open. S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -214,6 +214,38 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   STANDING). Fix with B21 / P-FLAGS (`isQuadruped() && posture == STANDING` or a "dancing allowed" query).
   User 2026-10-24: do it.
   Done 2026-10-24 (7b0e115: GaitPlanner.canDance() (Java + C++), used by GaitDriver, FreeGait, RaisedLegs).
+- [ ] **B23 Simulator: the body model is drawn too high** (user 2026-10-24; horizontally right). Not a lost offset:
+  the baseline (6895937) had it too - leg mounts at z = 0 (the coxa plane, `RobotGeometry.LEGS`, before that
+  `Config.legDrawingTranslations`), the body STL parts placed from z = 0 up (`HexBody.loadModels`, each part centred
+  on its translate point: body_bottom -4.5..4.5, thigh_bottom -1..15, thigh_top 25..30, body_top 27.5..31.5), while
+  the leg's coxa bracket is centred on z = 0 (joint_top / joint_bottom at +-17). So the coxa servo plates sit ~15 mm
+  above the bracket that wraps their servo. Fix: one body z offset in `HexBody` (about -14.5 mm = the thigh plates
+  centred on the coxa plane; the exact value from a measurement / photo of the robot), checked on a screenshot.
+  Drawing only - no planner / firmware change.
+- [ ] **B24 Simulator: the robot micro-stutters while walking** (user 2026-10-24; the grid moves smoothly). Cause: the
+  planner ticks at a fixed 50 Hz (`FreeGait.advance`, like the robot), the frames come at ~60 fps, so every 6th
+  frame gets no tick - the drawn body pose (`getBodyPose()` = the last tick's) stands still for a frame, then jumps
+  (a 10 Hz beat), while the legs (the servo model) move every frame. `RobotGait` the same: the pose of the last
+  played sample. Fix: draw the body pose interpolated between the last two ticks (`sinceTick / TICK`; 20 ms later
+  than the plan, the servo model is late anyway), in both gaits; the planner untouched.
+- [ ] **B25 Robot -> simulator lag grows to seconds** (user 2026-10-24: in Control robot a fraction of a second, after
+  ~40 s several seconds). Cause (very likely, to confirm with a measurement): the firmware sends the telemetry every
+  100 ms (5 samples) and robotState every 200 ms = ~15 WebSocket messages/s; `AsyncWebSocket` queues up to 32
+  messages per client and `client->canSend()` (`Websocket::sendTelemetry`) only refuses when that queue is full. A
+  short Wi-Fi slowdown fills the queue and it never drains (the link carries just what is produced) - ~2-3 s behind
+  for good. The simulator plays what it gets (`RobotGait` resyncs only to the arrival time), so its lag = the queue's.
+  Fix: live data only into a near-empty queue (`client->queueLen() <= 1`, else dropped and counted in `dropped` -
+  the simulator already bridges missing samples), the same for robotState; the simulator shows the link lag
+  (arrival - robot ms, relative to the minimum seen) so it can be checked. The commands (simulator -> robot) were
+  fine (the robot reacted at once); the 1-slot queue + 500 ms timeout keep them fresh.
+- [ ] **B26 Robot: a lost controller -> menu** (user 2026-10-24: the simulator closed, the Wi-Fi client gone,
+  anything). Today: a command older than 500 ms = the sticks centred, the posture and walk mode stay, servos hold;
+  a WebSocket disconnect frees the token but the robot stays in walk (no ping - a client that just vanished from
+  Wi-Fi is noticed only by the TCP timeout); the serial client never disconnects. Proposal: in walk / manual with a
+  controller, no command for N s (e.g. 2 s; also the token freed / the controller disconnected) -> menu, like
+  holding PRESS (servo commands stop, the servos keep their position, the black box closes with an event).
+  **Motion - user's decision**: the timeout, lie down first or not (menu holds the pose; lying down needs commands),
+  phone screen lock = lost too (the web app stops sending), what happens with no controller ever taken.
 
 ## T - tests / parity harness
 
