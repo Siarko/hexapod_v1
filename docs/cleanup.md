@@ -62,6 +62,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 | 2026-10-24 | X-BLACKBOX v4 + system record | this commit | 96 B records, SYSTEM 1 Hz; decoders 1-4; board recording decoded |
 | 2026-10-24 | P-OTHER | this commit | JointLoad out of the core, ServoModel latency checked, LegClearance lengths; traces identical, live render |
 | 2026-10-24 | P-FLAGS | this commit | closed: three layers on purpose (doc); startLyingDown; traces identical |
+| 2026-10-24 | B30 | this commit | download brake 16 -> 28 KB: heap minimum 6 -> 19 KB |
 | 2026-10-24 | P-STRUCTDIFF | this commit | minf / maxf = Math.min / max; deliberate differences in gait.md |
 | 2026-10-24 | P-HIDDEN | this commit | infeasible leg / height cut short as return values; traces identical |
 | 2026-10-24 | S-BIG (part): STL tables, ConnectionControls, FreeGait.renderWorld | beb488f, 2d71b8b, 7955941 | renders byte-identical before / after (3 views) |
@@ -341,6 +342,11 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   stays in the loop, it shares the bus with the PCA9685) - ~5 ms off the worst tick, no motion change; (2) fewer
   feasibility checks in the planner (an algorithm change, traces change - six legs!); (3) a speed / height limit high
   up (behaviour). Until then: high (> ~90 mm) and fast walking overruns now and then (as before the cleanup).
+
+- [x] **B30 Firmware: the heap fell to 5 KB during Wi-Fi downloads** (found 2026-10-24 by the black box's system record
+  - B17's "heap >= 12 KB" was sampled once a second; the true minimum, `heap_caps_get_minimum_free_size`, is lower): the
+  user's 00039 5 KB, a 2.6 MB download 6 KB. The download brake (`SdCard` `LOW_HEAP`, sends nothing below it) 16 ->
+  28 KB: the minimum 19 KB (twice), the download as fast (11 s). Commit: this one.
 
 ## T - tests / parity harness
 

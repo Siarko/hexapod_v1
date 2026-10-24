@@ -152,9 +152,11 @@ namespace SdCard {
 
     /**
      * Below this much free heap a download sends nothing until AsyncTCP's queue has drained (B17: the queue has no
-     * limit; at 1.8 KB free the Wi-Fi stack stopped). Quiet: ~57 KB free, a download in flight ~45 KB.
+     * limit; at 1.8 KB free the Wi-Fi stack stopped). Quiet: ~57 KB free, a download in flight ~45 KB. 28 KB since
+     * B30 (2026-10-24): at 16 the minimum (the black box's system record) still fell to 5-6 KB - the buffers in flight
+     * go ~10 KB below the brake; at 28 it stays at 19 KB, the same 11 s for 2.6 MB.
      */
-    static const size_t LOW_HEAP = 16 * 1024;
+    static const size_t LOW_HEAP = 28 * 1024;
 
     /** A stream closed this recently still has its file open (the library closes it after the callback) */
     static const uint32_t STREAM_SETTLE_MS = 1000;
