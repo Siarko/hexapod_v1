@@ -342,7 +342,7 @@ public class GaitPlanner {
         boolean standing = postures.posture == Posture.STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
-        tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
+        tilt(dt, standing ? walkingTilt(tiltRoll) : 0, standing ? walkingTilt(tiltPitch) : 0);
         boolean crawling = crawl.isActive();
         if (standing && !crawling) {
             governorScale = governor.scale(vx, vy, yawRate);
@@ -484,6 +484,18 @@ public class GaitPlanner {
             commandVy += dy * limit / change;
         }
         commandYawRate = approach(commandYawRate, yawRate, config.maxYawAcceleration * dt);
+    }
+
+    /**
+     * The wanted tilt's roll or pitch, scaled down on four legs while walking so that the tilt as a whole is at most
+     * quadWalkTilt (the crawl jams tilted more - the harness); standing (dancing) the full tilt
+     */
+    private float walkingTilt(float angle) {
+        if (!crawl.isActive() || !isMovingCommanded()) {
+            return angle;
+        }
+        float whole = (float) Math.sqrt(tiltRoll * tiltRoll + tiltPitch * tiltPitch);
+        return whole > config.quadWalkTilt ? angle * config.quadWalkTilt / whole : angle;
     }
 
     /** value moved towards target by at most step */

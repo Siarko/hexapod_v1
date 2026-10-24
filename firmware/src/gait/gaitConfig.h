@@ -87,7 +87,9 @@ namespace Gait {
         /** The crawl shifts the body this much further into the triangle than the stability margin needs, mm */
         float quadSwayExtra = 0.0f;
         /** Body height range on four legs, mm (the way in moves the body into it) - see GaitConfig.java */
-        float quadMinHeight = 40.0f, quadMaxHeight = 80.0f;
+        float quadMinHeight = 40.0f, quadMaxHeight = 75.0f;
+        /** The body tilt (roll and pitch together) on four legs while walking, rad - see GaitConfig.java */
+        float quadWalkTilt = (float)(5 * (M_PI / 180));
         /** How long raising or lowering a leg takes, s */
         float raiseDuration = 1.2f;
         /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */

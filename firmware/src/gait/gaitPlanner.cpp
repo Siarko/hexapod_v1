@@ -117,12 +117,21 @@ namespace Gait {
         return true;
     }
 
+    /** The wanted tilt's roll or pitch, scaled down on four legs while walking to quadWalkTilt as a whole (see GaitPlanner.java) */
+    float GaitPlanner::walkingTilt(float angle){
+        if(!crawl.isActive() || !isMovingCommanded()){
+            return angle;
+        }
+        float whole = (float)GaitMath::sqrt(tiltRoll * tiltRoll + tiltPitch * tiltPitch);
+        return whole > config.quadWalkTilt ? angle * config.quadWalkTilt / whole : angle;
+    }
+
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
         lastDt = dt;
         bool standing = postures.posture == STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
-        tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
+        tilt(dt, standing ? walkingTilt(tiltRoll) : 0, standing ? walkingTilt(tiltPitch) : 0);
         bool crawling = crawl.isActive();
         if(standing && !crawling){
             governorScale = governor.scale(vx, vy, yawRate);

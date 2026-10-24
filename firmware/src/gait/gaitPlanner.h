@@ -301,6 +301,7 @@ namespace Gait {
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         void tilt(float dt, float roll, float pitch);
+        float walkingTilt(float angle);
         bool isTiltFeasible(float roll, float pitch, const SupportPolygon& support);
         /** feasibility of the body tilted to (roll, pitch) */
         int tiltFeasibility(float roll, float pitch, const SupportPolygon& support);

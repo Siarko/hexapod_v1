@@ -45,6 +45,7 @@ public final class QuadSweep {
               --idle S         standing still after each case before the feet are judged (default 6 s)
               --config K=V     a GaitConfig value for every planner (e.g. quadStride=30), repeatable
               --heights A,B..  the grid's heights, mm (default 40,55,70,85,100)
+              --tilt R,P       the body tilted (stick mode TILT) by roll, pitch degrees in every case
             """;
 
     static final float TICK = GaitPlanner.TICK;
@@ -54,6 +55,8 @@ public final class QuadSweep {
      */
     static final float JAM_SECONDS = 3, PAUSE_SECONDS = 2, JAM_MM = 5, JAM_DEG = 2;
     static float IDLE_SECONDS = 6;
+    /** --tilt: the body's roll / pitch in every case, rad */
+    static float TILT_ROLL = 0, TILT_PITCH = 0;
     /** GaitConfig values set on every planner (--config) */
     static final java.util.Map<String, Float> CONFIG = new java.util.LinkedHashMap<>();
     static final float SETTLED_MM = 10;
@@ -120,6 +123,7 @@ public final class QuadSweep {
                 planner.tick(TICK, 0, 0, 0, 0);
             }
             result.started = planner.isQuadruped() && planner.getPosture() == GaitPlanner.Posture.STANDING;
+            planner.setBodyTilt(TILT_ROLL, TILT_PITCH);
             // to the height on four legs
             for (int k = 0; k < 2000 && Math.abs(planner.getPose().z - height) > 0.5f; k++) {
                 planner.tick(TICK, 0, 0, Math.signum(height - planner.getPose().z) * Math.min(20, Math.abs(height - planner.getPose().z) / TICK), 0);
@@ -392,6 +396,11 @@ public final class QuadSweep {
                         for (int h = 0; h < values.length; h++) {
                             HEIGHTS[h] = Float.parseFloat(values[h]);
                         }
+                    }
+                    case "--tilt" -> {
+                        String[] rp = args[++k].split(",");
+                        TILT_ROLL = (float) Math.toRadians(Float.parseFloat(rp[0]));
+                        TILT_PITCH = (float) Math.toRadians(Float.parseFloat(rp[1]));
                     }
                     case "--config" -> {
                         String[] kv = args[++k].split("=", 2);

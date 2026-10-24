@@ -150,9 +150,11 @@ public class GaitConfig {
     public float quadSwayExtra = 0f;
     /**
      * Body height range on four legs, mm (the way in moves the body into it): the crawl jams from 90 mm up (the
-     * harness), 85 now and then; 30 and 120 can't raise the legs.
+     * harness), 85 now and then, 80 tilted 5 deg; 30 and 120 can't raise the legs.
      */
-    public float quadMinHeight = 40f, quadMaxHeight = 80f;
+    public float quadMinHeight = 40f, quadMaxHeight = 75f;
+    /** The body tilt (roll and pitch together) on four legs while walking, rad: more jams the crawl (the harness) */
+    public float quadWalkTilt = (float) Math.toRadians(5);
     /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */
     public float raisedOffsetSpeed = 4f;
     public float heightBobSpeed = 100f;
