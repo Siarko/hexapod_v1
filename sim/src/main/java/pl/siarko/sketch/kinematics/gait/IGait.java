@@ -1,7 +1,7 @@
 package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.robot.BodyPose;
-import pl.siarko.robot.JointLoad;
+import pl.siarko.sketch.kinematics.JointLoad;
 import processing.core.PApplet;
 
 public interface IGait {

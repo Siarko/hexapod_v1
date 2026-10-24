@@ -57,6 +57,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-OTHER | this commit | JointLoad out of the core, ServoModel latency checked, LegClearance lengths; traces identical, live render |
 | 2026-10-24 | P-FLAGS | this commit | closed: three layers on purpose (doc); startLyingDown; traces identical |
 | 2026-10-24 | P-STRUCTDIFF | this commit | minf / maxf = Math.min / max; deliberate differences in gait.md |
 | 2026-10-24 | P-HIDDEN | this commit | infeasible leg / height cut short as return values; traces identical |
@@ -474,11 +475,16 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   calibration defaults (C++ bit-identical; the calibrated limits are in the parity check now); (2) 2bbdf53 firmware
   `servoLimits` message; (3) 2fb8498 simulator ServoTravel: the Free planner, Manual (clamp) and the joint sliders use
   the robot's travel while connected. Left: the drawn limit arcs (LegLimitsRenderer, HexLeg) show the model.
-- [ ] **P-OTHER**: `JointLoad` (simulator only) mixes double / float, flattens joints `leg*3+joint` where the rest uses
+- [x] **P-OTHER**: `JointLoad` (simulator only) mixes double / float, flattens joints `leg*3+joint` where the rest uses
   `[leg][3]`, re-derives forward kinematics instead of `LegKinematics`, one global stall torque - mark as outside the
   port. `ServoModel`: a latency above the 16-slot queue applies commands early silently. `Frames.java` recomputes trig
   where C++ caches (identical results). `LegClearance.java` takes coxa / femur lengths the kinematics already has.
   `RobotGeometry.INITIAL_FOOT_DISTANCE` only used by the old `MovementController`.
+  Done 2026-10-24 (this commit): `JointLoad` moved out of the portable core to `sketch/kinematics` (simulator only -
+  its double / flat arrays / own FK stay, it is not ported); `ServoModel.setLatency` refuses more than the queue holds
+  (`MAX_LATENCY` 0.3 s - it applied commands early silently); `LegClearance` takes the lengths from its
+  `LegKinematics` (as C++; GaitPlanner passed RobotGeometry's even with other kinematics); `INITIAL_FOOT_DISTANCE`
+  -> `MovementController`. `Frames` without trig caches: listed in gait.md (P-STRUCTDIFF). Traces identical.
 
 ## D - dead code / legacy (delete, behaviour identical)
 

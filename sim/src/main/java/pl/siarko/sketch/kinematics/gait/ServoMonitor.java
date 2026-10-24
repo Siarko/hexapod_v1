@@ -3,7 +3,7 @@ package pl.siarko.sketch.kinematics.gait;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
-import pl.siarko.robot.JointLoad;
+import pl.siarko.sketch.kinematics.JointLoad;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.robot.ServoModel;

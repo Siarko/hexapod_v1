@@ -4,7 +4,7 @@ import pl.siarko.robot.RobotGeometry;
 import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
-import pl.siarko.robot.JointLoad;
+import pl.siarko.sketch.kinematics.JointLoad;
 import pl.siarko.sketch.io.BlackboxFile;
 import processing.core.PApplet;
 

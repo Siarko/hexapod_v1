@@ -1,5 +1,9 @@
-package pl.siarko.robot;
+package pl.siarko.sketch.kinematics;
 
+import pl.siarko.robot.Frames;
+import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.LegKinematics;
+import pl.siarko.robot.RobotGeometry;
 import org.junit.jupiter.api.Test;
 import pl.siarko.robot.gait.GaitPlanner;
 

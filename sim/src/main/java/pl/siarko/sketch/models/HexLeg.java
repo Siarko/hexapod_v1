@@ -3,7 +3,7 @@ package pl.siarko.sketch.models;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.di.InstanceType;
 import pl.siarko.robot.JointAngles;
-import pl.siarko.robot.JointLoad;
+import pl.siarko.sketch.kinematics.JointLoad;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;

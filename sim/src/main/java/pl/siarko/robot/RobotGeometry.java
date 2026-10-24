@@ -47,7 +47,4 @@ public final class RobotGeometry {
 
     /** Body height lying on the floor (the planner's default rest height): below it the legs carry nothing, mm */
     public static final float BODY_REST_HEIGHT = 20f;
-
-    /** Initial foot position in each leg's frame */
-    public static final float INITIAL_FOOT_DISTANCE = 120f;
 }

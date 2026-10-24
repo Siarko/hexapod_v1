@@ -55,7 +55,7 @@ public class HexModel implements IRenderJob {
     public void updatePosition(){
         this.gaitController.advance();
         // the joints coloured by their static load (gaits that know which feet carry)
-        pl.siarko.robot.JointLoad load = this.gaitController.getActiveGait().getJointLoad();
+        JointLoad load = this.gaitController.getActiveGait().getJointLoad();
         HexLeg[] legs = this.gaitController.getMovementController().getAllLegs();
         for(int i = 0; i < legs.length; i++){
             legs[i].setLoad(load, i);

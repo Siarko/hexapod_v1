@@ -18,17 +18,13 @@ import pl.siarko.robot.LegMount;
 public final class LegClearance {
 
     private final LegKinematics kinematics;
-    private final float coxaLength;
-    private final float femurLength;
     private final JointAngles angles = new JointAngles();
     private final float[] point = new float[3];
     private final float[] endA = new float[2];
     private final float[] endB = new float[2];
 
-    public LegClearance(LegKinematics kinematics, float coxaLength, float femurLength) {
+    public LegClearance(LegKinematics kinematics) {
         this.kinematics = kinematics;
-        this.coxaLength = coxaLength;
-        this.femurLength = femurLength;
     }
 
     /**
@@ -46,7 +42,7 @@ public final class LegClearance {
         float footRadial = (float) Math.sqrt(point[0] * point[0] + point[1] * point[1]);
         float extent = footRadial;
         if (kinematics.inverse(point[0], point[1], point[2], angles)) {
-            extent = Math.max(footRadial, coxaLength + femurLength * (float) Math.cos(angles.femur));
+            extent = Math.max(footRadial, kinematics.getCoxa() + kinematics.getFemur() * (float) Math.cos(angles.femur));
         }
         if (footRadial < 1e-6f) {
             out[0] = mount.x;

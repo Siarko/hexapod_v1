@@ -23,6 +23,8 @@ public final class ServoModel {
     private static final float MAX_STEP = 0.001f;
     /** Commands waiting for the latency - 16 x 20 ms covers 0.3 s */
     private static final int QUEUE_SIZE = 16;
+    /** The longest latency the queue holds with a command every 20 ms (a longer one applied commands early), s */
+    public static final float MAX_LATENCY = (QUEUE_SIZE - 1) * 0.02f;
 
     private float maxSpeed = DATASHEET_SPEED;
     private float maxAcceleration = (float) Math.toRadians(20000);
@@ -147,8 +149,11 @@ public final class ServoModel {
         return latency;
     }
 
-    /** @param latency s, at most ~0.3 (the queue) */
+    /** @param latency s, 0..MAX_LATENCY */
     public ServoModel setLatency(float latency) {
+        if (!(latency >= 0 && latency <= MAX_LATENCY)) {
+            throw new IllegalArgumentException("servo latency " + latency + " s outside 0.." + MAX_LATENCY);
+        }
         this.latency = latency;
         return this;
     }

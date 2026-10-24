@@ -3,14 +3,12 @@ package pl.siarko.robot.gait;
 import org.junit.jupiter.api.Test;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
-import pl.siarko.robot.RobotGeometry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class LegClearanceTest {
 
-    private final LegClearance clearance = new LegClearance(
-            LegKinematics.DEFAULT, RobotGeometry.COXA_LENGTH, RobotGeometry.FEMUR_LENGTH);
+    private final LegClearance clearance = new LegClearance(LegKinematics.DEFAULT);
 
     @Test
     void parallelSegments() {

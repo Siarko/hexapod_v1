@@ -233,7 +233,7 @@ public class GaitPlanner {
         this.lifts = new LiftScheduler(this, config, legCount);
         this.crawl = new Crawl(this, legCount);
         this.stability = new Stability(this, config, legCount);
-        this.clearance = new LegClearance(kinematics, RobotGeometry.COXA_LENGTH, RobotGeometry.FEMUR_LENGTH);
+        this.clearance = new LegClearance(kinematics);
         this.reach = new Reach(kinematics, legs, limits, config, clearance);
         this.angles = reach.angles;
         this.candidateFoot = new float[legCount][3];

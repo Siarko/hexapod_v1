@@ -1,4 +1,10 @@
-package pl.siarko.robot;
+package pl.siarko.sketch.kinematics;
+
+import pl.siarko.robot.Frames;
+import pl.siarko.robot.JointAngles;
+import pl.siarko.robot.LegKinematics;
+import pl.siarko.robot.LegMount;
+import pl.siarko.robot.RobotGeometry;
 
 /**
  * Static joint load: the torque each joint holds against the robot's weight, standing still (no dynamics,
@@ -7,7 +13,7 @@ package pl.siarko.robot;
  * stance has no exact answer; this is the usual estimate), feet that would have to pull are dropped. Each
  * foot pushes straight up (world); a joint's torque = (foot - joint axis) x force about the axis.
  * The body lying on the floor (height <= restHeight) loads nothing.
- * Simulator only (user, 2026-10-20): the robot's telemetry and black box already carry everything it needs
+ * Simulator only, outside the portable core (user, 2026-10-20): the robot's telemetry and black box already carry everything it needs
  * (joint angles, phases, height, tilt) - no load on the ESP32.
  */
 public final class JointLoad {

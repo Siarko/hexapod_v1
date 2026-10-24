@@ -132,7 +132,7 @@ behind the plan (the most right after lift-off), but the steps lose only 0-2 mm 
 2-3 mm) and the feet land 20-40 ms late - why the robot walks well although the plans ask for 450-1000
 deg/s: the peaks are short and the servo catches up before landing.
 
-## Joint load (2026-10-20, `robot/JointLoad`)
+## Joint load (2026-10-20, `sketch/kinematics/JointLoad`)
 The static torque each joint holds against the robot's weight (715 g, weighed by the user), as a share of
 the HD-1810MG stall torque (3.9 kg cm at 6 V). The weight is shared by the feet on the floor: the minimum norm
 distribution balancing the force and the moments about the centre of mass (the body origin), feet that would
