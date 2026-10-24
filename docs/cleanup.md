@@ -223,12 +223,14 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   centred on the coxa plane; the exact value from a measurement / photo of the robot), checked on a screenshot.
   Drawing only - no planner / firmware change.
   User 2026-10-24: -14.5 (only looks; they adjust it by eye if needed). Done 2026-10-24 (`HexBody.BODY_Z`).
-- [ ] **B24 Simulator: the robot micro-stutters while walking** (user 2026-10-24; the grid moves smoothly). Cause: the
+- [x] **B24 Simulator: the robot micro-stutters while walking** (user 2026-10-24; the grid moves smoothly). Cause: the
   planner ticks at a fixed 50 Hz (`FreeGait.advance`, like the robot), the frames come at ~60 fps, so every 6th
   frame gets no tick - the drawn body pose (`getBodyPose()` = the last tick's) stands still for a frame, then jumps
   (a 10 Hz beat), while the legs (the servo model) move every frame. `RobotGait` the same: the pose of the last
   played sample. Fix: draw the body pose interpolated between the last two ticks (`sinceTick / TICK`; 20 ms later
   than the plan, the servo model is late anyway), in both gaits; the planner untouched.
+  Done 2026-10-24 (`IGait.getDrawnPose`, `BodyPose.interpolate`; Free, Robot and Replay; live: the plan moved
+  0 / 1.6 mm per frame (every 6th frame 0), the drawn body 1.31-1.37 mm every frame).
 - [ ] **B25 Robot -> simulator lag grows to seconds** (user 2026-10-24: in Control robot a fraction of a second, after
   ~40 s several seconds). Cause (very likely, to confirm with a measurement): the firmware sends the telemetry every
   100 ms (5 samples) and robotState every 200 ms = ~15 WebSocket messages/s; `AsyncWebSocket` queues up to 32

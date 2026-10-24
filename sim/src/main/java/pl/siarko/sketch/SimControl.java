@@ -379,6 +379,11 @@ final class SimControl {
             s.setJSONObject("pose", new JSONObject().setFloat("x", pose.x).setFloat("y", pose.y).setFloat("z", pose.z)
                     .setFloat("yaw", pose.yaw).setFloat("roll", pose.roll).setFloat("pitch", pose.pitch));
         }
+        BodyPose drawn = active.getDrawnPose();
+        if (drawn != null) {
+            s.setJSONObject("drawnPose", new JSONObject().setFloat("x", drawn.x).setFloat("y", drawn.y)
+                    .setFloat("z", drawn.z).setFloat("yaw", drawn.yaw));
+        }
         if (hex.gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait free) {
             GaitPlanner p = free.getPlanner();
             JSONArray phases = new JSONArray();

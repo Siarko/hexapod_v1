@@ -27,6 +27,11 @@ public class RobotGait implements IGait {
     private final ServoMonitor servos = new ServoMonitor(RobotGeometry.LEG_COUNT);
     private final float[] commanded = new float[RobotGeometry.LEG_COUNT * 3];
     private final BodyPose pose = new BodyPose();
+    /** The pose of the sample before the last one and the one drawn (getDrawnPose) */
+    private final BodyPose previousPose = new BodyPose(), drawnPose = new BodyPose();
+    /** Local time the last sample was played at, ms, and its time since the one before, s */
+    private double playedAt;
+    private float playedDt = GaitPlanner.TICK;
     private final JointAngles angles = new JointAngles();
     /** Local time (ms) = robot time + offset; Long.MIN_VALUE = not synchronised */
     private long offset = Long.MIN_VALUE;
@@ -77,6 +82,7 @@ public class RobotGait implements IGait {
         if (!any) {
             return;
         }
+        drawnPose.interpolate(previousPose, pose, (float) Math.min(1, (now - playedAt) / 1000 / playedDt));
         for (int i = 0; i < RobotGeometry.LEG_COUNT; i++) {
             movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
         }
@@ -93,8 +99,14 @@ public class RobotGait implements IGait {
                 System.arraycopy(sample.joints, i * 3, commanded, i * 3, 3);
             }
         }
-        pose.set(sample.x, sample.y, sample.z, sample.yaw, sample.roll, sample.pitch);
         float dt = any ? Math.max(0, (sample.ms - lastSampleMs) / 1000f) : GaitPlanner.TICK;
+        previousPose.set(pose);
+        pose.set(sample.x, sample.y, sample.z, sample.yaw, sample.roll, sample.pitch);
+        if (!any) {
+            previousPose.set(pose);
+        }
+        playedAt = at;
+        playedDt = dt > 0 ? dt : GaitPlanner.TICK;
         servos.afterTick(commanded, pose, sample.swinging, dt);
         lastSampleMs = sample.ms;
         lastDriven = sample.driven;
@@ -114,6 +126,11 @@ public class RobotGait implements IGait {
     @Override
     public BodyPose getBodyPose() {
         return pose;
+    }
+
+    @Override
+    public BodyPose getDrawnPose() {
+        return any ? drawnPose : pose;
     }
 
     /** The joint angles of the last played tick (legs not driven: their last command) */

@@ -49,9 +49,12 @@ public class FreeGait implements IGait {
     private boolean tiltMode = false;
     private final StickCommand command = new StickCommand();
     private final JointAngles angles = new JointAngles();
+    /** The pose before the last tick and the one drawn (getDrawnPose) */
+    private final BodyPose previousPose = new BodyPose(), drawnPose = new BodyPose();
 
     public FreeGait() {
         planner.reset(BODY_HEIGHT);
+        previousPose.set(planner.getPose());
     }
 
     /** Lie down on the floor / stand up again (key R in the simulator, the ON/OFF button on the robot) */
@@ -95,10 +98,12 @@ public class FreeGait implements IGait {
                 this.dance.restart();
                 dancing = false;
             }
+            previousPose.set(planner.getPose());
             planner.tick(GaitPlanner.TICK, command.vx, command.vy, command.vz, command.yawRate);
             servos.afterTick(planner, GaitPlanner.TICK);
         }
         servos.advance(sinceTick - covered);
+        drawnPose.interpolate(previousPose, planner.getPose(), Math.min(1, sinceTick / GaitPlanner.TICK));
 
         for (int i = 0; i < planner.getLegCount(); i++) {
             if (showServoModel) {
@@ -113,6 +118,11 @@ public class FreeGait implements IGait {
     @Override
     public BodyPose getBodyPose() {
         return planner.getPose();
+    }
+
+    @Override
+    public BodyPose getDrawnPose() {
+        return drawnPose;
     }
 
     /**
@@ -148,7 +158,7 @@ public class FreeGait implements IGait {
         sketch.noStroke();
         sketch.fill(255, 255, 255);
         sketch.push();
-        sketch.translate(pose.x, pose.y, 0.2f);
+        sketch.translate(drawnPose.x, drawnPose.y, 0.2f);
         sketch.ellipse(0, 0, 8, 8);
         sketch.pop();
 

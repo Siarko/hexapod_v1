@@ -24,6 +24,11 @@ public class ReplayGait implements IGait {
     private ServoMonitor servos = new ServoMonitor(LEG_COUNT);
     private final float[] commanded = new float[LEG_COUNT * 3];
     private final BodyPose pose = new BodyPose();
+    /** The pose of the tick before the last one and the one drawn (getDrawnPose) */
+    private final BodyPose previousPose = new BodyPose(), drawnPose = new BodyPose();
+    /** Recording time of the last played tick, ms, and its time since the one before, ms */
+    private long tickMs;
+    private long tickDtMs = Math.round(GaitPlanner.TICK * 1000);
     private final JointAngles angles = new JointAngles();
     /** Recording time shown now, ms; the next tick to play */
     private double timeMs;
@@ -75,7 +80,13 @@ public class ReplayGait implements IGait {
                     System.arraycopy(t.joints, i * 3, commanded, i * 3, 3);
                 }
             }
+            previousPose.set(pose);
             pose.set(t.pose[0], t.pose[1], t.pose[2], t.pose[3], t.roll, t.pitch);
+            if (!any) {
+                previousPose.set(pose);
+            }
+            tickDtMs = any && t.ms > tickMs ? t.ms - tickMs : Math.round(GaitPlanner.TICK * 1000);
+            tickMs = t.ms;
             servos.afterTick(commanded, pose, t.swinging, GaitPlanner.TICK);
             any = true;
         }
@@ -102,6 +113,7 @@ public class ReplayGait implements IGait {
         if (!any) {
             return;
         }
+        drawnPose.interpolate(previousPose, pose, (float) Math.min(1, (timeMs - tickMs) / tickDtMs));
         for (int i = 0; i < LEG_COUNT; i++) {
             movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
         }
@@ -110,6 +122,11 @@ public class ReplayGait implements IGait {
     @Override
     public BodyPose getBodyPose() {
         return pose;
+    }
+
+    @Override
+    public BodyPose getDrawnPose() {
+        return any ? drawnPose : pose;
     }
 
     @Override

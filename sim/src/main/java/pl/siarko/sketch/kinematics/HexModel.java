@@ -42,7 +42,7 @@ public class HexModel implements IRenderJob {
      * @return world point the camera should look at - the body position when the gait moves the body
      */
     public PVector getCameraFocus(){
-        BodyPose pose = this.gaitController.getActiveGait().getBodyPose();
+        BodyPose pose = this.gaitController.getActiveGait().getDrawnPose();
         return pose == null ? new PVector() : new PVector(pose.x, pose.y, 0);
     }
 
@@ -72,7 +72,7 @@ public class HexModel implements IRenderJob {
     public void render(PApplet sketch) {
         this.sketch.push();
         this.gaitController.getActiveGait().renderWorld(this.sketch);
-        BodyPose pose = this.gaitController.getActiveGait().getBodyPose();
+        BodyPose pose = this.gaitController.getActiveGait().getDrawnPose();
         if(pose != null){
             this.sketch.translate(pose.x, pose.y, pose.z);
             // body -> world = roll (about y), pitch (about x), yaw (Frames): applied outermost first

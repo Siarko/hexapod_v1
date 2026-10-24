@@ -63,7 +63,7 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
      * the world origin without rotation (the old manual gait drew it there).
      */
     private BodyPose shownPose() {
-        BodyPose pose = gaitController.getActiveGait().getBodyPose();
+        BodyPose pose = gaitController.getActiveGait().getDrawnPose();
         return pose != null ? pose : ORIGIN;
     }
 

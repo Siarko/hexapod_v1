@@ -24,6 +24,15 @@ public interface IGait {
     }
 
     /**
+     * @return the body as drawn now, null if this gait does not move the body: between the poses of the last two ticks
+     * (the gait ticks at 50 Hz, the frames come at ~60 fps - the last tick's pose would stand still every few frames;
+     * cleanup B24), so up to one tick behind getBodyPose()
+     */
+    default BodyPose getDrawnPose() {
+        return getBodyPose();
+    }
+
+    /**
      * @return the static joint load of the pose shown, null if this gait does not know which feet carry
      */
     default JointLoad getJointLoad() {

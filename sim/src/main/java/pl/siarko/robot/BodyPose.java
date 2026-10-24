@@ -32,6 +32,17 @@ public final class BodyPose {
         return set(other.x, other.y, other.z, other.yaw, other.roll, other.pitch);
     }
 
+    /**
+     * This pose = from + (to - from) * t; the yaw along the shorter way round
+     * @param t 0 = from, 1 = to
+     */
+    public BodyPose interpolate(BodyPose from, BodyPose to, float t) {
+        float yawStep = to.yaw - from.yaw;
+        yawStep -= (float) (2 * Math.PI) * Math.round(yawStep / (2 * Math.PI));
+        return set(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t,
+                from.yaw + yawStep * t, from.roll + (to.roll - from.roll) * t, from.pitch + (to.pitch - from.pitch) * t);
+    }
+
     public boolean isLevel() {
         return roll == 0 && pitch == 0;
     }

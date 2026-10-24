@@ -169,7 +169,7 @@ command answers `ok: false` and the drawing goes on.
 ```sh
 cd sim
 tools/simctl.py launch                       # mvn compile exec:java -Dsim.control=7777, waits for an answer
-tools/simctl.py state                        # mode, gait, pose, free gait (posture, phases...), robot link
+tools/simctl.py state                        # mode, gait, pose (+ drawnPose), free gait (posture, phases...), robot link
 tools/simctl.py ui [ID]                      # elements with an id: type, shown, value / options / text, bounds
 tools/simctl.py select modeSelect MANUAL     # also: click ID, check ID on|off, slider ID V, input ID TEXT
 tools/simctl.py sticks 0 60 0 0; tools/simctl.py frames 120; tools/simctl.py sticks off
