@@ -3,7 +3,6 @@ package pl.siarko.sketch.ui.configurators;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.sketch.io.BlackboxFile;
 import pl.siarko.sketch.io.RobotLink;
-import pl.siarko.sketch.kinematics.gait.GaitController;
 import pl.siarko.sketch.kinematics.gait.ReplayGait;
 import pl.siarko.sketch.uiLib.GUI;
 import pl.siarko.sketch.uiLib.element.Button;
@@ -152,7 +151,7 @@ public class ReplayControls extends AbstractUiConfigurator {
         if (view == null) {
             return;
         }
-        boolean show = gaitControls.getSelectedGait() == GaitController.GAIT_ID.REPLAY;
+        boolean show = gaitControls.getView().isReplay();
         if (show != shown) {
             shown = show;
             view.setActive(show);

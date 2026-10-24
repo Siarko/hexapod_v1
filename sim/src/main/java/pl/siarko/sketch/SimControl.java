@@ -371,7 +371,7 @@ final class SimControl {
         s.setFloat("fps", hex.frameRate);
         s.setInt("width", hex.width);
         s.setInt("height", hex.height);
-        s.setString("mode", hex.uiGaitControls.getMode().name());
+        s.setString("mode", hex.uiGaitControls.getView().getMode().name());
         IGait active = hex.gaitController.getActiveGait();
         s.setString("activeGait", active.getId().name());
         BodyPose pose = active.getBodyPose();

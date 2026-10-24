@@ -1,5 +1,6 @@
 package pl.siarko.sketch.ui.configurators;
 
+import pl.siarko.sketch.ui.ViewState;
 import pl.siarko.sketch.kinematics.ServoTravel;
 import pl.siarko.robot.JointLimits;
 import pl.siarko.di.AutoDependency;
@@ -33,12 +34,6 @@ public class GaitControls extends AbstractUiConfigurator{
     private boolean showAllLegLimits = false;
     private Label servoLag, servoStep, servoLanding, servoLoad;
     private Checkbox quadruped;
-    /** Mode list: walking (the free gait), every leg by hand, black box recordings */
-    public enum Mode { WALK, MANUAL, BLACKBOX }
-
-    private Mode mode = Mode.WALK;
-    /** The gait walk mode simulates (the old Tripod / Quad gaits were removed - 2026-10-22) */
-    private final GaitController.GAIT_ID walkGait = GaitController.GAIT_ID.FREE;
     @AutoDependency
     private RobotGait robotGait;
     private int framesToStats = 0;
@@ -69,7 +64,7 @@ public class GaitControls extends AbstractUiConfigurator{
         this.freeGaitControls = freeGaitControls;
         gui.getById(DropdownList.class, "modeSelect").onOptionSelect(event -> {
             DropdownListOption option = (DropdownListOption) event.getInitiator();
-            selectMode(Mode.valueOf(option.getValue()));
+            selectMode(ViewState.Mode.valueOf(option.getValue()));
         });
         refresh();   // the panels for the mode selected at startup
 
@@ -120,49 +115,42 @@ public class GaitControls extends AbstractUiConfigurator{
     }
 
     private FlatContainer manualGaitControls, freeGaitControls;
+    /** The mode list (walking - the free gait, every leg by hand, black box recordings) and the connection -> what is
+     * shown (Hex.draw, the panels, the other controls ask it) */
+    private final ViewState view = new ViewState(() -> robotLink != null && robotLink.isConnected());
 
     /**
      * Walk / Manual: what is simulated, and connected + controlling also the robot's mode (walk / manual).
      * Blackbox: recordings (gait Replay) - the robot's mode stays as it is.
      */
-    public void selectMode(Mode selected) {
-        if (selected == Mode.MANUAL && mode != Mode.MANUAL) {
+    public void selectMode(ViewState.Mode selected) {
+        if (selected == ViewState.Mode.MANUAL && !view.isManual()) {
             // from the legs as they are (connected: updateManual takes the robot's pose over)
             manualControlGait.startFromLegs(gaitController.getActiveGait().getBodyPose());
         }
-        mode = selected;
-        robotLink.setFollowMode(selected != Mode.BLACKBOX);
-        if (selected != Mode.BLACKBOX) {
-            robotLink.setManual(selected == Mode.MANUAL);
+        view.setMode(selected);
+        robotLink.setFollowMode(view.robotFollowsMode());
+        if (view.robotFollowsMode()) {
+            robotLink.setManual(view.isManual());
         }
         refresh();
     }
 
+    /** The panels of the mode; the gait drawn follows (Hex.draw, every frame - view.shownGait) */
     private void refresh() {
-        GaitController.GAIT_ID selected = getSelectedGait();
-        if (!robotLink.isConnected() || selected == GaitController.GAIT_ID.REPLAY) {
-            gaitController.setActiveGait(selected);
-        }
-        manualGaitControls.setActive(mode == Mode.MANUAL);
-        freeGaitControls.setActive(mode == Mode.WALK);
+        manualGaitControls.setActive(view.isManual());
+        freeGaitControls.setActive(view.getMode() == ViewState.Mode.WALK);
     }
 
-    public Mode getMode() {
-        return mode;
+    /** What is shown and done: the mode, the connection - see ViewState */
+    public ViewState getView() {
+        return view;
     }
 
     private float coxaCenter() {
         return RobotGeometry.LEGS[manualControlGait.getActiveLegId()].coxaCenter;
     }
 
-    /** What the lists picked: the walk gait, MANUAL or REPLAY (connected, the robot is drawn instead - not REPLAY) */
-    public GaitController.GAIT_ID getSelectedGait() {
-        return switch (mode) {
-            case MANUAL -> GaitController.GAIT_ID.MANUAL;
-            case BLACKBOX -> GaitController.GAIT_ID.REPLAY;
-            default -> walkGait;
-        };
-    }
 
     /**
      * Every frame while Manual is picked: the sticks move the selected foot; connected and controlling, the
@@ -170,7 +158,7 @@ public class GaitControls extends AbstractUiConfigurator{
      * angles the simulator made up while the robot was elsewhere).
      */
     public void updateManual(float leftX, float leftY, float rightY) {
-        if (mode != Mode.MANUAL) {
+        if (!view.isManual()) {
             return;
         }
         manualControlGait.setSticks(leftX, leftY, rightY);

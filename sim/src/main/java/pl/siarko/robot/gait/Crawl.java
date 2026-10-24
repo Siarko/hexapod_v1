@@ -1,6 +1,5 @@
 package pl.siarko.robot.gait;
 
-import pl.siarko.robot.BodyPose;
 
 /**
  * Walking on four legs (two legs RAISED): the crawl - one leg in the air at a time in a fixed order, the body shifted

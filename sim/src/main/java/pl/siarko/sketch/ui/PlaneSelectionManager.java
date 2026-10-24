@@ -68,7 +68,7 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
 
     /** Manual control is picked (also connected - then the clicks move the robot's legs) */
     private boolean isManual() {
-        return gaitControls.getSelectedGait() == GaitController.GAIT_ID.MANUAL;
+        return gaitControls.getView().isManual();
     }
 
     /** Foot of the selected leg in its leg frame, from the manual angles */

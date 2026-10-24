@@ -14,6 +14,7 @@ import pl.siarko.sketch.render.RenderQueue;
 import pl.siarko.sketch.ui.UiConfiguratorManager;
 import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.kinematics.ServoTravel;
+import pl.siarko.sketch.ui.ViewState;
 import pl.siarko.sketch.ui.configurators.ConnectionControls;
 import pl.siarko.sketch.ui.configurators.GaitControls;
 import pl.siarko.sketch.ui.configurators.ReplayControls;
@@ -185,7 +186,8 @@ public class Hex extends PApplet {
         }
         robotLink.setTilt(tilt);
         // the robot's mapping, like the web app: left = forward/back + turn, right = sideways + height
-        if (uiGaitControls.getMode() == GaitControls.Mode.BLACKBOX) {
+        ViewState view = uiGaitControls.getView();
+        if (view.isReplay()) {
             robotLink.setSticks(0, 0, 0, 0);   // watching a recording - the robot stays where it is
         } else {
             robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
@@ -202,9 +204,7 @@ public class Hex extends PApplet {
 
         // connected: always the robot's own data (its telemetry), never the local planner
         // (except the black box mode: recordings, also while connected)
-        GaitController.GAIT_ID selected = uiGaitControls.getSelectedGait();
-        GaitController.GAIT_ID shown = robotLink.isConnected() && selected != GaitController.GAIT_ID.REPLAY
-                ? GaitController.GAIT_ID.ROBOT : selected;
+        GaitController.GAIT_ID shown = view.shownGait();
         if (gaitController.getActiveGait().getId() != shown) {
             if (shown == GaitController.GAIT_ID.ROBOT
                     && gaitController.getGaitById(GaitController.GAIT_ID.ROBOT) instanceof RobotGait robotGait) {

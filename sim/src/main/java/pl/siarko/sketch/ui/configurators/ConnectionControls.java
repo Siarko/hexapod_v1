@@ -69,8 +69,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
         }
         // the posture button acts on the local gait, or on the robot when controlling it - connected without
         // control, or replaying a recording, it would do nothing
-        boolean postureShown = (!connected && gaitControls.getSelectedGait() != GaitController.GAIT_ID.REPLAY)
-                || robotLink.isControlling();
+        boolean postureShown = gaitControls.getView().postureButtonUseful(robotLink.isControlling());
         if (postureShown != postureButtonShown) {
             postureButtonShown = postureShown;
             postureButton.setActive(postureShown);

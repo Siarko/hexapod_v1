@@ -183,7 +183,6 @@ public class GaitPlanner {
     /** Where the feet can go */
     final Reach reach;
     private final float[][] candidateFoot;
-    private final float[] nextSwing = new float[3];
     private final float[] footI = new float[3];
     private final float[] footNeighbour = new float[3];
     private final float[] bodyI = new float[3];
