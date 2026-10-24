@@ -83,6 +83,32 @@ void test_token_info(){
     TEST_ASSERT_EQUAL(0, Remote::tokenInfo(1, text, 10));   // does not fit
 }
 
+/** The ranges for the remotes (docs/firmware.md Protocol limits) */
+void test_limits(){
+    char text[512];
+    size_t n = Remote::limits(text, sizeof(text));
+    TEST_ASSERT_TRUE(n > 0);
+    StaticJsonDocument<1024> doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, text));
+    TEST_ASSERT_EQUAL_STRING("limits", doc["type"]);
+    JsonObject data = doc["data"];
+    TEST_ASSERT_EQUAL(100, data["axis"].as<int>());
+    TEST_ASSERT_EQUAL(5, data["deadzone"].as<int>());
+    TEST_ASSERT_EQUAL_FLOAT(20, data["speed"][0].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(160, data["speed"][1].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(10, data["stepHeight"][0].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(40, data["stepHeight"][1].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(60, data["tempo"][0].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(160, data["tempo"][1].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(120, data["tempo"][2].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(0.6f, data["yawRate"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(20, data["heightRate"].as<float>());
+    TEST_ASSERT_EQUAL(20, data["tilt"].as<int>());
+    TEST_ASSERT_EQUAL_FLOAT(120, data["height"][1].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(40, data["quadHeight"][0].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(100, data["quadHeight"][1].as<float>());
+}
+
 /** The shape the web app and the simulator read (docs/firmware.md Protocol robotState) */
 void test_robot_state_walking(){
     Control::RobotState s;
@@ -153,6 +179,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_set_mode);
     RUN_TEST(test_manual_pose);
     RUN_TEST(test_token_info);
+    RUN_TEST(test_limits);
     RUN_TEST(test_robot_state_walking);
     RUN_TEST(test_robot_state_menu_without_battery);
     return UNITY_END();

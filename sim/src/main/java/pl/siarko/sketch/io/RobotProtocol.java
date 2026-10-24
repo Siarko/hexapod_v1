@@ -1,6 +1,9 @@
 package pl.siarko.sketch.io;
 
 import pl.siarko.robot.RobotGeometry;
+import pl.siarko.robot.gait.Dance;
+import pl.siarko.robot.gait.GaitConfig;
+import pl.siarko.robot.gait.StickCommand;
 import processing.data.JSONArray;
 import processing.data.JSONObject;
 
@@ -18,7 +21,7 @@ public final class RobotProtocol {
     public static final String HELLO = "hello", TELEMETRY = "telemetry", TAKE_CONTROL = "takeControl",
             TOKEN_FREE = "tokenFree", TOKEN_INFO = "tokenInfo", SET_MODE = "setMode", MARK = "mark",
             CONTROL_UPDATE = "controlUpdate", MANUAL_POSE = "manualPose", ROBOT_STATE = "robotState",
-            SERVO_LIMITS = "servoLimits";
+            SERVO_LIMITS = "servoLimits", LIMITS = "limits";
 
     /** robotState posture names (firmware control/robotState.h) */
     public static final String RESTING = "resting", STANDING_UP = "standingUp", STANDING = "standing",
@@ -135,6 +138,41 @@ public final class RobotProtocol {
             s.pitch = a.getInt(SAMPLE_PITCH) / 1000f;
         }
         return s;
+    }
+
+    /**
+     * limits (the robot's ranges, sent on connecting / on hello - firmware web/remoteMessages.h) against the simulator's
+     * own copies of them (StickCommand, Dance, GaitConfig - the same portable code): what differs, "" if nothing
+     */
+    public static String limitsDiffer(JSONObject limits) {
+        GaitConfig config = new GaitConfig();
+        StringBuilder diff = new StringBuilder();
+        compare(diff, "axis", limits.getFloat("axis", Float.NaN), StickCommand.AXIS_MAX);
+        compare(diff, "deadzone", limits.getFloat("deadzone", Float.NaN), StickCommand.DEADZONE);
+        compare(diff, "speed min", at(limits, "speed", 0), StickCommand.MIN_SPEED_LIMIT);
+        compare(diff, "speed max", at(limits, "speed", 1), StickCommand.MAX_SPEED);
+        compare(diff, "tempo min", at(limits, "tempo", 0), Dance.MIN_BPM);
+        compare(diff, "tempo max", at(limits, "tempo", 1), Dance.MAX_BPM);
+        compare(diff, "yawRate", limits.getFloat("yawRate", Float.NaN), StickCommand.MAX_YAW_RATE);
+        compare(diff, "heightRate", limits.getFloat("heightRate", Float.NaN), StickCommand.MAX_HEIGHT_RATE);
+        compare(diff, "tilt", limits.getFloat("tilt", Float.NaN), Math.round(Math.toDegrees(StickCommand.MAX_TILT)));
+        compare(diff, "height min", at(limits, "height", 0), config.restHeight);
+        compare(diff, "height max", at(limits, "height", 1), config.maxBodyHeight);
+        compare(diff, "quadHeight min", at(limits, "quadHeight", 0), config.quadMinHeight);
+        compare(diff, "quadHeight max", at(limits, "quadHeight", 1), config.quadMaxHeight);
+        return diff.toString();
+    }
+
+    private static float at(JSONObject json, String key, int index) {
+        JSONArray list = json.getJSONArray(key);
+        return list != null && index < list.size() ? list.getFloat(index) : Float.NaN;
+    }
+
+    private static void compare(StringBuilder diff, String name, float robot, float simulator) {
+        if (!(Math.abs(robot - simulator) <= 1e-4f * Math.max(1, Math.abs(simulator)))) {
+            diff.append(diff.length() > 0 ? ", " : "").append(name).append(' ').append(robot).append(" (simulator ")
+                    .append(simulator).append(')');
+        }
     }
 
     /** servoLimits legs: [leg][centre x3, half x3] in 0.1 deg -> rad */

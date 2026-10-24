@@ -37,6 +37,8 @@ public class RobotLink {
     private volatile JSONObject state;
     /** The robot's servo travel (servoLimits) - see getServoLimits */
     private volatile float[][] servoLimits;
+    /** The robot's ranges (limits: speed, step height, tempo, heights...) - see getLimits */
+    private volatile JSONObject limits;
     private volatile long stateReceivedMs;
     private volatile long dropped;
     private volatile long samplesReceived;
@@ -89,6 +91,7 @@ public class RobotLink {
     public void onDisconnected() {
         state = null;
         servoLimits = null;
+        limits = null;
         token = -1;
         samples.clear();
         linkLag.reset();
@@ -112,6 +115,12 @@ public class RobotLink {
             state = data;
         } else if (type.equals(RobotProtocol.SERVO_LIMITS)) {
             servoLimits = RobotProtocol.servoLimits(data.getJSONArray("legs"));
+        } else if (type.equals(RobotProtocol.LIMITS)) {
+            limits = data;
+            String diff = RobotProtocol.limitsDiffer(data);
+            if (!diff.isEmpty()) {
+                System.err.println("The robot's limits differ from the simulator's (another firmware?): " + diff);
+            }
         } else if (type.equals(RobotProtocol.TELEMETRY)) {
             dropped = data.getLong("dropped", 0);
             JSONArray list = data.getJSONArray("samples");
@@ -128,6 +137,11 @@ public class RobotLink {
                 linkLagMs = linkLag.getLagMs();
             }
         }
+    }
+
+    /** The robot's ranges (limits message, docs/firmware.md Protocol), null if not received / disconnected */
+    public JSONObject getLimits() {
+        return limits;
     }
 
     /** The robot's servo travel (servoLimits, planner legs: centre x3, half x3, rad), null if unknown / disconnected */

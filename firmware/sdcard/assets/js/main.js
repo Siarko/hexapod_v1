@@ -4,9 +4,12 @@ let joyRight = new JoyStick('joystickRight', {title: 'canvasRight'});
 const MODE = 'prod'; //dev/prod
 const SPEED_KEY = 'hexapod.maxSpeed';
 const STEP_KEY = 'hexapod.stepHeight';
-/** Step height slider range, mm (firmware GaitDriver MIN/MAX_STEP_HEIGHT) - the robot may allow less */
-const STEP_MIN = 10;
-const STEP_MAX = 40;
+/**
+ * Step height slider range, mm - until the robot's limits message arrives (firmware web/remoteMessages.h; it sends
+ * its ranges on connecting); the robot may allow less at the current height (robotState.maxStepHeight)
+ */
+let stepMin = 10;
+let stepMax = 40;
 
 var gateway = `ws://${window.location.hostname}/ws`;
 var websocket;
@@ -115,7 +118,30 @@ function onMessage(event) {
     } else if (message.type === 'tokenInfo') {
         token = message.data.token;
         updateLock();
+    } else if (message.type === 'limits') {
+        applyLimits(message.data);
     }
+}
+
+/** The robot's ranges (limits message) -> the sliders: speed, step height, tempo (a saved value outside is clamped) */
+function applyLimits(limits) {
+    function range(slider, values) {
+        if (Array.isArray(values) && values.length >= 2) {
+            slider.min = values[0];
+            slider.max = values[1];
+        }
+    }
+    range(speedSlider, limits.speed);
+    if (Array.isArray(limits.stepHeight) && limits.stepHeight.length >= 2) {
+        stepMin = limits.stepHeight[0];
+        stepMax = limits.stepHeight[1];
+    }
+    range(stepSlider, [stepMin, stepMax]);
+    let tempoSlider = document.getElementById('tempoSlider');
+    range(tempoSlider, limits.tempo);
+    document.getElementById('tempoValue').textContent = tempoSlider.value;
+    showSpeed();
+    showStep();
 }
 
 /**
@@ -289,7 +315,7 @@ function showSpeed() {
 function stepHeight() {
     let wanted = Number(stepSlider.value);
     if (robotState !== null && robotState.maxStepHeight !== undefined) {
-        return Math.max(STEP_MIN, Math.min(wanted, Math.floor(robotState.maxStepHeight)));
+        return Math.max(stepMin, Math.min(wanted, Math.floor(robotState.maxStepHeight)));
     }
     return wanted;
 }
@@ -350,8 +376,8 @@ function onLoad(event) {
         try { localStorage.setItem(SPEED_KEY, speedSlider.value); } catch (e) {}
     });
 
-    stepSlider.min = STEP_MIN;
-    stepSlider.max = STEP_MAX;
+    stepSlider.min = stepMin;
+    stepSlider.max = stepMax;
     try {
         let saved = localStorage.getItem(STEP_KEY);
         if (saved !== null) { stepSlider.value = saved; }

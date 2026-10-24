@@ -51,6 +51,17 @@ class RobotProtocolTest {
         assertEquals(18, json.getJSONObject("data").getJSONArray("joints").size());
     }
 
+    /** The firmware's limits (web/remoteMessages.h's example) are the simulator's own; a different one is named */
+    @Test
+    void limitsAgainstTheSimulators() {
+        String robot = "{\"axis\":100,\"deadzone\":5,\"speed\":[20,160],\"stepHeight\":[10,40],\"tempo\":[60,160,120],"
+                + "\"yawRate\":0.6,\"heightRate\":20,\"tilt\":20,\"height\":[20,120],\"quadHeight\":[40,100]}";
+        assertEquals("", RobotProtocol.limitsDiffer(JSONObject.parse(robot)));
+        String faster = robot.replace("[20,160]", "[20,200]");
+        assertEquals("speed max 200.0 (simulator 160.0)", RobotProtocol.limitsDiffer(JSONObject.parse(faster)));
+        assertTrue(RobotProtocol.limitsDiffer(new JSONObject()).contains("axis NaN"));
+    }
+
     @Test
     void theSmallMessages() {
         assertEquals("simulator", JSONObject.parse(RobotProtocol.hello()).getJSONObject("data").getString("client"));

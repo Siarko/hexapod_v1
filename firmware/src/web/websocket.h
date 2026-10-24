@@ -31,6 +31,8 @@ class Websocket{
     static void sendLive(const char* text, size_t length);
     /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
     static void sendTokenInfoToAll();
+    /** The ranges the robot applies (Remote::limits) to one remote - on its hello (onConnect sends them itself) */
+    static void sendLimits(uint32_t clientId);
 
     /** Who controls the robot, for robotState: "serial", "simulator", "app" or "none" */
     static const char* controllerName();

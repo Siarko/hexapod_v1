@@ -6,6 +6,10 @@
 #include <ArduinoJson.h>
 #include "../control/robotState.h"
 #include "../blackbox/state.h"
+#include "../control/gaitDriver.h"
+#include "../gait/dance.h"
+#include "../gait/gaitConfig.h"
+#include "../gait/stickCommand.h"
 
 /*
  * What the robot sends the remotes (cleanup F-PACKETS - they were packet objects with a String JSON): a message
@@ -27,6 +31,44 @@ namespace Remote {
         MessageDocument doc;
         doc["type"] = "tokenInfo";
         doc["data"]["token"] = view;
+        return write(doc, out, size);
+    }
+
+    /**
+     * limits, once per remote (on connecting / its hello) - the ranges the robot applies, so the remotes don't hard-code
+     * them (cleanup X-CONST): {"type":"limits","data":{"axis":100,"deadzone":5,"speed":[20,160],"stepHeight":[10,40],
+     * "tempo":[60,160,120],"yawRate":0.6,"heightRate":20,"tilt":20,"height":[20,120],"quadHeight":[40,100]}}
+     * speed: the remote's maxSpeed range, mm/s (at full stick); stepHeight: its foot lift range, mm; tempo: DANCE bpm
+     * range and the default; yawRate: rad/s at full left x; heightRate: mm/s at full right y; tilt: degrees at full stick
+     * in the stick mode TILT; height: the body's range standing (rest .. max), quadHeight: on four legs, mm.
+     */
+    inline size_t limits(char* out, size_t size){
+        typedef Gait::StickCommand Stick;
+        const Gait::GaitConfig config;
+        MessageDocument doc;
+        doc["type"] = "limits";
+        JsonObject data = doc.createNestedObject("data");
+        data["axis"] = (int)Stick::AXIS_MAX;   // a copy: a static const int bound by reference needs a definition
+        data["deadzone"] = (int)Stick::DEADZONE;
+        JsonArray speed = data.createNestedArray("speed");
+        speed.add(Stick::MIN_SPEED_LIMIT);
+        speed.add(Stick::MAX_SPEED);
+        JsonArray step = data.createNestedArray("stepHeight");
+        step.add(GaitDriver::MIN_STEP_HEIGHT);
+        step.add(GaitDriver::MAX_STEP_HEIGHT);
+        JsonArray tempo = data.createNestedArray("tempo");
+        tempo.add(Gait::Dance::MIN_BPM);
+        tempo.add(Gait::Dance::MAX_BPM);
+        tempo.add(GaitDriver::DEFAULT_TEMPO);
+        data["yawRate"] = Stick::MAX_YAW_RATE;
+        data["heightRate"] = Stick::MAX_HEIGHT_RATE;
+        data["tilt"] = lroundf(Stick::MAX_TILT * (float)(180 / M_PI));
+        JsonArray height = data.createNestedArray("height");
+        height.add(config.restHeight);
+        height.add(config.maxBodyHeight);
+        JsonArray quad = data.createNestedArray("quadHeight");
+        quad.add(config.quadMinHeight);
+        quad.add(config.quadMaxHeight);
         return write(doc, out, size);
     }
 

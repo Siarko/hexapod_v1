@@ -136,6 +136,10 @@ void Websocket::sendTokenInfo(AsyncWebSocketClient* client){
         client->text(text, length);
     }
 }
+void Websocket::sendLimits(uint32_t clientId){
+    char text[320];   // on the stack: the AsyncTCP task (a WebSocket hello) and the web task (the serial one)
+    sendTo(clientId, text, Remote::limits(text, sizeof(text)));
+}
 void Websocket::freeTokenOfLostController(){
     uint32_t holder = token.holder();
     if(token.release(holder)){
@@ -205,6 +209,11 @@ void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     // its view only - connecting takes no token (until 2026-10-23 the first WebSocket client got it, even from
     // the serial client, and an observing simulator connected first kept the phone's commands out)
     sendTokenInfo(client);
+    char text[320];   // as sendTokenInfo: straight to the client (its lookup by id is not for this callback)
+    size_t length = Remote::limits(text, sizeof(text));
+    if(length > 0){
+        client->text(text, length);
+    }
 }
 
 void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
@@ -261,6 +270,7 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         if(clientId != SERIAL_CLIENT && strcmp(doc["data"]["client"] | "", "simulator") == 0){
             Websocket::setSimulator(clientId, true);
         }
+        sendLimits(clientId);   // the serial remote has no connect event
         return;
     }
     // the sender becomes the controller (the simulator's "Control robot") unless a client of a higher priority

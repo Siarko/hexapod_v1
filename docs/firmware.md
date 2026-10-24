@@ -116,6 +116,13 @@ because the new library has ambiguous overloads (still derived from the file ext
   B25) goes to a WebSocket client only with nothing in its library queue and <= 2 KB not yet acknowledged in its TCP
   send buffer (`Websocket::keepsUp`), else that message is skipped - before, a Wi-Fi slowdown filled the library's
   32-message queue and the client stayed seconds behind for good. Skipped telemetry shows as a gap in `ms`.
+- `limits` (2026-10-24, robot -> each remote on connecting, and in answer to `hello` - the serial link has no connect):
+  the ranges the robot applies, so the remotes don't hard-code them (cleanup X-CONST): `{axis:100, deadzone:5,
+  speed:[20,160], stepHeight:[10,40], tempo:[60,160,120], yawRate:0.6, heightRate:20, tilt:20, height:[20,120],
+  quadHeight:[40,100]}` - speed: the `maxSpeed` range (mm/s at full stick), stepHeight: the foot lift range (mm), tempo:
+  DANCE bpm range + default, yawRate rad/s at full left x, heightRate mm/s at full right y, tilt degrees at full stick
+  (TILT), height: standing rest..max, quadHeight: on four legs (mm). The web app sets its sliders from it; the
+  simulator compares it with its own copies (same portable code) and warns if they differ (another firmware).
 - `servoLimits` (2026-10-24, robot -> the telemetry clients): `{legs:[[c0,c1,c2,h0,h1,h2], x6]}` - the servo travel
   of the planner legs (LF, LM, LB, RB, RM, RF; coxa, femur, tibia: centre and half width, geometric angles as in the
   telemetry, 0.1 deg) from the calibration, i.e. what the gait plans with (`limitsFromCalibration`). Sent to a client

@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.gait.GaitPlanner;
+import pl.siarko.sketch.io.RobotProtocol;
 import pl.siarko.sketch.kinematics.gait.FreeGait;
 import pl.siarko.sketch.kinematics.gait.GaitController;
 import pl.siarko.sketch.kinematics.gait.GaitDump;
@@ -465,6 +466,11 @@ final class SimControl {
                 .setBoolean("hasControl", hex.robotLink.hasControl())
                 .setLong("samplesReceived", hex.robotLink.getSamplesReceived())
                 .setInt("samplesQueued", hex.robotLink.getSamplesQueued()));
+        JSONObject limits = hex.robotLink.getLimits();
+        if (limits != null) {
+            // the robot's ranges and what differs from the simulator's own ("" = nothing)
+            s.getJSONObject("robot").setJSONObject("limits", limits).setString("limitsDiffer", RobotProtocol.limitsDiffer(limits));
+        }
         s.setBoolean("sticksHeld", sticks != null);
         return s;
     }
