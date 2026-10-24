@@ -121,6 +121,12 @@ public class GUI implements IMouseEventHandler, IKeyEventHandler {
      * @param event
      */
     public boolean mouseEvent(MouseEvent event){
+        // first an open dropdown's list: drawn on top, it may reach out of its view (the replay panel's From robot)
+        for (View v : views) {
+            if(v.isActive() && v.sendTopMouseEvent(event)){
+                return true;
+            }
+        }
         for (View v : views) {
             if(v.isActive()){
                 ModifiableMouseEvent modifiableEvent = new ModifiableMouseEvent(event);

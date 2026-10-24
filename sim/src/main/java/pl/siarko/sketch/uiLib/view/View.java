@@ -100,7 +100,8 @@ public class View extends Container {
         return result;
     }
 
-    private boolean sendTopMouseEvent(MouseEvent event) {
+    /** To the top renderers (an open dropdown's list) - may lie outside the view's bounds (GUI.mouseEvent) */
+    public boolean sendTopMouseEvent(MouseEvent event) {
         //TODO currently not handling Enter/Exit events -> Should use more general approach as for receiveChildMouseEvent
         for (IDrawable handler : this.topRenders) {
             if(handler.receiveTopMouseEvent(event)){
