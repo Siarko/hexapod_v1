@@ -31,7 +31,7 @@ import pl.siarko.sketch.models.Environment;
 public class Hex extends PApplet {
 
 
-    public static final ObjectManager objectManager = ObjectManager.getInstance();
+    private static final ObjectManager objectManager = ObjectManager.getInstance();
 
     @AutoDependency
     GaitController gaitController;

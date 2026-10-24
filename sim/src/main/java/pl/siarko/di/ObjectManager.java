@@ -26,18 +26,33 @@ public class ObjectManager {
         this.registry.put(clazz.getName(), object);
     }
 
+    /**
+     * The one instance of the class (made on first use; registered before its fields are injected, so two singletons
+     * may depend on each other)
+     */
     public <T> T get(Class<T> clazz){
         if(registry.containsKey(clazz.getName())){
             return (T) registry.get(clazz.getName());
         }
-        return create(clazz);
+        T object = construct(clazz, new ParameterList());
+        registry.put(clazz.getName(), object);
+        this.populateFields(clazz, object);
+        return object;
     }
 
+    /** A new instance, not registered (get still gives the singleton) */
     public <T> T create(Class<T> clazz){
         return this.create(clazz, new ParameterList());
     }
 
+    /** A new instance with constructor parameters of these types taken from params (e.g. the parent), not registered */
     public <T> T create(Class<T> clazz, ParameterList params){
+        T object = construct(clazz, params);
+        this.populateFields(clazz, object);
+        return object;
+    }
+
+    private <T> T construct(Class<T> clazz, ParameterList params){
         Constructor<?>[] constructors = clazz.getConstructors();
         Constructor<?> constructor = this.determineValidConstructor(constructors);
         if(constructor == null){
@@ -48,7 +63,8 @@ public class ObjectManager {
         Object[] arguments = new Object[constructor.getParameterCount()];
         int i = 0;
         for (Parameter parameter: constructor.getParameters()) {
-            Object preAssignedParam = params.getForName(parameter.getName());
+            // by type: without javac -parameters the names are arg0, arg1...
+            Object preAssignedParam = params.getForType(parameter.getType());
             arguments[i] = preAssignedParam != null ? preAssignedParam : this.get(parameter.getType());
             i++;
         }
@@ -61,9 +77,6 @@ public class ObjectManager {
         } catch (ReflectiveOperationException e) {
             throw new DependencyInjectionException("Error creating object of class "+clazz.getName(), e);
         }
-        registry.put(clazz.getName(), object);
-        this.populateFields(clazz, object);
-
         return (T) object;
     }
 
@@ -116,7 +129,7 @@ public class ObjectManager {
         }else{
             ParameterList params = new ParameterList();
             if(field.getAnnotation(AutoDependency.class).injectParent()){
-                params.set("parent", target);
+                params.set("parent", target);   // a constructor parameter of the target's type gets it
             }
             fieldObject = this.create(field.getType(), params);
         }

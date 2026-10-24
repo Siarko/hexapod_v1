@@ -14,10 +14,6 @@ public class GaitController {
     private MovementController movementController;
     private ObjectManager objectManager;
 
-    public static GaitController getInstance(){
-        return ObjectManager.getInstance().get(GaitController.class);
-    }
-
     public GaitController(ObjectManager objectManager){
         this.objectManager = objectManager;
     }

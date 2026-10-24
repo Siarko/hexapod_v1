@@ -87,7 +87,7 @@ public class GaitControls extends AbstractUiConfigurator{
             radio.setGroupName("legSelect");
             if(i == 0){
                 radio.setChecked(true);
-                ((ManualControlGait) GaitController.getInstance().getGaitById(GaitController.GAIT_ID.MANUAL)).useLeg(i);
+                ((ManualControlGait) gaitController.getGaitById(GaitController.GAIT_ID.MANUAL)).useLeg(i);
             }
             Label label = new Label();
             label.set("  Leg "+(i+1));
@@ -104,7 +104,7 @@ public class GaitControls extends AbstractUiConfigurator{
             public boolean receive(ElementEvent event) {
                 Radio radio = (Radio) event.getEmitter();
                 int legId = Integer.parseInt(radio.getAttribute("legId"));
-                ManualControlGait gait = (ManualControlGait) GaitController.getInstance().getGaitById(GaitController.GAIT_ID.MANUAL);
+                ManualControlGait gait = (ManualControlGait) gaitController.getGaitById(GaitController.GAIT_ID.MANUAL);
                 gait.useLeg(legId);
                 resetPlaneSelection();
                 return false;
@@ -274,7 +274,7 @@ public class GaitControls extends AbstractUiConfigurator{
     }
 
     private void resetPlaneSelection(){
-        ManualControlGait gait = (ManualControlGait) GaitController.getInstance().getGaitById(GaitController.GAIT_ID.MANUAL);
+        ManualControlGait gait = (ManualControlGait) gaitController.getGaitById(GaitController.GAIT_ID.MANUAL);
         planeSelectionManager.setTarget(gait.getActiveLeg().getTarget());
     }
 

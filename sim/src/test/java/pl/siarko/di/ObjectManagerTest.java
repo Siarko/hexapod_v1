@@ -41,6 +41,39 @@ class ObjectManagerTest {
         Broken broken;
     }
 
+    /** Like HexLeg and its LegLimitsRenderer: a new child per parent, given its parent */
+    public static class Wheel {
+        public final Axle parent;
+
+        public Wheel(Axle parent) {
+            this.parent = parent;
+        }
+    }
+
+    public static class Axle {
+        @AutoDependency(instanceType = InstanceType.NEW, injectParent = true)
+        Wheel wheel;
+    }
+
+    @Test
+    void createMakesNewInstancesAndLeavesTheSingletonAlone() {
+        ObjectManager om = new ObjectManager();
+        Axle singleton = om.get(Axle.class);
+        Axle a = om.create(Axle.class);
+        Axle b = om.create(Axle.class);
+        assertNotSame(a, b);
+        assertSame(singleton, om.get(Axle.class));
+    }
+
+    @Test
+    void injectParentGivesEachChildItsOwnParent() {
+        ObjectManager om = new ObjectManager();
+        Axle a = om.create(Axle.class);
+        Axle b = om.create(Axle.class);
+        assertSame(a, a.wheel.parent);
+        assertSame(b, b.wheel.parent);
+    }
+
     @Test
     void getReturnsSameInstance() {
         ObjectManager om = new ObjectManager();
