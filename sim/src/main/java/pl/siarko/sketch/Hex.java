@@ -13,6 +13,7 @@ import pl.siarko.sketch.kinematics.gait.*;
 import pl.siarko.sketch.render.RenderQueue;
 import pl.siarko.sketch.ui.UiConfiguratorManager;
 import pl.siarko.sketch.io.RobotLink;
+import pl.siarko.sketch.kinematics.ServoTravel;
 import pl.siarko.sketch.ui.configurators.ConnectionControls;
 import pl.siarko.sketch.ui.configurators.GaitControls;
 import pl.siarko.sketch.ui.configurators.ReplayControls;
@@ -79,6 +80,8 @@ public class Hex extends PApplet {
     ReplayControls uiReplayControls;
     @AutoDependency
     RobotLink robotLink;
+    /** The robot's servoLimits last given to ServoTravel (a new array = new values) */
+    private float[][] appliedLimits;
 
     GUI gui;
     /** The control port for automated tests (-Dsim.control=PORT), null when off */
@@ -192,6 +195,15 @@ public class Hex extends PApplet {
         } else {
             robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
         }
+
+        // the robot's servo travel while connected (and known), the simulator's model otherwise
+        float[][] robotLimits = robotLink.isConnected() ? robotLink.getServoLimits() : null;
+        if (robotLimits != null && robotLimits != appliedLimits) {
+            ServoTravel.get().setFromRobot(robotLimits);
+        } else if (robotLimits == null && ServoTravel.get().isFromRobot()) {
+            ServoTravel.get().useModel();
+        }
+        appliedLimits = robotLimits;
 
         // connected: always the robot's own data (its telemetry), never the local planner
         // (except the black box mode: recordings, also while connected)

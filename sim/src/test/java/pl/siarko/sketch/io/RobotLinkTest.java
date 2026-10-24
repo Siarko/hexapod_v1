@@ -45,6 +45,23 @@ class RobotLinkTest {
         return JSONObject.parse(text.append("]}}").toString());
     }
 
+    /** The firmware's own example (firmware/test/test_control: test_servo_limits_format) */
+    @Test
+    void servoLimitsAreParsedAndForgottenOnDisconnect() {
+        RobotLink link = new RobotLink(new ConnectionManager());
+        assertNull(link.getServoLimits());
+        link.handle(JSONObject.parse("{\"type\":\"servoLimits\",\"data\":{\"legs\":"
+                + "[[450,-75,630,725,725,600],[0,0,0,725,725,725]]}}"));
+        float[][] limits = link.getServoLimits();
+        assertEquals(2, limits.length);
+        assertEquals(Math.toRadians(45), limits[0][0], 1e-6);
+        assertEquals(Math.toRadians(-7.5), limits[0][1], 1e-6);
+        assertEquals(Math.toRadians(60), limits[0][5], 1e-6);
+        assertEquals(Math.toRadians(72.5), limits[1][3], 1e-6);
+        link.onDisconnected();
+        assertNull(link.getServoLimits());
+    }
+
     @Test
     void theQueueKeepsTheNewestSamples() {
         RobotLink link = new RobotLink(new ConnectionManager());

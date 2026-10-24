@@ -6,6 +6,7 @@ import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.RobotGeometry;
+import pl.siarko.sketch.kinematics.ServoTravel;
 import pl.siarko.sketch.models.HexLeg;
 import processing.core.PVector;
 
@@ -16,12 +17,14 @@ import java.util.ArrayDeque;
  * of the selected leg, by the sticks (left = the foot in the body's horizontal plane, right Y = up / down)
  * or by the old mouse plane selection. No gait, no balance - the robot's manual mode is the same puppet:
  * connected and controlling, these angles go to the robot (RobotLink, manualPose). Starts from the pose the
- * legs are in.
+ * legs are in. The joints stay within the servo travel in force (ServoTravel: the robot's while connected).
  */
 public class ManualControlGait implements IGait {
 
     /** Foot speed at full stick, mm/s */
     public static final float FOOT_SPEED = 50;
+    /** Joints stay this far inside their servo travel, rad (the robot refuses a pose outside; as the planner's margin) */
+    private static final float MARGIN = (float) Math.toRadians(1);
     /** Joysticks within this (of 100) count as 0 */
     private static final float DEADZONE = 5;
 
@@ -88,7 +91,7 @@ public class ManualControlGait implements IGait {
         Frames.legToBody(RobotGeometry.LEGS[i], foot[0], foot[1], foot[2], body);
         float step = FOOT_SPEED * dt;
         Frames.bodyToLeg(RobotGeometry.LEGS[i], body[0] + leftX * step, body[1] + leftY * step, body[2] + rightY * step, foot);
-        if (LegKinematics.DEFAULT.inverse(foot[0], foot[1], foot[2], angles)) {
+        if (LegKinematics.DEFAULT.isReachable(ServoTravel.get().of(i), foot[0], foot[1], foot[2], angles, MARGIN)) {
             setLeg(i, angles);
             jointsChanged();
         }
@@ -122,9 +125,9 @@ public class ManualControlGait implements IGait {
         joints[i * 3 + 2] = a.tibia;
     }
 
-    /** One joint of the selected leg (0 coxa, 1 femur, 2 tibia), rad */
+    /** One joint of the selected leg (0 coxa, 1 femur, 2 tibia), rad - kept within its servo travel */
     public void setJoint(int joint, float value) {
-        joints[activeLegId * 3 + joint] = value;
+        joints[activeLegId * 3 + joint] = ServoTravel.get().of(activeLegId).clamp(joint, value, MARGIN);
         jointsChanged();
     }
 
@@ -148,7 +151,7 @@ public class ManualControlGait implements IGait {
 
     /** The old mouse plane selection: the selected leg's foot to this point (leg frame) */
     public void setTarget(PVector target) {
-        if (LegKinematics.DEFAULT.inverse(target.x, target.y, target.z, angles)) {
+        if (LegKinematics.DEFAULT.isReachable(ServoTravel.get().of(activeLegId), target.x, target.y, target.z, angles, MARGIN)) {
             setLeg(activeLegId, angles);
             jointsChanged();
         }

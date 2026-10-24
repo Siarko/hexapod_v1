@@ -1,5 +1,7 @@
 package pl.siarko.sketch.ui.configurators;
 
+import pl.siarko.sketch.kinematics.ServoTravel;
+import pl.siarko.robot.JointLimits;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.Config;
@@ -40,6 +42,9 @@ public class GaitControls extends AbstractUiConfigurator{
     @AutoDependency
     private RobotGait robotGait;
     private int framesToStats = 0;
+    /** The joint sliders (coxa, femur, tibia) and the ServoTravel version their ranges show */
+    private Slider[] jointSliders;
+    private int travelVersion = -1;
 
     public GaitControls(GUI gui){
         this.gui = gui;
@@ -68,21 +73,17 @@ public class GaitControls extends AbstractUiConfigurator{
         });
         refresh();   // the panels for the mode selected at startup
 
-        // the selected leg's joints, degrees: coxa from the leg's mount direction, femur from level, tibia bend
-        float half = (float) Math.toDegrees(RobotGeometry.SERVO_RANGE / 2);
+        // the selected leg's joints, degrees: coxa from the leg's mount direction, femur from level, tibia bend; each
+        // slider spans that joint's servo travel (ServoTravel: the robot's while connected)
         Slider[] jointSliders = {sliderX, sliderY, sliderZ};
-        float[] mins = {-half, -half, (float) Math.toDegrees(RobotGeometry.TIBIA_ANGLE_OFFSET) - half};
         for (int j = 0; j < 3; j++) {
             int joint = j;
-            jointSliders[j].setMinValue(mins[j]).setMaxValue(mins[j] + 2 * half).setMouseWheelResolution(1);
+            jointSliders[j].setMouseWheelResolution(1);
             jointSliders[j].setChangeHandler(event -> manualControlGait.setJoint(joint,
                     (float) Math.toRadians(jointSliders[joint].getValue()) + (joint == 0 ? coxaCenter() : 0)));
         }
-        manualControlGait.onJointsChanged(() -> {
-            for (int j = 0; j < 3; j++) {
-                jointSliders[j].setValue((float) Math.toDegrees(manualControlGait.getJoint(j) - (j == 0 ? coxaCenter() : 0)));
-            }
-        });
+        this.jointSliders = jointSliders;
+        manualControlGait.onJointsChanged(this::updateJointSliders);
 
         for(int i = 0; i < RobotGeometry.LEG_COUNT; i++){
             FlatContainer legCheckbox = new FlatContainer();
@@ -248,7 +249,23 @@ public class GaitControls extends AbstractUiConfigurator{
     }
 
     /** Every frame: the servo model statistics (refreshed a few times a second - readable) */
+    /** The joint sliders: the selected leg's angles, each over that joint's servo travel */
+    private void updateJointSliders() {
+        travelVersion = ServoTravel.get().getVersion();
+        JointLimits limits = ServoTravel.get().of(manualControlGait.getActiveLegId());
+        for (int j = 0; j < 3; j++) {
+            float offset = j == 0 ? coxaCenter() : 0;
+            jointSliders[j].setMinValue((float) Math.toDegrees(limits.center[j] - limits.half[j] - offset))
+                    .setMaxValue((float) Math.toDegrees(limits.center[j] + limits.half[j] - offset));
+            jointSliders[j].setValue((float) Math.toDegrees(manualControlGait.getJoint(j) - offset));
+        }
+    }
+
     public void update() {
+        // the servo travel changed (connected to the robot / back to the model): the joint sliders' ranges
+        if (jointSliders != null && travelVersion != ServoTravel.get().getVersion()) {
+            updateJointSliders();
+        }
         // controlling the robot: the checkbox shows what is sent (taken over from the robot when control starts)
         if (quadruped != null && robotLink.isControlling() && quadruped.isChecked() != robotLink.isQuadruped()) {
             quadruped.setChecked(robotLink.isQuadruped());

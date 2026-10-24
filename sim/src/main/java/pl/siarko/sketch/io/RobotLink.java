@@ -51,6 +51,8 @@ public class RobotLink {
      */
     private final LinkedBlockingQueue<Sample> samples = new LinkedBlockingQueue<>(MAX_QUEUED_SAMPLES);
     private volatile JSONObject state;
+    /** The robot's servo travel (servoLimits) - see getServoLimits */
+    private volatile float[][] servoLimits;
     private volatile long stateReceivedMs;
     private volatile long dropped;
     private volatile long samplesReceived;
@@ -113,6 +115,7 @@ public class RobotLink {
     /** The connection went away: nothing of the robot's is current (the checkboxes - controlling, active - stay) */
     public void onDisconnected() {
         state = null;
+        servoLimits = null;
         token = -1;
         samples.clear();
         manualReady = false;
@@ -132,6 +135,8 @@ public class RobotLink {
             // time first: a reader seeing the new state (volatile) sees its time too
             stateReceivedMs = System.currentTimeMillis();
             state = data;
+        } else if (type.equals("servoLimits")) {
+            servoLimits = parseServoLimits(data.getJSONArray("legs"));
         } else if (type.equals("telemetry")) {
             dropped = data.getLong("dropped", 0);
             JSONArray list = data.getJSONArray("samples");
@@ -143,6 +148,23 @@ public class RobotLink {
                 samplesReceived++;
             }
         }
+    }
+
+    /** servoLimits: [leg][centre x3, half x3] in 0.1 deg -> rad */
+    static float[][] parseServoLimits(JSONArray legs) {
+        float[][] out = new float[legs.size()][6];
+        for (int i = 0; i < legs.size(); i++) {
+            JSONArray v = legs.getJSONArray(i);
+            for (int k = 0; k < 6; k++) {
+                out[i][k] = (float) Math.toRadians(v.getInt(k) / 10.0);
+            }
+        }
+        return out;
+    }
+
+    /** The robot's servo travel (servoLimits, planner legs: centre x3, half x3, rad), null if unknown / disconnected */
+    public float[][] getServoLimits() {
+        return servoLimits;
     }
 
     static Sample parseSample(JSONArray a) {

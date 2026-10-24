@@ -418,7 +418,7 @@ final class SimControl {
             if (e instanceof Checkbox box) {
                 o.setBoolean("checked", box.isChecked());
             } else if (e instanceof Slider slider) {
-                o.setFloat("value", slider.getValue());
+                o.setFloat("value", slider.getValue()).setFloat("min", slider.getMinValue()).setFloat("max", slider.getMaxValue());
             } else if (e instanceof DropdownList list) {
                 JSONArray options = new JSONArray();
                 for (DropdownListOption option : list.getOptions()) {

@@ -1,5 +1,7 @@
 package pl.siarko.sketch.kinematics.gait;
 
+import pl.siarko.robot.LegKinematics;
+import pl.siarko.sketch.kinematics.ServoTravel;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 import pl.siarko.robot.JointAngles;
@@ -33,7 +35,8 @@ public class FreeGait implements IGait {
     /** The planner runs at the robot's control rate (firmware ControlLoop), s */
     private static final float TICK = 0.02f;
 
-    private final GaitPlanner planner = new GaitPlanner();
+    /** Plans within the servo travel in force: the robot's while connected, the simulator's model otherwise */
+    private final GaitPlanner planner = new GaitPlanner(LegKinematics.DEFAULT, RobotGeometry.LEGS, ServoTravel.get().limits());
     private final ServoMonitor servos = new ServoMonitor(planner.getLegCount());
     private long lastTickNanos = 0;
     /** Time since the last planner tick, s */

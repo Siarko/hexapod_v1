@@ -90,6 +90,12 @@ from the menu and the robot stayed there - user). In manual the simulator first 
 always; white lines = where the simulator wants the legs (the robot follows at 120 deg/s). Back to Free: the
 robot steps its legs back to the frozen gait's pose, one at a time, and walks on (`docs/firmware.md`).
 
+**Servo travel** (2026-10-24, `sketch/kinematics/ServoTravel`): the joints stay within each servo's travel, 1 deg
+inside (the sliders span it, the sticks / mouse stop at it). Connected, that is the robot's own travel from its
+calibration (`servoLimits`, docs/firmware.md) - a pose the robot would refuse can't be made; not connected the
+simulator's model (+-72.5 deg around the mount direction / level / the tibia's offset). The Free gait's planner
+plans within the same travel. (The drawn leg limit arcs still show the model.)
+
 ## Mode list (2026-10-19)
 **Mode**: Walk (the free gait; the old Tripod / Quad gaits and their Gait list were removed 2026-10-22), Manual
 (every leg by hand), Blackbox (recordings). Connected and controlling, Walk / Manual also switch the robot;
@@ -223,7 +229,7 @@ only on a terminal (`robot.py` passes `-Dhexapod.tty`), 10 updates / s. An uploa
 over 500 ms, mostly on fast Wi-Fi uploads - cleanup B16) is sent again, up to 3 times.
 
 ## Tests
-`mvn test` - 115 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 118 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes
