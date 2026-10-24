@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-Next: P-SPLIT step (12) PostureMachine with P-FLAGS / P-STEPS; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
+P-SPLIT steps 1-12 done 2026-10-24. Next: the planner leftovers (P-SPECIALS, P-DUP, P-STRUCTDIFF, P-LIMITS, P-OTHER, P-FLAGS / P-STEPS rest), then S-*; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-SPLIT step 12: PostureMachine (+ P-STEPS names, P-FLAGS in one place) | 88432c0, 09ad106 | PostureMachine (Java + C++ gait/postureMachine.{h,cpp}), named steps, gaitTypes.h; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 11: Settler | 7cffb5d, 5ba9252 | Settler (Java + C++ gait/settler.{h,cpp}); copy3 shared in gaitMath.h; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 10: LiftScheduler + Crawl | 20b12d0, 8906489 | LiftScheduler (six legs) and Crawl (four legs), Java + C++ gait/liftScheduler, gait/crawl; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 9: SwingLegs | ed40cbf, f0415ce | SwingLegs (Java + C++ gait/swingLegs.{h,cpp}): swing state, advance / replan / putDown, path, timing, footholds; trace unchanged, 115 / 108 tests |
@@ -202,7 +203,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
 `computeNeutralPoint` 48, `neutralPoint` 45, `describeBlock` 44, `liftLegsOnFour` 44, `swayNeed` 43, `governor` /
 `isLegFeasibleAt` / `isFootholdClear` 42.
 
-- [ ] **P-SPLIT** - decomposition (both languages): `GaitPlanner` stays the facade (public API + `tick()` order, ~400
+- [x] **P-SPLIT** - decomposition (both languages): `GaitPlanner` stays the facade (public API + `tick()` order, ~400
   lines); shared `PlannerState` (pose, phase, feet, command) referenced by member components (Java final fields, C++
   by-value members), cross-calls through references, no interfaces / lambdas. Components and their state:
   | Component | Members | Own state |
@@ -218,12 +219,18 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   | Crawl (four legs) - **done** | `liftLegsOnFour`, `crawlNext`, `swap`, `indexIn`, `behindNeutral`, `swayFor`, `isAgainstMotion`, `getCrawlNext` | `swayHold`, `swayLeg`, `crawlLast`, `crawl*[4]` |
   | Settler - **done** (shouldSettle / idleTime stay with the postures) | `shouldSettle`, `settleLegs`, `settleShifting`, `settleDuration` | `idleTime` |
   | RaisedLegs + dance hooks - **done** (`RaisedLegs`; heightBob stays in the planner: a body motion) | `startRaise`, `advanceRaised`, `raisedFoot`, `raisedAngles`, `raiseNextLeg`, `lowerNextLeg`, `hasRaisedOffset`, `setRaisedOffset`, `setHeightBob` | `raises[]` (`Raise`), `raiseMask`, `heightBob(Wanted)` |
-  | PostureMachine | `updatePosture`, stage methods, `postureTargetHeight`, `postureHeightSpeed`, `isSteppingStuck`, `areFeetSettled`, `isStill`, `isAtHeight`, `standUp`, `lieDown`, `setQuadruped` | `posture`, `postureStep(Time)`, `stage*`, `standHeight`, `quad`, `quadWanted`, `lieDownPending` |
+  | PostureMachine - **done** | `updatePosture`, stage methods, `postureTargetHeight`, `postureHeightSpeed`, `isSteppingStuck`, `areFeetSettled`, `isStill`, `isAtHeight`, `standUp`, `lieDown`, `setQuadruped` | `posture`, `postureStep(Time)`, `stage*`, `standHeight`, `quad`, `quadWanted`, `lieDownPending` |
 
   Extraction order (each its own commit pair Java -> C++, trace unchanged): (0) T-PARITY; (1) cosmetics P-NAMES /
   P-COMMENTS; (2) P-CONFIG; (3) P-LEGSTRUCTS; (4) Governor; (5) NeutralPoints (with P-NEUTRALCACHE); (6) Reach (with
   P-HIDDEN `reachTilt` as a parameter); (7) RaisedLegs; (8) Stability; (9) Swing; (10) Crawl + LiftScheduler; (11)
   Settler; (12) PostureMachine (with P-FLAGS, P-STEPS).
+  Done 2026-10-24 (steps 2-12, progress log): GaitPlanner (Java 3062 -> 1117 lines, C++ .cpp 2379 -> 810) keeps
+  the public API, tick() order, body motion (accelerate / moveBody / moveHeight / shiftBody / tilt), feasibility
+  (isFeasible, timeToLimit, isLegFeasibleAt) and the output (updateFeet); parts: GaitConfig, Governor,
+  NeutralPoints, Reach (+ Tilt), RaisedLegs, Stability, SwingLegs, LiftScheduler, Crawl, Settler, PostureMachine.
+  The parts reach the planner's state through package access (Java) / friend (C++) - no PlannerState object yet
+  (BodyMotion / Feasibility not split off: they are what the planner itself does now).
 - [x] **P-CONFIG**: the 45 tuning values -> `GaitConfig` (Java class with public fields, C++ POD); ~30 non-final fields
   without setters are de facto constants; setters only used by tests / `tools/gait_sweep.cpp` / nothing
   (`setSwingDuration`, `setLiftAheadTime`, `setFootholdFraction`, `setMinStabilityMargin`, `setMinFootRadius`,
@@ -248,6 +255,9 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `hasRaisedLegs()` (from phases, 9 uses; true during RAISING step 2 while `quad` is false), RAISING / LOWERING
   postures, `raiseMask`; `lieDown()` re-enters itself via `lieDownPending` from `updatePosture`. One clear model
   (e.g. stance mode enum + transition) in the PostureMachine.
+  Partly 2026-10-24 (88432c0, 09ad106): quad / quadWanted / lieDownPending live in PostureMachine with one doc of how they
+  relate to the RAISED phases and NeutralPoints' quad; no new state model (would change the transition logic -
+  to discuss).
 - [x] **P-NEUTRALCACHE (high)**: the neutral point cache key is a NaN sentinel (`neutralSpecHeight` NaN = follow
   the height) + 4 spec fields + 4 cached copies + `neutralHeight/Roll/Pitch` + `neutralCachedQuad`; it misses
   `posture == STANDING_UP` and `standHeight`, which `computeNeutralPoint` reads (works only because they change with
@@ -266,6 +276,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Careful: `neutralOffset` (sqrt) and `settleShifting` (`Math.hypot`) round differently - don't merge.
 - [ ] **P-STEPS**: posture steps 0-4 bare ints -> per-posture enums (same values); magic numbers 0.5f (cache step, reach
   grid x3), 0.2f (foothold fraction step), 3 (min stance legs), 4 (crawl), `Float.MAX_VALUE` as a priority.
+  Steps named 2026-10-24 (88432c0, 09ad106: PLAN, STAGE_STEP, ...; same values); the magic numbers listed are still open.
 - [x] **P-COMMENTS**: comments telling history (dates, "before", "12 made the slowest ticks") -> `docs/gait.md`, keep a
   one-line why. Stale: `.h` Posture doc says stages ~10 mm (STAGE_HEIGHT 20); `neutralSpecHeight` doc mentions a
   non-existent field; `maxStepHeight` hard-codes "60"; Java orphan Javadoc before the governor; `getStepHeight` carries
