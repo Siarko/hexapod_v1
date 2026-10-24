@@ -325,6 +325,15 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   replayed without the jam.
 
 
+- [ ] **B29 Firmware: the planner overruns the 20 ms tick with the body high and walking fast** (found 2026-10-24 in
+  the user's black box 00039, format 4: 272 overruns, ticks up to 33 ms, core 1 idle 17 %, while walking on six legs at
+  70-101 mm, 150 mm/s, turning, step 40). Reproduced on the board (servos unpowered; simulator Control robot, 120 mm,
+  160 mm/s, step 40): partsUs gait 9-15.6 ms + servos 2.6 + the OLED draw 5-6 on its tick. **Not a cleanup regression**:
+  the firmware from before the cleanup (1688d9a) is worse in the same run (gait 15-22 ms, overruns faster). The cost:
+  `LiftScheduler.liftLegs` -> `timeToLimit` -> `isLegFeasibleAt` ~2/3 of the planner (each an IK + both neighbours'
+  segment ends), up to ~70 a tick (native profile). Fix without changing results (traces bit-identical): e.g. cache the
+  neighbours' segment ends per predicted pose within a tick, fewer IK calls in the urgency search.
+
 ## T - tests / parity harness
 
 - [x] **T-PARITY (high, before P-*)**: `test_gait` compares with a 1e-3 mm tolerance and `speedScale` to 1e-3, parses
