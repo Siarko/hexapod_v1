@@ -21,7 +21,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   lambdas / interfaces in hot paths (a capturing lambda allocates in Java).
 - Keep the order of float operations and of side effects on scratch buffers when moving code (see P-HIDDEN).
 - `sketch/uiLib` is the user's work in progress: targeted fixes only.
-- Tests: `cd sim && mvn test` (122), `cd firmware && pio test -e native` (112) after every step; screenshots for
+- Tests: `cd sim && mvn test` (127), `cd firmware && pio test -e native` (112) after every step; screenshots for
   rendering changes (`docs/simulator.md`).
 
 ## Plan (agreed order)
@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. Next: S-* (S-STICKS, S-VIEWSTATE done; P-STRUCTDIFF / P-OTHER rest later); the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. Next: S-* (S-STICKS, S-VIEWSTATE, S-PROTOCOL, S-ROBOTLINK done; P-STRUCTDIFF / P-OTHER rest later); the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-PROTOCOL + S-ROBOTLINK | 34abfef | RobotProtocol (JSON messages, parsers, layout constants, postures), ControlSender (lazy thread); live take / free |
 | 2026-10-24 | S-VIEWSTATE | 6e41268 | ViewState: selected / shown gait, replay, manual, follow mode, posture button - one place; live check |
 | 2026-10-24 | S-STICKS + B10 | 42f6657, 7eef5aa | portable StickCommand (Java + C++), FreeGait / GaitDriver use it; live: forward + raise 70 mm/s (was <= 57) |
 | 2026-10-24 | P-LIMITS | 981079c, 2bbdf53, 2fb8498 | Java JointLimits like C++, trace L rows (calibrated limits under the parity check), firmware servoLimits, simulator ServoTravel (Free planner, Manual clamp, sliders); tested live over serial |
@@ -403,11 +404,15 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Done 2026-10-24 (42f6657 Java, 7eef5aa C++): StickCommand (Java robot/gait, C++ gait/stickCommand.h), FreeGait and GaitDriver
   use it, the same 7 cases in StickCommandTest / test_stick_command_cases; HexModel's direction only draws the arrow,
   IGait.advance(MovementController). blackbox.py still has its own copy (X-CONST).
-- [ ] **S-ROBOTLINK**: `RobotLink` (385 lines) = protocol + state cache + control timer + manual mode -> `RobotProtocol`
+- [x] **S-ROBOTLINK**: `RobotLink` (385 lines) = protocol + state cache + control timer + manual mode -> `RobotProtocol`
   (build / parse), `RobotStateCache`, `ControlSender`; every instance starts a never-stopped timer thread (tests too).
-- [ ] **S-PROTOCOL**: JSON built by concatenation / `String.format`, telemetry layout hard-coded (`7 + j`, roll / pitch
+  Done 2026-10-24 (34abfef): RobotProtocol + ControlSender (thread from the first control); RobotLink keeps the state cache
+  and the API (no separate RobotStateCache - small enough now).
+- [x] **S-PROTOCOL**: JSON built by concatenation / `String.format`, telemetry layout hard-coded (`7 + j`, roll / pitch
   at 25), posture strings copied from `robotState.h`. -> `Protocol` constants, messages via `JSONObject`, golden-string
   test shared with `firmware/test/test_control`.
+  Done 2026-10-24 (34abfef): RobotProtocol, RobotProtocolTest (messages read back as JSON; the robot->client examples are
+  the firmware test_control ones in RobotLinkTest).
 - [ ] **S-DI**: `ObjectManager.create` matches constructor parameters by name; no `-parameters` -> names are `arg0`,
   `injectParent`'s "parent" never matches; HexLeg's `MovementService` / `LegLimitsRenderer` get their leg only because
   `create` registers the half-built leg before injecting; every `create` overwrites the class-name singleton
