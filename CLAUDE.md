@@ -161,6 +161,13 @@ Open (2026-10-19, in the proposed order):
    **`docs/cleanup.md`** is the working list (findings with ids, rules, plan, progress log) - read it first and update
    it with every cleanup commit. Order: bugs, dead code, parity harness, planner split, simulator app, firmware.
 18. Dance mode on six legs too (user, 2026-10-22) - after the four legs one (body moving to the beat, tilt).
+19. Black box recordings in the simulator's GUI (user, 2026-10-24): list the recordings on the connected robot (Wi-Fi or
+   serial, whichever link is up) and download them, then open one in Blackbox mode - no `robot.py` / `blackbox.py`
+   needed. Building blocks exist in the CLI: `pl.siarko.cli.files` (`RobotFiles` over `HttpFiles` / `SerialFiles`,
+   `Recordings` - the pull rules: known by the header id, never overwrites, `00001-1.hbb`), `/api/blackbox` and the
+   serial `blackboxList` give start time, length, size and which one is being recorded. To plan: where in the GUI
+   (the Blackbox mode's file picker?), progress over serial (~60 KB/s - a 2 MB file takes ~35 s; the link stays usable
+   meanwhile?), the file being recorded (partial; pull it again later).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
