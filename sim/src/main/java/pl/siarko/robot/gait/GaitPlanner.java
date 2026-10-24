@@ -51,7 +51,7 @@ public class GaitPlanner {
      * keep the walking coxa direction (most room between the legs); the far, sideways rest points are
      * reached only in the air while the belly carries the body: standing up first pulls the hovering feet
      * in, lying down spreads them out only after the belly is down.
-     * RAISING_LEGS / LOWERING_LEGS: into / out of the quadruped mode (setQuadruped), standing - see updatePosture.
+     * RAISING_LEGS / LOWERING_LEGS: into / out of the quadruped mode (setQuadruped), standing - see PostureMachine.update.
      */
     public enum Posture {RESTING, STANDING_UP, STANDING, LYING_DOWN, RAISING_LEGS, LOWERING_LEGS}
 
@@ -61,17 +61,6 @@ public class GaitPlanner {
     private static final float RAY_LENGTH = 150;
     private static final float MIN_BODY_HEIGHT = 5;
     static final float EPSILON = 1e-4f;
-    /** A posture transition counts as at its target height within this, mm */
-    private static final float HEIGHT_TOLERANCE = 0.05f;
-    /**
-     * Height change per posture transition stage (one step of every foot each), mm, and stage count limits:
-     * 20 -> 50 mm is two stages - feet in and up half way, then the walking footholds and up the rest
-     */
-    private static final float STAGE_HEIGHT = 20;
-    private static final int MIN_STAGES = 2;
-    private static final int MAX_STAGES = 4;
-    /** A posture stepping step that makes no progress for this long goes on anyway, s */
-    private static final float STEP_TIMEOUT = 3;
 
     /**
      * How far ahead legs look when estimating when they will run out of room, s - beyond
@@ -110,7 +99,7 @@ public class GaitPlanner {
     private static final float SETTLE_MIN_OFFSET = 2;
 
     private final GaitConfig config = new GaitConfig();
-    private final Governor governor = new Governor(this, config);
+    final Governor governor = new Governor(this, config);
     private final LegKinematics kinematics;
     private final LegMount[] legs;
     private final int legCount;
@@ -131,18 +120,16 @@ public class GaitPlanner {
     /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
     private final float[][] jointNow;
     /** The legs' neutral points */
-    private final NeutralPoints neutral;
+    final NeutralPoints neutral;
+    /** Postures and their transitions, the mode flags */
+    final PostureMachine postures;
     /** Legs the quadruped mode raises: the front pair (the largest mount y) */
     private final int raiseMask;
-    /** Quadruped mode wanted (setQuadruped) / in it (the legs of raiseMask held up, STANDING) */
-    private boolean quadWanted = false, quad = false;
-    /** lieDown() in the quadruped mode: lie down once the legs are down */
-    private boolean lieDownPending = false;
     /** Stepping on six legs / on four */
     final LiftScheduler lifts;
     private final Crawl crawl;
     /** The legs out of the gait (RAISED) */
-    private final RaisedLegs raised;
+    final RaisedLegs raised;
     /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
     private float heightBobWanted = 0, heightBob = 0;
     /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
@@ -153,22 +140,13 @@ public class GaitPlanner {
     /** Body height speed, mm/s, limited in acceleration */
     float heightSpeed = 0;
     /** The last height change was cut short by a leg's reach */
-    private boolean heightLimited = false;
+    boolean heightLimited = false;
     /** How long no motion has been commanded, s */
-    private float idleTime = 0;
+    float idleTime = 0;
     float lastDt = 0;
-    Posture posture = Posture.STANDING;
-    /** Step within a posture transition, see updatePosture */
-    private int postureStep = 0;
-    /** Time spent in the current posture step, s */
-    private float postureStepTime = 0;
-    float standHeight;
-    /** Posture transition stages: from start to end height in stageCount equal steps */
-    private int stage, stageCount;
-    private float stageStartHeight, stageEndHeight;
     float speedScale = 1;
     /** Body tilt wanted (setBodyTilt), rad */
-    private float tiltRoll = 0, tiltPitch = 0;
+    float tiltRoll = 0, tiltPitch = 0;
     /**
      * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use poseTilt - the candidate's
      * inside isFeasible, the pose's everywhere else
@@ -232,6 +210,7 @@ public class GaitPlanner {
         }
         this.raiseMask = mask;
         this.neutral = new NeutralPoints(this, config, legs, raiseMask);
+        this.postures = new PostureMachine(this, config);
         this.raised = new RaisedLegs(this, config, kinematics, legs, raiseMask);
         this.settler = new Settler(this, config, legCount);
         this.lifts = new LiftScheduler(this, config, legCount);
@@ -247,8 +226,7 @@ public class GaitPlanner {
      * Stand at the world origin: body at the given height, every foot at its neutral point.
      */
     public void reset(float bodyHeight) {
-        posture = Posture.STANDING;
-        quadWanted = quad = lieDownPending = false;
+        postures.reset();
         crawl.reset();
         neutral.setQuad(false);
         heightBob = heightBobWanted = 0;
@@ -276,8 +254,7 @@ public class GaitPlanner {
     /** Lie on the floor in the rest pose (restHeight), as if lying down had just finished */
     public void resetResting() {
         reset(config.restHeight - config.restFootLift);
-        posture = Posture.RESTING;
-        setRestNeutral();
+        postures.resting();
         for (int i = 0; i < legCount; i++) {
             neutralPoint(i, point);
             Frames.levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
@@ -286,14 +263,13 @@ public class GaitPlanner {
         stabilityMargin = stability.margin();
     }
 
+    public Posture getPosture() {
+        return postures.posture;
+    }
+
     /** Get up from RESTING (or stop lying down) to the given body height, mm */
     public void standUp(float bodyHeight) {
-        lieDownPending = false;
-        standHeight = Math.min(bodyHeight, config.maxBodyHeight);
-        if (posture == Posture.RESTING || posture == Posture.LYING_DOWN) {
-            posture = Posture.STANDING_UP;
-            setStep(0);
-        }
+        postures.standUp(bodyHeight);
     }
 
     /**
@@ -301,19 +277,7 @@ public class GaitPlanner {
      * into / out of it) the raised legs are put down first, the mode is left.
      */
     public void lieDown() {
-        if (quad || posture == Posture.RAISING_LEGS || posture == Posture.LOWERING_LEGS) {
-            quadWanted = false;
-            lieDownPending = true;
-            return;
-        }
-        if (posture == Posture.STANDING || posture == Posture.STANDING_UP) {
-            posture = Posture.LYING_DOWN;
-            setStep(0);
-        }
-    }
-
-    public Posture getPosture() {
-        return posture;
+        postures.lieDown();
     }
 
     /**
@@ -323,19 +287,16 @@ public class GaitPlanner {
      * while lying or standing up: it happens once standing. A transition always finishes; the other one follows.
      */
     public void setQuadruped(boolean on) {
-        quadWanted = on;
-        if (on) {
-            lieDownPending = false;
-        }
+        postures.setQuadruped(on);
     }
 
     /** In the quadruped mode: the front legs held up (STANDING) */
     public boolean isQuadruped() {
-        return quad;
+        return postures.quad;
     }
 
     public boolean isQuadrupedWanted() {
-        return quadWanted;
+        return postures.quadWanted;
     }
 
     public void tick(float dt, float vx, float vy, float yawRate) {
@@ -353,7 +314,7 @@ public class GaitPlanner {
      */
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
         lastDt = dt;
-        boolean standing = posture == Posture.STANDING;
+        boolean standing = postures.posture == Posture.STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
         tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
@@ -366,7 +327,7 @@ public class GaitPlanner {
             governorScale = 1;
         }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
-        heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(),
+        heightSpeed = approach(heightSpeed, standing ? vz : postures.speed(),
                 (standing ? config.maxHeightAcceleration : config.postureHeightAcceleration) * dt);
 
         heightLimited = false;
@@ -390,11 +351,11 @@ public class GaitPlanner {
         } else {
             idleTime += dt;
             crawl.idle();
-            if (shouldSettle()) {
+            if (postures.shouldSettle()) {
                 settler.settle();
             }
         }
-        updatePosture();
+        postures.update();
         updateFeet();
         stabilityMargin = stability.margin();
     }
@@ -497,268 +458,7 @@ public class GaitPlanner {
         return value + (target > value ? step : -step);
     }
 
-    /**
-     * Height speed a posture transition wants: towards its target height, slowing down to arrive
-     * without overshooting (v = sqrt(2 a d)); 0 when there or not moving the body.
-     */
-    private float postureSpeed() {
-        float target = postureTargetHeight();
-        if (Float.isNaN(target)) {
-            return 0;
-        }
-        float distance = target - pose.z;
-        if (Math.abs(distance) < HEIGHT_TOLERANCE) {
-            return 0;
-        }
-        float speed = Math.min(config.postureHeightSpeed, (float) Math.sqrt(2 * config.postureHeightAcceleration * Math.abs(distance)));
-        return distance > 0 ? speed : -speed;
-    }
-
-    /** NaN: the current step does not move the body */
-    private float postureTargetHeight() {
-        switch (posture) {
-            case LYING_DOWN:
-                return postureStep == 2 ? stageHeight() : postureStep == 3 ? config.restHeight - config.restFootLift : Float.NaN;
-            case STANDING_UP:
-                return postureStep == 2 ? stageHeight() : Float.NaN;
-            case RAISING_LEGS:
-                return postureStep == 0 ? quadEntryHeight() : Float.NaN;
-            default:
-                return Float.NaN;
-        }
-    }
-
-    /** Standing still: after settleDelay. Posture transitions: in their stepping steps */
-    private boolean shouldSettle() {
-        if (tiltBlockingLeg >= 0) {
-            return true;
-        }
-        switch (posture) {
-            case STANDING:
-                // not while the stick tilts the body: the neutral points move with the tilt, the feet would
-                // shuffle (standing tilted they stay put)
-                return idleTime > config.settleDelay && tiltRoll == 0 && tiltPitch == 0;
-            case LYING_DOWN:
-                return postureStep == 1 || postureStep == 4;
-            case STANDING_UP:
-                return postureStep == 1 || postureStep == 3;
-            case RAISING_LEGS:
-                return postureStep == 1;
-            case LOWERING_LEGS:
-                return postureStep == 2;
-            default:
-                return false;
-        }
-    }
-
-    private void setStep(int step) {
-        postureStep = step;
-        postureStepTime = 0;
-    }
-
-    /**
-     * A stepping step that can't finish (a foothold blocked by a neighbour that is already where it
-     * should be) must not keep the robot stepping forever: after STEP_TIMEOUT with no leg in the air the
-     * transition goes on with the footholds as they are
-     */
-    private boolean isSteppingStuck() {
-        if (postureStepTime < STEP_TIMEOUT) {
-            return false;
-        }
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.SWING || raised.isMoving(i)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** The rest points: straight out sideways, middle of the reach at restHeight - only ever reached unloaded */
-    private void setRestNeutral() {
-        neutral.rest(config.restHeight);
-    }
-
-    /** Plan the stages from fromHeight to toHeight */
-    private void startStages(float fromHeight, float toHeight) {
-        stageStartHeight = fromHeight;
-        stageEndHeight = toHeight;
-        stageCount = (int) Math.ceil(Math.abs(toHeight - fromHeight) / STAGE_HEIGHT);
-        stageCount = Math.max(MIN_STAGES, Math.min(MAX_STAGES, stageCount));
-        stage = 1;
-        applyStage();
-    }
-
-    private float stageHeight() {
-        return stageStartHeight + (stageEndHeight - stageStartHeight) * stage / stageCount;
-    }
-
-    /**
-     * Neutral points of the current stage (the body is where the stage starts): walking coxa direction,
-     * a foothold reachable over the whole stage
-     */
-    private void applyStage() {
-        neutral.stage(stageHeight(), pose.z);
-    }
-
-    /** Walking neutral points for the current height */
-    private void setWalkingNeutral() {
-        neutral.walking();
-    }
-
-    /** A leg's reach stopped the body inside a stage: footholds for where the body is */
-    private void restartStageHere() {
-        neutral.stageAt(pose.z);
-        setStep(1);
-    }
-
-    /** Stage step 2 done (at the stage height): next stage, or true if it was the last one */
-    private boolean nextStage() {
-        if (stage >= stageCount) {
-            return true;
-        }
-        stage++;
-        applyStage();
-        setStep(1);
-        return false;
-    }
-
-    /**
-     * Posture transitions, step by step:
-     * LYING_DOWN  0: wait until the body has stopped, plan stages down to restHeight / sideways
-     *             1: every foot steps to the stage's neutral point
-     *             2: body to the stage height on the planted feet; next stage -> 1
-     *             3: lower restFootLift more (the belly takes the weight)
-     *             4: the unloaded feet step out to the rest points -> RESTING
-     * STANDING_UP 0: wait until the body has stopped, plan stages up to standHeight (from restHeight when
-     *                resting: the first step pulls the hovering feet in before they load)
-     *             1, 2: as above
-     *             3: at standHeight the feet step to the walking neutral points -> STANDING
-     * A stepping step (1, 3, 4) stuck for STEP_TIMEOUT goes on anyway (isSteppingStuck).
-     * If a leg's reach stops the body in step 2, the feet step to the neutral points of where the body is
-     * (step 1 again) and it continues from there. Lying down ends with blend 0 (sideways) only in step 4,
-     * standing up switches to the walking direction in its first (unloaded) step.
-     */
-    private void updatePosture() {
-        postureStepTime += lastDt;
-        switch (posture) {
-            case LYING_DOWN:
-                if (postureStep == 0 && !isMovingCommanded() && heightSpeed == 0 && pose.isLevel()) {
-                    startStages(pose.z, config.restHeight);
-                    setStep(1);
-                } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(2);
-                } else if (postureStep == 2) {
-                    if (isAtHeight(stageHeight())) {
-                        if (nextStage()) {
-                            setStep(3);
-                        }
-                    } else if (heightLimited) {
-                        restartStageHere();
-                    }
-                } else if (postureStep == 3 && isAtHeight(config.restHeight - config.restFootLift)) {
-                    setRestNeutral();
-                    setStep(4);
-                } else if (postureStep == 4 && (areFeetSettled() || isSteppingStuck())) {
-                    posture = Posture.RESTING;
-                }
-                break;
-            case STANDING_UP:
-                if (postureStep == 0 && heightSpeed == 0 && pose.isLevel()) {
-                    startStages(Math.max(pose.z, config.restHeight), standHeight);
-                    setStep(1);
-                } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(2);
-                } else if (postureStep == 2) {
-                    if (isAtHeight(stageHeight())) {
-                        if (nextStage()) {
-                            setWalkingNeutral();
-                            setStep(3);
-                        }
-                    } else if (heightLimited) {
-                        restartStageHere();
-                    }
-                } else if (postureStep == 3 && (areFeetSettled() || isSteppingStuck())) {
-                    posture = Posture.STANDING;
-                    idleTime = 0;
-                }
-                break;
-            case STANDING:
-                if (quadWanted != quad) {
-                    posture = quadWanted ? Posture.RAISING_LEGS : Posture.LOWERING_LEGS;
-                    setStep(0);
-                } else if (lieDownPending) {
-                    lieDownPending = false;
-                    lieDown();
-                }
-                break;
-            case RAISING_LEGS:
-                // (0) into the four legs height range on six legs first
-                if (postureStep == 0 && isAtHeight(quadEntryHeight()) && isStill()) {
-                    neutral.setQuad(true);
-                    setStep(1);
-                } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(2);
-                } else if (postureStep == 2 && raised.raiseNext()) {
-                    quad = true;
-                    governor.forgetLimit();
-                    posture = Posture.STANDING;
-                    idleTime = 0;
-                }
-                break;
-            case LOWERING_LEGS:
-                if (postureStep == 0 && isStill()) {
-                    setStep(1);
-                } else if (postureStep == 1 && raised.lowerNext()) {
-                    quad = false;
-                    governor.forgetLimit();
-                    neutral.setQuad(false);
-                    setStep(2);
-                } else if (postureStep == 2 && (areFeetSettled() || isSteppingStuck())) {
-                    posture = Posture.STANDING;
-                    idleTime = 0;
-                }
-                break;
-            default:
-                break;
-        }
-    }
-
-    /** The height the way into the quadruped mode moves the body to: the current one within the range */
-    private float quadEntryHeight() {
-        return clamp(pose.z, config.quadMinHeight, Math.min(config.maxBodyHeight, config.quadMaxHeight));
-    }
-
-    /** The body stopped, level, no leg stepping */
-    private boolean isStill() {
-        if (isMovingCommanded() || heightSpeed != 0 || !pose.isLevel()) {
-            return false;
-        }
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.SWING) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean isAtHeight(float height) {
-        return Math.abs(pose.z - height) < HEIGHT_TOLERANCE && heightSpeed == 0;
-    }
-
-    /** Every foot on the ground at its neutral point */
-    private boolean areFeetSettled() {
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.RAISED) {
-                continue;
-            }
-            if (phase[i] != Phase.STANCE || neutralOffset(i) > config.settleTolerance) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean isMovingCommanded() {
+    boolean isMovingCommanded() {
         return commandVx != 0 || commandVy != 0 || commandYawRate != 0;
     }
 
@@ -796,11 +496,11 @@ public class GaitPlanner {
     }
 
     private void moveHeight(float dz) {
-        float top = quad ? Math.min(config.maxBodyHeight, config.quadMaxHeight) : config.maxBodyHeight;
+        float top = postures.quad ? Math.min(config.maxBodyHeight, config.quadMaxHeight) : config.maxBodyHeight;
         if (dz > 0 && pose.z + dz > top) {
             dz = Math.max(0, top - pose.z);
         }
-        if (quad && dz < 0 && pose.z + dz < config.quadMinHeight) {
+        if (postures.quad && dz < 0 && pose.z + dz < config.quadMinHeight) {
             dz = Math.min(0, config.quadMinHeight - pose.z);
         }
         SupportPolygon support = stability.support();
@@ -1006,7 +706,7 @@ public class GaitPlanner {
      * standing still (otherwise back to the base). The neutral points stay those of the base height (no stepping).
      */
     private void moveHeightBob(float dt) {
-        float wanted = posture == Posture.STANDING && !isMovingCommanded() ? heightBobWanted : 0;
+        float wanted = postures.posture == Posture.STANDING && !isMovingCommanded() ? heightBobWanted : 0;
         float step = approach(heightBob, wanted, config.heightBobSpeed * dt) - heightBob;
         float before = pose.z;
         moveHeight(step);
@@ -1033,7 +733,7 @@ public class GaitPlanner {
         return heightBob;
     }
 
-    private static float clamp(float value, float min, float max) {
+    static float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
     }
 

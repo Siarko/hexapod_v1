@@ -127,7 +127,7 @@ final class NeutralPoints {
         // the dance's height bob does not move them (the feet would step to its beat)
         float height = Float.isNaN(wanted.height) ? pose.z - planner.getHeightBob() : wanted.height;
         wanted.standUpTo = wanted.transition && planner.getPosture() == GaitPlanner.Posture.STANDING_UP
-                ? planner.standHeight : Float.NaN;
+                ? planner.postures.standHeight : Float.NaN;
         if (isStale(height, pose.roll, pose.pitch)) {
             update(height);
         }

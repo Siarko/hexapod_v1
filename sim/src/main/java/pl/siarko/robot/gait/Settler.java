@@ -34,7 +34,7 @@ final class Settler {
      * support polygon, foothold clear of the neighbours). The body does not move.
      */
     void settle() {
-        if (planner.hasRaisedLegs() || planner.posture == GaitPlanner.Posture.RAISING_LEGS) {
+        if (planner.hasRaisedLegs() || planner.postures.posture == GaitPlanner.Posture.RAISING_LEGS) {
             settleShifting();
             return;
         }
@@ -134,9 +134,9 @@ final class Settler {
         planner.swingLegs.start(best, duration(), stepHeight());
     }
 
-    /** Settling steps standing (slow - nothing is in a hurry) or in a planner.posture transition (as walking steps) */
+    /** Settling steps standing (slow - nothing is in a hurry) or in a posture transition (as walking steps) */
     private float duration() {
-        return planner.posture == GaitPlanner.Posture.STANDING ? config.settleSwingDuration : config.postureSwingDuration;
+        return planner.postures.posture == GaitPlanner.Posture.STANDING ? config.settleSwingDuration : config.postureSwingDuration;
     }
 
     /** Settling (and posture) steps are lower than walking steps, but at least settleStepHeight */
