@@ -147,6 +147,8 @@ namespace Gait {
         static constexpr float EPSILON = 1e-4f;
         /** Iterations of every bisection search - 2^-12 of the searched range */
         static const int SEARCH_ITERATIONS = 12;
+        /** At least this many feet stay on the ground (a lift leaves the rest a support polygon) */
+        static const int MIN_STANCE_LEGS = 3;
         /** Speed scale below this: the body is blocked, waiting for the legs */
         static constexpr float BLOCKED_SCALE = 0.05f;
         /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
@@ -269,6 +271,8 @@ namespace Gait {
         float neutralOffset(int i);
         /** @param predict also keep clear of where the neighbours will be when the foot lands */
         float timeToLimit(int i);
+        /** timeToLimit, except the leg that blocks levelling (tiltBlockingLeg): 0 - it is due at once */
+        float urgency(int i){ return i == tiltBlockingLeg ? 0 : timeToLimit(i); }
         bool isLegFeasibleAt(int i, const BodyPose& at);
         void footAt(int i, const BodyPose& at, float* out);
         float footVelocityX(float x, float y) const;

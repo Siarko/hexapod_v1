@@ -43,7 +43,7 @@ namespace Gait {
         bool due = blocked;
         for(int i = 0; i < legCount; i++){
             if(planner.phase[i] == GaitPlanner::STANCE){
-                float urgency = i == planner.tiltBlockingLeg ? 0 : planner.timeToLimit(i);
+                float urgency = planner.urgency(i);
                 due |= i == next ? urgency <= planner.lifts.liftAheadFor(i) : urgency <= 0;
             }
         }
@@ -74,7 +74,7 @@ namespace Gait {
                 fourLegs[count++] = i;
             }
         }
-        if(count != 4){
+        if(count != LEGS){
             return -1;
         }
         float mx = planner.commandVx, my = planner.commandVy;
@@ -88,17 +88,17 @@ namespace Gait {
             if(last < 0){
                 return fourLegs[0];
             }
-            return fourLegs[(last + (planner.commandYawRate > 0 ? 3 : 1)) % 4];
+            return fourLegs[(last + (planner.commandYawRate > 0 ? LEGS - 1 : 1)) % LEGS];
         }
         mx /= speed;
         my /= speed;
         // sort by the neutral point along the motion: [0], [1] hind, [2], [3] fore
-        for(int k = 0; k < 4; k++){
+        for(int k = 0; k < LEGS; k++){
             planner.neutralPoint(fourLegs[k], point);
             keys[k] = point[0] * mx + point[1] * my;
             sides[k] = mx * point[1] - my * point[0];
         }
-        for(int a = 1; a < 4; a++){
+        for(int a = 1; a < LEGS; a++){
             for(int b = a; b > 0 && keys[b] < keys[b - 1]; b--){
                 swap(b, b - 1);
             }
@@ -117,7 +117,7 @@ namespace Gait {
             // start with the hind leg further behind its neutral point
             return behindNeutral(order[0]) >= behindNeutral(order[2]) ? order[0] : order[2];
         }
-        return order[(last + 1) % 4];
+        return order[(last + 1) % LEGS];
     }
 
     void Crawl::swap(int a, int b){
@@ -134,7 +134,7 @@ namespace Gait {
 
     /** Index of `leg` in a crawl array of 4, -1 if not there */
     int Crawl::indexIn(const int* order, int leg){
-        for(int k = 0; k < 4; k++){
+        for(int k = 0; k < LEGS; k++){
             if(order[k] == leg){
                 return k;
             }

@@ -15,6 +15,9 @@ namespace Gait {
      */
     class Crawl{
     public:
+        /** The legs the crawl walks on */
+        static const int LEGS = 4;
+
         Crawl(GaitPlanner& planner, int legCount) : planner(planner), legCount(legCount){}
 
         /** No crawl in progress */
@@ -46,10 +49,10 @@ namespace Gait {
         /** swayNeed: the direction of the shift (world frame) */
         float sway[2] = {0, 0};
         // --- scratch (next): the four legs, their position along the motion and side of it, the order ---
-        int fourLegs[4];
-        float keys[4];
-        float sides[4];
-        int order[4];
+        int fourLegs[LEGS];
+        float keys[LEGS];
+        float sides[LEGS];
+        int order[LEGS];
         float point[3];
 
         int nextInOrder();

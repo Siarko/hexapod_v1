@@ -4,6 +4,8 @@
 namespace Gait {
 
     constexpr float Reach::SERVO_MARGIN;
+    /** range: the grid along a ray, mm (multiples of 0.5 are exact floats) */
+    static const float GRID = 0.5f;
     /** range: coarse scan step when looking for a reachable sample, samples (4 mm) */
     static const int COARSE_STEP = 8;
 
@@ -36,7 +38,7 @@ namespace Gait {
 
     bool Reach::range(int i, float bodyHeight, float c, float s, float& first, float& last, const Tilt& t){
         float z = -bodyHeight;
-        const int samples = (int)(RobotGeometry::MAX_LEG_LENGTH / 0.5f) + 1;
+        const int samples = (int)(RobotGeometry::MAX_LEG_LENGTH / GRID) + 1;
         first = -1;
         last = -1;
         int inside = -1;
@@ -60,8 +62,8 @@ namespace Gait {
         int lowest = edge(i, inside, -1, samples, c, s, z, t);
         int highest = edge(i, inside, 1, samples, c, s, z, t);
         hint[i] = (lowest + highest) / 2;
-        first = lowest * 0.5f;
-        last = highest * 0.5f;
+        first = lowest * GRID;
+        last = highest * GRID;
         return true;
     }
 
@@ -92,7 +94,7 @@ namespace Gait {
     }
 
     bool Reach::isAtSample(int i, int k, float c, float s, float z, const Tilt& t){
-        float d = k * 0.5f;
+        float d = k * GRID;
         return inLeg(i, d * c, d * s, z, t);
     }
 
