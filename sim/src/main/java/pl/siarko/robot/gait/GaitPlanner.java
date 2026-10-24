@@ -96,8 +96,6 @@ public class GaitPlanner {
      * (the robot stalled every few steps).
      */
     private static final float STANCE_OFFSET_MARGIN = 10;
-    /** Raising a leg: this share of the way lifts the foot straight up, the rest turns the joints to the raised pose */
-    private static final float RAISE_LIFT_SHARE = 0.25f;
     /** On four legs the body shifts this much further than minStabilityMargin needs before a lift, mm */
     private static final float SWAY_EXTRA = 3;
     /** Below this body speed (mm/s) the crawl order is the one for turning in place */
@@ -138,11 +136,11 @@ public class GaitPlanner {
 
     // --- state ---
     private final BodyPose pose = new BodyPose();
-    private final Phase[] phase;
+    final Phase[] phase;
     /** Valid for stance legs: fixed foot position on the ground */
-    private final float[][] footWorld;
+    final float[][] footWorld;
     /** Current foot position in the level body frame - all legs */
-    private final float[][] footBody;
+    final float[][] footBody;
     /** Current foot position in each leg's frame - input for IK */
     private final float[][] footLeg;
     /** Each leg's swing (the current one, SWING legs) and what its walking swings leave behind */
@@ -169,8 +167,8 @@ public class GaitPlanner {
     private final float[] crawlKey = new float[4];
     private final float[] crawlSide = new float[4];
     private final int[] crawlOrder = new int[4];
-    /** RAISED legs: each leg's way up / down and its dance offset */
-    private final Raise[] raises;
+    /** The legs out of the gait (RAISED) */
+    private final RaisedLegs raised;
     /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
     private float heightBobWanted = 0, heightBob = 0;
     /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
@@ -184,7 +182,7 @@ public class GaitPlanner {
     private boolean heightLimited = false;
     /** How long no motion has been commanded, s */
     private float idleTime = 0;
-    private float lastDt = 0;
+    float lastDt = 0;
     private Posture posture = Posture.STANDING;
     /** Step within a posture transition, see updatePosture */
     private int postureStep = 0;
@@ -260,22 +258,6 @@ public class GaitPlanner {
         float liftBehind;
     }
 
-    /** A RAISED leg (quadruped mode: the front legs) */
-    private static final class Raise {
-        /** 0 = on the ground .. 1 = held up */
-        float progress;
-        /** +1 raising, -1 lowering, 0 still */
-        int direction;
-        /** The foot on the ground where the path starts / ends and above it (level body frame) */
-        final float[] ground = new float[3];
-        final float[] lifted = new float[3];
-        /** Joint angles at lifted (coxa, femur, tibia) - the path turns them to the raised pose */
-        final float[] from = new float[3];
-        /** Dance (setRaisedOffset): the joints turned from the raised pose (rad, coxa / femur / tibia), wanted and now */
-        final float[] offsetWanted = new float[3];
-        final float[] offset = new float[3];
-    }
-
     public GaitPlanner() {
         this(LegKinematics.DEFAULT, RobotGeometry.LEGS);
     }
@@ -289,10 +271,8 @@ public class GaitPlanner {
         this.footBody = new float[legCount][3];
         this.footLeg = new float[legCount][3];
         this.swings = new Swing[legCount];
-        this.raises = new Raise[legCount];
         for (int i = 0; i < legCount; i++) {
             swings[i] = new Swing();
-            raises[i] = new Raise();
         }
         this.jointNow = new float[legCount][3];
         float front = -Float.MAX_VALUE;
@@ -307,6 +287,7 @@ public class GaitPlanner {
         }
         this.raiseMask = mask;
         this.neutral = new NeutralPoints(this, config, legs, raiseMask);
+        this.raised = new RaisedLegs(this, config, kinematics, legs, raiseMask);
         this.urgency = new float[legCount];
         this.considered = new boolean[legCount];
         this.waiting = new boolean[legCount];
@@ -326,11 +307,7 @@ public class GaitPlanner {
         neutral.setQuad(false);
         swayLeg = crawlLast = -1;
         heightBob = heightBobWanted = 0;
-        for (int i = 0; i < legCount; i++) {
-            for (int j = 0; j < 3; j++) {
-                raises[i].offset[j] = raises[i].offsetWanted[j] = 0;
-            }
-        }
+        raised.reset();
         bodyShiftX = bodyShiftY = 0;
         neutral.walking();
         heightSpeed = 0;
@@ -456,7 +433,7 @@ public class GaitPlanner {
         }
         moveBody(dt);
         advanceSwings(dt);
-        advanceRaised(dt);
+        raised.advance(dt);
         if (isMovingCommanded()) {
             idleTime = 0;
             bodyShiftX = bodyShiftY = 0;
@@ -564,7 +541,7 @@ public class GaitPlanner {
     }
 
     /** value moved towards target by at most step */
-    private static float approach(float value, float target, float step) {
+    static float approach(float value, float target, float step) {
         if (Math.abs(target - value) <= step) {
             return target;
         }
@@ -640,7 +617,7 @@ public class GaitPlanner {
             return false;
         }
         for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.SWING || phase[i] == Phase.RAISED && raises[i].direction != 0) {
+            if (phase[i] == Phase.SWING || raised.isMoving(i)) {
                 return false;
             }
         }
@@ -772,7 +749,7 @@ public class GaitPlanner {
                     setStep(1);
                 } else if (postureStep == 1 && (areFeetSettled() || isSteppingStuck())) {
                     setStep(2);
-                } else if (postureStep == 2 && raiseNextLeg()) {
+                } else if (postureStep == 2 && raised.raiseNext()) {
                     quad = true;
                     governor.forgetLimit();
                     posture = Posture.STANDING;
@@ -782,7 +759,7 @@ public class GaitPlanner {
             case LOWERING_LEGS:
                 if (postureStep == 0 && isStill()) {
                     setStep(1);
-                } else if (postureStep == 1 && lowerNextLeg()) {
+                } else if (postureStep == 1 && raised.lowerNext()) {
                     quad = false;
                     governor.forgetLimit();
                     neutral.setQuad(false);
@@ -811,56 +788,6 @@ public class GaitPlanner {
             if (phase[i] == Phase.SWING) {
                 return false;
             }
-        }
-        return true;
-    }
-
-    /**
-     * Raising step 2: the legs of raiseMask go up one after the other, each once the others keep the centre of
-     * mass inside their support (the body shifts towards it before). True when all are held up.
-     */
-    private boolean raiseNextLeg() {
-        for (int i = 0; i < legCount; i++) {
-            if ((raiseMask & (1 << i)) == 0) {
-                continue;
-            }
-            if (phase[i] == Phase.RAISED) {
-                if (raises[i].direction != 0) {
-                    return false;
-                }
-                continue;
-            }
-            if (isStableWithout(i)) {
-                startRaise(i, footBody[i], 1);
-            } else {
-                shiftBodyTowardsSupportWithout(i, lastDt);
-            }
-            return false;
-        }
-        return true;
-    }
-
-    /**
-     * Lowering step 1: the raised legs go down one after the other (the last raised first) to their six legs
-     * neutral points - waiting while a neighbour is in the way. True when all are on the ground.
-     */
-    private boolean lowerNextLeg() {
-        for (int i = legCount - 1; i >= 0; i--) {
-            if (phase[i] != Phase.RAISED) {
-                continue;
-            }
-            if (raises[i].direction != 0) {
-                return false;
-            }
-            neutralPoint(i, nextSwing);
-            // down from the raised pose itself (the dance's offsets back to none first: the path starts there)
-            if (hasRaisedOffset(i)) {
-                return false;
-            }
-            if (isFootAllowed(i, nextSwing[0], nextSwing[1], nextSwing[2])) {
-                startRaise(i, nextSwing, -1);
-            }
-            return false;
         }
         return true;
     }
@@ -1085,7 +1012,7 @@ public class GaitPlanner {
         return reach.isStanceFoot(i, x, y, z, poseTilt);
     }
 
-    private boolean isFootAllowed(int i, float x, float y, float z) {
+    boolean isFootAllowed(int i, float x, float y, float z) {
         // a foothold: where the knee would be straighter than minStanceKnee the leg would be due at once
         if (!reach.inBody(i, x, y, z, poseTilt) || angles.tibia < config.minStanceKnee) {
             return false;
@@ -1295,78 +1222,6 @@ public class GaitPlanner {
         reach.legToLevelLeg(i, out[0], out[1], out[2], out, poseTilt);
     }
 
-    // ---------------------------------------------------------------- raised legs
-
-    /**
-     * Leg i out of the gait: direction 1 raises it from `ground` (its foot, level body frame), -1 lowers it from the
-     * raised pose to `ground` (a foothold). The path: straight up / down between `ground` and raiseLift above it
-     * (as high as the servos allow), the joints turning between there and the raised pose (stays within the
-     * servo limits: both ends are within them).
-     */
-    private void startRaise(int i, float[] ground, int direction) {
-        float x = ground[0], y = ground[1], z = -pose.z;
-        float lift = config.raiseLift;
-        if (!reach.inBody(i, x, y, z + lift, poseTilt)) {
-            float lo = 0, hi = lift;
-            for (int k = 0; k < SEARCH_ITERATIONS; k++) {
-                float mid = (lo + hi) / 2;
-                if (reach.inBody(i, x, y, z + mid, poseTilt)) {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            lift = lo;
-        }
-        raises[i].ground[0] = x;
-        raises[i].ground[1] = y;
-        raises[i].ground[2] = z;
-        raises[i].lifted[0] = x;
-        raises[i].lifted[1] = y;
-        raises[i].lifted[2] = z + lift;
-        Frames.bodyToLeg(legs[i], x, y, z + lift, point);
-        reach.levelLegToLeg(i, point[0], point[1], point[2], point, poseTilt);
-        kinematics.inverse(point[0], point[1], point[2], angles);
-        raises[i].from[0] = angles.coxa;
-        raises[i].from[1] = angles.femur;
-        raises[i].from[2] = angles.tibia;
-        raises[i].progress = direction > 0 ? 0 : 1;
-        raises[i].direction = direction;
-        phase[i] = Phase.RAISED;
-    }
-
-    /** Raising / lowering legs move on; a lowered leg lands (STANCE) */
-    private void advanceRaised(float dt) {
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.RAISED && raises[i].direction == 0) {
-                // held up: the dance's joint offsets, rate limited; back to none outside the four legs stance
-                boolean dancing = quad && posture == Posture.STANDING;
-                for (int j = 0; j < 3; j++) {
-                    raises[i].offset[j] = approach(raises[i].offset[j], dancing ? raises[i].offsetWanted[j] : 0,
-                            config.raisedOffsetSpeed * dt);
-                }
-            }
-            if (phase[i] != Phase.RAISED || raises[i].direction == 0) {
-                continue;
-            }
-            raises[i].progress += raises[i].direction * dt / config.raiseDuration;
-            if (raises[i].progress >= 1) {
-                raises[i].progress = 1;
-                raises[i].direction = 0;
-            } else if (raises[i].progress <= 0) {
-                raises[i].progress = 0;
-                raises[i].direction = 0;
-                Frames.levelToWorld(pose, raises[i].ground[0], raises[i].ground[1], raises[i].ground[2], footWorld[i]);
-                footWorld[i][2] = 0;
-                phase[i] = Phase.STANCE;
-            }
-        }
-    }
-
-    private boolean hasRaisedOffset(int i) {
-        return raises[i].offset[0] != 0 || raises[i].offset[1] != 0 || raises[i].offset[2] != 0;
-    }
-
     /**
      * Dance: the body height moves towards its base + heightBobWanted at heightBobSpeed, as far as feasible - only
      * standing still (otherwise back to the base). The neutral points stay those of the base height (no stepping).
@@ -1387,9 +1242,7 @@ public class GaitPlanner {
      * bent more) - followed at raisedOffsetSpeed, within the servo travel, only while standing on four legs
      */
     public void setRaisedOffset(int i, float coxa, float femur, float tibia) {
-        raises[i].offsetWanted[0] = coxa;
-        raises[i].offsetWanted[1] = femur;
-        raises[i].offsetWanted[2] = tibia;
+        raised.setOffset(i, coxa, femur, tibia);
     }
 
     /** Dance: the body this far above (+) / below its height, mm - followed standing still, as far as reachable */
@@ -1401,43 +1254,8 @@ public class GaitPlanner {
         return heightBob;
     }
 
-    /** The raised pose of leg i (planner joint angles), within the servo limits */
-    private void raisedAngles(int i, JointAngles out) {
-        LegMount mount = legs[i];
-        float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
-        float half = RobotGeometry.SERVO_RANGE / 2 - Reach.SERVO_MARGIN;
-        float[] offset = raises[i].offset;
-        out.set(clamp(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
-                clamp(-config.raisedFemur + offset[1], -half, half),
-                clamp(config.raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
-    }
-
     private static float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
-    }
-
-    /** RAISED leg i: its foot in its real frame (footLeg) and in the level body frame (footBody) */
-    private void raisedFoot(int i) {
-        float p = raises[i].progress;
-        if (p < RAISE_LIFT_SHARE) {
-            float t = p / RAISE_LIFT_SHARE;
-            float s = t * t * (3 - 2 * t);
-            for (int k = 0; k < 3; k++) {
-                footBody[i][k] = raises[i].ground[k] + (raises[i].lifted[k] - raises[i].ground[k]) * s;
-            }
-            Frames.bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
-            reach.levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
-            return;
-        }
-        float t = (p - RAISE_LIFT_SHARE) / (1 - RAISE_LIFT_SHARE);
-        float s = t * t * (3 - 2 * t);
-        raisedAngles(i, targetAngles);
-        angles.set(raises[i].from[0] + (targetAngles.coxa - raises[i].from[0]) * s,
-                raises[i].from[1] + (targetAngles.femur - raises[i].from[1]) * s,
-                raises[i].from[2] + (targetAngles.tibia - raises[i].from[2]) * s);
-        kinematics.forward(angles, footLeg[i]);
-        reach.legToLevelLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], point, poseTilt);
-        Frames.legToBody(legs[i], point[0], point[1], point[2], footBody[i]);
     }
 
     private void liftLegs(float dt) {
@@ -1513,7 +1331,7 @@ public class GaitPlanner {
      * Move the body towards the centre of the feet that would remain on the ground, so that leg
      * `lifted` can be lifted safely - what animals do before lifting a leg
      */
-    private void shiftBodyTowardsSupportWithout(int lifted, float dt) {
+    void shiftBodyTowardsSupportWithout(int lifted, float dt) {
         if (hasRaisedLegs()) {
             swayFor(lifted, dt);
             return;
@@ -2208,7 +2026,7 @@ public class GaitPlanner {
 
     // ---------------------------------------------------------------- stability
 
-    private boolean isStableWithout(int lifted) {
+    boolean isStableWithout(int lifted) {
         polygon.clear();
         for (int i = 0; i < legCount; i++) {
             if (i != lifted && phase[i] == Phase.STANCE) {
@@ -2243,7 +2061,7 @@ public class GaitPlanner {
     private void updateFeet() {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.RAISED) {
-                raisedFoot(i);
+                raised.foot(i, footBody[i], footLeg[i]);
             } else {
                 if (phase[i] == Phase.STANCE) {
                     float[] foot = footWorld[i];
