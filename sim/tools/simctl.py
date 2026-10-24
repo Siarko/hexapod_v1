@@ -29,8 +29,10 @@
                                      pitch=0: level at the robot's height (yaw=90: along its length);
                                      pitch=89: from above (90 is past the lock)
   simctl.py screenshot PATH          save the frame just drawn (PNG) - the simulator's own picture
-  simctl.py render PATH [WxH]        the scene as it is now (no panels, no text) into a PNG of any size
-                                     (default: the window's), the window's framing; drawn offscreen
+  simctl.py render PATH [WxH] [--schematic]
+                                     the scene as it is now (no panels, no text) into a PNG of any size
+                                     (default: the window's), the window's framing; drawn offscreen.
+                                     --schematic: the robot as lines (legs in their colours, the front marked)
 MODS: comma separated ctrl, alt, shift. Port: --port or $SIMCTL_PORT (default 7777).
 """
 import json
@@ -149,8 +151,11 @@ def main():
                 c[key] = float(value)
         elif cmd == "render":
             c["path"] = os.path.abspath(rest[0])
-            if len(rest) > 1:
-                c["width"], c["height"] = (int(v) for v in rest[1].split("x"))
+            for arg in rest[1:]:
+                if arg == "--schematic":
+                    c["schematic"] = True
+                else:
+                    c["width"], c["height"] = (int(v) for v in arg.split("x"))
         elif cmd == "screenshot":
             c["path"] = os.path.abspath(rest[0])
         result = send(port, c)

@@ -145,6 +145,8 @@ public class Hex extends PApplet {
         this.renderQueue.addJob(planeSelectionManager);
 
         this.uiConfiguratorManager.configure();
+        gui.getById(Checkbox.class, "schematic").setOnChange(event ->
+                hexModel.setSchematic(((Checkbox) event.getInitiator()).isChecked()));
         control = SimControl.startIfRequested(this);
 
         lights();
@@ -195,7 +197,7 @@ public class Hex extends PApplet {
      * through its PGraphics `g`: an offscreen one takes its place for one drawScene. No text there - Processing finds
      * the fonts through parent.g, the offscreen one during the swap (the panels failed: fontMap null).
      */
-    void renderTo(String path, int w, int h) {
+    void renderTo(String path, int w, int h, boolean schematic) {
         PGraphics image = createGraphics(w, h, P3D);
         PGraphics window = g;
         int windowWidth = width, windowHeight = height;
@@ -210,10 +212,13 @@ public class Hex extends PApplet {
         g = image;
         width = w;
         height = h;
+        boolean wasSchematic = hexModel.isSchematic();
+        hexModel.setSchematic(wasSchematic || schematic);
         try {
             camera.applyProjection();   // before drawScene's translation (camera() resets the matrix)
             drawScene(false);
         } finally {
+            hexModel.setSchematic(wasSchematic);
             // the window's g back before endDraw: an offscreen PGraphicsOpenGL reaches the framebuffer stack through
             // parent.g (endDraw with the swap still in place: "popFramebuffer call is unbalanced", an NPE)
             g = window;

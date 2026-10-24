@@ -1,10 +1,12 @@
 package pl.siarko.sketch.kinematics;
 
 import pl.siarko.robot.BodyPose;
+import pl.siarko.robot.JointAngles;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.kinematics.gait.GaitController;
 import pl.siarko.sketch.models.HexBody;
 import pl.siarko.sketch.models.HexLeg;
+import pl.siarko.sketch.models.SchematicRobot;
 import pl.siarko.sketch.render.IRenderJob;
 import pl.siarko.sketch.util.Shape;
 import processing.core.PApplet;
@@ -17,6 +19,10 @@ public class HexModel implements IRenderJob {
 
     /** The red arrow above the model: the sticks' walking direction (display only - FreeGait drives itself) */
     PVector moveDirection = new PVector();
+    private boolean schematic = false;
+    private final SchematicRobot schematicRobot = new SchematicRobot();
+    private final JointAngles[] schematicAngles = {new JointAngles(), new JointAngles(), new JointAngles(),
+            new JointAngles(), new JointAngles(), new JointAngles()};
     private PVector modelRenderPosition = new PVector();
 
     GaitController gaitController;
@@ -68,6 +74,15 @@ public class HexModel implements IRenderJob {
         this.modelRenderPosition.z = -minZ+Config.FLOOR_LEG_Z_POSITION;
     }
 
+    /** Lines instead of the STL parts (the Schematic checkbox, simctl.py render --schematic) */
+    public boolean isSchematic() {
+        return schematic;
+    }
+
+    public void setSchematic(boolean schematic) {
+        this.schematic = schematic;
+    }
+
     @Override
     public void render(PApplet sketch) {
         this.sketch.push();
@@ -82,10 +97,17 @@ public class HexModel implements IRenderJob {
         }else{
             this.sketch.translate(this.modelRenderPosition.x, this.modelRenderPosition.y, this.modelRenderPosition.z);
         }
-        this.bodyModel.draw();
-        this.sketch.translate(0,0,0);
-        for(HexLeg leg: this.gaitController.getMovementController().getAllLegs()){
-            leg.draw();
+        HexLeg[] legs = this.gaitController.getMovementController().getAllLegs();
+        if(schematic){
+            for(int i = 0; i < legs.length; i++){
+                legs[i].getAngles(schematicAngles[i]);
+            }
+            schematicRobot.draw(this.sketch, schematicAngles);
+        }else{
+            this.bodyModel.draw();
+            for(HexLeg leg: legs){
+                leg.draw();
+            }
         }
         drawTargetVector();
         this.sketch.pop();

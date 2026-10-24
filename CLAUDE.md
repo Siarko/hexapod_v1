@@ -21,6 +21,7 @@ The user talks in Polish; code, comments, commits and docs are in English.
 cd sim && mvn compile exec:java        # run
 cd sim && mvn test                     # 138 tests incl. randomized gait stress tests
 cd sim && tools/simctl.py launch       # simulator with the control port: drive / inspect it (docs/simulator.md)
+# simctl.py: legs (JSON dump), pause / step N / reset (repeatable), camera yaw= pitch=, render PATH WxH --schematic
 cd sim && tools/robot.py state         # the robot from the CLI (serial; --wifi): mode walk|manual|menu, take/free, watch...
 cd sim && tools/robot.py ls / -h       # its SD card over either link: get/put/rm/mkdir/push/pull, blackbox list|pull
 cd sim && tools/gaitrun.py --quad vy=110,yaw=0.4,t=20   # the planner without a window: scenario -> summary / --csv

@@ -117,6 +117,24 @@
                         <container type="FlatContainer">
                             <direction>horizontal</direction>
                             <styles>
+                                <Margin up="5"/>
+                            </styles>
+                            <children>
+                                <child>
+                                    <element type="Label">
+                                        <text>Schematic</text>
+                                    </element>
+                                </child>
+                                <child size="20">
+                                    <element type="Checkbox" id="schematic"/>
+                                </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child size="25">
+                        <container type="FlatContainer">
+                            <direction>horizontal</direction>
+                            <styles>
                                 <Margin bottom="5" up="5"/>
                             </styles>
                             <children>
