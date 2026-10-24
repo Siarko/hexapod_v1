@@ -440,7 +440,9 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
 - [ ] **S-IK**: `sketch/kinematics/IK` + `FK` + `AbstractKinematicModel` duplicate `robot/LegKinematics` (IK is a thin wrapper
   with offsets; `HexLeg.move` / `isInRangeOfMotion` use it, `setAngles` uses LegKinematics; FK only `IKTest`) -> unify on
   LegKinematics (from D2).
-- [ ] **S-UILIB (targeted)**: three `catch (Exception e)` in the XML converters swallow layout errors.
+- [x] **S-UILIB (targeted)**: three `catch (Exception e)` in the XML converters swallow layout errors.
+  Checked 2026-10-24: already rethrown as ConversionException with the type / id (ac25d7c, the first cleanup) - the
+  review read an old copy; only the unknown style tag is skipped on purpose (logged).
 
 ## F - firmware outside the planner
 
