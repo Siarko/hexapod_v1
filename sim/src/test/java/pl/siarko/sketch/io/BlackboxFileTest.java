@@ -2,9 +2,15 @@ package pl.siarko.sketch.io;
 
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class BlackboxFileTest {
 
@@ -38,6 +44,46 @@ class BlackboxFileTest {
         // no clock event, but the header's start time: 2026-10-19 20:00:00 UTC at startMs 1000
         assertEquals(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
                 .format(java.time.Instant.ofEpochMilli(1792440000000L)), file.wallClock(1000));
+    }
+
+    /** The firmware's test writes the sample fresh on every run: this copy must be it (the layout changed under it once) */
+    private static final Path FRESH = Path.of("..", "firmware", ".pio", "blackbox_sample.hbb");
+
+    @Test
+    void theCopyIsTheFirmwaresCurrentSample() throws Exception {
+        assumeTrue(Files.exists(FRESH), "run the firmware's tests first (pio test -e native)");
+        assertArrayEquals(Files.readAllBytes(FRESH), Files.readAllBytes(sample()),
+                "the layout changed: cp firmware/.pio/blackbox_sample.hbb sim/src/test/resources/blackbox/sample.hbb");
+        // the header fields read by offset (the CLI's Recordings: HEADER_ID)
+        ByteBuffer header = ByteBuffer.wrap(Files.readAllBytes(sample())).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(0x12345679, header.getInt(BlackboxFile.HEADER_ID));
+        assertEquals(1000, header.getInt(BlackboxFile.HEADER_START_MS));
+        assertEquals(1792440000000L, header.getLong(BlackboxFile.HEADER_START_UNIX_MS));
+    }
+
+    /** tools/blackbox.py decodes the same sample to the same values (when python3 is there) */
+    @Test
+    void thePythonDecoderAgrees() throws Exception {
+        String script = "import sys; sys.path.insert(0, 'tools'); import blackbox as bb\n"
+                + "h, t, e = bb.read(sys.argv[1])\n"
+                + "print(h['session'], h['build'], h['startMs'], len(t), t[0]['ms'], t[0]['mode'], t[0]['posture'], "
+                + "t[0]['sticks'][1], round(t[0]['pose'][2], 3), t[0]['joints'][0], round(t[0]['batteryV'], 3), "
+                + "round(t[149]['governor'], 3), len(e), e[1]['text'])\n";
+        Process p;
+        try {
+            p = new ProcessBuilder("python3", "-c", script, sample().toAbsolutePath().toString())
+                    .directory(Path.of("..", "firmware").toFile()).redirectErrorStream(true).start();
+        } catch (java.io.IOException noPython) {
+            assumeTrue(false, "no python3");
+            return;
+        }
+        assertTrue(p.waitFor(20, TimeUnit.SECONDS));
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+        assertEquals(0, p.exitValue(), out);
+        BlackboxFile file = new BlackboxFile(sample());
+        BlackboxFile.Tick first = file.getTicks().get(0);
+        assertEquals("42 test 1000 150 1000 2 2 100 80.0 " + Math.round(Math.toDegrees(first.joints[0]) * 10) / 10.0
+                + " 7.6 0.6 2 leg 3 looked weak", out);
     }
 
     @Test

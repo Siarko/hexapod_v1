@@ -19,7 +19,7 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 141 tests incl. randomized gait stress tests
+cd sim && mvn test                     # 143 tests incl. randomized gait stress tests
 cd sim && tools/simctl.py launch       # simulator with the control port: drive / inspect it (docs/simulator.md)
 # simctl.py: legs (JSON dump), pause / step N / reset (repeatable), camera yaw= pitch=, render PATH WxH --schematic
 cd sim && tools/robot.py state         # the robot from the CLI (serial; --wifi): mode walk|manual|menu, take/free, watch...

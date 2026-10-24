@@ -645,6 +645,10 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   dance). Tilt mode isn't recorded (all 8 flag bits used) - `tools/blackbox.py commanded_speed` copies
   `GaitDriver::fromCommand` and counts the right stick X as crab speed in tilt mode -> a v4 record with a second flags
   byte (format change). Decode the C-generated sample in Python and Java tests.
+  Part done 2026-10-24: the checked-in sample was stale (from before the recording id, 2026-10-20 - Java never decoded the
+  current layout); refreshed, `BlackboxFileTest` fails when it differs from the firmware's fresh `.pio/blackbox_sample.hbb`,
+  checks the header offsets, and runs tools/blackbox.py on it (the same values as Java). Flags 32 / 64 / 128 in Java
+  (X-ENUMS). Open: v4 with tilt mode recorded - a file format change, for the user.
 - [ ] **X-CONST**: leg count defined 5x in the firmware (`LegConfig::LEG_COUNT`, `GaitDriver::LEG_COUNT`,
   `Control::TELEMETRY_LEGS`, `Blackbox::LEGS`, `Manual::`) -> `static_assert`s; 0.1 deg conversion in `telemetry.h`,
   `record.h`, `ManualPosePacket.h` + Java; stick ranges and limits in `main.js` (STEP_MIN / MAX), `index.html` (speed
