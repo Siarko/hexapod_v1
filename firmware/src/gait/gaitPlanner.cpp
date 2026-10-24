@@ -35,8 +35,6 @@ namespace Gait {
     static const int URGENCY_SEARCH_ITERATIONS = 5;
     /** Speed of the automatic body shift towards the remaining feet before a leg can be lifted, mm/s */
     static const float BODY_SHIFT_SPEED = 20;
-    /** Settling (and posture) steps are this much lower than walking steps, but at least settleStepHeight, mm */
-    static const float SETTLE_STEP_LOWER = 5;
     /** maxStepHeight searches up to this, mm */
     static const float MAX_STEP_SEARCH = 60;
     /**
@@ -60,11 +58,6 @@ namespace Gait {
         return GaitMath::maxf(min, GaitMath::minf(max, value));
     }
 
-    static void copy3(const float* from, float* to){
-        to[0] = from[0];
-        to[1] = from[1];
-        to[2] = from[2];
-    }
 
     GaitPlanner::GaitPlanner(const LegKinematics& kinematics, const LegMount* legs, const JointLimits* limits, int legCount)
         : governor(*this, config), kinematics(kinematics), legs(legs), limits(limits),
@@ -73,7 +66,7 @@ namespace Gait {
           neutral(*this, config, legs, this->legCount, raiseMask),
           raised(*this, config, kinematics, legs, limits, this->legCount, raiseMask),
           stability(*this, config, this->legCount), lifts(*this, config, this->legCount), crawl(*this, this->legCount),
-          clearance(kinematics), reach(kinematics, legs, limits, config, clearance){
+          settler(*this, config, this->legCount), clearance(kinematics), reach(kinematics, legs, limits, config, clearance){
         for(int i = 0; i < MAX_LEGS; i++){
             phase[i] = STANCE;
             jointNow[i][0] = jointNow[i][1] = jointNow[i][2] = 0;
@@ -216,7 +209,7 @@ namespace Gait {
             idleTime += dt;
             crawl.idle();
             if(shouldSettle()){
-                settleLegs();
+                settler.settle();
             }
         }
         updatePosture();
@@ -694,7 +687,7 @@ namespace Gait {
                 continue;   // its joints don't follow the body
             }
             if(phase[i] != STANCE){
-                copy3(footBody[i], candidateFoot[i]);
+                GaitMath::copy3(footBody[i], candidateFoot[i]);
                 // The landing point is on the floor - a height change moves it in the body frame
                 Frames::bodyToLeg(legs[i], swings[i].target[0], swings[i].target[1], -candidatePose.z, point);
                 if(!reach.inLeg(i, point[0], point[1], point[2], candidateTilt)){
@@ -906,108 +899,6 @@ namespace Gait {
         return lo > 0;
     }
 
-    /**
-     * Standing still: feet away from their neutral points step back there, the furthest first, under
-     * the same rules as walking (no neighbour in the air, the rest keeps the centre of mass inside the
-     * support polygon, foothold clear of the neighbours). The body does not move.
-     */
-    void GaitPlanner::settleLegs(){
-        if(hasRaisedLegs() || posture == RAISING_LEGS){
-            settleShifting();
-            return;
-        }
-        int stanceCount = 0;
-        for(int i = 0; i < legCount; i++){
-            considered[i] = phase[i] != STANCE;
-            if(phase[i] == STANCE){
-                stanceCount++;
-            }
-        }
-        while(stanceCount > 3){
-            int best = -1;
-            float bestOffset = heightSpeed != 0 ? config.movingSettleTolerance : config.settleTolerance;
-            for(int i = 0; i < legCount; i++){
-                if(!considered[i]){
-                    float offset = i == tiltBlockingLeg ? INFINITY : neutralOffset(i);
-                    if(offset > bestOffset){
-                        best = i;
-                        bestOffset = offset;
-                    }
-                }
-            }
-            if(best < 0){
-                break;
-            }
-            considered[best] = true;
-            if(phase[nextLeg(best)] == SWING || phase[previousLeg(best)] == SWING || !stability.isStableWithout(best)){
-                continue;
-            }
-            neutralPoint(best, nextSwing);
-            if(!swingLegs.isFootholdClear(best, nextSwing)){
-                continue;
-            }
-            copy3(nextSwing, swings[best].target);
-            swingLegs.start(best, settleDuration(), GaitMath::maxf(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
-            stanceCount--;
-        }
-    }
-
-    /**
-     * settleLegs on four legs (and on six into the quadruped stance): lifting a leg may need the body shifted
-     * towards the others first. The feet are judged against their neutral points moved by those shifts
-     * (bodyShift: the body is that far from where it was, so the feet belong that much the other way) - one leg
-     * at a time, the body shifting before it when needed. When every foot is in place, the body moves back -
-     * then each foot is at its neutral point.
-     */
-    void GaitPlanner::settleShifting(){
-        int count = 0;
-        for(int i = 0; i < legCount; i++){
-            if(phase[i] == RAISED){
-                continue;
-            }
-            if(phase[i] != STANCE){
-                return;     // one leg in the air at a time
-            }
-            count++;
-        }
-        if(count < 4){
-            return;
-        }
-        int best = -1;
-        float bestOffset = heightSpeed != 0 ? config.movingSettleTolerance : config.settleTolerance;
-        for(int i = 0; i < legCount; i++){
-            if(phase[i] != STANCE){
-                continue;
-            }
-            neutralPoint(i, point2);
-            float offset = i == tiltBlockingLeg ? FLT_MAX
-                    : (float)GaitMath::hypot(footBody[i][0] - point2[0] + bodyShiftX, footBody[i][1] - point2[1] + bodyShiftY);
-            if(offset > bestOffset){
-                best = i;
-                bestOffset = offset;
-            }
-        }
-        if(best < 0){
-            // the feet in place: the body back (world frame)
-            float c, s;
-            pose.toWorldTrig(c, s);
-            shiftBody(-bodyShiftX * c + bodyShiftY * s, -bodyShiftX * s - bodyShiftY * c, lastDt);
-            return;
-        }
-        if(!stability.isStableWithout(best)){
-            shiftBodyTowardsSupportWithout(best, lastDt);
-            return;
-        }
-        neutralPoint(best, nextSwing);
-        nextSwing[0] -= bodyShiftX;
-        nextSwing[1] -= bodyShiftY;
-        if(!swingLegs.isFootholdClear(best, nextSwing)){
-            return;
-        }
-        copy3(nextSwing, swings[best].target);
-        swingLegs.start(best, settleDuration(), GaitMath::maxf(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
-    }
-
     /** Horizontal distance of leg i's foot from its neutral point (body frame), mm */
     float GaitPlanner::neutralOffset(int i){
         neutralPoint(i, point2);
@@ -1101,7 +992,7 @@ namespace Gait {
         if(phase[i] == STANCE){
             Frames::worldToLevel(at, footWorld[i][0], footWorld[i][1], footWorld[i][2], out);
         }else{
-            copy3(footBody[i], out);
+            GaitMath::copy3(footBody[i], out);
         }
     }
 

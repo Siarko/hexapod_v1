@@ -15,6 +15,7 @@
 #include "swingLegs.h"
 #include "liftScheduler.h"
 #include "crawl.h"
+#include "settler.h"
 
 namespace Gait {
 
@@ -206,6 +207,9 @@ namespace Gait {
         friend class LiftScheduler;
         Crawl crawl;
         friend class Crawl;
+        /** Feet back to their neutral points when idle */
+        Settler settler;
+        friend class Settler;
         /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
         float heightBobWanted = 0, heightBob = 0;
 
@@ -246,8 +250,6 @@ namespace Gait {
         BodyPose candidate;
         float point[3];
         float point2[3];
-        /** settleLegs: legs already judged */
-        bool considered[MAX_LEGS];
         LegClearance clearance;
         /** Where the feet can go */
         Reach reach;
@@ -300,15 +302,11 @@ namespace Gait {
         int nextLeg(int i) const;
         int previousLeg(int i) const;
         int neighbour(int i, int k) const { return k > 0 ? nextLeg(i) : previousLeg(i); }
-        /** Settling steps standing (slow) or in a posture transition (as walking steps), s */
-        float settleDuration() const { return posture == STANDING ? config.settleSwingDuration : config.postureSwingDuration; }
         void moveHeightBob(float dt);
         bool hasRaisedLegs() const;
         void shiftBodyTowardsSupportWithout(int lifted, float dt);
         static int frontLegs(const LegMount* legs, int legCount);
         bool shiftBody(float dx, float dy, float dt);
-        void settleLegs();
-        void settleShifting();
         float neutralOffset(int i);
         /** @param predict also keep clear of where the neighbours will be when the foot lands */
         float timeToLimit(int i);

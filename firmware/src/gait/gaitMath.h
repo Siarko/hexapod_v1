@@ -37,6 +37,11 @@ namespace GaitMath {
 
     inline float minf(float a, float b){ return a <= b ? a : b; }
     inline float maxf(float a, float b){ return a >= b ? a : b; }
+    inline void copy3(const float* from, float* to){
+        to[0] = from[0];
+        to[1] = from[1];
+        to[2] = from[2];
+    }
 }
 
 #endif

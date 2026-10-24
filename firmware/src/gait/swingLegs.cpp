@@ -13,11 +13,6 @@ namespace Gait {
     /** Peak / average speed of the lift right after lift-off: d/dt of LIFT_SHAPE t (1 - t) (2 - t) at 0 */
     static const float LIFT_PEAK = 2 * LIFT_SHAPE;
 
-    static void copy3(const float* from, float* to){
-        to[0] = from[0];
-        to[1] = from[1];
-        to[2] = from[2];
-    }
 
     SwingLegs::SwingLegs(GaitPlanner& planner, const GaitConfig& config, const LegKinematics& kinematics,
                          const LegMount* legs, int legCount)
@@ -76,8 +71,8 @@ namespace Gait {
             return;
         }
         swings[i].down = false;
-        copy3(planner.footBody[i], swings[i].start);
-        copy3(nextSwing, swings[i].target);
+        GaitMath::copy3(planner.footBody[i], swings[i].start);
+        GaitMath::copy3(nextSwing, swings[i].target);
         swings[i].progress = 0;
         swings[i].time = timeFor(i, swings[i].minTime);
         swings[i].heldTicks = 0;
@@ -91,7 +86,7 @@ namespace Gait {
         if(!planner.reach.inBody(i, planner.footBody[i][0], planner.footBody[i][1], -planner.pose.z, planner.poseTilt)){
             return;
         }
-        copy3(planner.footBody[i], swings[i].start);
+        GaitMath::copy3(planner.footBody[i], swings[i].start);
         swings[i].target[0] = planner.footBody[i][0];
         swings[i].target[1] = planner.footBody[i][1];
         swings[i].target[2] = -planner.pose.z;
@@ -208,7 +203,7 @@ namespace Gait {
     /** Leg i into the air towards swings[i].target */
     void SwingLegs::start(int i, float duration, float height){
         swings[i].down = false;
-        copy3(planner.footBody[i], swings[i].start);
+        GaitMath::copy3(planner.footBody[i], swings[i].start);
         swings[i].progress = 0;
         swings[i].lift = height;
         swings[i].minTime = duration;
@@ -269,7 +264,7 @@ namespace Gait {
         float uy = planner.footVelocityY(point2[0], point2[1]);
         float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
         if(speed < GaitPlanner::EPSILON){
-            copy3(point2, out);
+            GaitMath::copy3(point2, out);
             return true;
         }
         float dx = -ux / speed, dy = -uy / speed;
