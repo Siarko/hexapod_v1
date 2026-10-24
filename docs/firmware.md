@@ -168,7 +168,9 @@ tasks): the serial port is one more client (`SERIAL_CLIENT`) - control token, ta
 setMode, manualPose, telemetry, mark, testReset. The robot answers with lines `JSON:{...}` (tokenInfo,
 robotState, telemetry), but only after the first message came over the serial port - a plain monitor gets
 no flood; its own logs stay plain lines in between. Writes never wait: a line that does not fit into the
-4 KB TX buffer is dropped (and counted). Before the change the firmware never read the serial port and the
+4 KB TX buffer is dropped (and counted). Each line is one `Serial.write` (never mixed with another), but bytes can still get lost on the USB
+link (CP2102 at 921600 Bd, the hub; 2026-10-24: a telemetry line lost its end) - the simulator skips such a line with a
+one-line warning (`Serial.getDamagedLines`), the playback bridges the missing samples. Before the change the firmware never read the serial port and the
 simulator sent no newline - serial control could not work (user). Opening the port (termios, jSerialComm)
 does not reset the board (checked 2026-10-20).
 Whole lines, one write each (2026-10-23, cleanup B3): every frame and every log line in any task is a single

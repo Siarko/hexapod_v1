@@ -26,6 +26,11 @@ public class Serial implements SerialPortMessageListener, IConnection {
      * goes away (whoever clears it closes the port and reports DISCONNECT, once); every use reads it once.
      */
     private final AtomicReference<SerialPort> activePort = new AtomicReference<>();
+    /**
+     * "JSON:" lines that are not JSON: bytes lost on the USB link (921600 Bd - the CP2102's buffer lasts ~6 ms; behind
+     * the hub a line lost its end, 2026-10-24). Skipped with a one-line warning - not a bug of ours
+     */
+    private volatile long damagedLines = 0;
 
     private IConnectionEvent eventHandler = null;
     private String JsonDataPrefix = null;
@@ -164,11 +169,24 @@ public class Serial implements SerialPortMessageListener, IConnection {
         if(getJsonDataPrefix() == null){return false;}
         if(getJsonDataPrefix().length() == 0 || message.startsWith(getJsonDataPrefix())){
             String msg = message.substring(getJsonDataPrefix().length());
-            JSONObject json = JSONObject.parse(msg);
+            JSONObject json;
+            try {
+                json = JSONObject.parse(msg);
+            } catch (RuntimeException damaged) {
+                damagedLines++;
+                System.err.println("Serial: a damaged line skipped (" + damagedLines + " so far - bytes lost on the USB link): "
+                        + damaged.getMessage());
+                return false;
+            }
             this.emit(EventType.MESSAGE_JSON, json);
             return true;
         }
         return false;
+    }
+
+    /** "JSON:" lines skipped because they were damaged on the way */
+    public long getDamagedLines() {
+        return damagedLines;
     }
 
     /** Where the robot's non-message lines go (the CLI: stderr, a file transfer) */
