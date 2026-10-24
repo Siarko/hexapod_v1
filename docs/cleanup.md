@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-Next: P-SPLIT step (9) Swing; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
+Next: P-SPLIT step (10) Crawl + LiftScheduler; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-SPLIT step 9: SwingLegs | ed40cbf, f0415ce | SwingLegs (Java + C++ gait/swingLegs.{h,cpp}): swing state, advance / replan / putDown, path, timing, footholds; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 8: Stability + P-HIDDEN polygon | a6168ea, 6e70944 | Stability (Java + C++ gait/stability.{h,cpp}); isFeasible takes the support polygon, checks without a leg use their own; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 7: RaisedLegs | d16c76b, 1268e2d | RaisedLegs (Java + C++ gait/raisedLegs.{h,cpp}): Raise state, raise / lower, raised pose, dance offsets, foot(); trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 6: Reach + P-HIDDEN reachTilt | 481cc87, 8f9d1c8 | Reach (Java + C++ gait/reach.{h,cpp}), Tilt own file; reachTilt + swaps gone, tilt passed explicitly; trace unchanged, 115 / 108 tests |
@@ -209,7 +210,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   | Feasibility | `isFeasible(Tilted)`, `infeasibleAt`, `isLegFeasibleAt`, `footAt`, `timeToLimit`, `stepPose` | `candidate`, `candidateTilt`, `candidateFoot`, `infeasibleLeg` |
   | Stability - **done** (`Stability`: support / without polygons) | `currentStabilityMargin`, `isStableWithout`, `requiredMargin`, `swayNeed` | `polygon`, `stabilityMargin`, `swayX/Y` |
   | BodyMotion | `accelerate`, `moveBody`, `moveHeight`, `moveHeightBob`, `shiftBody`, `tilt` | `commandV*`, `heightSpeed`, `heightLimited`, `speedScale`, `bodyShiftX/Y`, `tiltRoll/Pitch`, `tiltBlockingLeg` |
-  | Swing | `startSwing`, `advanceSwings`, `replanSwing`, `putDown`, `wouldGetCloser`, `swingPosition`, `jointSpaceSwingPosition`, `swingTimeFor` / `stepTimeFor`, `chooseFoothold`, `isFootholdClear`, `rememberLiftOffset` | `swings[]` (`Swing`) |
+  | Swing - **done** (`SwingLegs`) | `startSwing`, `advanceSwings`, `replanSwing`, `putDown`, `wouldGetCloser`, `swingPosition`, `jointSpaceSwingPosition`, `swingTimeFor` / `stepTimeFor`, `chooseFoothold`, `isFootholdClear`, `rememberLiftOffset` | `swings[]` (`Swing`) |
   | Governor (most self-contained) - **done** (`Governor` class) | `governor`, `governorLegLimit` | 17 `governor*` fields |
   | LiftScheduler (six legs) | `liftLegs`, `lift`, `liftAheadFor`, `has{Swinging,Waiting}Neighbour`, `shiftBodyTowardsSupportWithout` | `urgency`, `considered`, `waiting` |
   | Crawl (four legs) | `liftLegsOnFour`, `crawlNext`, `swap`, `indexIn`, `behindNeutral`, `swayFor`, `isAgainstMotion`, `getCrawlNext` | `swayHold`, `swayLeg`, `crawlLast`, `crawl*[4]` |
