@@ -1,6 +1,5 @@
 package pl.siarko.cli.files;
 
-import pl.siarko.cli.RobotSession;
 import processing.data.JSONArray;
 import processing.data.JSONObject;
 
@@ -27,10 +26,10 @@ public class SerialFiles implements RobotFiles {
     static final long ANSWER_MS = 5000;
     private static final String CANCEL = "{\"type\":\"fileCancel\"}";
 
-    private final RobotSession session;
+    private final RobotChannel channel;
 
-    public SerialFiles(RobotSession session) {
-        this.session = session;
+    public SerialFiles(RobotChannel channel) {
+        this.channel = channel;
     }
 
     private static String message(String type, JSONObject data) {
@@ -47,9 +46,9 @@ public class SerialFiles implements RobotFiles {
 
     /** Send, then the answer of that type (its data) */
     private JSONObject request(String type, JSONObject data, String answerType, String what) throws IOException {
-        session.clearReceived();
-        session.send(message(type, data));
-        JSONObject answer = session.awaitMessage(m -> m.getString("type", "").equals(answerType), ANSWER_MS);
+        channel.clearReceived();
+        channel.send(message(type, data));
+        JSONObject answer = channel.awaitMessage(m -> m.getString("type", "").equals(answerType), ANSWER_MS);
         if (answer == null) {
             throw new IOException(what + ": no answer from the robot (firmware without serial file support?)");
         }
@@ -76,18 +75,18 @@ public class SerialFiles implements RobotFiles {
      */
     @Override
     public byte[] get(String path, Progress progress) throws IOException {
-        session.clearReceived();
-        session.sendOnExit(CANCEL);
-        session.send(message("fileGet", path(path)));
+        channel.clearReceived();
+        channel.sendOnExit(CANCEL);
+        channel.send(message("fileGet", path(path)));
         boolean done = false;
         try {
             byte[] data = receive(path, progress);
             done = true;
             return data;
         } finally {
-            session.clearOnExit();
+            channel.clearOnExit();
             if (!done) {
-                session.send(CANCEL);
+                channel.send(CANCEL);
             }
         }
     }
@@ -98,7 +97,7 @@ public class SerialFiles implements RobotFiles {
         CRC32 crc = new CRC32();
         long size = -1;
         while (true) {
-            Object o = session.await(x -> x instanceof String line && line.startsWith("FILE:"), ANSWER_MS);
+            Object o = channel.await(x -> x instanceof String line && line.startsWith("FILE:"), ANSWER_MS);
             if (o == null) {
                 throw new IOException(what + ": the transfer stopped (" + data.size() + " bytes)");
             }
@@ -132,7 +131,7 @@ public class SerialFiles implements RobotFiles {
     public void put(String path, byte[] data, Progress progress) throws IOException {
         String what = "put " + path;
         ok(request("filePut", path(path).setLong("size", data.length), "fileResult", what), what);
-        session.sendOnExit(CANCEL);   // Ctrl+C: the robot drops the .part at once (not after 5 s)
+        channel.sendOnExit(CANCEL);   // Ctrl+C: the robot drops the .part at once (not after 5 s)
         boolean done = false;
         try {
             sendParts(data, progress, what);
@@ -143,9 +142,9 @@ public class SerialFiles implements RobotFiles {
             done = true;   // ended by the robot either way
             ok(end, what);
         } finally {
-            session.clearOnExit();
+            channel.clearOnExit();
             if (!done) {
-                session.send(CANCEL);
+                channel.send(CANCEL);
             }
         }
     }
@@ -159,11 +158,11 @@ public class SerialFiles implements RobotFiles {
             crc.update(data, offset, length);
             byte[] part = new byte[length];
             System.arraycopy(data, offset, part, 0, length);
-            session.clearReceived();
-            session.send(message("fileData", new JSONObject().setInt("offset", offset)
+            channel.clearReceived();
+            channel.send(message("fileData", new JSONObject().setInt("offset", offset)
                     .setString("data", Base64.getEncoder().encodeToString(part))
                     .setString("crc", String.format("%08x", crc.getValue()))));
-            Object answer = session.await(o -> isType(o, "fileAck") || isType(o, "fileResult"), ACK_MS);
+            Object answer = channel.await(o -> isType(o, "fileAck") || isType(o, "fileResult"), ACK_MS);
             if (isType(answer, "fileResult")) {
                 throw new IOException(what + ": " + ((JSONObject) answer).getJSONObject("data").getString("error", "failed"));
             }
@@ -192,9 +191,9 @@ public class SerialFiles implements RobotFiles {
 
     @Override
     public JSONArray blackboxList() throws IOException {
-        session.clearReceived();
-        session.send("{\"type\":\"blackboxList\"}");
-        JSONObject answer = session.awaitMessage(m -> m.getString("type", "").equals("blackboxList"), ANSWER_MS);
+        channel.clearReceived();
+        channel.send("{\"type\":\"blackboxList\"}");
+        JSONObject answer = channel.awaitMessage(m -> m.getString("type", "").equals("blackboxList"), ANSWER_MS);
         if (answer == null) {
             throw new IOException("blackboxList: no answer from the robot");
         }

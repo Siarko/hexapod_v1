@@ -235,16 +235,6 @@ public class FileCommands {
         return list;
     }
 
-    /** The local copy of a listed recording: by its id; firmware without ids: the same name and size */
-    private static Path localCopy(JSONObject r, Path directory, Map<Object, Path> local) throws IOException {
-        long id = r.getLong("id", 0);
-        if (id != 0) {
-            return local.get(id);
-        }
-        Path same = directory.resolve(r.getString("name"));
-        return Files.isRegularFile(same) && Files.size(same) == r.getLong("size", 0) ? same : null;
-    }
-
     private void blackboxList() throws IOException {
         List<JSONObject> list = recordings(files.blackboxList());
         if (list.isEmpty()) {
@@ -258,7 +248,7 @@ public class FileCommands {
         for (JSONObject r : list) {
             long start = r.getLong("start", 0);
             if (start == 0) {
-                Long fromCopy = Recordings.startOf(localCopy(r, directory, local));
+                Long fromCopy = Recordings.startOf(Recordings.localCopy(r, directory, local));
                 start = fromCopy == null ? 0 : fromCopy;
             }
             int seconds = (int) r.getFloat("seconds", 0);
@@ -276,29 +266,15 @@ public class FileCommands {
         Map<Object, Path> local = Recordings.local(directory);
         for (JSONObject r : recordings(files.blackboxList())) {
             String name = r.getString("name");
-            Path copy = localCopy(r, directory, local);
-            if (copy != null && !r.getBoolean("recording", false) && Files.size(copy) == r.getLong("size", 0)) {
+            Path copy = Recordings.completeCopy(r, directory, local);
+            if (copy != null) {
                 out.println(name + ": already here (" + directory.relativize(copy) + ")");
                 continue;
             }
             byte[] data = files.get("/blackbox/" + name, progress(name));
-            Object key = Recordings.key(data);
-            Path path = key != null ? local.get(key) : null;   // the same recording, grown (or older: no id)
-            String note = "";
-            if (path == null && Recordings.isIncomplete(directory.resolve(name))) {
-                path = directory.resolve(name);   // an earlier pull got only its header: replaced
-            }
-            if (path == null) {
-                path = directory.resolve(Recordings.freeName(directory, name));
-                if (!path.getFileName().toString().equals(name)) {
-                    note = " (a different recording " + name + " is already here)";
-                }
-                if (key != null) {
-                    local.put(key, path);
-                }
-            }
-            Files.write(path, data);
-            done(name + ": " + size(data.length) + " -> " + path + note);
+            Recordings.Stored stored = Recordings.store(data, name, directory, local);
+            done(name + ": " + size(data.length) + " -> " + stored.path()
+                    + (stored.renamed() ? " (a different recording " + name + " is already here)" : ""));
         }
     }
 

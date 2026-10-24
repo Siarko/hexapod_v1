@@ -1,18 +1,15 @@
 package pl.siarko.cli;
 
+import pl.siarko.cli.files.RobotChannel;
 import pl.siarko.sketch.Config;
 import pl.siarko.sketch.io.ConnectionManager;
 import pl.siarko.sketch.io.IConnection;
 import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.io.serial.Serial;
 import pl.siarko.sketch.io.ws.Websocket;
-import processing.data.JSONObject;
 
 import java.net.URISyntaxException;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * One connection to the robot for the CLI, through the simulator's own connection code: `ConnectionManager` with the
@@ -21,7 +18,7 @@ import java.util.function.Predicate;
  * serial port shares it). Every message and every other line the robot sends is also queued for the command waiting
  * for its answer.
  */
-public class RobotSession implements AutoCloseable {
+public class RobotSession extends RobotChannel implements AutoCloseable {
 
     /** How long a connection may take to come up, ms */
     private static final long CONNECT_TIMEOUT_MS = 5000;
@@ -32,14 +29,10 @@ public class RobotSession implements AutoCloseable {
     private final String host;
     private final String connectionId;
 
-    /** What arrived: JSON messages (JSONObject) and the robot's FILE: lines (String) */
-    private final LinkedBlockingQueue<Object> received = new LinkedBlockingQueue<>();
     private volatile Object connectState = null;
     private volatile String error = null;
     /** The robot's log lines go here (the default: dropped - commands print only their answer) */
     private volatile Consumer<String> log = line -> { };
-    private volatile String onExit = null;
-    private boolean exitHookAdded = false;
 
     /** @param host the robot over Wi-Fi (its WebSocket), null = the serial port */
     public RobotSession(String host) {
@@ -69,7 +62,7 @@ public class RobotSession implements AutoCloseable {
         connection.setErrorHandler((type, data) -> error = String.valueOf(data));
         connection.setJsonMessageHandler((json, port) -> {
             // queued first: whatever RobotLink makes of it, the command waiting for it gets it
-            received.add(json);
+            receive(json);
             try {
                 robot.handle(json);
             } catch (RuntimeException e) {
@@ -80,7 +73,7 @@ public class RobotSession implements AutoCloseable {
         connection.setMessageHandler((type, data) -> {
             String line = String.valueOf(data);
             if (line.startsWith("FILE:")) {
-                received.add(line);
+                receive(line);
             } else if (!overWifi && !line.startsWith(Config.JSON_DATA_PREFIX)) {
                 log.accept(line);
             }
@@ -127,29 +120,9 @@ public class RobotSession implements AutoCloseable {
         }
     }
 
+    @Override
     public void send(String json) {
         connection.sendText(json);
-    }
-
-    /**
-     * A message sent if the JVM exits before clearOnExit (Ctrl+C during a transfer: fileCancel - the robot would keep
-     * streaming the file). The hook is added on first use.
-     */
-    public void sendOnExit(String json) {
-        if (!exitHookAdded) {
-            exitHookAdded = true;
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                String message = onExit;
-                if (message != null && isConnected()) {
-                    send(message);
-                }
-            }, "robot-on-exit"));
-        }
-        onExit = json;
-    }
-
-    public void clearOnExit() {
-        onExit = null;
     }
 
     /** The robot's log lines (not messages) from now on to handler */
@@ -157,38 +130,7 @@ public class RobotSession implements AutoCloseable {
         this.log = handler;
     }
 
-    /** The next JSON message that matches, null after timeoutMs (the others are dropped) */
-    public JSONObject awaitMessage(Predicate<JSONObject> matches, long timeoutMs) {
-        Object found = await(o -> o instanceof JSONObject json && matches.test(json), timeoutMs);
-        return (JSONObject) found;
-    }
-
-    /** The next message or line (JSONObject / String), null after timeoutMs */
-    public Object next(long timeoutMs) {
-        try {
-            return received.poll(Math.max(0, timeoutMs), TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        }
-    }
-
-    /** The next received item that matches, null after timeoutMs (the others are dropped) */
-    public Object await(Predicate<Object> matches, long timeoutMs) {
-        long end = System.currentTimeMillis() + timeoutMs;
-        while (true) {
-            Object o = next(end - System.currentTimeMillis());
-            if (o == null || matches.test(o)) {
-                return o;
-            }
-        }
-    }
-
-    /** Forget what arrived so far (before a request whose answer is awaited) */
-    public void clearReceived() {
-        received.clear();
-    }
-
+    @Override
     public boolean isConnected() {
         return connection.isConnected();
     }

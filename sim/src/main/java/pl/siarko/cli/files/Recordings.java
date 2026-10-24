@@ -1,6 +1,7 @@
 package pl.siarko.cli.files;
 
 import pl.siarko.sketch.io.BlackboxFile;
+import processing.data.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -83,6 +84,50 @@ public final class Recordings {
     /** A local file too short to tell which recording it is (pulled while the robot had written only its header) */
     public static boolean isIncomplete(Path path) throws IOException {
         return Files.isRegularFile(path) && key(head(path)) == null;
+    }
+
+    /** The local copy of a listed recording ({name, size, id} of blackboxList): by its id; firmware without ids: the same name and size */
+    public static Path localCopy(JSONObject listed, Path directory, Map<Object, Path> local) throws IOException {
+        long id = listed.getLong("id", 0);
+        if (id != 0) {
+            return local.get(id);
+        }
+        Path same = directory.resolve(listed.getString("name"));
+        return Files.isRegularFile(same) && Files.size(same) == listed.getLong("size", 0) ? same : null;
+    }
+
+    /** A listed recording's complete copy here (null if none: not here, still being recorded, or it grew since) */
+    public static Path completeCopy(JSONObject listed, Path directory, Map<Object, Path> local) throws IOException {
+        Path copy = localCopy(listed, directory, local);
+        return copy != null && !listed.getBoolean("recording", false) && Files.size(copy) == listed.getLong("size", 0)
+                ? copy : null;
+    }
+
+    /** Where store() put a recording; renamed: a different recording had its name (it went to name-1...) */
+    public record Stored(Path path, boolean renamed) {
+    }
+
+    /**
+     * A downloaded recording (its name on the card) into directory: over its older copy (the same recording, grown),
+     * over a header-only file of that name, else under a free name. local (Recordings.local) gets the new file
+     */
+    public static Stored store(byte[] data, String name, Path directory, Map<Object, Path> local) throws IOException {
+        Files.createDirectories(directory);
+        Object key = key(data);
+        Path path = key != null ? local.get(key) : null;   // the same recording, grown (or older: no id)
+        boolean renamed = false;
+        if (path == null && isIncomplete(directory.resolve(name))) {
+            path = directory.resolve(name);   // an earlier pull got only its header: replaced
+        }
+        if (path == null) {
+            path = directory.resolve(freeName(directory, name));
+            renamed = !path.getFileName().toString().equals(name);
+            if (key != null) {
+                local.put(key, path);
+            }
+        }
+        Files.write(path, data);
+        return new Stored(path, renamed);
     }
 
     /** name, or name-1, name-2... if taken in directory */
