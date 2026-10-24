@@ -87,6 +87,11 @@ public class RobotLink {
         }
     }
 
+    /** The telemetry on / off (off while a black box recording downloads: only one of them at a time - user) */
+    public void setTelemetry(boolean on) {
+        connection.sendText(RobotProtocol.telemetry(on));
+    }
+
     /** The connection went away: nothing of the robot's is current (the checkboxes - controlling, active - stay) */
     public void onDisconnected() {
         state = null;

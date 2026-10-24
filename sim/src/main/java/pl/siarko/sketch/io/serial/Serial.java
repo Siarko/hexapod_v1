@@ -34,8 +34,12 @@ public class Serial implements SerialPortMessageListener, IConnection {
 
     private IConnectionEvent eventHandler = null;
     private String JsonDataPrefix = null;
-    /** The robot's lines that are not messages (its log, FILE: transfers) - printed unless replaced */
-    private volatile Consumer<String> logHandler = line -> System.out.println("ROBOT: " + line);
+    /** The robot's lines that are not messages (its log, FILE: transfers) - the log printed unless replaced */
+    private volatile Consumer<String> logHandler = line -> {
+        if (!line.startsWith("FILE:")) {   // a black box download (the simulator's replay panel)
+            System.out.println("ROBOT: " + line);
+        }
+    };
 
     public boolean findAndConnect() {
         SerialPort[] ports = SerialPort.getCommPorts();

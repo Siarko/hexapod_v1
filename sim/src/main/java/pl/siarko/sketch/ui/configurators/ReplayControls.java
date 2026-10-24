@@ -2,11 +2,15 @@ package pl.siarko.sketch.ui.configurators;
 
 import pl.siarko.sketch.Config;
 import pl.siarko.di.AutoDependency;
+import pl.siarko.cli.files.RobotFiles;
 import pl.siarko.sketch.io.BlackboxFile;
 import pl.siarko.sketch.io.RobotLink;
+import pl.siarko.sketch.io.RobotRecordings;
 import pl.siarko.sketch.kinematics.gait.ReplayGait;
 import pl.siarko.sketch.uiLib.GUI;
 import pl.siarko.sketch.uiLib.element.Button;
+import pl.siarko.sketch.uiLib.element.DropdownList;
+import pl.siarko.sketch.uiLib.element.DropdownListOption;
 import pl.siarko.sketch.uiLib.element.Element;
 import pl.siarko.sketch.uiLib.element.Input;
 import pl.siarko.sketch.uiLib.element.Label;
@@ -18,15 +22,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The replay panel at the bottom of the window (mode Blackbox): a black box recording -
  * path (a file or a directory: its newest recording), Newest, Load, Play / Pause, speed, jumps between the
- * events; a status line; the time line with the events (click / drag to seek).
+ * events, From robot (the connected robot's complete recordings: picked = downloaded if not here, then loaded); a
+ * status line; the time line with the events (click / drag to seek).
  */
 public class ReplayControls extends AbstractUiConfigurator {
 
     private static final float[] SPEEDS = {0.1f, 0.25f, 0.5f, 1, 2};
+    /** From robot lists the newest this many (the list opens upwards: more would leave the window) */
+    private static final int MAX_LISTED = 30;
 
     private final GUI gui;
     @AutoDependency
@@ -35,6 +45,8 @@ public class ReplayControls extends AbstractUiConfigurator {
     private GaitControls gaitControls;
     @AutoDependency
     private RobotLink robotLink;
+    @AutoDependency
+    private ConnectionControls connectionControls;
 
     private Element view;
     private Input path;
@@ -45,7 +57,18 @@ public class ReplayControls extends AbstractUiConfigurator {
     private boolean shown = true;
     private int speedIndex = 3;
     private int framesToStatus = 0;
-    private String message = "";
+    private volatile String message = "";
+    /** From robot: the list and the downloads on a thread of their own, their results applied in update() */
+    private DropdownList robotList;
+    private final ExecutorService robotWorker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "robot-recordings");
+        t.setDaemon(true);
+        return t;
+    });
+    private volatile boolean robotBusy = false;
+    private volatile List<RobotRecordings.Item> robotItems = null;
+    private List<RobotRecordings.Item> shownItems = List.of();
+    private volatile Path downloaded = null;
 
     public ReplayControls(GUI gui) {
         this.gui = gui;
@@ -74,6 +97,97 @@ public class ReplayControls extends AbstractUiConfigurator {
         });
         gui.getById(Button.class, "replayPrev").setOnClick(event -> jump(-1));
         gui.getById(Button.class, "replayNext").setOnClick(event -> jump(1));
+        robotList = gui.getById(DropdownList.class, "replayRobot");
+        robotList.setSetLabelOnSelect(false);
+        robotList.setOnClick(event -> {
+            if (robotList.isOpen()) {
+                listRobot();
+            }
+        });
+        robotList.onOptionSelect(event -> pickRobot(((DropdownListOption) event.getInitiator()).getValue()));
+    }
+
+    /** The robot's SD card for one job, null (and why in the status line) if it can't be done now */
+    private RobotFiles openRobotFiles() {
+        if (robotLink.isControlling()) {
+            message = "From robot: uncheck Control robot first (a download stops the telemetry)";
+            return null;
+        }
+        RobotFiles files = connectionControls.openFiles();
+        if (files == null) {
+            message = "From robot: connect to the robot first (Wi-Fi or serial)";
+        }
+        return files;
+    }
+
+    /** Opened: the list asked for in the background (the open list shows it when it comes) */
+    private void listRobot() {
+        if (robotBusy) {
+            return;
+        }
+        showRobotOptions(List.of(), "listing...");
+        robotBusy = true;
+        robotWorker.execute(() -> {
+            RobotFiles files = openRobotFiles();
+            try {
+                if (files != null) {
+                    robotItems = RobotRecordings.list(files, BlackboxFile.defaultDirectory());
+                    message = "";
+                }
+            } catch (IOException | RuntimeException e) {
+                message = "From robot: " + e.getMessage();
+            } finally {
+                if (files != null) {
+                    connectionControls.closeFiles();
+                }
+                robotBusy = false;
+            }
+        });
+    }
+
+    /** A recording picked: downloaded unless here, then loaded (in update()) */
+    private void pickRobot(String name) {
+        RobotRecordings.Item item = shownItems.stream().filter(i -> i.name().equals(name)).findFirst().orElse(null);
+        if (item == null || robotBusy) {
+            return;
+        }
+        robotBusy = true;
+        robotWorker.execute(() -> {
+            RobotFiles files = item.local() == null ? openRobotFiles() : null;
+            try {
+                if (item.local() != null || files != null) {
+                    long started = System.currentTimeMillis();
+                    downloaded = RobotRecordings.fetch(files, item, BlackboxFile.defaultDirectory(), (done, total) -> {
+                        double seconds = (System.currentTimeMillis() - started) / 1000.0;
+                        message = String.format(Locale.ROOT, "From robot: %s %d %% (%.0f of %.0f KB, %.0f KB/s)",
+                                item.name(), total > 0 ? done * 100 / total : 0, done / 1024.0, total / 1024.0,
+                                seconds > 0 ? done / 1024.0 / seconds : 0);
+                    });
+                }
+            } catch (IOException | RuntimeException e) {
+                message = "From robot: " + e.getMessage();
+            } finally {
+                if (files != null) {
+                    connectionControls.closeFiles();
+                }
+                robotBusy = false;
+            }
+        });
+    }
+
+    /** The dropdown's options: the recordings, or one line saying why there are none */
+    private void showRobotOptions(List<RobotRecordings.Item> items, String none) {
+        shownItems = items;
+        robotList.getOptions().clear();
+        for (RobotRecordings.Item item : items.subList(0, Math.min(items.size(), MAX_LISTED))) {
+            robotList.addOption(item.label(), item.name());
+        }
+        if (items.size() > MAX_LISTED) {
+            robotList.addOption((items.size() - MAX_LISTED) + " older: tools/robot.py blackbox pull", "");
+        }
+        if (items.isEmpty()) {
+            robotList.addOption(none, "");
+        }
     }
 
     /** firmware/blackbox (tools/blackbox.py pull from firmware/) - from sim/ or the repository root */
@@ -163,6 +277,17 @@ public class ReplayControls extends AbstractUiConfigurator {
         if (!show) {
             return;
         }
+        List<RobotRecordings.Item> items = robotItems;
+        if (items != null) {
+            robotItems = null;
+            showRobotOptions(items, "no complete recordings on the robot");
+        }
+        Path file = downloaded;
+        if (file != null) {
+            downloaded = null;
+            path.set(file.toString());
+            load(false);
+        }
         play.setText(replay.isPlaying() ? "Pause" : "Play");
         speed.setText(SPEEDS[speedIndex] + "x");
         timeline.setPosition(replay.getTimeMs());
@@ -186,7 +311,7 @@ public class ReplayControls extends AbstractUiConfigurator {
         BlackboxFile file = replay.getFile();
         BlackboxFile.Tick t = replay.currentTick();
         if (file == null || t == null) {
-            return "Load a black box recording (tools/blackbox.py pull from firmware/, then Newest)";
+            return "Load a black box recording: From robot (connected), or Newest / Load from the disk";
         }
         long now = replay.getTimeMs();
         String clock = file.wallClock(now);

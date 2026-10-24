@@ -19,7 +19,7 @@ The user talks in Polish; code, comments, commits and docs are in English.
 ```sh
 # simulator (JDK 21 used in IntelliJ; JDK 17+ works)
 cd sim && mvn compile exec:java        # run
-cd sim && mvn test                     # 162 tests incl. randomized gait stress tests
+cd sim && mvn test                     # 160 tests incl. randomized gait stress tests
 cd sim && tools/simctl.py launch       # simulator with the control port: drive / inspect it (docs/simulator.md)
 # simctl.py: legs (JSON dump), pause / step N / reset (repeatable), camera yaw= pitch=, render PATH WxH --schematic
 cd sim && tools/robot.py state         # the robot from the CLI (serial; --wifi): mode walk|manual|menu, take/free, watch...
@@ -172,7 +172,7 @@ Open (2026-10-19, in the proposed order):
    serial `blackboxList` give start time, length, size and which one is being recorded. Decided (user, 2026-10-24): in
    the Blackbox mode's file picker (a "on the robot" section); while downloading the link only downloads - no
    telemetry / robotState streaming meanwhile (a progress bar), then streaming again; only complete recordings (the
-   one being recorded is not offered).
+   one being recorded is not offered). Done 2026-10-24 (`docs/simulator.md` Replay, From robot).
 20. A label at the top edge of the simulator's window: what the 3D view shows - the local simulation (Free / Manual), the
    robot's stream (Robot, with the link: Wi-Fi / serial) or a recording (Blackbox, its file) - today it has to be
    guessed (user, 2026-10-24). Done 2026-10-24 (`docs/simulator.md` Mode list).

@@ -120,6 +120,20 @@ driven (orange); click or drag to seek (the servo model replays the second befor
 `BlackboxFile` (`sketch.io`), test on the firmware's own sample (`src/test/resources/blackbox/sample.hbb`);
 the time line is a new uiLib element (`Timeline`).
 
+**From robot** (2026-10-24, item 19): connected to the robot (Wi-Fi or serial), the dropdown at the right of the
+panel lists its complete recordings - the one being recorded is not offered - newest first (at most 30, older ones:
+`tools/robot.py blackbox pull`), with start time, length, size and `here` when a copy is already in
+`firmware/blackbox` (also below it, e.g. `card1/`). The list is asked for each time the dropdown opens. Picking
+one downloads it unless it is here (progress in the status line, ~65 KB/s over serial) and loads it. The pull
+rules of `robot.py blackbox pull` (`cli.files.Recordings`): known by the header id, a different recording of the
+same name goes to `00001-1.hbb`. While a list / download runs the telemetry is off (a download or the telemetry,
+not both - user); over serial the robot sends nothing else during a file anyway, over Wi-Fi only `robotState`
+(5 a second) goes on. Refused while Control robot is ticked. Code: `RobotRecordings` (`sketch.io`, test),
+`ConnectionControls.openFiles` / `closeFiles` (Wi-Fi: `HttpFiles`; serial: `SerialFiles` over `ConnectionChannel`,
+which queues the robot's messages and `FILE:` lines only during a transfer - the CLI's `RobotSession` shares the
+queue, `cli.files.RobotChannel`). uiLib fix for it: an open dropdown's list gets the mouse before the views'
+bounds are checked (the list opens upwards out of the replay panel).
+
 
 The free gait runs the planner in fixed 20 ms ticks like the robot and sends each tick's joint angles to
 `ServoModel` (portable core, to be ported to the firmware): per joint a latency, a proportional drive up

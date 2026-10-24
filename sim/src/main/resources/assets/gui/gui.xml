@@ -529,6 +529,18 @@
                                         </styles>
                                     </element>
                                 </child>
+                                <child size="15%">
+                                    <element type="DropdownList">
+                                        <id>replayRobot</id>
+                                        <text>From robot</text>
+                                        <options>
+                                            <option value="">listing...</option>
+                                        </options>
+                                        <styles>
+                                            <Margin left="2"/>
+                                        </styles>
+                                    </element>
+                                </child>
                             </children>
                         </container>
                     </child>

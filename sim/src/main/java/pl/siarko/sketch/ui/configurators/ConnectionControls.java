@@ -4,6 +4,10 @@ import pl.siarko.di.AutoDependency;
 import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.sketch.kinematics.gait.FreeGait;
 import pl.siarko.sketch.kinematics.gait.GaitController;
+import pl.siarko.cli.files.HttpFiles;
+import pl.siarko.cli.files.RobotFiles;
+import pl.siarko.cli.files.SerialFiles;
+import pl.siarko.sketch.io.ConnectionChannel;
 import pl.siarko.sketch.io.ConnectionManager;
 import pl.siarko.sketch.io.RobotLink;
 import pl.siarko.sketch.io.ws.Websocket;
@@ -18,6 +22,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
 
     ConnectionManager connectionManager;
     RobotLink robotLink;
+    /** The serial port's file transfers (a black box download from the replay panel) */
+    private final ConnectionChannel channel;
     @AutoDependency
     private GaitController gaitController;
     @AutoDependency
@@ -48,6 +54,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
         this.gui = gui;
         this.connectionManager = connectionManager;
         this.robotLink = robotLink;
+        this.channel = new ConnectionChannel(connectionManager);
     }
 
     /** Every frame: the robot status line (refreshed a few times a second) */
@@ -126,6 +133,32 @@ public class ConnectionControls extends AbstractUiConfigurator{
             return null;
         }
         return name.equals("WS") ? "Wi-Fi " + wifiAddress : "serial " + name;
+    }
+
+    /**
+     * The robot's SD card over the link connected (Wi-Fi: its HTTP file API, serial: the file messages), null if not
+     * connected. The telemetry stops until closeFiles() - a download or the telemetry, not both (user, 2026-10-24).
+     * Called from a worker thread.
+     */
+    public RobotFiles openFiles() {
+        String name = connectedName;
+        if (!robotLink.isConnected() || name == null) {
+            return null;
+        }
+        robotLink.setTelemetry(false);
+        if (name.equals("WS")) {
+            return new HttpFiles(wifiAddress);
+        }
+        channel.open();
+        return new SerialFiles(channel);
+    }
+
+    /** The transfer is over: the telemetry back on */
+    public void closeFiles() {
+        channel.close();
+        if (robotLink.isConnected()) {
+            robotLink.setTelemetry(true);
+        }
     }
 
     /** Standing (or getting up): the robot when controlling it, else the local free gait */
@@ -221,6 +254,15 @@ public class ConnectionControls extends AbstractUiConfigurator{
             System.err.println("Connection: " + data);
         });
         // tokenInfo, robotState, telemetry: RobotLink (the token is shown in the status line)
-        connectionManager.setJsonMessageHandler((object, port) -> robotLink.handle(object));
+        connectionManager.setJsonMessageHandler((object, port) -> {
+            channel.offer(object);
+            robotLink.handle(object);
+        });
+        // the serial port's lines: a file transfer's FILE: lines (the log is printed by Serial itself)
+        connectionManager.setMessageHandler((type, data) -> {
+            if (data instanceof String line && line.startsWith("FILE:")) {
+                channel.offer(line);
+            }
+        });
     }
 }
