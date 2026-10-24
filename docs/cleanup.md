@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-LAYERS | 20082cc | IGait.getServos, ServoMonitor.Stats, the show-all-limits flag out of GaitControls; live check |
 | 2026-10-24 | S-CONST | ce10410 | GaitPlanner.TICK, LEG_COUNT, GOVERNOR_SHOWN_BELOW, StickCommand.DEADZONE in Manual, Environment / MODEL_DEBUG final |
 | 2026-10-24 | S-PROTOCOL + S-ROBOTLINK | 34abfef | RobotProtocol (JSON messages, parsers, layout constants, postures), ControlSender (lazy thread); live take / free |
 | 2026-10-24 | S-VIEWSTATE | 6e41268 | ViewState: selected / shown gait, replay, manual, follow mode, posture button - one place; live check |
@@ -419,9 +420,11 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `create` registers the half-built leg before injecting; every `create` overwrites the class-name singleton
   (`get(HexLeg.class)` = the last leg). Service locator on top: `GaitController.getInstance()` in GaitControls,
   `Hex.objectManager` public static.
-- [ ] **S-LAYERS**: model layer depends on UI (`LegLimitsRenderer` injects `GaitControls`, `PlaneSelectionManager`);
+- [x] **S-LAYERS**: model layer depends on UI (`LegLimitsRenderer` injects `GaitControls`, `PlaneSelectionManager`);
   `GaitControls.update` picks the ServoMonitor with an `instanceof` chain and splits `ServoMonitor.describe()` on "\n"
   indexing [0..3]. -> `IGait.getServos()` default method, a stats record from ServoMonitor.
+  Done 2026-10-24 (20082cc): as proposed; the show-all flag in PlaneSelectionManager (LegLimitsRenderer still injects
+  that one - it decides the plane selection it draws).
 - [ ] **S-BIG**: `GaitControls.configure` (~90 lines: joint sliders, legacy parable input, leg radios built in code),
   `LegMovementAreaResolver.getBorderByVector` 89, `HexBody.loadModels` 71 / `HexLeg.loadModels` 64 (hard-coded STL
   offsets -> data), `Hex.draw` 61, `ConnectionControls.configure` 58, `FreeGait.renderWorld` 58,
