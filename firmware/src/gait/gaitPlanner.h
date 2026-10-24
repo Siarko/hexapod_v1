@@ -56,7 +56,7 @@ namespace Gait {
 
         /** Lie on the floor in the rest pose, as if lying down had just finished. @return false if impossible */
         bool resetResting();
-        /** Get up from RESTING (or stop lying down) to the given body height, mm */
+        /** Get up from RESTING (or stop lying down) to the given body height, mm (restHeight..maxBodyHeight; NaN: ignored) */
         void standUp(float bodyHeight);
         /**
          * Stop and lie down on the floor (from STANDING or while standing up). In the quadruped mode (or on the

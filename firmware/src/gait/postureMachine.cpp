@@ -26,8 +26,11 @@ namespace Gait {
     }
 
     void PostureMachine::standUp(float bodyHeight){
+        if(isnan(bodyHeight)){
+            return;
+        }
         lieDownPending = false;
-        standHeight = GaitMath::minf(bodyHeight, config.maxBodyHeight);
+        standHeight = GaitMath::clampf(bodyHeight, config.restHeight, config.maxBodyHeight);
         if(posture == GaitPlanner::RESTING || posture == GaitPlanner::LYING_DOWN){
             posture = GaitPlanner::STANDING_UP;
             setStep(Step::PLAN);

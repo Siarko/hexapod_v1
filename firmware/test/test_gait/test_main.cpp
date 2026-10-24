@@ -214,9 +214,35 @@ void test_failed_reset_changes_nothing(void){
     delete planner;
 }
 
+/** standUp outside restHeight..maxBodyHeight still ends, NaN is ignored (B18; Java standUpOutsideTheRangeStillEnds) */
+void test_stand_up_outside_the_range_still_ends(void){
+    for(int i = 0; i < RobotGeometry::LEG_COUNT; i++){
+        limits[i] = simulatorLimits(RobotGeometry::LEGS[i]);
+    }
+    const float targets[] = {0, 500};
+    for(float target : targets){
+        GaitPlanner* planner = new GaitPlanner(kinematics, RobotGeometry::LEGS, limits, RobotGeometry::LEG_COUNT);
+        TEST_ASSERT_TRUE(planner->resetResting());
+        planner->standUp(NAN);
+        for(int t = 0; t < 50; t++){
+            planner->tick(DT, 0, 0, 0, 0);
+        }
+        TEST_ASSERT_EQUAL_INT(GaitPlanner::RESTING, planner->getPosture());
+        planner->standUp(target);
+        for(int t = 0; t < 2000 && planner->getPosture() != GaitPlanner::STANDING; t++){
+            planner->tick(DT, 0, 0, 0, 0);
+        }
+        TEST_ASSERT_EQUAL_INT(GaitPlanner::STANDING, planner->getPosture());
+        float expected = target == 0 ? planner->getConfig().restHeight : planner->getConfig().maxBodyHeight;
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, expected, planner->getPose().z);
+        delete planner;
+    }
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_planner_matches_the_java_traces);
     RUN_TEST(test_failed_reset_changes_nothing);
+    RUN_TEST(test_stand_up_outside_the_range_still_ends);
     return UNITY_END();
 }

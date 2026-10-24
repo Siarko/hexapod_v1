@@ -28,7 +28,10 @@ namespace Gait {
         void reset();
         /** GaitPlanner::resetResting: lying on the belly, the feet at the rest points */
         void resting();
-        /** Get up from RESTING (or stop lying down) to the given body height, mm */
+        /**
+         * Get up from RESTING (or stop lying down) to the given body height, mm - within restHeight..maxBodyHeight
+         * (lower the transition never ended); NaN is ignored
+         */
         void standUp(float bodyHeight);
         /** Stop and lie down (from STANDING or while standing up); in the quadruped mode the legs go down first */
         void lieDown();
