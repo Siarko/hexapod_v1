@@ -101,7 +101,7 @@ final class LiftScheduler {
      * longer - from their last walking step.
      */
     float liftAheadFor(int i) {
-        return (planner.hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * Math.max(1, planner.swings[i].lastWalkTime / config.swingDuration);
+        return config.liftAheadTime * Math.max(1, planner.swings[i].lastWalkTime / config.swingDuration);
     }
 
     private boolean hasSwingingNeighbour(int i) {

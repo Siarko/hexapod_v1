@@ -7,8 +7,8 @@ import pl.siarko.robot.Frames;
  * Walking on four legs (two legs RAISED, standing on four): a periodic crawl, not reactive (user 2026-10-24,
  * docs/quadruped-plan.md). Step after step: the body shifts with all four feet down - the commanded advance plus the
  * sway that puts the centre of mass inside the other three feet's triangle - then the step's leg swings while the body
- * holds still. The legs go in a fixed order (hind A, fore A, hind B, fore B along the motion), the order is set again
- * at the start of each cycle of four steps.
+ * holds still. The legs go in a fixed order (hind A, fore A, hind B, fore B along the motion), set when walking starts
+ * and when the command's direction changes (then from the leg furthest behind); otherwise the cycle just goes on.
  *
  * Each leg lands at its neutral point + two steps' worth of its foot's motion ahead (the motion of that foot: the
  * translation and the turn), so by its next lift - four shifts later - it is two steps behind: the stance is centred
@@ -35,6 +35,8 @@ final class Crawl {
     private static final float DIAGONAL_SIN = 0.7071f;
     /** The shift ends this close to its pose, mm / rad */
     private static final float ARRIVED_MM = 0.3f, ARRIVED_RAD = 0.002f;
+    /** The shift aims this much further in than the margin: arriving within ARRIVED_MM keeps the margin, mm */
+    private static final float AIM_IN = 0.5f;
     /** A shift that has not arrived after this many times its time is planned again (another leg) */
     private static final float SHIFT_GIVE_UP = 3;
     /** The share search (bisection) steps; the foothold's shorter tries */
@@ -218,7 +220,7 @@ final class Crawl {
                 backToNominal();
                 return;
             }
-        } else if (!walking || orderPosition == 0 || isNewDirection()) {
+        } else if (!walking || isNewDirection()) {
             walking = setOrder();
             orderPosition = 0;
         }
@@ -336,9 +338,14 @@ final class Crawl {
 
     /**
      * The point nearest (nx, ny) where the other three feet's triangle holds the centre of mass with the margin
-     * (required + SWAY_EXTRA) - into projected. False if that shrunk triangle is empty.
+     * (required + quadSwayExtra + AIM_IN) - into projected. False if that shrunk triangle is empty.
      */
     private boolean stablePose(int lifted, float nx, float ny) {
+        return stablePose(lifted, nx, ny, planner.stability.required() + config.quadSwayExtra + AIM_IN);
+    }
+
+    /** stablePose with the given margin, mm */
+    private boolean stablePose(int lifted, float nx, float ny, float margin) {
         int n = 0;
         for (int i = 0; i < legCount && n < 3; i++) {
             if (i != lifted && planner.phase[i] == GaitPlanner.Phase.STANCE) {
@@ -357,7 +364,6 @@ final class Crawl {
             triX[2] = x;
             triY[2] = y;
         }
-        float margin = planner.stability.required() + Stability.SWAY_EXTRA;
         // corner k: the edges (k-1 -> k) and (k -> k+1) moved inwards by the margin, crossed
         for (int k = 0; k < 3; k++) {
             if (!shrunkCorner((k + 2) % 3, k, (k + 1) % 3, margin)) {
@@ -422,11 +428,9 @@ final class Crawl {
 
     /** The other stance feet hold the centre of mass now with the required margin (the body is still in a swing) */
     private boolean isStableWithout(int lifted) {
-        if (lifted < 0 || !stablePose(lifted, planner.getPose().x, planner.getPose().y)) {
-            return false;
-        }
-        // within SWAY_EXTRA of the shrunk triangle = at least the required margin inside the real one
-        return Math.hypot(projected[0] - planner.getPose().x, projected[1] - planner.getPose().y) <= Stability.SWAY_EXTRA;
+        BodyPose pose = planner.getPose();
+        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, planner.stability.required())
+                && projected[0] == pose.x && projected[1] == pose.y;   // inside: not moved onto the edge
     }
 
     /**
@@ -566,7 +570,7 @@ final class Crawl {
             }
         }
         boolean sameSide = sides[0] * sides[2] > 0;
-        boolean diagonal = config.quadSequence == 1 ? false : config.quadSequence == 2 ? true : Math.abs(2 * mx * my) > DIAGONAL_SIN;
+        boolean diagonal = Math.abs(2 * mx * my) > DIAGONAL_SIN;
         boolean firstFore2 = sameSide != diagonal;
         order[0] = fourLegs[0];
         order[1] = firstFore2 ? fourLegs[2] : fourLegs[3];

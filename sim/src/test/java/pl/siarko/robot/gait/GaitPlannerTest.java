@@ -762,7 +762,7 @@ class GaitPlannerTest {
         // the crawl depends on the direction)
         for (int k = 0; k < 24; k++) {
             setUp();
-            planner.reset(new float[]{40, 70, 85}[k / 8]);
+            planner.reset(new float[]{40, 60, 80}[k / 8]);
             planner.setQuadruped(true);
             runUntilQuadruped(true, 20);
             double angle = (k % 8) * Math.PI / 4;
