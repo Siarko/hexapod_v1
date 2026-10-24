@@ -31,7 +31,6 @@ public class GaitControls extends AbstractUiConfigurator{
     @AutoDependency
     private RobotLink robotLink;
 
-    private boolean showAllLegLimits = false;
     private Label servoLag, servoStep, servoLanding, servoLoad;
     private Checkbox quadruped;
     @AutoDependency
@@ -53,7 +52,7 @@ public class GaitControls extends AbstractUiConfigurator{
         configureFreeGait();
 
         gui.getById(Checkbox.class, "showLimits").setOnChange(event -> {
-            showAllLegLimits = ((Checkbox)event.getInitiator()).isChecked();
+            planeSelectionManager.setShowAllLimits(((Checkbox)event.getInitiator()).isChecked());
         });
 
         Slider sliderX = gui.getById(Slider.class, "sliderX");
@@ -263,15 +262,15 @@ public class GaitControls extends AbstractUiConfigurator{
         }
         framesToStats = 15;
         IGait active = gaitController.getActiveGait();
-        ServoMonitor servos = active instanceof RobotGait robot ? robot.getServos()
-                : active instanceof ReplayGait replay ? replay.getServos() : freeGait().getServos();
-        String[] lines = servos.describe().split("\n");
+        // the gait's servos (Manual has none: the free gait's, as before)
+        ServoMonitor servos = active.getServos() != null ? active.getServos() : freeGait().getServos();
+        ServoMonitor.Stats stats = servos.stats();
         // the planner's speed governor (local free gait; the robot's is in the status line)
         float governor = active instanceof FreeGait free ? free.getPlanner().getGovernorScale() : 1;
-        servoLag.set(lines[0] + (governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" | gov %.0f%%", governor * 100) : ""));
-        servoStep.set(lines[1]);
-        servoLanding.set(lines[2]);
-        servoLoad.set(lines[3]);
+        servoLag.set(stats.lag() + (governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" | gov %.0f%%", governor * 100) : ""));
+        servoStep.set(stats.step());
+        servoLanding.set(stats.landing());
+        servoLoad.set(stats.load());
     }
 
     private void resetPlaneSelection(){
@@ -279,7 +278,4 @@ public class GaitControls extends AbstractUiConfigurator{
         planeSelectionManager.setTarget(gait.getActiveLeg().getTarget());
     }
 
-    public boolean isShowAllLegLimits() {
-        return showAllLegLimits;
-    }
 }

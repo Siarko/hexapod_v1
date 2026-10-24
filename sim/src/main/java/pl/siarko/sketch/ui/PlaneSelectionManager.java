@@ -34,6 +34,7 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
     private ManualControlGait manualControlGait;
     @AutoDependency
     private GaitControls gaitControls;
+    private boolean showAllLimits = false;
 
     /**
      * Position of horizontalPlane
@@ -199,6 +200,16 @@ public class PlaneSelectionManager implements IRenderJob, IMouseEventHandler, IK
             }
         }
         return false;
+    }
+
+    /** "Show All Leg Limits": every leg's horizontal limit plane, not only the selected one's */
+    public void setShowAllLimits(boolean on) {
+        this.showAllLimits = on;
+    }
+
+    /** The leg's horizontal limit plane is drawn: all shown, or the selected leg's plane selection */
+    public boolean isHorizontalShown(HexLeg leg) {
+        return showAllLimits || isHorizontalSelected(leg);
     }
 
     public boolean isHorizontalSelected(HexLeg leg) {

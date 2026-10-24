@@ -11,6 +11,11 @@ public interface IGait {
     /** One frame: move on and pose the leg models (the Free gait takes its sticks from Hex.draw - setSticks) */
     void advance(MovementController movementController);
 
+    /** The servo model of the legs this gait drives (lag, steps, load), null if none */
+    default ServoMonitor getServos() {
+        return null;
+    }
+
     /**
      * @return body position in the world if this gait moves the body, null otherwise
      */

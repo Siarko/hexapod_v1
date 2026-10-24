@@ -144,6 +144,7 @@ public class RobotGait implements IGait {
         return servos.getLoad();
     }
 
+    @Override
     public ServoMonitor getServos() {
         return servos;
     }

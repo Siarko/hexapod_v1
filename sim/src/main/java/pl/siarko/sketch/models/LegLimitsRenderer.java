@@ -4,7 +4,6 @@ import pl.siarko.di.AutoDependency;
 import pl.siarko.sketch.kinematics.LegMovementAreaResolver;
 import pl.siarko.sketch.render.IRenderJob;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
-import pl.siarko.sketch.ui.configurators.GaitControls;
 import processing.core.PApplet;
 import processing.core.PConstants;
 import processing.core.PVector;
@@ -21,8 +20,6 @@ public class LegLimitsRenderer implements IRenderJob {
     @AutoDependency
     private PlaneSelectionManager planeSelectionManager;
     @AutoDependency
-    private GaitControls gaitControlsConfigurator;
-    @AutoDependency
     private LegMovementAreaResolver legMovementAreaResolver;
 
     public LegLimitsRenderer(HexLeg parent) {
@@ -34,8 +31,7 @@ public class LegLimitsRenderer implements IRenderJob {
         if(this.planeSelectionManager.isVerticalSelected(this.leg)){
             this.drawVerticalPlane(sketch);
         }
-        if (this.gaitControlsConfigurator.isShowAllLegLimits() ||
-                this.planeSelectionManager.isHorizontalSelected(this.leg)) {
+        if (this.planeSelectionManager.isHorizontalShown(this.leg)) {
             this.drawHorizontalPlane(sketch);
         }
 

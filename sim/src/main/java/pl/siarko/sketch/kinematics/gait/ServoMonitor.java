@@ -227,7 +227,12 @@ public class ServoMonitor {
      * legs' last steps, the lowest); how late the feet land (mean, worst); the largest static joint load over
      * the last 2 s (% of the servo's stall torque)
      */
-    public String describe() {
+    /** The four status lines: the worst lag, the step heights, the landing delays, the worst load */
+    public record Stats(String lag, String step, String landing, String load) {
+    }
+
+    /** The status lines of the last steps / window */
+    public Stats stats() {
         float worstLag = 0;
         int worstJoint = 0;
         for (int k = 0; k < LAG_WINDOW; k++) {
@@ -258,12 +263,12 @@ public class ServoMonitor {
                 loadJoint = loadJointWindow[k];
             }
         }
-        String loadLine = String.format("\nLoad %.0f %% of stall (leg %d %s)", worstLoad * 100, loadJoint / 3 + 1, joints[loadJoint % 3]);
+        String load = String.format("Load %.0f %% of stall (leg %d %s)", worstLoad * 100, loadJoint / 3 + 1, joints[loadJoint % 3]);
         if (n == 0) {
-            return lag + "\nStep: -\nLanding: -" + loadLine;
+            return new Stats(lag, "Step: -", "Landing: -", load);
         }
-        return lag + String.format("\nStep %.0f -> %.0f mm (min %.0f)\nLanding +%.0f ms (max %.0f)",
-                plan / n, reached / n, lowest, late / n * 1000, latest * 1000) + loadLine;
+        return new Stats(lag, String.format("Step %.0f -> %.0f mm (min %.0f)", plan / n, reached / n, lowest),
+                String.format("Landing +%.0f ms (max %.0f)", late / n * 1000, latest * 1000), load);
     }
 
     /** Foot trails in the world frame: the plan thin, the model thick */
