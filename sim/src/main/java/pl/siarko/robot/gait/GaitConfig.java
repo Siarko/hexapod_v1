@@ -141,10 +141,18 @@ public class GaitConfig {
     public float quadShiftSpeed = 40f;
     public float quadGovernorK = 8f;
     /**
+     * The four legs crawl (Crawl): each step the body shifts for quadShiftTime (all four feet down) and a leg swings
+     * for swingDuration; every foot stays within quadStride of its neutral point (the command is scaled down to it)
+     */
+    public float quadShiftTime = 0.3f;
+    public float quadStride = 25f;
+    /** EXPERIMENT: 0 auto, 1 lateral, 2 diagonal */
+    public float quadSequence = 0;
+    /**
      * Body height range on four legs, mm (the way in moves the body into it). Sweep every 45 deg, 40 mm/s:
      * 40-100 every way (20-37 mm/s); 110 only sideways, 30 and 120 can't raise the legs.
      */
-    public float quadMinHeight = 40f, quadMaxHeight = 100f;
+    public float quadMinHeight = 40f, quadMaxHeight = 85f;
     /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
     public float quadLiftAheadTime = 1.5f;
     /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */

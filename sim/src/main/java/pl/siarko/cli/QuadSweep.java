@@ -33,7 +33,8 @@ public final class QuadSweep {
             sim/tools/quadsweep.py [--grid] [--random N] [--replay FILE.hbb ...] [--list] [--limits sim|FILE] [--seconds S]
 
             The four legs harness (no window). Without a part chosen: the grid, 20 random sequences and the replays of
-            firmware/blackbox/00032.hbb, 00038.hbb (when there). Jam: motion commanded and < 5 mm and < 2 deg in 2 s.
+            firmware/blackbox/00032.hbb, 00038.hbb (when there). Jam: motion commanded and < 5 mm and < 2 deg in 3 s
+            (a pause: the same in 2 s - re-placing the feet after a new command).
             Settled: after 6 s idle every foot within 10 mm of its neutral point.
               --grid           heights 40..100 x speeds 40, 80, 160 mm/s x 16 directions x turn 0, +-0.15, +-0.3,
                                +-0.6 rad/s (+ turning in place), --seconds each (default 10)
@@ -42,13 +43,21 @@ public final class QuadSweep {
               --list           every jammed / unsettled case
               --limits         the servo travel: the simulator's model (default) or a servoLimits JSON file
               --idle S         standing still after each case before the feet are judged (default 6 s)
+              --config K=V     a GaitConfig value for every planner (e.g. quadStride=30), repeatable
+              --heights A,B..  the grid's heights, mm (default 40,55,70,85,100)
             """;
 
     static final float TICK = GaitPlanner.TICK;
-    static final float JAM_SECONDS = 2, JAM_MM = 5, JAM_DEG = 2;
+    /**
+     * Jam: motion commanded and < JAM_MM / JAM_DEG in JAM_SECONDS. 3 s: a crawl that changes direction re-places its
+     * feet first - one cycle of four steps, ~2.4 s of little progress (a pause, counted apart: PAUSE_SECONDS)
+     */
+    static final float JAM_SECONDS = 3, PAUSE_SECONDS = 2, JAM_MM = 5, JAM_DEG = 2;
     static float IDLE_SECONDS = 6;
+    /** GaitConfig values set on every planner (--config) */
+    static final java.util.Map<String, Float> CONFIG = new java.util.LinkedHashMap<>();
     static final float SETTLED_MM = 10;
-    static final float[] HEIGHTS = {40, 55, 70, 85, 100};
+    static float[] HEIGHTS = {40, 55, 70, 85, 100};
     static final float[] SPEEDS = {40, 80, 160};
     static final float[] YAWS = {0, 0.15f, -0.15f, 0.3f, -0.3f, 0.6f, -0.6f};
     static final int DIRECTIONS = 16;
@@ -61,6 +70,8 @@ public final class QuadSweep {
         /** Distance / commanded distance, turn / commanded turn (NaN: nothing commanded) */
         float distanceRatio = Float.NaN, turnRatio = Float.NaN;
         float minMargin = Float.POSITIVE_INFINITY;
+        /** Pauses: no progress for PAUSE_SECONDS (shorter than a jam - re-placing the feet after a new command) */
+        int pauses;
         /** After the idle: the furthest foot from its neutral point, mm */
         float settleOffset;
         boolean started = true;
@@ -74,8 +85,8 @@ public final class QuadSweep {
         }
 
         String line() {
-            return String.format(Locale.ROOT, "%-44s jam %5.1f s (longest %4.1f, first at %5.1f s)  dist %4.2f  turn %4.2f  margin %5.1f  settle %5.1f mm%s",
-                    name, jamSeconds, longestJam, firstJam, distanceRatio, turnRatio, minMargin, settleOffset,
+            return String.format(Locale.ROOT, "%-44s jam %5.1f s (longest %4.1f, first at %5.1f s)  pauses %d  dist %4.2f  turn %4.2f  margin %5.1f  settle %5.1f mm%s",
+                    name, jamSeconds, longestJam, firstJam, pauses, distanceRatio, turnRatio, minMargin, settleOffset,
                     started ? "" : "  NOT ON FOUR LEGS");
         }
     }
@@ -89,12 +100,20 @@ public final class QuadSweep {
         private final boolean[] commanded = new boolean[window];
         private int tick = 0;
         private float jamRun = 0;
+        private boolean inPause = false;
         private double distance, commandedDistance, turn, commandedTurn;
         private float lastX, lastY, lastYaw;
 
         Run(JointLimits[] limits, float height, String name) {
             result.name = name;
             planner = new GaitPlanner(LegKinematics.DEFAULT, RobotGeometry.LEGS, limits);
+            for (var e : CONFIG.entrySet()) {
+                try {
+                    pl.siarko.robot.gait.GaitConfig.class.getField(e.getKey()).setFloat(planner.getConfig(), e.getValue());
+                } catch (ReflectiveOperationException x) {
+                    throw new IllegalArgumentException("no GaitConfig float " + e.getKey());
+                }
+            }
             planner.reset(Math.max(height, planner.getConfig().quadMinHeight));
             planner.setQuadruped(true);
             for (int k = 0; k < 3000 && (!planner.isQuadruped() || planner.getPosture() != GaitPlanner.Posture.STANDING); k++) {
@@ -133,6 +152,14 @@ public final class QuadSweep {
             } else if (!moving) {
                 jamRun = 0;
             }
+            // a pause: the same over PAUSE_SECONDS (a new episode once it ends)
+            int pauseWindow = Math.round(PAUSE_SECONDS / TICK), q = (tick - pauseWindow + window) % window;
+            boolean paused = tick >= window && moving && allCommanded(pauseWindow)
+                    && Math.hypot(p.x - xs[q], p.y - ys[q]) < JAM_MM && Math.toDegrees(Math.abs(p.yaw - yaws[q])) < JAM_DEG;
+            if (paused && !inPause) {
+                result.pauses++;
+            }
+            inPause = paused;
             xs[k] = p.x;
             ys[k] = p.y;
             yaws[k] = p.yaw;
@@ -151,8 +178,13 @@ public final class QuadSweep {
         }
 
         private boolean allCommanded() {
-            for (boolean c : commanded) {
-                if (!c) {
+            return allCommanded(window);
+        }
+
+        /** Motion commanded in each of the last `ticks` ticks */
+        private boolean allCommanded(int ticks) {
+            for (int j = 1; j <= ticks; j++) {
+                if (!commanded[((tick - j) % window + window) % window]) {
                     return false;
                 }
             }
@@ -279,13 +311,14 @@ public final class QuadSweep {
     // ---------------------------------------------------------------- report
 
     static void report(PrintStream out, String title, List<Result> results, boolean list) {
-        int jammed = 0, unsettled = 0, notStarted = 0;
+        int jammed = 0, unsettled = 0, notStarted = 0, pauses = 0;
         for (Result r : results) {
             jammed += r.jammed() ? 1 : 0;
+            pauses += r.pauses;
             unsettled += r.unsettled() ? 1 : 0;
             notStarted += r.started ? 0 : 1;
         }
-        out.printf(Locale.ROOT, "%s: %d cases, jammed %d, unsettled %d%s%n", title, results.size(), jammed, unsettled,
+        out.printf(Locale.ROOT, "%s: %d cases, jammed %d, unsettled %d, pauses %d%s%n", title, results.size(), jammed, unsettled, pauses,
                 notStarted > 0 ? ", NOT ON FOUR LEGS " + notStarted : "");
         if (list) {
             for (Result r : results) {
@@ -353,6 +386,17 @@ public final class QuadSweep {
                     case "--seconds" -> seconds = Float.parseFloat(args[++k]);
                     case "--limits" -> limitsArg = args[++k];
                     case "--idle" -> IDLE_SECONDS = Float.parseFloat(args[++k]);
+                    case "--heights" -> {
+                        String[] values = args[++k].split(",");
+                        HEIGHTS = new float[values.length];
+                        for (int h = 0; h < values.length; h++) {
+                            HEIGHTS[h] = Float.parseFloat(values[h]);
+                        }
+                    }
+                    case "--config" -> {
+                        String[] kv = args[++k].split("=", 2);
+                        CONFIG.put(kv[0], Float.parseFloat(kv[1]));
+                    }
                     case "--replay" -> {
                         while (k + 1 < args.length && !args[k + 1].startsWith("--")) {
                             replays.add(Path.of(args[++k]));
