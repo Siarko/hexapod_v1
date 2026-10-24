@@ -194,7 +194,7 @@ public class ReplayControls extends AbstractUiConfigurator {
         String governor = t.governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" governor %.0f%%", t.governor * 100) : "";
         return String.format("%.2f / %.1f s%s | %s %s | h %.0f | %.0f mm/s%s | %s | tick %.1f ms | %s",
                 (now - file.getStartMs()) / 1000.0, (file.getEndMs() - file.getStartMs()) / 1000.0,
-                clock.isEmpty() ? "" : " " + clock, t.modeName(), t.mode == 2 || t.mode == 4 ? t.postureName() : "",
+                clock.isEmpty() ? "" : " " + clock, t.modeName(), BlackboxFile.isGaitMode(t.mode) ? t.postureName() : "",
                 t.pose[2], replay.actualSpeed(), governor, battery, t.workUs / 1000.0,
                 last.isEmpty() ? "-" : last);
     }

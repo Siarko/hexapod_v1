@@ -631,11 +631,15 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
 
 ## X - shared constants / formats (firmware, simulator, tools, web app)
 
-- [ ] **X-ENUMS (high)**: mode / posture name tables in `robotState.h`, `tools/blackbox.py`, `BlackboxFile.java`, `main.js`
+- [x] **X-ENUMS (high)**: mode / posture name tables in `robotState.h`, `tools/blackbox.py`, `BlackboxFile.java`, `main.js`
   (+ `POSTURES[]` abbreviations in `Hexapod.ino`); `BoardMode::Mode` and `GaitPlanner::Posture` have no explicit values -
   reordering silently breaks every recording decoder. -> explicit values marked as wire format + a native test pinning
   them; Java `POSTURES` from `GaitPlanner.Posture`; `t.mode == 2 || t.mode == 4` magic in `ReplayControls` and
   `blackbox.py`.
+  Done 2026-10-24: explicit values on `BoardMode::Mode` / `GaitPlanner::Posture` (wire format), test_control pins
+  them; `EnumParityTest` (Java) reads boardMode.h / gaitTypes.h / robotState.h / record.h and tools/blackbox.py and checks
+  every copy (modes, postures, the Java Posture order, event codes, tick flags; a swapped Python entry fails it); Java
+  `POSTURES` from `GaitPlanner.Posture`, `BlackboxFile.isGaitMode`, the missing flags 32 / 64 / 128; Python `GAIT_MODES`.
 - [ ] **X-BLACKBOX**: record layout coded three times (`record.h`, Python `struct` strings + hard-coded offset 160,
   Java hand offsets + header offset 152); `BlackboxFile` lacks the newer flags (32 gaitStarted, 64 quadruped, 128
   dance). Tilt mode isn't recorded (all 8 flag bits used) - `tools/blackbox.py commanded_speed` copies

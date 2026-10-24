@@ -50,6 +50,7 @@ namespace WalkScreens {
             }
             legs[GaitDriver::LEG_COUNT] = 0;
             static const char* POSTURES[] = {"REST", "UP..", "WALK", "DOWN", "4UP.", "4DN."};
+            static_assert(sizeof(POSTURES) / sizeof(POSTURES[0]) == Gait::GaitPlanner::LOWERING_LEGS + 1, "a name per posture");
             snprintf(line, sizeof(line), "%s h%2.0f %s %3.0f%%%s", POSTURES[planner.getPosture()], planner.getPose().z, legs,
                      planner.getSpeedScale() * 100, gaitDriver.getInvalidLegs() ? "!" : "");
         }

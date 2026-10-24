@@ -21,7 +21,12 @@ namespace BoardMode {
 
     using Buttons::Button;
 
-    enum Mode { MENU, WALK_STARTING, WALK, MANUAL_STARTING, MANUAL, CALIBRATION, SERVO_TEST };
+    /**
+     * Wire format: the black box's tick.mode / modeRequest event and robotState's names (Control::modeName) - the values
+     * never change, a new mode gets the next number (the decoders: tools/blackbox.py, the simulator's BlackboxFile;
+     * test_control and the simulator's EnumParityTest pin them)
+     */
+    enum Mode { MENU = 0, WALK_STARTING = 1, WALK = 2, MANUAL_STARTING = 3, MANUAL = 4, CALIBRATION = 5, SERVO_TEST = 6 };
     enum Item { ITEM_WALK = 0, ITEM_MANUAL, ITEM_CALIBRATION, ITEM_SERVO_TEST };
 
     /** Between picking Walk / Manual and the first servo command - time to take the hand off the robot */

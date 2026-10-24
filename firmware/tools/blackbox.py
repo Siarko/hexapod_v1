@@ -39,6 +39,7 @@ EVENT_RECORD = struct.Struct("<BBHIii64s")
 
 MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"]
 POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"]
+GAIT_MODES = (MODES.index("walk"), MODES.index("manual"))   # the gait's posture means something
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",
          64: "quadruped", 128: "dance"}
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
@@ -180,7 +181,7 @@ def summary(path):
     print("\ntimeline:")
     last = None
     for t in ticks:
-        state = (name(MODES, t["mode"]), name(POSTURES, t["posture"]) if t["mode"] in (2, 4) else "")
+        state = (name(MODES, t["mode"]), name(POSTURES, t["posture"]) if t["mode"] in GAIT_MODES else "")
         if state != last:
             print(f"  {at(t['ms'], start, clock)}  {state[0]} {state[1]}")
             last = state

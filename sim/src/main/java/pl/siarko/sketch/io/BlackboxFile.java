@@ -27,17 +27,41 @@ public class BlackboxFile {
     /** Header fields (record.h Header): robot millis() at the start, Unix ms of the start (0 = unknown), random id */
     public static final int HEADER_START_MS = 20, HEADER_START_UNIX_MS = 152, HEADER_ID = 160;
 
+    /** tick.mode: BoardMode::Mode's number -> robotState's name (firmware boardMode.h / robotState.h; EnumParityTest) */
     public static final String[] MODES = {"menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"};
-    public static final String[] POSTURES = {"resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"};
+    public static final int MODE_WALK = 2, MODE_MANUAL = 4;
+    /** tick.posture: GaitPlanner.Posture's ordinal (the firmware's value, EnumParityTest) -> robotState's name, camelCase */
+    public static final String[] POSTURES = java.util.Arrays.stream(pl.siarko.robot.gait.GaitPlanner.Posture.values())
+            .map(p -> camelCase(p.name())).toArray(String[]::new);
     public static final String[] RESET_REASONS = {"unknown", "power on", "external pin", "software", "panic",
             "interrupt watchdog", "task watchdog", "other watchdog", "deep sleep", "BROWNOUT", "SDIO"};
 
     /** Event codes (record.h EventCode) */
     public static final int EV_SESSION = 1, EV_MODE_REQUEST = 2, EV_GAIT_START = 3, EV_MANUAL_RETURN = 4,
             EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9, EV_CONTROLLER_LOST = 10;
-    /** Tick flags */
+    /** Tick flags (record.h TickFlag) */
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
-            FLAG_BATTERY_LOW = 16;
+            FLAG_BATTERY_LOW = 16, FLAG_GAIT_STARTED = 32, FLAG_QUADRUPED = 64, FLAG_DANCE = 128;
+
+    /** Walk or manual: the gait's posture means something */
+    public static boolean isGaitMode(int mode) {
+        return mode == MODE_WALK || mode == MODE_MANUAL;
+    }
+
+    /** STANDING_UP -> standingUp */
+    static String camelCase(String upperSnake) {
+        StringBuilder sb = new StringBuilder();
+        boolean upper = false;
+        for (char c : upperSnake.toCharArray()) {
+            if (c == '_') {
+                upper = true;
+            } else {
+                sb.append(upper ? c : Character.toLowerCase(c));
+                upper = false;
+            }
+        }
+        return sb.toString();
+    }
 
     public static final class Tick {
         public int mode, posture, swinging, driven, flags, maxSpeed, stepHeight, workUs, dropped;

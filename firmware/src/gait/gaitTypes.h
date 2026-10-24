@@ -20,7 +20,8 @@ namespace Gait {
          * rest points are reached in the air while the belly carries the body. The feet never slide. See GaitPlanner.java.
          * RAISING_LEGS / LOWERING_LEGS: into / out of the quadruped mode (setQuadruped), standing.
          */
-        enum Posture { RESTING, STANDING_UP, STANDING, LYING_DOWN, RAISING_LEGS, LOWERING_LEGS };
+        /** Wire format (the black box's tick.posture, robotState's names): values fixed - see BoardMode::Mode */
+        enum Posture { RESTING = 0, STANDING_UP = 1, STANDING = 2, LYING_DOWN = 3, RAISING_LEGS = 4, LOWERING_LEGS = 5 };
     };
 }
 

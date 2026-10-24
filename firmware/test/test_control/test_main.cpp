@@ -85,6 +85,23 @@ void test_state_names_match_the_web_app(){
     TEST_ASSERT_EQUAL_STRING("lyingDown", Control::postureName(Gait::GaitPlanner::LYING_DOWN));
 }
 
+/**
+ * The black box stores modes / postures as numbers: number i is name i here, in tools/blackbox.py and the simulator's
+ * BlackboxFile (EnumParityTest checks those against these headers) - a value never changes
+ */
+void test_wire_values_are_fixed(){
+    static const char* MODES[] = {"menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"};
+    static const char* POSTURES[] = {"resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"};
+    for(int i = 0; i < 7; i++){
+        TEST_ASSERT_EQUAL_STRING(MODES[i], Control::modeName((BoardMode::Mode)i));
+    }
+    for(int i = 0; i < 6; i++){
+        TEST_ASSERT_EQUAL_STRING(POSTURES[i], Control::postureName((Gait::GaitPlanner::Posture)i));
+    }
+    TEST_ASSERT_EQUAL(6, BoardMode::SERVO_TEST);
+    TEST_ASSERT_EQUAL(5, Gait::GaitPlanner::LOWERING_LEGS);
+}
+
 void test_telemetry_format(){
     TelemetrySample samples[2];
     samples[0].ms = 1000;
@@ -230,6 +247,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_freshness_survives_millis_wrap);
     RUN_TEST(test_remote_is_accepted_only_when_walking);
     RUN_TEST(test_state_names_match_the_web_app);
+    RUN_TEST(test_wire_values_are_fixed);
     RUN_TEST(test_telemetry_format);
     RUN_TEST(test_telemetry_that_does_not_fit_is_not_sent);
     RUN_TEST(test_servo_limits_format);
