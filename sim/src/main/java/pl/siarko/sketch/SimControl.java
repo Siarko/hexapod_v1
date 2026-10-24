@@ -9,6 +9,7 @@ import pl.siarko.sketch.kinematics.gait.GaitController;
 import pl.siarko.sketch.kinematics.gait.IGait;
 import pl.siarko.sketch.uiLib.container.Container;
 import pl.siarko.sketch.uiLib.element.*;
+import pl.siarko.sketch.util.Camera;
 import pl.siarko.sketch.uiLib.view.View;
 import pl.siarko.sketch.util.AABBInt;
 import processing.core.PVector;
@@ -181,6 +182,10 @@ final class SimControl {
                     result.complete(ok());
                 }
                 case "frames" -> afterFrames(Math.max(1, c.getInt("n", 1)), result, () -> result.complete(ok().setInt("frame", frame)));
+                case "camera" -> {
+                    camera(c);
+                    afterFrames(1, result, () -> result.complete(cameraState()));
+                }
                 case "screenshot" -> {
                     String path = c.getString("path");
                     hex.saveFrame(path);   // the frame just drawn
@@ -361,6 +366,36 @@ final class SimControl {
             hex.postEvent(new KeyEvent(null, now, KeyEvent.RELEASE, modifiers | heldModifiers, key, code, false));
             heldModifiers &= ~modifierBit;
         }
+    }
+
+    // ------------------------------------------------------------------ camera
+
+    /**
+     * Sets what is given: yaw / pitch / fov in degrees, dist = how far the view is pushed towards the robot (the
+     * translation's z, the start view 300), x / y = the view panned (screen units); any mouse spin stops
+     */
+    private void camera(JSONObject c) {
+        Camera camera = hex.camera;
+        camera.setYawSpin(0);
+        camera.setPitchSpin(0);
+        if (c.hasKey("yaw")) {
+            camera.setYaw((float) Math.toRadians(c.getFloat("yaw")));
+        }
+        if (c.hasKey("pitch")) {
+            camera.setPitch((float) Math.toRadians(c.getFloat("pitch")));
+        }
+        if (c.hasKey("fov")) {
+            camera.setFOV(c.getFloat("fov"));
+        }
+        PVector t = camera.getTranslation();
+        camera.setTranslation(c.getFloat("x", t.x), c.getFloat("y", t.y), c.getFloat("dist", t.z));
+    }
+
+    private JSONObject cameraState() {
+        Camera camera = hex.camera;
+        PVector t = camera.getTranslation();
+        return ok().setFloat("yaw", (float) Math.toDegrees(camera.getYaw())).setFloat("pitch", (float) Math.toDegrees(camera.getPitch()))
+                .setFloat("fov", camera.getFOV()).setFloat("dist", t.z).setFloat("x", t.x).setFloat("y", t.y);
     }
 
     // ------------------------------------------------------------------ state

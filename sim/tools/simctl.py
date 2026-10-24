@@ -16,6 +16,11 @@
   simctl.py sticks LX LY RX RY       on-screen joysticks held at -100..100 (left x turn, y forward;
                                      right x sideways, y height / tilt);  simctl.py sticks off
   simctl.py frames N                 wait N drawn frames
+  simctl.py camera [yaw=D] [pitch=D] [dist=N] [fov=D] [x=N] [y=N]
+                                     set the view (degrees; dist: towards the robot, start 300; x / y pan),
+                                     no arguments: print it. Start view: yaw=45 pitch=30 dist=300 fov=60;
+                                     pitch=0: level at the robot's height (yaw=90: along its length);
+                                     pitch=89: from above (90 is past the lock)
   simctl.py screenshot PATH          save the frame just drawn (PNG) - the simulator's own picture
 MODS: comma separated ctrl, alt, shift. Port: --port or $SIMCTL_PORT (default 7777).
 """
@@ -125,6 +130,10 @@ def main():
                 c.update(lx=float(rest[0]), ly=float(rest[1]), rx=float(rest[2]), ry=float(rest[3]))
         elif cmd == "frames":
             c["n"] = int(rest[0]) if rest else 1
+        elif cmd == "camera":
+            for arg in rest:
+                key, value = arg.split("=", 1)
+                c[key] = float(value)
         elif cmd == "screenshot":
             c["path"] = os.path.abspath(rest[0])
         result = send(port, c)

@@ -101,6 +101,18 @@ public class Camera implements IMouseEventHandler {
         update(true);
     }
 
+    public float getYaw() {
+        return yaw;
+    }
+
+    public float getPitch() {
+        return pitch;
+    }
+
+    public float getFOV() {
+        return fov;
+    }
+
     public void setYaw(float newYaw) {
         yaw = newYaw;
     }
@@ -119,6 +131,10 @@ public class Camera implements IMouseEventHandler {
 
     public PVector getTranslation(){
         return this.translation;
+    }
+
+    public void setTranslation(float x, float y, float z){
+        this.translation.set(x, y, z);
     }
 
     public void translate(float x, float y, float z){
