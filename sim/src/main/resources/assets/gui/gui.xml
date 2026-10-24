@@ -429,7 +429,7 @@
         <view>
             <!-- what the 3D view shows: the simulation, the robot's stream or a recording (Hex: ViewState.describeShown) -->
             <id>viewSourceView</id>
-            <bounds x="20%" y="0" width="60%" height="22"/>
+            <bounds x="50%" y="0" width="50%" height="22"/>
             <container type="FlatContainer">
                 <id>viewSourcePanel</id>
                 <direction>vertical</direction>
