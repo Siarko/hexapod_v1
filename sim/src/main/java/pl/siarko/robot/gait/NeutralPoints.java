@@ -149,15 +149,13 @@ final class NeutralPoints {
     private void update(float height) {
         BodyPose pose = planner.getPose();
         // for the body's tilt, also when called for a candidate pose (isFeasible)
-        GaitPlanner.Tilt saved = planner.reachTilt;
-        planner.reachTilt = planner.poseTilt;
+        Tilt tilt = planner.poseTilt;
         for (int k = 0; k < legCount; k++) {
-            compute(k, height, points[k]);
+            compute(k, height, tilt, points[k]);
         }
         if (wanted.quad) {
-            centreQuadruped(height);
+            centreQuadruped(height, tilt);
         }
-        planner.reachTilt = saved;
         cached.set(wanted);
         cachedHeight = height;
         cachedRoll = pose.roll;
@@ -170,7 +168,7 @@ final class NeutralPoints {
      * for a loaded transition stage the middle of the reach common to both stage heights, at most
      * TRANSITION_RADIUS out
      */
-    private void compute(int i, float bodyHeight, float[] out) {
+    private void compute(int i, float bodyHeight, Tilt tilt, float[] out) {
         LegMount mount = legs[i];
         float z = -bodyHeight;
         float heading = wanted.blend * mount.coxaCenter;
@@ -180,20 +178,16 @@ final class NeutralPoints {
         }
         float c = (float) Math.cos(heading);
         float s = (float) Math.sin(heading);
-        if (!planner.reachRange(i, bodyHeight, c, s, range)) {
+        if (!planner.reach.range(i, bodyHeight, c, s, range, tilt)) {
             // tilted, the floor along this ray may be out of the leg's reach: the level body's point
-            GaitPlanner.Tilt saved = planner.reachTilt;
-            planner.reachTilt = GaitPlanner.LEVEL;
-            boolean found = planner.reachRange(i, bodyHeight, c, s, range);
-            planner.reachTilt = saved;
-            if (!found) {
+            if (!planner.reach.range(i, bodyHeight, c, s, range, Tilt.LEVEL)) {
                 throw new IllegalStateException("No reachable foot position at body height " + bodyHeight + " mm");
             }
         }
         float first = range[0], last = range[1];
         float d = (first + last) / 2;
         if (wanted.transition) {
-            if (!Float.isNaN(wanted.from) && planner.reachRange(i, wanted.from, c, s, range2)
+            if (!Float.isNaN(wanted.from) && planner.reach.range(i, wanted.from, c, s, range2, tilt)
                     && Math.max(first, range2[0]) <= Math.min(last, range2[1])) {
                 first = Math.max(first, range2[0]);
                 last = Math.min(last, range2[1]);
@@ -203,7 +197,7 @@ final class NeutralPoints {
             d = Math.min(d, Math.min(closer, last));
             // standing up: straight to the walking neutral point of the final height if it is fine for this
             // stage too - then no correcting step at the end
-            if (!Float.isNaN(wanted.standUpTo) && planner.reachRange(i, wanted.standUpTo, c, s, range2)) {
+            if (!Float.isNaN(wanted.standUpTo) && planner.reach.range(i, wanted.standUpTo, c, s, range2, tilt)) {
                 float walking = (range2[0] + range2[1]) / 2;
                 if (walking >= first + TRANSITION_MARGIN && walking <= last - TRANSITION_MARGIN) {
                     d = walking;
@@ -218,7 +212,7 @@ final class NeutralPoints {
      * mass (the body origin) - as far as all stay reachable. Lifting any of the four then needs the same, small body
      * shift (their triangles' long edges cross the middle). The raised legs keep their own points (put down there).
      */
-    private void centreQuadruped(float bodyHeight) {
+    private void centreQuadruped(float bodyHeight, Tilt tilt) {
         float cx = 0, cy = 0;
         int n = 0;
         for (int k = 0; k < legCount; k++) {
@@ -231,12 +225,12 @@ final class NeutralPoints {
         cx /= n;
         cy /= n;
         float lo = 0, hi = 1;
-        if (isQuadrupedShiftReachable(bodyHeight, cx, cy)) {
+        if (isQuadrupedShiftReachable(bodyHeight, cx, cy, tilt)) {
             lo = 1;
         } else {
             for (int k = 0; k < GaitPlanner.SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                if (isQuadrupedShiftReachable(bodyHeight, cx * mid, cy * mid)) {
+                if (isQuadrupedShiftReachable(bodyHeight, cx * mid, cy * mid, tilt)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -251,10 +245,10 @@ final class NeutralPoints {
         }
     }
 
-    private boolean isQuadrupedShiftReachable(float bodyHeight, float dx, float dy) {
+    private boolean isQuadrupedShiftReachable(float bodyHeight, float dx, float dy, Tilt tilt) {
         for (int k = 0; k < legCount; k++) {
             if ((raiseMask & (1 << k)) == 0
-                    && !planner.isFootAllowedBy(k, points[k][0] - dx, points[k][1] - dy, -bodyHeight, false)) {
+                    && !planner.reach.isStanceFoot(k, points[k][0] - dx, points[k][1] - dy, -bodyHeight, tilt)) {
                 return false;
             }
         }

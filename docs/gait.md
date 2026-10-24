@@ -162,10 +162,11 @@ height / crab, never both).
 **The level body frame** (stage 2, 2026-10-20): the planner plans in `Frames` "level" - the body's position,
 height and yaw without its tilt, the floor at z = -height. Neutral points, footholds, swing paths (the lift
 stays vertical to the floor), the governor, `footBody` / `swingTarget` are all there, unchanged. The tilt
-comes in only where a real leg is concerned: the reach (`isReachableInLeg` takes level leg frame points and
+comes in only where a real leg is concerned: the reach (`Reach.inLeg` takes level leg frame points and
 converts them, `levelLegToLeg`), the clearance between neighbours (legs hit each other in the body frame)
-and the output (`footLeg`). `Tilt` keeps the cosines / sines (`poseTilt`, `candidateTilt`; `reachTilt` is
-the one the reach checks use - the candidate's inside `isFeasible`). A level body takes the old arithmetic.
+and the output (`footLeg`). `Tilt` keeps the cosines / sines (`poseTilt`, `candidateTilt`); every `Reach` query
+takes the tilt it is for - the candidate's inside `isFeasible`, the body's elsewhere. A level body takes the old
+arithmetic.
 - **The tilt has priority** (user): `tilt()` runs first every tick while STANDING, walking takes the reach
   that is left. Lying down / standing up level the body first (step 0 waits for it).
 - Beyond the reach the body slides along its edge: the furthest feasible tilt on the ray from level to the
@@ -401,7 +402,7 @@ scratch state - a debug print could change the gait).
 
 Cost: ~34 us per tick on a desktop JIT. On the ESP32 (2026-10-19, measured on the robot): 4.5 ms median /
 6.9 ms max walking (budget 20 ms at 50 Hz, shared with the servo and display I2C). The expensive part was
-the neutral points - each leg's reach along a ray, recomputed every 0.5 mm of height: `reachRange` searches
+the neutral points - each leg's reach along a ray, recomputed every 0.5 mm of height: `Reach.range` searches
 the two edges of the reach (one interval, see "Body height") instead of scanning a 0.5 mm grid, ~20 instead
 of ~200 IK calls with the same result.
 

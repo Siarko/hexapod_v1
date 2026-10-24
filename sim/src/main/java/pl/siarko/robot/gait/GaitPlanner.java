@@ -7,8 +7,6 @@ import pl.siarko.robot.LegKinematics;
 import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
 
-import java.util.Arrays;
-
 /**
  * Free gait planner.
  *
@@ -76,11 +74,6 @@ public class GaitPlanner {
     private static final float STEP_TIMEOUT = 3;
 
     /**
-     * Plans keep this far from the hard servo limits, radians - absorbs rounding at the edge of reach
-     * (and on the real robot: servo inaccuracy)
-     */
-    private static final float SERVO_MARGIN = (float) Math.toRadians(1);
-    /**
      * How far ahead legs look when estimating when they will run out of room, s - beyond
      * liftAheadTime the exact value does not matter
      */
@@ -115,8 +108,6 @@ public class GaitPlanner {
     private static final float BLOCKED_SCALE = 0.05f;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     private static final float ARC_MIN_TURN = 1e-4f;
-    /** reachRange: coarse scan step when looking for a reachable sample, samples (4 mm) */
-    private static final int REACH_COARSE_STEP = 8;
     /**
      * Lift over a swing: t (1 - t) (2 - t) scaled to a peak of 1 (3 sqrt(3) / 2) - smooth like a parabola,
      * but up ~30 % faster after lift-off and highest at 42 % of the swing (catches less on a soft floor)
@@ -184,8 +175,6 @@ public class GaitPlanner {
     private float heightBobWanted = 0, heightBob = 0;
     /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
     private float bodyShiftX, bodyShiftY;
-    /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
-    private final int[] reachHint;
 
     /** Velocity the body moves with: the command, limited in acceleration */
     private float commandVx, commandVy, commandYawRate;
@@ -209,13 +198,11 @@ public class GaitPlanner {
     /** Body tilt wanted (setBodyTilt), rad */
     private float tiltRoll = 0, tiltPitch = 0;
     /**
-     * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use reachTilt - the candidate's
+     * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use poseTilt - the candidate's
      * inside isFeasible, the pose's everywhere else
      */
     final Tilt poseTilt = new Tilt();
     private final Tilt candidateTilt = new Tilt();
-    Tilt reachTilt = poseTilt;
-    static final Tilt LEVEL = new Tilt();
     /**
      * Levelling is blocked by this stance leg (-1 = not blocked): the feet stepped while the body was tilted and
      * this one would leave its reach - it steps to its neutral point (walking: as the most urgent leg)
@@ -229,7 +216,8 @@ public class GaitPlanner {
 
     // --- scratch ---
     private final BodyPose candidate = new BodyPose();
-    private final JointAngles angles = new JointAngles();
+    /** The joint angles of the last reach check (Reach.angles - the same object) and other IK / FK scratch */
+    private final JointAngles angles;
     private final float[] point = new float[3];
     private final float[] point2 = new float[3];
     private final float[] urgency;
@@ -238,6 +226,8 @@ public class GaitPlanner {
     private final boolean[] waiting;
     private final SupportPolygon polygon;
     private final LegClearance clearance;
+    /** Where the feet can go */
+    final Reach reach;
     private final float[][] candidateFoot;
     private final JointAngles startAngles = new JointAngles();
     private final JointAngles targetAngles = new JointAngles();
@@ -247,32 +237,7 @@ public class GaitPlanner {
     private final float[] nextSwing = new float[3];
     private final float[] footI = new float[3];
     private final float[] footNeighbour = new float[3];
-    private final float[] tilted = new float[3];
-    private final float[] tiltedJ = new float[3];
     private final float[] bodyI = new float[3];
-
-    /**
-     * A body tilt for the level frame <-> body frame step: cosines and sines of roll and pitch, found again only
-     * when the angles change (the reach checks use them hundreds of times per tick)
-     */
-    static final class Tilt {
-        float roll = 0, pitch = 0;
-        boolean level = true;
-        float cr = 1, sr = 0, cp = 1, sp = 0;
-
-        void set(float roll, float pitch) {
-            if (roll == this.roll && pitch == this.pitch) {
-                return;
-            }
-            this.roll = roll;
-            this.pitch = pitch;
-            level = roll == 0 && pitch == 0;
-            cr = (float) Math.cos(roll);
-            sr = (float) Math.sin(roll);
-            cp = (float) Math.cos(pitch);
-            sp = (float) Math.sin(pitch);
-        }
-    }
 
     /** A leg's swing: from start to target (level body frame) over time s, lifted by lift mm */
     private static final class Swing {
@@ -330,8 +295,6 @@ public class GaitPlanner {
             raises[i] = new Raise();
         }
         this.jointNow = new float[legCount][3];
-        this.reachHint = new int[legCount];
-        Arrays.fill(reachHint, -1);
         float front = -Float.MAX_VALUE;
         for (LegMount mount : legs) {
             front = Math.max(front, mount.y);
@@ -349,6 +312,8 @@ public class GaitPlanner {
         this.waiting = new boolean[legCount];
         this.polygon = new SupportPolygon(legCount);
         this.clearance = new LegClearance(kinematics, RobotGeometry.COXA_LENGTH, RobotGeometry.FEMUR_LENGTH);
+        this.reach = new Reach(kinematics, legs, config, clearance);
+        this.angles = reach.angles;
         this.candidateFoot = new float[legCount][3];
     }
 
@@ -1019,13 +984,10 @@ public class GaitPlanner {
      */
     private boolean isFeasible(BodyPose candidatePose) {
         candidateTilt.set(candidatePose.roll, candidatePose.pitch);
-        reachTilt = candidateTilt;
-        boolean feasible = isFeasibleTilted(candidatePose);
-        reachTilt = poseTilt;
-        return feasible;
+        return isFeasibleTilted(candidatePose);
     }
 
-    /** isFeasible with reachTilt set to the candidate's tilt */
+    /** isFeasible, candidateTilt set */
     private boolean isFeasibleTilted(BodyPose candidatePose) {
         infeasibleLeg = -1;
         for (int i = 0; i < legCount; i++) {
@@ -1038,14 +1000,14 @@ public class GaitPlanner {
                 candidateFoot[i][2] = footBody[i][2];
                 // The landing point is on the floor - a height change moves it in the body frame
                 Frames.bodyToLeg(legs[i], swings[i].target[0], swings[i].target[1], -candidatePose.z, point);
-                if (!isReachableInLeg(i, point[0], point[1], point[2])) {
+                if (!reach.inLeg(i, point[0], point[1], point[2], candidateTilt)) {
                     return false;
                 }
                 // a tilt turns the body under the swing foot (it stays put in the level frame): the foot and the
                 // swing's start (its joint space fallback, see swingPosition) must stay reachable
                 if (candidateTilt.roll != poseTilt.roll || candidateTilt.pitch != poseTilt.pitch) {
-                    if (!isReachableInBody(i, footBody[i][0], footBody[i][1], footBody[i][2])
-                            || !isReachableInBody(i, swings[i].start[0], swings[i].start[1], swings[i].start[2])) {
+                    if (!reach.inBody(i, footBody[i][0], footBody[i][1], footBody[i][2], candidateTilt)
+                            || !reach.inBody(i, swings[i].start[0], swings[i].start[1], swings[i].start[2], candidateTilt)) {
                         return false;
                     }
                 }
@@ -1061,7 +1023,7 @@ public class GaitPlanner {
                 bodyFoot = bodyI;
             }
             Frames.bodyToLeg(legs[i], bodyFoot[0], bodyFoot[1], bodyFoot[2], point);
-            if (!isReachableInRealLeg(i, point[0], point[1], point[2])) {
+            if (!reach.inRealLeg(i, point[0], point[1], point[2])) {
                 return infeasibleAt(i);
             }
             // the joints of a stance leg follow the body - no faster than the servos can (angles: from the IK above)
@@ -1094,8 +1056,8 @@ public class GaitPlanner {
                 continue;
             }
             int j = nextLeg(i);
-            float after = legDistance(i, candidateFoot[i], j, candidateFoot[j], candidateTilt);
-            if (after < config.legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
+            float after = reach.legDistance(i, candidateFoot[i], j, candidateFoot[j], candidateTilt);
+            if (after < config.legClearance && after < reach.legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
                 return false;
             }
         }
@@ -1112,35 +1074,20 @@ public class GaitPlanner {
         return false;
     }
 
-    /** Top view distance between legs i and j, feet in the level body frame, the body tilted by t */
-    private float legDistance(int i, float[] footI, int j, float[] footJ, Tilt t) {
-        return legDistance(i, footI[0], footI[1], footI[2], j, footJ[0], footJ[1], footJ[2], t);
-    }
-
-    private float legDistance(int i, float x, float y, float z, int j, float xj, float yj, float zj, Tilt t) {
-        if (t.level) {
-            return clearance.distance(legs[i], x, y, z, legs[j], xj, yj, zj);
-        }
-        // the legs hit each other in the body frame
-        Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, x, y, z, tilted);
-        Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, xj, yj, zj, tiltedJ);
-        return clearance.distance(legs[i], tilted[0], tilted[1], tilted[2], legs[j], tiltedJ[0], tiltedJ[1], tiltedJ[2]);
-    }
-
     /**
      * Whether leg i may put its foot at (x, y, z) in the body frame: reachable and clear of both
      * neighbours at their current positions
      */
-    boolean isFootAllowedBy(int i, float x, float y, float z, boolean neighbours) {
+    private boolean isFootAllowedBy(int i, float x, float y, float z, boolean neighbours) {
         if (neighbours) {
             return isFootAllowed(i, x, y, z);
         }
-        return isReachableInBody(i, x, y, z) && angles.tibia >= config.minStanceKnee;
+        return reach.isStanceFoot(i, x, y, z, poseTilt);
     }
 
     private boolean isFootAllowed(int i, float x, float y, float z) {
         // a foothold: where the knee would be straighter than minStanceKnee the leg would be due at once
-        if (!isReachableInBody(i, x, y, z) || angles.tibia < config.minStanceKnee) {
+        if (!reach.inBody(i, x, y, z, poseTilt) || angles.tibia < config.minStanceKnee) {
             return false;
         }
         int next = nextLeg(i);
@@ -1173,7 +1120,7 @@ public class GaitPlanner {
     }
 
     private boolean isClearOf(int i, float x, float y, float z, int j, float[] footJ) {
-        return legDistance(i, x, y, z, j, footJ[0], footJ[1], footJ[2], reachTilt) >= config.legClearance;
+        return reach.legDistance(i, x, y, z, j, footJ[0], footJ[1], footJ[2], poseTilt) >= config.legClearance;
     }
 
     // ---------------------------------------------------------------- swing
@@ -1233,7 +1180,7 @@ public class GaitPlanner {
      * could hang in the air for good while the others wait for it (seen with slower, joint speed limited swings).
      */
     private void putDown(int i) {
-        if (!isReachableInBody(i, footBody[i][0], footBody[i][1], -pose.z)) {
+        if (!reach.inBody(i, footBody[i][0], footBody[i][1], -pose.z, poseTilt)) {
             return;
         }
         swings[i].start[0] = footBody[i][0];
@@ -1252,8 +1199,8 @@ public class GaitPlanner {
     private boolean wouldGetCloser(int i, float[] next) {
         for (int k = -1; k <= 1; k += 2) {
             int j = neighbour(i, k);
-            float after = legDistance(i, next, j, footBody[j], poseTilt);
-            if (after < config.legClearance && after < legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
+            float after = reach.legDistance(i, next, j, footBody[j], poseTilt);
+            if (after < config.legClearance && after < reach.legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
                 return true;
             }
         }
@@ -1289,11 +1236,11 @@ public class GaitPlanner {
         float base = startZ + (ground - startZ) * s;
 
         float lift = swings[i].lift * LIFT_SHAPE * t * (1 - t) * (2 - t);
-        if (lift > 0 && !isReachableInLeg(i, x, y, base + lift)) {
+        if (lift > 0 && !reach.inLeg(i, x, y, base + lift, poseTilt)) {
             float lo = 0, hi = lift;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                if (isReachableInLeg(i, x, y, base + mid)) {
+                if (reach.inLeg(i, x, y, base + mid, poseTilt)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -1301,7 +1248,7 @@ public class GaitPlanner {
             }
             lift = lo;
         }
-        if (!isReachableInLeg(i, x, y, base + lift)) {
+        if (!reach.inLeg(i, x, y, base + lift, poseTilt)) {
             // Close to the body the reachable area is curved and even the arc can leave it.
             // Servo limits are a box in joint space, so interpolating joint angles always stays
             // within them - follow that path, as close to the desired point as reachable.
@@ -1312,9 +1259,9 @@ public class GaitPlanner {
             float lo = 0, hi = 1;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                if (isReachableInLeg(i, point[0] + (desired[0] - point[0]) * mid,
+                if (reach.inLeg(i, point[0] + (desired[0] - point[0]) * mid,
                         point[1] + (desired[1] - point[1]) * mid,
-                        point[2] + (desired[2] - point[2]) * mid)) {
+                        point[2] + (desired[2] - point[2]) * mid, poseTilt)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -1335,17 +1282,17 @@ public class GaitPlanner {
     private void jointSpaceSwingPosition(int i, float s, float[] out) {
         LegMount mount = legs[i];
         Frames.bodyToLeg(mount, swings[i].start[0], swings[i].start[1], swings[i].start[2], out);
-        levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
+        reach.levelLegToLeg(i, out[0], out[1], out[2], out, poseTilt);
         kinematics.inverse(out[0], out[1], out[2], startAngles);
         Frames.bodyToLeg(mount, swings[i].target[0], swings[i].target[1], -pose.z, out);
-        levelLegToLeg(i, out[0], out[1], out[2], out, reachTilt);
+        reach.levelLegToLeg(i, out[0], out[1], out[2], out, poseTilt);
         kinematics.inverse(out[0], out[1], out[2], targetAngles);
         angles.set(
                 startAngles.coxa + (targetAngles.coxa - startAngles.coxa) * s,
                 startAngles.femur + (targetAngles.femur - startAngles.femur) * s,
                 startAngles.tibia + (targetAngles.tibia - startAngles.tibia) * s);
         kinematics.forward(angles, out);
-        legToLevelLeg(i, out[0], out[1], out[2], out, reachTilt);
+        reach.legToLevelLeg(i, out[0], out[1], out[2], out, poseTilt);
     }
 
     // ---------------------------------------------------------------- raised legs
@@ -1359,11 +1306,11 @@ public class GaitPlanner {
     private void startRaise(int i, float[] ground, int direction) {
         float x = ground[0], y = ground[1], z = -pose.z;
         float lift = config.raiseLift;
-        if (!isReachableInBody(i, x, y, z + lift)) {
+        if (!reach.inBody(i, x, y, z + lift, poseTilt)) {
             float lo = 0, hi = lift;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                if (isReachableInBody(i, x, y, z + mid)) {
+                if (reach.inBody(i, x, y, z + mid, poseTilt)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -1378,7 +1325,7 @@ public class GaitPlanner {
         raises[i].lifted[1] = y;
         raises[i].lifted[2] = z + lift;
         Frames.bodyToLeg(legs[i], x, y, z + lift, point);
-        levelLegToLeg(i, point[0], point[1], point[2], point, poseTilt);
+        reach.levelLegToLeg(i, point[0], point[1], point[2], point, poseTilt);
         kinematics.inverse(point[0], point[1], point[2], angles);
         raises[i].from[0] = angles.coxa;
         raises[i].from[1] = angles.femur;
@@ -1458,7 +1405,7 @@ public class GaitPlanner {
     private void raisedAngles(int i, JointAngles out) {
         LegMount mount = legs[i];
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
-        float half = RobotGeometry.SERVO_RANGE / 2 - SERVO_MARGIN;
+        float half = RobotGeometry.SERVO_RANGE / 2 - Reach.SERVO_MARGIN;
         float[] offset = raises[i].offset;
         out.set(clamp(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
                 clamp(-config.raisedFemur + offset[1], -half, half),
@@ -1479,7 +1426,7 @@ public class GaitPlanner {
                 footBody[i][k] = raises[i].ground[k] + (raises[i].lifted[k] - raises[i].ground[k]) * s;
             }
             Frames.bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
-            levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
+            reach.levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
             return;
         }
         float t = (p - RAISE_LIFT_SHARE) / (1 - RAISE_LIFT_SHARE);
@@ -1489,7 +1436,7 @@ public class GaitPlanner {
                 raises[i].from[1] + (targetAngles.femur - raises[i].from[1]) * s,
                 raises[i].from[2] + (targetAngles.tibia - raises[i].from[2]) * s);
         kinematics.forward(angles, footLeg[i]);
-        legToLevelLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], point, poseTilt);
+        reach.legToLevelLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], point, poseTilt);
         Frames.legToBody(legs[i], point[0], point[1], point[2], footBody[i]);
     }
 
@@ -1902,18 +1849,18 @@ public class GaitPlanner {
         }
         LegMount mount = legs[i];
         Frames.bodyToLeg(mount, from[0], from[1], from[2], point);
-        levelLegToLeg(i, point[0], point[1], point[2], point2, reachTilt);
+        reach.levelLegToLeg(i, point[0], point[1], point[2], point2, poseTilt);
         if (!kinematics.inverse(point2[0], point2[1], point2[2], fromAngles)) {
             return minTime;
         }
         float needed = 0;
         Frames.bodyToLeg(mount, to[0], to[1], -pose.z, point2);
-        levelLegToLeg(i, point2[0], point2[1], point2[2], point2, reachTilt);
+        reach.levelLegToLeg(i, point2[0], point2[1], point2[2], point2, poseTilt);
         if (kinematics.inverse(point2[0], point2[1], point2[2], toAngles)) {
             needed = SWING_MOVE_PEAK * largestJointChange(fromAngles, toAngles);
         }
         if (lift > 0) {
-            levelLegToLeg(i, point[0], point[1], point[2] + lift, point2, reachTilt);
+            reach.levelLegToLeg(i, point[0], point[1], point[2] + lift, point2, poseTilt);
             if (kinematics.inverse(point2[0], point2[1], point2[2], toAngles)) {
                 needed = Math.max(needed, SWING_LIFT_PEAK * largestJointChange(fromAngles, toAngles));
             }
@@ -2116,7 +2063,7 @@ public class GaitPlanner {
             point[0] = f[0] + footVelocityX(f[0], f[1]) * config.swingDuration;
             point[1] = f[1] + footVelocityY(f[0], f[1]) * config.swingDuration;
             point[2] = f[2];
-            if (legDistance(i, target[0], target[1], target[2], j, point[0], point[1], point[2], reachTilt) < config.legClearance) {
+            if (reach.legDistance(i, target[0], target[1], target[2], j, point[0], point[1], point[2], poseTilt) < config.legClearance) {
                 return false;
             }
         }
@@ -2172,13 +2119,13 @@ public class GaitPlanner {
         if (ox * ox + oy * oy > config.comfortRadius * config.comfortRadius) {
             return false;
         }
-        if (!reachTilt.level) {
+        if (!poseTilt.level) {
             // the feet in the body frame once (as legDistance would, for each neighbour: the firmware reuses the
             // IK of the reach check for leg i's segment)
-            Tilt t = reachTilt;
+            Tilt t = poseTilt;
             Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, footI[0], footI[1], footI[2], bodyI);
             Frames.bodyToLeg(legs[i], bodyI[0], bodyI[1], bodyI[2], point);
-            if (!isReachableInRealLeg(i, point[0], point[1], point[2]) || angles.tibia < config.minStanceKnee) {
+            if (!reach.inRealLeg(i, point[0], point[1], point[2]) || angles.tibia < config.minStanceKnee) {
                 return false;
             }
             for (int k = -1; k <= 1; k += 2) {
@@ -2193,13 +2140,13 @@ public class GaitPlanner {
             return true;
         }
         Frames.bodyToLeg(legs[i], footI[0], footI[1], footI[2], point);
-        if (!isReachableInLeg(i, point[0], point[1], point[2]) || angles.tibia < config.minStanceKnee) {
+        if (!reach.inLeg(i, point[0], point[1], point[2], poseTilt) || angles.tibia < config.minStanceKnee) {
             return false;
         }
         for (int k = -1; k <= 1; k += 2) {
             int j = neighbour(i, k);
             footAt(j, at, footNeighbour);
-            if (legDistance(i, footI, j, footNeighbour, reachTilt) < config.legClearance) {
+            if (reach.legDistance(i, footI, j, footNeighbour, poseTilt) < config.legClearance) {
                 return false;
             }
         }
@@ -2254,136 +2201,9 @@ public class GaitPlanner {
         return lo;
     }
 
-    private boolean isReachableInBody(int i, float x, float y, float z) {
-        Frames.bodyToLeg(legs[i], x, y, z, point);
-        return isReachableInLeg(i, point[0], point[1], point[2]);
-    }
-
-    /**
-     * Foot (level leg frame: Frames.bodyToLeg of a level body frame point; the leg's real frame with reachTilt)
-     * within the servo limits, at least minFootRadius from the coxa axis and with the knee
-     * bent by SERVO_MARGIN at least: a straight leg is the edge of the geometry, not of a servo - the robot's
-     * tibia servo goes past it (-8 deg), a stance foot stopped exactly there and rounding made the next IK fail
-     * (and a straight leg is singular: tiny foot moves, huge joint moves)
-     */
-    private boolean isReachableInLeg(int i, float x, float y, float z) {
-        if (!reachTilt.level) {
-            levelLegToLeg(i, x, y, z, tilted, reachTilt);
-            return isReachableInRealLeg(i, tilted[0], tilted[1], tilted[2]);
-        }
-        return isReachableInRealLeg(i, x, y, z);
-    }
-
-    /** isReachableInLeg in the leg's real frame */
-    private boolean isReachableInRealLeg(int i, float x, float y, float z) {
-        return x * x + y * y >= config.minFootRadius * config.minFootRadius
-                && kinematics.isReachable(legs[i], x, y, z, angles, SERVO_MARGIN)
-                && angles.tibia > SERVO_MARGIN;
-    }
-
     /** Neutral foot point of leg i on the ground (level body frame) - see NeutralPoints */
     void neutralPoint(int i, float[] out) {
         neutral.point(i, out);
-    }
-
-    /**
-     * First and last reachable distance along (cos, sin) in leg i's frame at that body height, on a 0.5 mm
-     * grid (multiples of 0.5 are exact floats), written to out[0..1]. False if nothing is reachable. The reach
-     * along a ray is one interval (minFootRadius cuts off the inner part that appears high up; checked for
-     * every height and both limit sets), so its edges are searched instead of scanning every sample: from a
-     * reachable sample - the middle of this leg's previous range first (the edges move little between
-     * calls), then a coarse scan, then every sample - outwards in growing steps, then bisection. Same result
-     * as a full scan, ~20 IK calls instead of ~200 (the neutral points are recomputed every 0.5 mm of height).
-     */
-    boolean reachRange(int i, float bodyHeight, float cos, float sin, float[] out) {
-        float z = -bodyHeight;
-        int samples = (int) (RobotGeometry.MAX_LEG_LENGTH / 0.5f) + 1;
-        out[0] = -1;
-        out[1] = -1;
-        int inside = -1;
-        int hint = reachHint[i];
-        if (hint >= 0 && hint < samples && isReachableAtSample(i, hint, cos, sin, z)) {
-            inside = hint;
-        }
-        for (int k = 0; inside < 0 && k < samples; k += REACH_COARSE_STEP) {
-            if (isReachableAtSample(i, k, cos, sin, z)) {
-                inside = k;
-            }
-        }
-        for (int k = 0; inside < 0 && k < samples; k++) {
-            if (isReachableAtSample(i, k, cos, sin, z)) {
-                inside = k;
-            }
-        }
-        if (inside < 0) {
-            return false;
-        }
-        int lowest = reachEdge(i, inside, -1, samples, cos, sin, z);
-        int highest = reachEdge(i, inside, 1, samples, cos, sin, z);
-        reachHint[i] = (lowest + highest) / 2;
-        out[0] = lowest * 0.5f;
-        out[1] = highest * 0.5f;
-        return true;
-    }
-
-    /** The last reachable sample from the reachable sample `inside` in `direction` (-1 / 1) */
-    private int reachEdge(int i, int inside, int direction, int samples, float cos, float sin, float z) {
-        // reachable at `in`, not at `out` (or out of the grid)
-        int in = inside, out;
-        for (int step = 1; ; step *= 2) {
-            out = in + direction * step;
-            if (out < 0 || out >= samples) {
-                out = direction < 0 ? -1 : samples;
-                break;
-            }
-            if (!isReachableAtSample(i, out, cos, sin, z)) {
-                break;
-            }
-            in = out;
-        }
-        while (Math.abs(out - in) > 1) {
-            int mid = (in + out) / 2;
-            if (isReachableAtSample(i, mid, cos, sin, z)) {
-                in = mid;
-            } else {
-                out = mid;
-            }
-        }
-        return in;
-    }
-
-    private boolean isReachableAtSample(int i, int k, float cos, float sin, float z) {
-        float d = k * 0.5f;
-        return isReachableInLeg(i, d * cos, d * sin, z);
-    }
-
-    /**
-     * Level leg frame (Frames.bodyToLeg of a level body frame point) -> leg i's real frame with the body tilted by
-     * t; out may be the input
-     */
-    private void levelLegToLeg(int i, float x, float y, float z, float[] out, Tilt t) {
-        if (t.level) {
-            out[0] = x;
-            out[1] = y;
-            out[2] = z;
-            return;
-        }
-        Frames.legToBody(legs[i], x, y, z, out);
-        Frames.levelToBody(t.cr, t.sr, t.cp, t.sp, out[0], out[1], out[2], out);
-        Frames.bodyToLeg(legs[i], out[0], out[1], out[2], out);
-    }
-
-    /** The inverse of levelLegToLeg */
-    private void legToLevelLeg(int i, float x, float y, float z, float[] out, Tilt t) {
-        if (t.level) {
-            out[0] = x;
-            out[1] = y;
-            out[2] = z;
-            return;
-        }
-        Frames.legToBody(legs[i], x, y, z, out);
-        Frames.bodyToLevel(t.cr, t.sr, t.cp, t.sp, out[0], out[1], out[2], out);
-        Frames.bodyToLeg(legs[i], out[0], out[1], out[2], out);
     }
 
     // ---------------------------------------------------------------- stability
@@ -2432,7 +2252,7 @@ public class GaitPlanner {
                     swingPosition(i, footBody[i]);
                 }
                 Frames.bodyToLeg(legs[i], footBody[i][0], footBody[i][1], footBody[i][2], footLeg[i]);
-                levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
+                reach.levelLegToLeg(i, footLeg[i][0], footLeg[i][1], footLeg[i][2], footLeg[i], poseTilt);
             }
             if (kinematics.inverse(footLeg[i][0], footLeg[i][1], footLeg[i][2], angles)) {
                 jointNow[i][0] = angles.coxa;
@@ -2494,13 +2314,13 @@ public class GaitPlanner {
             }
             neutralPoint(i, point2);
             Frames.bodyToLeg(legs[i], point2[0], point2[1], point2[2], footI);
-            if (isReachableInLeg(i, footI[0], footI[1], footI[2] + result)) {
+            if (reach.inLeg(i, footI[0], footI[1], footI[2] + result, poseTilt)) {
                 continue;
             }
             float lo = 0, hi = result;
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
-                if (isReachableInLeg(i, footI[0], footI[1], footI[2] + mid)) {
+                if (reach.inLeg(i, footI[0], footI[1], footI[2] + mid, poseTilt)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -2560,7 +2380,7 @@ public class GaitPlanner {
             return Float.POSITIVE_INFINITY;
         }
         int j = nextLeg(i);
-        return legDistance(i, footBody[i], j, footBody[j], poseTilt);
+        return reach.legDistance(i, footBody[i], j, footBody[j], poseTilt);
     }
 
     public float getMinStabilityMargin() {
