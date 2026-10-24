@@ -3,8 +3,10 @@
 `sim/src/main/java/pl/siarko/robot/gait/GaitPlanner.java` - portable (no Processing, no allocations in
 `tick`). Ported 1:1 to C++ in `firmware/src/gait/` - bit-identical, checked by replaying traces recorded
 from Java (see `docs/firmware.md`, "Gait planner port"); change both together and regenerate the trace.
-`sketch/kinematics/gait/FreeGait.java` is the thin simulator adapter (joystick -> velocities, real-time
-`dt`, rendering of the floor overlay).
+`sketch/kinematics/gait/FreeGait.java` is the thin simulator adapter (sticks -> `StickCommand` -> velocities and tilt,
+real-time `dt`, rendering of the floor overlay). `robot/gait/StickCommand` (C++ `gait/stickCommand.h`) maps the
+sticks for the robot (GaitDriver) and the simulator alike: dead zone 5, speed limited as a whole (20..160 mm/s), the
+height rate on its own (20 mm/s), turning 0.6 rad/s, stick mode TILT and the dance.
 
 Code layout (cleanup P-SPLIT, 2026-10-24; the same classes in `firmware/src/gait/`): `GaitPlanner` is the facade -
 the public API, the `tick()` order, the body motion (acceleration, moving the body / its height, the tilt), the

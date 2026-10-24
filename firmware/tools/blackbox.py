@@ -48,7 +48,7 @@ RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "in
 LEG_NAMES = ["LF", "LM", "LB", "RB", "RM", "RF"]
 JOINT_NAMES = ["coxa", "femur", "tibia"]
 
-# firmware GaitDriver: the remote's sticks -> body speed
+# the remote's sticks -> body speed: firmware gait/stickCommand.h (Gait::StickCommand, also the simulator's)
 MAX_SPEED, MIN_SPEED_LIMIT, DEADZONE = 160, 20, 5
 PERIOD_US = 20000
 
@@ -106,7 +106,7 @@ def read(path):
 
 
 def commanded_speed(t):
-    """Body speed the remote asked for, mm/s (firmware GaitDriver::fromCommand) - 0 when not fresh"""
+    """Body speed the remote asked for, mm/s (firmware Gait::StickCommand) - 0 when not fresh"""
     if not t["flags"] & 1 or t["mode"] != 2:
         return 0.0
     limit = MAX_SPEED if t["maxSpeed"] == 0 else min(MAX_SPEED, max(MIN_SPEED_LIMIT, t["maxSpeed"]))

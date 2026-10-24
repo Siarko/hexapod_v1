@@ -7,6 +7,7 @@
 #include "../gait/gaitPlanner.h"
 #include "../gait/servoLimits.h"
 #include "../gait/dance.h"
+#include "../gait/stickCommand.h"
 #include "../leg/legMath.h"
 
 /*
@@ -24,15 +25,6 @@
  */
 namespace GaitDriver {
 
-    /**
-     * Walking speed with the left stick fully out, any direction, mm/s. The planner keeps up up to about
-     * this when walking straight; walking and turning at once can make it stall from ~60 mm/s (the body
-     * stops, the legs step in place until the command changes) - see docs/gait.md.
-     */
-    const float MAX_SPEED = 160.0f;
-    /** Lowest speed limit the remote can set, mm/s */
-    const float MIN_SPEED_LIMIT = 20.0f;
-    const float MAX_YAW_RATE = 0.6f;       // rad/s
     /** Foot lift the remote can set, mm (the planner lowers it where the servos don't allow it) */
     const float MIN_STEP_HEIGHT = 10.0f;
     const float MAX_STEP_HEIGHT = 40.0f;
@@ -40,35 +32,10 @@ namespace GaitDriver {
     const float DEFAULT_TEMPO = 120.0f;
     /** How often the highest possible lift is recomputed, ticks (~80 IK calls) */
     const int MAX_STEP_HEIGHT_PERIOD = 10;
-    const float MAX_HEIGHT_RATE = 20.0f;   // mm/s
-    /** Body tilt at full stick in stick mode TILT, rad (the planner's maxTilt) */
-    const float MAX_TILT = (float)(20 * M_PI / 180);
-    /** Joystick values within +-DEADZONE count as 0 - a released web joystick may not return exactly 0 */
-    const int DEADZONE = 5;
     /** Delay between legs when going to the start pose, ms */
     const uint32_t START_STAGGER_MS = 300;
     const int LEG_COUNT = Gait::RobotGeometry::LEG_COUNT;
     const int MAX_COMMANDS = LEG_COUNT * 3;
-
-    struct Velocity{
-        float vx = 0, vy = 0, vz = 0, yawRate = 0;
-    };
-
-    inline float axis(int value){
-        if(value > -DEADZONE && value < DEADZONE){
-            return 0;
-        }
-        return (float)value / Control::AXIS_MAX;
-    }
-
-    /** Walking speed at full stick: the remote's slider within MIN_SPEED_LIMIT..MAX_SPEED, MAX_SPEED if not set */
-    inline float speedLimit(const Control::Command& command){
-        if(command.maxSpeed <= 0){
-            return MAX_SPEED;
-        }
-        float limit = (float)command.maxSpeed;
-        return limit < MIN_SPEED_LIMIT ? MIN_SPEED_LIMIT : limit > MAX_SPEED ? MAX_SPEED : limit;
-    }
 
     /** The remote's foot lift within MIN_STEP_HEIGHT..MAX_STEP_HEIGHT; 0 = not given */
     inline float stepHeight(const Control::Command& command){
@@ -87,37 +54,6 @@ namespace GaitDriver {
                                const int* firmwareLeg, ServoAngles& out){
         Gait::JointAngles firmware = Gait::toFirmwareAngles(joint, Gait::RobotGeometry::LEGS[i]);
         return LegMath::toServoAngles(firmware.coxa, firmware.femur, firmware.tibia, calibrations[firmwareLeg[i]], out);
-    }
-
-    struct Tilt{
-        float roll = 0, pitch = 0;
-    };
-
-    /**
-     * Stick mode TILT: right stick right = the right side down (roll), forward = the front down (pitch);
-     * full deflection = the planner's largest tilt (20 deg), released = level
-     */
-    inline Tilt tiltFromCommand(const Control::Command& command){
-        Tilt t;
-        t.roll = axis(command.rightX) * MAX_TILT;
-        t.pitch = -axis(command.rightY) * MAX_TILT;
-        return t;
-    }
-
-    inline Velocity fromCommand(const Control::Command& command){
-        Velocity v;
-        float limit = speedLimit(command);
-        v.vx = axis(command.rightX) * limit;   // crab
-        v.vy = axis(command.leftY) * limit;
-        // forward and sideways together (two sticks, or a square web joystick): limit the speed, not each axis
-        float speed = sqrtf(v.vx * v.vx + v.vy * v.vy);
-        if(speed > limit){
-            v.vx *= limit / speed;
-            v.vy *= limit / speed;
-        }
-        v.vz = axis(command.rightY) * MAX_HEIGHT_RATE;
-        v.yawRate = -axis(command.leftX) * MAX_YAW_RATE;
-        return v;
     }
 
     class Driver{
@@ -178,23 +114,13 @@ namespace GaitDriver {
                         planner.lieDown();
                     }
                 }
-                Velocity v = fromCommand(command);
-                // DANCE on four legs: on the spot, the right stick always tilts (Dance; the simulator's FreeGait alike)
+                // the sticks -> velocity and tilt (Gait::StickCommand, the simulator's FreeGait alike): stick mode TILT
+                // tilts with the right stick and walks with the left (user 2026-10-20: walking tilted); DANCE on four
+                // legs: on the spot, the right stick tilts
                 bool dance = command.dance && planner.canDance();
-                if(command.tilt || dance){
-                    // stick mode TILT: the right stick's deflection is the body's tilt (no crab, no height),
-                    // the left stick walks and turns as always (user 2026-10-20: walking tilted)
-                    Tilt t = tiltFromCommand(command);
-                    planner.setBodyTilt(t.roll, t.pitch);
-                    v.vx = 0;
-                    v.vz = 0;
-                    v.vy = dance ? 0 : axis(command.leftY) * speedLimit(command);
-                    if(dance){
-                        v.yawRate = 0;
-                    }
-                }else{
-                    planner.setBodyTilt(0, 0);
-                }
+                const Gait::StickCommand& v = sticks.set(command.leftX, command.leftY, command.rightX, command.rightY,
+                                                         command.maxSpeed, command.tilt, dance);
+                planner.setBodyTilt(v.roll, v.pitch);
                 if(dance){
                     danceMoves.tick(planner, Gait::RobotGeometry::LEGS, dt,
                                     command.tempo > 0 ? (float)command.tempo : DEFAULT_TEMPO,
@@ -300,6 +226,7 @@ namespace GaitDriver {
         Gait::GaitPlanner planner;
         /** DANCE: the moves, and whether they ran in the last tick */
         Gait::Dance danceMoves;
+        Gait::StickCommand sticks;
         bool dancing = false;
         bool started = false;
         uint32_t startMs = 0;

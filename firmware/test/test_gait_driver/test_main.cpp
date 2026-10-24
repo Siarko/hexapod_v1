@@ -35,6 +35,49 @@ static Control::Command command(int lx, int ly, int rx, int ry){
     return Control::fromPacket(lx, ly, rx, ry, 0);
 }
 
+// the stick mapping lives in Gait::StickCommand (shared with the simulator) - these tests drive it as GaitDriver does
+using Velocity = Gait::StickCommand;
+static const float MAX_SPEED = Gait::StickCommand::MAX_SPEED;
+static const float MIN_SPEED_LIMIT = Gait::StickCommand::MIN_SPEED_LIMIT;
+static const float MAX_YAW_RATE = Gait::StickCommand::MAX_YAW_RATE;
+static const float MAX_HEIGHT_RATE = Gait::StickCommand::MAX_HEIGHT_RATE;
+static const int DEADZONE = Gait::StickCommand::DEADZONE;
+
+static Gait::StickCommand fromCommand(const Control::Command& c){
+    Gait::StickCommand v;
+    v.set(c.leftX, c.leftY, c.rightX, c.rightY, c.maxSpeed, false, false);
+    return v;
+}
+
+/** The same cases as the simulator's StickCommandTest */
+void test_stick_command_cases(void){
+    const float T = Gait::StickCommand::MAX_TILT;
+    struct Case{
+        int lx, ly, rx, ry, maxSpeed;
+        bool tilt, dance;
+        float vx, vy, vz, yawRate, roll, pitch;
+    };
+    const Case cases[] = {
+        {0, 100, 0, 0, 0, false, false, 0, 160, 0, 0, 0, 0},
+        {0, 100, 100, 0, 80, false, false, 56.568542f, 56.568542f, 0, 0, 0, 0},
+        {4, -4, 3, -3, 0, false, false, 0, 0, 0, 0, 0, 0},
+        {50, 0, 0, -50, 10, false, false, 0, 0, -10, -0.3f, 0, 0},
+        {0, 100, 0, 100, 0, false, false, 0, 160, 20, 0, 0, 0},     // B10: the height rate takes no speed away
+        {-50, 60, 40, -100, 200, true, false, 0, 96, 0, 0.3f, 0.4f * T, T},
+        {30, 60, 0, 50, 0, false, true, 0, 0, 0, 0, 0, -0.5f * T},
+    };
+    for(const Case& k : cases){
+        Gait::StickCommand c;
+        c.set(k.lx, k.ly, k.rx, k.ry, k.maxSpeed, k.tilt, k.dance);
+        TEST_ASSERT_FLOAT_WITHIN(1e-4f, k.vx, c.vx);
+        TEST_ASSERT_FLOAT_WITHIN(1e-4f, k.vy, c.vy);
+        TEST_ASSERT_FLOAT_WITHIN(1e-4f, k.vz, c.vz);
+        TEST_ASSERT_FLOAT_WITHIN(1e-6f, k.yawRate, c.yawRate);
+        TEST_ASSERT_FLOAT_WITHIN(1e-6f, k.roll, c.roll);
+        TEST_ASSERT_FLOAT_WITHIN(1e-6f, k.pitch, c.pitch);
+    }
+}
+
 void test_joysticks_map_to_velocities(void){
     // left: y forward, x turn; right: x sideways, y height
     Velocity v = fromCommand(command(100, 0, 100, 100));
@@ -460,6 +503,7 @@ void test_the_governor_keeps_full_speed_smooth_and_moving(void){
 
 int main(int argc, char** argv){
     UNITY_BEGIN();
+    RUN_TEST(test_stick_command_cases);
     RUN_TEST(test_joysticks_map_to_velocities);
     RUN_TEST(test_diagonal_is_not_faster_than_straight);
     RUN_TEST(test_speed_slider_scales_full_stick);
