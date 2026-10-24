@@ -21,7 +21,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   lambdas / interfaces in hot paths (a capturing lambda allocates in Java).
 - Keep the order of float operations and of side effects on scratch buffers when moving code (see P-HIDDEN).
 - `sketch/uiLib` is the user's work in progress: targeted fixes only.
-- Tests: `cd sim && mvn test` (125), `cd firmware && pio test -e native` (112) after every step; screenshots for
+- Tests: `cd sim && mvn test` (127), `cd firmware && pio test -e native` (112) after every step; screenshots for
   rendering changes (`docs/simulator.md`).
 
 ## Plan (agreed order)
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-DI | 61d49b7 | DI by type, create() unregistered, service locators out; tests + live check |
 | 2026-10-24 | S-IK | 5941d9d | the IK / FK wrappers gone, HexLeg on LegKinematics, tests moved; live check |
 | 2026-10-24 | S-LAYERS | 20082cc | IGait.getServos, ServoMonitor.Stats, the show-all-limits flag out of GaitControls; live check |
 | 2026-10-24 | S-CONST | ce10410 | GaitPlanner.TICK, LEG_COUNT, GOVERNOR_SHOWN_BELOW, StickCommand.DEADZONE in Manual, Environment / MODEL_DEBUG final |
@@ -416,11 +417,13 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   test shared with `firmware/test/test_control`.
   Done 2026-10-24 (34abfef): RobotProtocol, RobotProtocolTest (messages read back as JSON; the robot->client examples are
   the firmware test_control ones in RobotLinkTest).
-- [ ] **S-DI**: `ObjectManager.create` matches constructor parameters by name; no `-parameters` -> names are `arg0`,
+- [x] **S-DI**: `ObjectManager.create` matches constructor parameters by name; no `-parameters` -> names are `arg0`,
   `injectParent`'s "parent" never matches; HexLeg's `MovementService` / `LegLimitsRenderer` get their leg only because
   `create` registers the half-built leg before injecting; every `create` overwrites the class-name singleton
   (`get(HexLeg.class)` = the last leg). Service locator on top: `GaitController.getInstance()` in GaitControls,
   `Hex.objectManager` public static.
+  Done 2026-10-24 (61d49b7): parameters by type, create unregistered, getInstance gone (Camera's two static helpers still
+  use ObjectManager.getInstance - left).
 - [x] **S-LAYERS**: model layer depends on UI (`LegLimitsRenderer` injects `GaitControls`, `PlaneSelectionManager`);
   `GaitControls.update` picks the ServoMonitor with an `instanceof` chain and splits `ServoMonitor.describe()` on "\n"
   indexing [0..3]. -> `IGait.getServos()` default method, a stats record from ServoMonitor.

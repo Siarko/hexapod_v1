@@ -229,7 +229,7 @@ only on a terminal (`robot.py` passes `-Dhexapod.tty`), 10 updates / s. An uploa
 over 500 ms, mostly on fast Wi-Fi uploads - cleanup B16) is sent again, up to 3 times.
 
 ## Tests
-`mvn test` - 125 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
+`mvn test` - 127 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
 
 ## Dev tooling notes
