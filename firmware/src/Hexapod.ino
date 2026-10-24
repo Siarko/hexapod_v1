@@ -30,6 +30,7 @@
 #include "control/robotState.h"
 #include "control/telemetry.h"
 #include "control/robotController.h"
+#include "control/stateSnapshot.h"
 #include "control/fifo.h"
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
@@ -354,25 +355,8 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   Control::RobotState state;
   state.mode = mode;
   state.walkStartsInMs = boardUi.walkStartsInMs(now);
-  state.gaitStarted = gaitDriver.isStarted();
-  const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
-  state.posture = planner.getPosture();
-  state.quadruped = planner.isQuadruped();
-  state.dancing = gaitDriver.isDancing();
-  state.bodyHeight = planner.getPose().z;
-  state.speedScale = planner.getSpeedScale();
-  state.governorScale = planner.getGovernorScale();
-  state.roll = planner.getPose().roll;
-  state.pitch = planner.getPose().pitch;
-  state.stepHeight = planner.getConfig().stepHeight;
-  state.maxStepHeight = gaitDriver.getMaxStepHeight();
-  state.controlFresh = fresh;
-  state.manualHolding = robotController.isManualHolding();
-  const Battery::Monitor& battery = BatterySense::monitor();
-  state.batteryValid = battery.isValid();
-  state.batteryLow = battery.isLow();
-  state.batteryVolts = battery.getVolts();
-  state.batteryMinVolts = battery.getMinVolts();
+  Control::fillGaitState(state, gaitDriver, fresh, robotController.isManualHolding());
+  Control::fillBatteryState(state, BatterySense::monitor());
   state.loopMaxMs = controlLoop.getMaxWorkUs() / 1000.0f;
   state.overruns = controlLoop.getOverruns();
   memcpy(state.partsUs, lastFramePartUs, sizeof(state.partsUs));

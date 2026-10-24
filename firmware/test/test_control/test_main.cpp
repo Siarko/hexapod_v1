@@ -3,6 +3,7 @@
 #include <string.h>
 #include "../../src/control/command.h"
 #include "../../src/control/controllerWatchdog.h"
+#include "../../src/control/stateSnapshot.h"
 #include "../../src/control/robotState.h"
 #include "../../src/control/telemetry.h"
 
@@ -184,6 +185,41 @@ void test_watchdog_lying_down_times_out(){
 }
 
 
+void test_state_snapshot_of_the_gait_and_the_battery(){
+    static const int IDS[6][3] = {{15, 13, 14}, {11, 9, 10}, {8, 7, 6}, {5, 4, 3}, {2, 1, 0}, {17, 12, 16}};
+    static const float DEG = 0.0174532925f;
+    static const LegMath::Calibration CAL[6] = {
+        {73 * DEG, 85 * DEG, 14 * DEG, true, false, false}, {73 * DEG, 88 * DEG, 19 * DEG, true, false, false},
+        {78 * DEG, 82 * DEG, 11.5f * DEG, true, false, false}, {73 * DEG, 80 * DEG, 19 * DEG, true, false, false},
+        {69 * DEG, 82 * DEG, 8 * DEG, true, false, false}, {79 * DEG, 86 * DEG, 9 * DEG, true, false, false},
+    };
+    static const int IDENTITY[6] = {0, 1, 2, 3, 4, 5};
+    GaitDriver::Driver gait(IDS, CAL, IDENTITY, 20, 50);
+    Control::RobotState state;
+    Control::fillGaitState(state, gait, true, false);
+    TEST_ASSERT_FALSE(state.gaitStarted);
+    TEST_ASSERT_TRUE(state.controlFresh);
+    TEST_ASSERT_TRUE(gait.begin(0));
+    Control::fillGaitState(state, gait, false, true);
+    TEST_ASSERT_TRUE(state.gaitStarted);
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, state.posture);
+    TEST_ASSERT_EQUAL_FLOAT(gait.getPlanner().getPose().z, state.bodyHeight);
+    TEST_ASSERT_FALSE(state.quadruped);
+    TEST_ASSERT_TRUE(state.manualHolding);
+    TEST_ASSERT_FALSE(state.controlFresh);
+    TEST_ASSERT_EQUAL_FLOAT(gait.getPlanner().getConfig().stepHeight, state.stepHeight);
+
+    Battery::Monitor battery({0, 4.24f}, 2);
+    Control::fillBatteryState(state, battery);
+    TEST_ASSERT_FALSE(state.batteryValid);   // no reading yet
+    battery.update(1900, 100, 0);            // 1.9 V on the pin = ~8.06 V
+    Control::fillBatteryState(state, battery);
+    TEST_ASSERT_TRUE(state.batteryValid);
+    TEST_ASSERT_FALSE(state.batteryLow);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 1.9f * 4.24f, state.batteryVolts);
+}
+
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_packet_axes_are_clamped);
@@ -201,5 +237,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_watchdog_lost_after_ten_seconds_once);
     RUN_TEST(test_watchdog_a_reconnect_in_time_keeps_it);
     RUN_TEST(test_watchdog_lying_down_times_out);
+    RUN_TEST(test_state_snapshot_of_the_gait_and_the_battery);
     return UNITY_END();
 }

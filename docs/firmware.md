@@ -41,7 +41,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | Path | Role |
 |---|---|
 | `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()` |
-| `control/` | `command.h` (remote input, clamping, timeout - host tested), `commandMailbox.h` (WebSocket -> loop), `controlLoop.h` (fixed rate + timing stats), `robotController.h` (walk / manual / back from manual / controller lost - one tick in, servo commands, mode request and log events out; host tested), `controllerWatchdog.h` |
+| `control/` | `command.h` (remote input, clamping, timeout - host tested), `commandMailbox.h` (WebSocket -> loop), `controlLoop.h` (fixed rate + timing stats), `stateSnapshot.h` (robotState from the gait / battery), `robotController.h` (walk / manual / back from manual / controller lost - one tick in, servo commands, mode request and log events out; host tested), `controllerWatchdog.h` |
 | `hardware/displayPager.h` | sends the OLED buffer half an 8 px row per tick, drawing in a tick of its own |
 | `hardware/hardware.h` | pins, leg lengths, servo channels, calibration offsets, `INVERT_*` flags |
 | `hardware/servo.*` | 16 servos on PCA9685 (I2C 0x40) + 2 on ESP32 LEDC (servo 16 -> GPIO 25, 17 -> GPIO 26), 50 Hz |
