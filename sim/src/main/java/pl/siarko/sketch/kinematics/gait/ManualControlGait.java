@@ -98,7 +98,7 @@ public class ManualControlGait implements IGait {
     }
 
     @Override
-    public void advance(PVector direction, float rotation, MovementController movementController) {
+    public void advance(MovementController movementController) {
         update();
         for (int i = 0; i < legCount; i++) {
             movementController.getLeg(i).setAngles(getLeg(i, angles));

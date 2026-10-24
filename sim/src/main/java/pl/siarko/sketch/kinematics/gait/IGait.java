@@ -9,11 +9,8 @@ public interface IGait {
 
     GaitController.GAIT_ID getId();
 
-    /**
-     * @param direction requested body movement, each component in -1..1
-     * @param rotation  requested body rotation, -1..1 (positive = counter-clockwise seen from above)
-     */
-    void advance(PVector direction, float rotation, MovementController movementController);
+    /** One frame: move on and pose the leg models (the Free gait takes its sticks from Hex.draw - setSticks) */
+    void advance(MovementController movementController);
 
     /**
      * @return body position in the world if this gait moves the body, null otherwise

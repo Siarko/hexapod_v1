@@ -177,16 +177,11 @@ public class Hex extends PApplet {
         boolean dancing = gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait danceGait
                 && danceGait.isDancing();
         boolean tilt = uiMovementControls.isTiltMode() || dancing;
-        hexModel.setMoveDirection(new PVector(
-                tilt ? 0 : joyRight.getValueX(),
-                joyLeft.getValueY(),
-                tilt ? 0 : joyRight.getValueY()
-        ));
-        hexModel.setRotation(-joyLeft.getValueX() / 100);
+        hexModel.setMoveDirection(new PVector(tilt ? 0 : joyRight.getValueX(), joyLeft.getValueY(),
+                tilt ? 0 : joyRight.getValueY()));   // the arrow above the model
         if (gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait freeGait) {
-            float max = freeGait.getPlanner().getConfig().maxTilt;
-            freeGait.getPlanner().setBodyTilt(tilt ? joyRight.getValueX() / 100 * max : 0,
-                    tilt ? -joyRight.getValueY() / 100 * max : 0);
+            freeGait.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY(),
+                    uiMovementControls.isTiltMode());
         }
         robotLink.setTilt(tilt);
         // the robot's mapping, like the web app: left = forward/back + turn, right = sideways + height

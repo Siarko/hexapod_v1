@@ -46,7 +46,7 @@ public class RobotGait implements IGait {
     }
 
     @Override
-    public void advance(PVector direction, float rotation, MovementController movementController) {
+    public void advance(MovementController movementController) {
         double now = System.nanoTime() / 1e6;
         while (true) {
             if (pending == null) {

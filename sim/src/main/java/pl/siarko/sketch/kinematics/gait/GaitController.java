@@ -49,9 +49,9 @@ public class GaitController {
         return movementController;
     }
 
-    public void advance(PVector target, float rotation){
+    public void advance(){
         if(this.activeGait != null){
-            this.activeGait.advance(target, rotation, movementController);
+            this.activeGait.advance(movementController);
         }
     }
 

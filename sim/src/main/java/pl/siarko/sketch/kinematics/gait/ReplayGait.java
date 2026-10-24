@@ -85,7 +85,7 @@ public class ReplayGait implements IGait {
     }
 
     @Override
-    public void advance(PVector direction, float rotation, MovementController movementController) {
+    public void advance(MovementController movementController) {
         long now = System.nanoTime();
         double dt = lastNanos == 0 ? 0 : Math.min(0.1, (now - lastNanos) / 1e9);
         lastNanos = now;

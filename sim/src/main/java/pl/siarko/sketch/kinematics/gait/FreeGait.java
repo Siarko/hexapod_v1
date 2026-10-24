@@ -9,6 +9,7 @@ import pl.siarko.robot.JointLoad;
 import pl.siarko.robot.RobotGeometry;
 import pl.siarko.robot.gait.Dance;
 import pl.siarko.robot.gait.GaitPlanner;
+import pl.siarko.robot.gait.StickCommand;
 import pl.siarko.robot.gait.SupportPolygon;
 import pl.siarko.sketch.Config;
 import processing.core.PApplet;
@@ -26,10 +27,6 @@ public class FreeGait implements IGait {
     public static final float BODY_HEIGHT = 80;
     /** Body speed at full joystick deflection at start, mm/s (the speed slider) */
     public static final float MAX_SPEED = 80;
-    /** Body rotation speed at full joystick deflection, rad/s */
-    public static final float MAX_YAW_RATE = 0.6f;
-    /** Body height change speed at full joystick deflection, mm/s */
-    public static final float MAX_HEIGHT_SPEED = 20;
     /** Longest time step accepted - protects against hiccups (window drag, GC) */
     private static final float MAX_DT = 0.1f;
     /** The planner runs at the robot's control rate (firmware ControlLoop), s */
@@ -49,6 +46,10 @@ public class FreeGait implements IGait {
     private boolean danceWanted = false, dancing = false;
     private float tempo = 120;
     private final Dance dance = new Dance();
+    /** The sticks (setSticks) and what they ask of the planner */
+    private int leftX, leftY, rightX, rightY;
+    private boolean tiltMode = false;
+    private final StickCommand command = new StickCommand();
     private final JointAngles angles = new JointAngles();
 
     public FreeGait() {
@@ -71,7 +72,7 @@ public class FreeGait implements IGait {
     }
 
     @Override
-    public void advance(PVector direction, float rotation, MovementController movementController) {
+    public void advance(MovementController movementController) {
         long now = System.nanoTime();
         float dt = lastTickNanos == 0 ? 0 : Math.min(MAX_DT, (now - lastTickNanos) / 1e9f);
         lastTickNanos = now;
@@ -83,23 +84,20 @@ public class FreeGait implements IGait {
             servos.advance(TICK - covered);
             covered = 0;
             sinceTick -= TICK;
-            if (isDancing()) {
-                // dancing on the spot: no walking, the tilt (stick mode TILT) leans the dance
-                dance.tick(planner, RobotGeometry.LEGS, TICK, tempo, planner.getPose().roll / planner.getConfig().maxTilt);
+            // the sticks as the robot maps them (StickCommand, firmware GaitDriver); dancing: on the spot, the right
+            // stick tilts and leans the dance
+            boolean dance = isDancing();
+            command.set(leftX, leftY, rightX, rightY, Math.round(maxSpeed), tiltMode, dance);
+            planner.setBodyTilt(command.roll, command.pitch);
+            if (dance) {
+                this.dance.tick(planner, RobotGeometry.LEGS, TICK, tempo, planner.getPose().roll / planner.getConfig().maxTilt);
                 dancing = true;
-                planner.tick(TICK, 0, 0, 0, 0);
-            } else {
-                if (dancing) {
-                    Dance.stop(planner);
-                    dance.restart();
-                    dancing = false;
-                }
-                planner.tick(TICK,
-                        direction.x * maxSpeed,
-                        direction.y * maxSpeed,
-                        direction.z * MAX_HEIGHT_SPEED,
-                        rotation * MAX_YAW_RATE);
+            } else if (dancing) {
+                Dance.stop(planner);
+                this.dance.restart();
+                dancing = false;
             }
+            planner.tick(TICK, command.vx, command.vy, command.vz, command.yawRate);
             servos.afterTick(planner, TICK);
         }
         servos.advance(sinceTick - covered);
@@ -273,5 +271,17 @@ public class FreeGait implements IGait {
     /** @param maxSpeed body speed at full joystick deflection, mm/s */
     public void setMaxSpeed(float maxSpeed) {
         this.maxSpeed = maxSpeed;
+    }
+
+    /**
+     * The sticks, -100..100 as the robot gets them (left x turn, y forward; right x sideways, y height - or the tilt in
+     * stick mode TILT)
+     */
+    public void setSticks(float leftX, float leftY, float rightX, float rightY, boolean tiltMode) {
+        this.leftX = Math.round(leftX);
+        this.leftY = Math.round(leftY);
+        this.rightX = Math.round(rightX);
+        this.rightY = Math.round(rightY);
+        this.tiltMode = tiltMode;
     }
 }

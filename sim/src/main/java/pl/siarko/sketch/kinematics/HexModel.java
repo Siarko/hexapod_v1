@@ -15,8 +15,8 @@ public class HexModel implements IRenderJob {
     HexBody bodyModel;
     PApplet sketch;
 
+    /** The red arrow above the model: the sticks' walking direction (display only - FreeGait drives itself) */
     PVector moveDirection = new PVector();
-    float rotation = 0;
     private PVector modelRenderPosition = new PVector();
 
     GaitController gaitController;
@@ -32,20 +32,9 @@ public class HexModel implements IRenderJob {
         this.bodyModel.loadModels();
     }
 
-    public PVector getMoveDirection(){
-        return this.moveDirection;
-    }
-
+    /** The arrow's direction: stick values -100..100 (x sideways, y forward, z height), scaled to length <= 1 */
     public HexModel setMoveDirection(PVector target){
         this.moveDirection.set(this.scaleVector(target, 100));
-        return this;
-    }
-
-    /**
-     * @param rotation -1..1, positive = counter-clockwise seen from above
-     */
-    public HexModel setRotation(float rotation){
-        this.rotation = Math.max(-1, Math.min(1, rotation));
         return this;
     }
 
@@ -58,7 +47,7 @@ public class HexModel implements IRenderJob {
     }
 
     public void updatePosition(){
-        this.gaitController.advance(this.getMoveDirection(), this.rotation);
+        this.gaitController.advance();
         // the joints coloured by their static load (gaits that know which feet carry)
         pl.siarko.robot.JointLoad load = this.gaitController.getActiveGait().getJointLoad();
         HexLeg[] legs = this.gaitController.getMovementController().getAllLegs();
