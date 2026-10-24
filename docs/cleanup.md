@@ -21,7 +21,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   lambdas / interfaces in hot paths (a capturing lambda allocates in Java).
 - Keep the order of float operations and of side effects on scratch buffers when moving code (see P-HIDDEN).
 - `sketch/uiLib` is the user's work in progress: targeted fixes only.
-- Tests: `cd sim && mvn test` (118), `cd firmware && pio test -e native` (111) after every step; screenshots for
+- Tests: `cd sim && mvn test` (119), `cd firmware && pio test -e native` (112) after every step; screenshots for
   rendering changes (`docs/simulator.md`).
 
 ## Plan (agreed order)
@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. Next: S-* (P-STRUCTDIFF / P-OTHER rest later); the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. Next: S-* (S-STICKS done; P-STRUCTDIFF / P-OTHER rest later); the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-STICKS + B10 | 42f6657, 7eef5aa | portable StickCommand (Java + C++), FreeGait / GaitDriver use it; live: forward + raise 70 mm/s (was <= 57) |
 | 2026-10-24 | P-LIMITS | 981079c, 2bbdf53, 2fb8498 | Java JointLimits like C++, trace L rows (calibrated limits under the parity check), firmware servoLimits, simulator ServoTravel (Free planner, Manual clamp, sliders); tested live over serial |
 | 2026-10-24 | B18-B22 (review findings) | 963d2d8, 7b0e115, 33b38e8, 855b060, 6305d51, 72ef9a2, 5f6fdb5, d9d99da | user decisions; new tests (Java 117, C++ 110) + 2 trace scenarios (B19, B21) |
 | 2026-10-24 | P-DUP | ca2ff27, 42a652f | advanceStages, behindNeutral, startHere, staysDown; the rest kept on purpose (different rounding - see the item); trace unchanged |
@@ -138,10 +139,11 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   Manual mode also moves the foot. Fix: remove the direct registration.
 - [x] **B9 Simulator: floor grid draws 2500 lines instead of 50** (`models/Environment.java`: vertical lines inside the
   inner loop). Same picture.
-- [ ] **B10 Simulator: sticks mapped differently from the robot.** `HexModel.setMoveDirection` -> `scaleVector` scales
+- [x] **B10 Simulator: sticks mapped differently from the robot.** `HexModel.setMoveDirection` -> `scaleVector` scales
   the 3D vector incl. height to length 1; the firmware (`gaitDriver.h` `fromCommand`) caps only the horizontal speed
   (height independent), dead zone 5, speed limit 20..160. Walking while raising the body is slower in the simulator;
   no dead zone. Fixed properly by S-STICKS.
+  Done 2026-10-24 with S-STICKS (42f6657, 7eef5aa).
 - [x] **B11 Simulator: connection event wiring.** `ConnectionManager.onEvent` doesn't check the event's source;
   `Websocket.connect` closes the old client asynchronously (an old `onClose` after a new `onOpen` -> button shows
   Connect while connected); disconnect doesn't reset RobotLink (old token / state); error / general handlers never set
@@ -393,9 +395,12 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `ConnectionControls.update` posture button, `ReplayControls.update`, `PlaneSelectionManager.isManual`), each with
   its own `connected && != REPLAY` rule. -> one `AppMode` / `ViewState` object (mode, walk gait, connected) deriving the
   active gait, follow mode, panel visibility; `Hex.draw` only input -> state -> render.
-- [ ] **S-STICKS (high)**: stick mapping in `Hex.draw` (local gait, RobotLink, Manual), tilt mapping a third copy; port
+- [x] **S-STICKS (high)**: stick mapping in `Hex.draw` (local gait, RobotLink, Manual), tilt mapping a third copy; port
   `axis` / `fromCommand` / `tiltFromCommand` from `gaitDriver.h` into the portable core (`robot/gait/StickCommand`),
   use it from FreeGait (and the dance), pin it with a Java / C++ test (fixes B10).
+  Done 2026-10-24 (42f6657 Java, 7eef5aa C++): StickCommand (Java robot/gait, C++ gait/stickCommand.h), FreeGait and GaitDriver
+  use it, the same 7 cases in StickCommandTest / test_stick_command_cases; HexModel's direction only draws the arrow,
+  IGait.advance(MovementController). blackbox.py still has its own copy (X-CONST).
 - [ ] **S-ROBOTLINK**: `RobotLink` (385 lines) = protocol + state cache + control timer + manual mode -> `RobotProtocol`
   (build / parse), `RobotStateCache`, `ControlSender`; every instance starts a never-stopped timer thread (tests too).
 - [ ] **S-PROTOCOL**: JSON built by concatenation / `String.format`, telemetry layout hard-coded (`7 + j`, roll / pitch
