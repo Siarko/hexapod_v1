@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-SPECIALS + P-STEPS numbers | d2f2f5b, 4ff9c6a | urgency(i) helper, named constants; C++ INFINITY -> FLT_MAX parity; trace unchanged |
 | 2026-10-24 | P-STEPS enum + review fixes; B18-B22 recorded | f804aed, abe54e6 | Step enum (Java) / enum class (C++); quad doc, one clamp, stage defaults, dead constants, docs (gait.md settleTolerance, layout); review findings with motion changes -> B18-B22 for the user; trace unchanged |
 | 2026-10-24 | P-SPLIT step 12: PostureMachine (+ P-STEPS names, P-FLAGS in one place) | 88432c0, 09ad106 | PostureMachine (Java + C++ gait/postureMachine.{h,cpp}), named steps, gaitTypes.h; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 11: Settler | 7cffb5d, 5ba9252 | Settler (Java + C++ gait/settler.{h,cpp}); copy3 shared in gaitMath.h; trace unchanged, 115 / 108 tests |
@@ -283,7 +284,9 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Done 2026-10-23 (5fa3e34 Java, fc9e0da C++): `NeutralPoints` with a `Spec` (height, blend, transition + from, quad,
   standUpTo) compared as one unit; `reset()` uses the same rule (`prepare`). standUpTo in the key changed trace.csv in
   3 rows (neutral point columns only: standUp during lying down kept stale points for 3 ticks); feet / pose identical.
-- [ ] **P-SPECIALS**: `tiltBlockingLeg` override in 5 places; `governorCachedLimit = NaN` invalidation in 3.
+- [x] **P-SPECIALS**: `tiltBlockingLeg` override in 5 places; `governorCachedLimit = NaN` invalidation in 3.
+  Done 2026-10-24 (d2f2f5b, 4ff9c6a): `GaitPlanner.urgency(i)`, Settler `FIRST` (C++ used INFINITY in one of the two -
+  same choice); the governor invalidation is `Governor.forgetLimit` / `restart` since step 4.
 - [ ] **P-DUP (medium)**: `behindNeutral` == `rememberLiftOffset`'s formula; `describeBlock` an old drifted copy of
   `isFeasibleTilted` (delete with D-PLANNER); two near-duplicate branches of `isLegFeasibleAt`; best-leg selection in
   `settleLegs` and `settleShifting`; the polar swing arc midpoint in `swingPosition` and `isFootholdClear`; the
@@ -292,10 +295,11 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `(raiseMask & (1 << i)) == 0` x5; "skip RAISED" loops (RAISED appears 30x); neighbour loop `for k = -1..1 step 2` x4;
   12 hand-written bisections (a helper needs a non-allocating predicate in Java - pre-built inner objects - or keep).
   Careful: `neutralOffset` (sqrt) and `settleShifting` (`Math.hypot`) round differently - don't merge.
-- [ ] **P-STEPS**: posture steps 0-4 bare ints -> per-posture enums (same values); magic numbers 0.5f (cache step, reach
+- [x] **P-STEPS**: posture steps 0-4 bare ints -> per-posture enums (same values); magic numbers 0.5f (cache step, reach
   grid x3), 0.2f (foothold fraction step), 3 (min stance legs), 4 (crawl), `Float.MAX_VALUE` as a priority.
   Steps named 2026-10-24 (88432c0, 09ad106), an enum since (f804aed, abe54e6 - the quadruped transitions start at
-  their own first step); the magic numbers listed are still open.
+  their own first step); the magic numbers named 2026-10-24 (d2f2f5b, 4ff9c6a): Reach.GRID, SwingLegs.FRACTION_STEP,
+  MIN_STANCE_LEGS, Crawl.LEGS, Settler.FIRST (the 0.5 mm neutral cache step was NeutralPoints.SAME_HEIGHT already).
 - [x] **P-COMMENTS**: comments telling history (dates, "before", "12 made the slowest ticks") -> `docs/gait.md`, keep a
   one-line why. Stale: `.h` Posture doc says stages ~10 mm (STAGE_HEIGHT 20); `neutralSpecHeight` doc mentions a
   non-existent field; `maxStepHeight` hard-codes "60"; Java orphan Javadoc before the governor; `getStepHeight` carries
