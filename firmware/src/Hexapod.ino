@@ -27,6 +27,7 @@
 #include "control/manualDriver.h"
 #include "blackbox/blackbox.h"
 #include "blackbox/tickBuilder.h"
+#include "diagnostics/systemStats.h"
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
 #include "hardware/sdCard.h"
@@ -93,6 +94,7 @@ void setup() {
   Serial.print("WEB -> Registering web thread\n");
 
   Blackbox::begin(configManager.isStorageAvailable());
+  SystemStats::begin();
   Network::start(configManager, channels);
   digitalWrite(Board::LED_GREEN_2, HIGH);
 
@@ -334,4 +336,5 @@ void loop() {
   since = micros();
   displayPager.sendPiece(display);
   lap(Control::PART_DISPLAY_SEND, since);
+  SystemStats::noteTick(controlLoop.getElapsedUs(), controlLoop.getOverruns());
 }

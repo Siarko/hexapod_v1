@@ -14,9 +14,10 @@
  */
 namespace Blackbox {
 
-    /** 64 records = the last ~1.3 s at 50 Hz, 5 KB of the 8 KB RTC slow memory */
-    const int TAIL_RECORDS = 64;
-    const uint32_t TAIL_MAGIC = 0x48425431;   // "HBT1"
+    /** 56 records = the last ~1.1 s at 50 Hz, 5.3 KB of the 8 KB RTC slow memory (64 x 80 B before format 4) */
+    const int TAIL_RECORDS = 56;
+    /** "HBT2" since format 4 (96 B records): a tail left by older firmware ("HBT1") is not taken */
+    const uint32_t TAIL_MAGIC = 0x48425432;
 
     struct Tail{
         uint32_t magic;

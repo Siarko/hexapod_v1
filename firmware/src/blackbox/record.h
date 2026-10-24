@@ -7,21 +7,25 @@
 #include "../control/wireUnits.h"
 
 /*
- * Black box file format (docs/firmware.md "Black box"; decoder: tools/blackbox.py). One file per boot,
- * /blackbox/NNNNN.hbb: a 512 B header, then fixed 80 B records, little endian, packed. Version 3 (2026-10-19:
- * v2 added the speed governor and made dropped 1 byte, v3 the body tilt instead of the battery minimum - the
- * decoders read 1-3).
+ * Black box file format (docs/firmware.md "Black box"; decoders: tools/blackbox.py, the simulator's BlackboxFile).
+ * One file per boot, /blackbox/NNNNN.hbb: a 512 B header, then fixed size records (Header.recordSize), little
+ * endian, packed. Version 4 (2026-10-24: 96 B records - the tick got a second flags byte (stick mode TILT), the
+ * planner's commanded velocity and the crawl's next leg; the 1 Hz SYSTEM record). Versions 1-3: 80 B records (v2
+ * added the speed governor and made dropped 1 byte, v3 the body tilt instead of the battery minimum) - the decoders
+ * read 1-4.
  * No Arduino dependencies, unit tested on the host.
  */
 namespace Blackbox {
 
-    const uint16_t FORMAT_VERSION = 3;
+    const uint16_t FORMAT_VERSION = 4;
     const int HEADER_SIZE = 512;
-    const int RECORD_SIZE = 80;
+    const int RECORD_SIZE = 96;
+    /** Versions 1-3 (older recordings on the card - the listing reads them too) */
+    const int RECORD_SIZE_V3 = 80;
     const int LEGS = 6;
     static const char MAGIC[8] = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
 
-    enum RecordType : uint8_t { TICK = 1, EVENT = 2 };
+    enum RecordType : uint8_t { TICK = 1, EVENT = 2, SYSTEM = 3 };
 
     /** TICK flags */
     enum TickFlag : uint8_t {
@@ -33,6 +37,11 @@ namespace Blackbox {
         FLAG_GAIT_STARTED = 32,
         FLAG_QUADRUPED = 64,        // the remote's 4 LEGS: on
         FLAG_DANCE = 128,           // dancing (four legs, the remote's DANCE)
+    };
+
+    /** TICK flags2 (version 4) */
+    enum TickFlag2 : uint8_t {
+        FLAG2_TILT = 1,             // the remote's stick mode TILT: the right stick tilts the body (no crab, no height)
     };
 
     /** EVENT codes - a and b depend on the code */
@@ -73,6 +82,35 @@ namespace Blackbox {
         uint16_t workUs = 0;        // this tick's work so far (before the display), us, at most 65535
         uint8_t dropped = 0;        // records lost since boot (the buffer was full), at most 255
         uint8_t governor = 0;       // the speed governor's share of the command x 200 (200 = not limited)
+        // version 4
+        uint8_t flags2 = 0;         // TickFlag2
+        int8_t crawlNext = -1;      // on four legs: the planner leg the crawl lifts next (-1 = none)
+        int16_t velocity[3] = {};   // the planner's commanded body velocity (sticks, governor, acceleration):
+                                    // x, y 0.1 mm/s (body frame), yaw mrad/s
+        int16_t heightSpeed = 0;    // the body's height rate, 0.1 mm/s
+        uint8_t reserved[6] = {};
+    };
+
+    /** Once a second while recording: how the board is doing (diagnostics/systemStats.h) */
+    struct __attribute__((packed)) System{
+        uint8_t type = SYSTEM;
+        uint8_t controller = 0;     // who holds the control token: 0 none, 1 serial, 2 simulator, 3 app
+        uint8_t wifiClients = 0;    // stations on the hotspot
+        uint8_t reserved0 = 0;
+        uint32_t ms = 0;
+        uint32_t heapFree = 0;      // bytes, now
+        uint32_t heapMin = 0;       // the least since boot
+        uint32_t heapLargest = 0;   // the largest free block
+        uint16_t idle[2] = {};      // the share of the last second each core was idle, 1/1000
+        uint16_t stackFree[4] = {}; // the least free stack since boot, bytes: control loop, web task, black box
+                                    // writer, AsyncTCP (0xFFFF = task not found)
+        uint16_t loopMaxUs = 0;     // the slowest control tick's work in the last second, us
+        uint16_t sdWriteMaxMs = 0;  // the black box's slowest block write / flush of this file, ms
+        uint16_t sdFlushMaxMs = 0;
+        uint16_t queueMax = 0;      // the most records waiting in the black box queue, since boot
+        uint32_t overruns = 0;      // control ticks over their period, since boot
+        uint32_t dropped = 0;       // records lost, since boot
+        uint8_t reserved[48] = {};
     };
 
     struct __attribute__((packed)) Event{
@@ -82,7 +120,7 @@ namespace Blackbox {
         uint32_t ms = 0;
         int32_t a = 0;
         int32_t b = 0;
-        char text[64] = {};         // zero terminated
+        char text[RECORD_SIZE - 16] = {};   // zero terminated (version 1-3: 64 B)
     };
 
     struct __attribute__((packed)) Header{
@@ -109,8 +147,9 @@ namespace Blackbox {
         Header(){ memcpy(magic, MAGIC, sizeof(magic)); }
     };
 
-    static_assert(sizeof(Tick) == RECORD_SIZE, "a tick record is 80 bytes");
-    static_assert(sizeof(Event) == RECORD_SIZE, "an event record is 80 bytes");
+    static_assert(sizeof(Tick) == RECORD_SIZE, "a tick record is 96 bytes");
+    static_assert(sizeof(Event) == RECORD_SIZE, "an event record is 96 bytes");
+    static_assert(sizeof(System) == RECORD_SIZE, "a system record is 96 bytes");
     static_assert(sizeof(Header) == HEADER_SIZE, "the header is 512 bytes");
 
     inline int16_t tenthsOfDegree(float radians){

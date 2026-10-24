@@ -25,23 +25,32 @@ import sys
 import urllib.request
 
 HEADER_SIZE = 512
-RECORD_SIZE = 80
+RECORD_SIZES = {1: 80, 2: 80, 3: 80, 4: 96}   # by format version
+RECORD_SIZE = RECORD_SIZES[4]                  # the largest: enough to read a header and its first record
 LEGS = 6
-TICK, EVENT = 1, 2
+TICK, EVENT, SYSTEM = 1, 2, 3
 MAGIC = b"HEXBB\0\0\0"
 
 # record.h - change both together (test_blackbox checks the offsets)
 HEADER = struct.Struct("<8sHHHHII32s18f18B6Bq")   # ... firmwareLeg, startUnixMs (0 = unknown)
 TICK_RECORD = {1: struct.Struct("<BBBBIBB4bBBHh4f18hHHHH"),    # version 1: dropped 16 bit
                2: struct.Struct("<BBBBIBB4bBBHh4f18hHHHBB"),   # version 2: dropped 8 bit, governor x 200
-               3: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBB")}  # version 3: roll, pitch (0.5 deg) for battery min
-EVENT_RECORD = struct.Struct("<BBHIii64s")
+               3: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBB"),  # version 3: roll, pitch (0.5 deg) for battery min
+               # version 4: flags2, crawlNext, the planner's velocity (0.1 mm/s, mrad/s), height rate (0.1 mm/s)
+               4: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBBBb3hh6x")}
+EVENT_RECORD = {80: struct.Struct("<BBHIii64s"), 96: struct.Struct("<BBHIii80s")}
+# version 4, once a second: controller, wifiClients, ms, heap free / min / largest, idle x2 (1/1000), stackFree x4,
+# loopMaxUs, sdWriteMaxMs, sdFlushMaxMs, queueMax, overruns, dropped
+SYSTEM_RECORD = struct.Struct("<BBBBIIII2H4HHHHHII48x")
 
 MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"]
 POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"]
 GAIT_MODES = (MODES.index("walk"), MODES.index("manual"))   # the gait's posture means something
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",
          64: "quadruped", 128: "dance"}
+FLAGS2 = {1: "tilt"}
+CONTROLLERS = ["none", "serial", "simulator", "app"]
+TASKS = ["loop", "web", "blackbox", "asyncTcp"]
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
           7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost"}
 CONTROLLER_LOST = {1: "nothing from the controller for 10 s: lying down", 2: "lying: the menu",
@@ -63,7 +72,7 @@ def name(table, value):
 
 
 def read(path):
-    """-> (header dict, ticks [dict], events [dict])"""
+    """-> (header dict, ticks [dict], events [dict], system [dict] - version 4)"""
     with open(path, "rb") as f:
         data = f.read()
     if len(data) < HEADER_SIZE or data[:8] != MAGIC:
@@ -72,15 +81,18 @@ def read(path):
     header = {"version": h[1], "session": h[5], "startMs": h[6],
               "build": h[7].split(b"\0")[0].decode(errors="replace"),
               "offsetDeg": h[8:26], "inverted": h[26:44], "firmwareLeg": h[44:50], "startUnixMs": h[50]}
-    if header["version"] not in TICK_RECORD or h[3] != RECORD_SIZE:
-        sys.exit(f"{path}: format version {header['version']}, record {h[3]} B - this decoder reads versions 1-3")
-    tick_record = TICK_RECORD[header["version"]]
-    ticks, events = [], []
-    end = len(data) - (len(data) - HEADER_SIZE) % RECORD_SIZE   # a power loss can cut the last record
-    for offset in range(HEADER_SIZE, end, RECORD_SIZE):
+    version, size = header["version"], h[3]
+    if version not in TICK_RECORD or size != RECORD_SIZES[version]:
+        sys.exit(f"{path}: format version {version}, record {size} B - this decoder reads versions 1-4")
+    tick_record = TICK_RECORD[version]
+    ticks, events, system = [], [], []
+    end = len(data) - (len(data) - HEADER_SIZE) % size   # a power loss can cut the last record
+    for offset in range(HEADER_SIZE, end, size):
         kind = data[offset]
         if kind == TICK:
             v = tick_record.unpack_from(data, offset)
+            if version >= 4:
+                v4, v = v[-6:], v[:-6]
             ticks.append({"mode": v[1], "posture": v[2], "swinging": v[3], "ms": v[4], "driven": v[5],
                           "flags": v[6], "sticks": v[7:11], "maxSpeed": v[11], "stepHeight": v[12],
                           "speedScale": v[13] / 1000, "margin": v[14] / 10, "pose": v[15:19],
@@ -91,10 +103,20 @@ def read(path):
                           "workUs": v[-3] if header["version"] >= 2 else v[39],
                           "dropped": v[-2] if header["version"] >= 2 else v[40],
                           "governor": v[-1] / 200 if header["version"] >= 2 else 1.0})
+            # version 4: the planner's own command; older: None (commanded_speed falls back to the sticks)
+            ticks[-1].update({"flags2": v4[0], "crawlNext": v4[1], "velocity": (v4[2] / 10, v4[3] / 10, v4[4] / 1000),
+                              "heightSpeed": v4[5] / 10} if version >= 4 else
+                             {"flags2": 0, "crawlNext": -1, "velocity": None, "heightSpeed": None})
         elif kind == EVENT:
-            v = EVENT_RECORD.unpack_from(data, offset)
+            v = EVENT_RECORD[size].unpack_from(data, offset)
             events.append({"code": v[1], "ms": v[3], "a": v[4], "b": v[5],
                            "text": v[6].split(b"\0")[0].decode(errors="replace")})
+        elif kind == SYSTEM and version >= 4:
+            v = SYSTEM_RECORD.unpack_from(data, offset)
+            system.append({"controller": v[1], "wifiClients": v[2], "ms": v[4], "heapFree": v[5], "heapMin": v[6],
+                           "heapLargest": v[7], "idle": (v[8] / 1000, v[9] / 1000), "stackFree": v[10:14],
+                           "loopMaxUs": v[14], "sdWriteMaxMs": v[15], "sdFlushMaxMs": v[16], "queueMax": v[17],
+                           "overruns": v[18], "dropped": v[19]})
         elif kind != 0:   # 0: padding where a reset cut a record (appended after the next boot)
             print(f"warning: unknown record type {kind} at byte {offset}", file=sys.stderr)
     # version 3 has no battery minimum: the lowest reading over the last second, like the firmware's
@@ -105,13 +127,16 @@ def read(path):
             while window[0]["ms"] < t["ms"] - 1000:
                 window.pop(0)
             t["batteryMinV"] = min(w["batteryV"] for w in window)
-    return header, ticks, events
+    return header, ticks, events, system
 
 
 def commanded_speed(t):
-    """Body speed the remote asked for, mm/s (firmware Gait::StickCommand) - 0 when not fresh"""
+    """Body speed asked for, mm/s - 0 when not fresh: version 4 the planner's own (after the governor and the
+    acceleration limit); older from the sticks (a copy of firmware Gait::StickCommand, the stick mode TILT unknown)"""
     if not t["flags"] & 1 or t["mode"] != 2:
         return 0.0
+    if t["velocity"] is not None:
+        return math.hypot(t["velocity"][0], t["velocity"][1])
     limit = MAX_SPEED if t["maxSpeed"] == 0 else min(MAX_SPEED, max(MIN_SPEED_LIMIT, t["maxSpeed"]))
     axis = [0 if abs(s) < DEADZONE else s / 100 for s in t["sticks"]]
     vx, vy = axis[2] * limit, axis[1] * limit
@@ -167,7 +192,7 @@ def stalls(ticks):
 
 
 def summary(path):
-    header, ticks, events = read(path)
+    header, ticks, events, system = read(path)
     clock = wall_clock(events, header)
     start = ticks[0]["ms"] if ticks else header["startMs"]
     print(f"{os.path.basename(path)}: session {header['session']}, firmware built {header['build']}")
@@ -246,10 +271,31 @@ def summary(path):
               f" last {battery[-1]['batteryV']:.2f} V")
     if not problems:
         print("  none")
+    if system:
+        print("\nsystem (once a second):")
+        low = min(system, key=lambda s: s["heapFree"])
+        print(f"  heap: lowest free {low['heapFree'] // 1024} KB at {at(low['ms'], start, clock)}, least since boot"
+              f" {system[-1]['heapMin'] // 1024} KB, smallest largest block {min(s['heapLargest'] for s in system) // 1024} KB")
+        for core in (0, 1):
+            busy = min(system, key=lambda s: s["idle"][core])
+            print(f"  core {core}: idle {sum(s['idle'][core] for s in system) / len(system) * 100:.0f} % on average,"
+                  f" least {busy['idle'][core] * 100:.0f} % at {at(busy['ms'], start, clock)}")
+        stacks = ", ".join(f"{TASKS[i]} {system[-1]['stackFree'][i]} B" if system[-1]["stackFree"][i] != 0xFFFF
+                           else f"{TASKS[i]} -" for i in range(4))
+        print(f"  least free stack: {stacks}")
+        print(f"  slowest tick {max(s['loopMaxUs'] for s in system) / 1000:.1f} ms, overruns {system[-1]['overruns']},"
+              f" black box queue at most {system[-1]['queueMax']} records, slowest SD write"
+              f" {max(s['sdWriteMaxMs'] for s in system)} ms / flush {max(s['sdFlushMaxMs'] for s in system)} ms")
+        controllers = []
+        for s in system:
+            c = (name(CONTROLLERS, s["controller"]), s["wifiClients"])
+            if not controllers or controllers[-1][1] != c:
+                controllers.append((s["ms"], c))
+        print("  controller: " + ", ".join(f"{c[0]} ({c[1]} Wi-Fi) from {(ms - start) / 1000:.0f} s" for ms, c in controllers))
 
 
 def to_csv(path, out=None):
-    header, ticks, events = read(path)
+    header, ticks, events, system = read(path)
     out = out or os.path.splitext(path)[0] + ".csv"
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
@@ -257,20 +303,36 @@ def to_csv(path, out=None):
         w.writerow(["ms", "mode", "posture", "flags", "leftX", "leftY", "rightX", "rightY", "maxSpeed", "stepHeight",
                     "commandedSpeed", "governor", "speedScale", "stabilityMargin", "x", "y", "z", "yaw", "rollDeg", "pitchDeg",
                     "swinging", "driven"]
-                   + joints + ["batteryV", "batteryMinV", "workUs", "dropped"])
+                   + joints + ["batteryV", "batteryMinV", "workUs", "dropped", "crawlNext", "vx", "vy", "yawRate",
+                               "heightSpeed"])
         for t in ticks:
             w.writerow([t["ms"], name(MODES, t["mode"]), name(POSTURES, t["posture"]),
-                        "|".join(n for bit, n in FLAGS.items() if t["flags"] & bit), *t["sticks"], t["maxSpeed"],
+                        "|".join([n for bit, n in FLAGS.items() if t["flags"] & bit]
+                                 + [n for bit, n in FLAGS2.items() if t["flags2"] & bit]), *t["sticks"], t["maxSpeed"],
                         t["stepHeight"], f"{commanded_speed(t):.1f}", t["governor"], t["speedScale"], t["margin"],
                         *(f"{p:.2f}" for p in t["pose"]), t["roll"], t["pitch"], f"{t['swinging']:06b}", f"{t['driven']:06b}", *t["joints"],
-                        t["batteryV"], t["batteryMinV"], t["workUs"], t["dropped"]])
+                        t["batteryV"], t["batteryMinV"], t["workUs"], t["dropped"], t["crawlNext"],
+                        *(t["velocity"] or ("", "", "")), "" if t["heightSpeed"] is None else t["heightSpeed"]])
     events_out = os.path.splitext(out)[0] + "-events.csv"
     with open(events_out, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["ms", "event", "a", "b", "text"])
         for e in events:
             w.writerow([e["ms"], name(EVENTS, e["code"]), e["a"], e["b"], e["text"]])
-    print(f"{out}: {len(ticks)} ticks; {events_out}: {len(events)} events")
+    note = ""
+    if system:
+        system_out = os.path.splitext(out)[0] + "-system.csv"
+        with open(system_out, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["ms", "controller", "wifiClients", "heapFree", "heapMin", "heapLargest", "idle0", "idle1"]
+                       + [f"stackFree_{t}" for t in TASKS]
+                       + ["loopMaxUs", "sdWriteMaxMs", "sdFlushMaxMs", "queueMax", "overruns", "dropped"])
+            for s in system:
+                w.writerow([s["ms"], name(CONTROLLERS, s["controller"]), s["wifiClients"], s["heapFree"], s["heapMin"],
+                            s["heapLargest"], *s["idle"], *s["stackFree"], s["loopMaxUs"], s["sdWriteMaxMs"],
+                            s["sdFlushMaxMs"], s["queueMax"], s["overruns"], s["dropped"]])
+        note = f"; {system_out}: {len(system)} system records"
+    print(f"{out}: {len(ticks)} ticks; {events_out}: {len(events)} events{note}")
 
 
 # where pull puts the recordings and the simulator's Blackbox mode looks: firmware/blackbox
@@ -281,12 +343,15 @@ def recording_key(data):
     """What tells recordings apart (a new SD card numbers them from 00001 again): the header's random id
     (firmware since 2026-10-20); older files: the header (without startUnixMs - filled in later) and the
     session event after it. None if not a black box file"""
-    if len(data) < HEADER_SIZE + RECORD_SIZE or data[:8] != MAGIC:
+    if len(data) < HEADER_SIZE or data[:8] != MAGIC:
+        return None
+    size = struct.unpack_from("<H", data, 12)[0]   # the record size: 80 B before format 4
+    if len(data) < HEADER_SIZE + size:
         return None
     recording_id = struct.unpack_from("<I", data, 160)[0]
     if recording_id:
         return recording_id
-    return data[:152] + bytes(8) + data[160:HEADER_SIZE + RECORD_SIZE]
+    return data[:152] + bytes(8) + data[160:HEADER_SIZE + size]
 
 
 def local_recordings(directory=LOCAL_DIR):
@@ -316,7 +381,7 @@ def local_start(path):
     but the remote's clock event inside; None if not known"""
     if path is None:
         return None
-    header, ticks, events = read(path)
+    header, ticks, events, _ = read(path)
     for e in events:
         if e["code"] == 5:
             return ((e["a"] << 32) | (e["b"] & 0xFFFFFFFF)) - e["ms"] + header["startMs"]

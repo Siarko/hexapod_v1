@@ -6,6 +6,7 @@
 #include "../../src/blackbox/retention.h"
 #include "../../src/blackbox/tail.h"
 #include "../../src/blackbox/tickBuilder.h"
+#include "../../src/diagnostics/systemStats.h"
 
 using namespace Blackbox;
 
@@ -14,8 +15,9 @@ void tearDown(void){}
 
 /** The layout tools/blackbox.py reads - change both together (and FORMAT_VERSION) */
 void test_record_layout_matches_the_decoder(void){
-    TEST_ASSERT_EQUAL(80, sizeof(Tick));
-    TEST_ASSERT_EQUAL(80, sizeof(Event));
+    TEST_ASSERT_EQUAL(96, sizeof(Tick));
+    TEST_ASSERT_EQUAL(96, sizeof(Event));
+    TEST_ASSERT_EQUAL(96, sizeof(System));
     TEST_ASSERT_EQUAL(512, sizeof(Header));
     TEST_ASSERT_EQUAL(4, offsetof(Tick, ms));
     TEST_ASSERT_EQUAL(10, offsetof(Tick, sticks));
@@ -25,6 +27,18 @@ void test_record_layout_matches_the_decoder(void){
     TEST_ASSERT_EQUAL(72, offsetof(Tick, batteryMv));
     TEST_ASSERT_EQUAL(78, offsetof(Tick, dropped));
     TEST_ASSERT_EQUAL(79, offsetof(Tick, governor));
+    TEST_ASSERT_EQUAL(80, offsetof(Tick, flags2));
+    TEST_ASSERT_EQUAL(81, offsetof(Tick, crawlNext));
+    TEST_ASSERT_EQUAL(82, offsetof(Tick, velocity));
+    TEST_ASSERT_EQUAL(88, offsetof(Tick, heightSpeed));
+    TEST_ASSERT_EQUAL(4, offsetof(System, ms));
+    TEST_ASSERT_EQUAL(8, offsetof(System, heapFree));
+    TEST_ASSERT_EQUAL(20, offsetof(System, idle));
+    TEST_ASSERT_EQUAL(24, offsetof(System, stackFree));
+    TEST_ASSERT_EQUAL(32, offsetof(System, loopMaxUs));
+    TEST_ASSERT_EQUAL(38, offsetof(System, queueMax));
+    TEST_ASSERT_EQUAL(40, offsetof(System, overruns));
+    TEST_ASSERT_EQUAL(44, offsetof(System, dropped));
     TEST_ASSERT_EQUAL(16, offsetof(Event, text));
     TEST_ASSERT_EQUAL(16, offsetof(Header, session));
     TEST_ASSERT_EQUAL(24, offsetof(Header, build));
@@ -41,9 +55,9 @@ void test_values_are_encoded_within_their_range(void){
     TEST_ASSERT_EQUAL(-100, stick(-100));
     TEST_ASSERT_EQUAL(127, stick(300));
     TEST_ASSERT_EQUAL(65535, saturate16(100000));
-    Event e = event(EV_MARK, 1234, 1, 2, "a mark that is far too long to fit into the sixty four bytes of the event text");
+    Event e = event(EV_MARK, 1234, 1, 2, "a mark that is far too long to fit into the eighty bytes of the event text, it goes on and on");
     TEST_ASSERT_EQUAL(EVENT, e.type);
-    TEST_ASSERT_EQUAL(63, strlen(e.text));
+    TEST_ASSERT_EQUAL(79, strlen(e.text));
 }
 
 void test_file_names(void){
@@ -159,7 +173,29 @@ void test_writes_a_sample_for_the_decoder(void){
         t.roll = halfDegrees(k >= 140 ? 0.1f : 0);   // tilted 5.7 deg at the end
         t.workUs = (uint16_t)(k == 50 ? 21000 : 9000);
         t.governor = (uint8_t)(k >= 120 ? 120 : 200);   // the governor limits the last 0.6 s to 60 %
+        t.flags2 = k >= 140 ? FLAG2_TILT : 0;              // the stick mode TILT at the end
+        t.velocity[1] = 800;                               // 80 mm/s forward (held back after 2 s: the stall)
+        t.velocity[2] = -150;                              // -0.15 rad/s
+        t.heightSpeed = 25;                                // 2.5 mm/s
         fwrite(&t, sizeof(t), 1, f);
+        if(k % 50 == 49){
+            System system;
+            system.ms = t.ms;
+            system.controller = 3;
+            system.wifiClients = 1;
+            system.heapFree = 90000 - k * 100;
+            system.heapMin = 80000;
+            system.heapLargest = 60000;
+            system.idle[0] = 700;
+            system.idle[1] = (uint16_t)(k == 99 ? 350 : 400);
+            system.stackFree[0] = 3000;
+            system.stackFree[1] = 4000;
+            system.stackFree[2] = 5000;
+            system.stackFree[3] = 0xFFFF;
+            system.loopMaxUs = 13000;
+            system.queueMax = 12;
+            fwrite(&system, sizeof(system), 1, f);
+        }
         if(k == 75){
             Event mark = event(EV_MARK, t.ms, 0, 0, "leg 3 looked weak");
             fwrite(&mark, sizeof(mark), 1, f);
@@ -214,6 +250,20 @@ void test_tick_built_from_the_planner_and_the_sources(){
     TEST_ASSERT_EQUAL(65535, t.workUs);
     TEST_ASSERT_EQUAL(255, t.dropped);
     TEST_ASSERT_EQUAL(200, t.governor);
+    TEST_ASSERT_EQUAL(0, t.flags2);
+    TEST_ASSERT_EQUAL(-1, t.crawlNext);     // six legs
+    TEST_ASSERT_EQUAL(0, t.velocity[1]);
+    // walking: the planner's velocity (after its acceleration limit), the stick mode TILT
+    for(int k = 0; k < 10; k++){
+        planner.tick(0.02f, 0, 100, 5, 0.2f);
+    }
+    s.command = Control::fromPacket(0, 50, 0, 0, 0, 0, true, 0, true, false);
+    Blackbox::buildTick(planner, s, t);
+    TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT, t.flags2);
+    TEST_ASSERT_TRUE(t.velocity[1] > 0);
+    TEST_ASSERT_EQUAL(lroundf(planner.getCommandVy() * 10), t.velocity[1]);
+    TEST_ASSERT_EQUAL(lroundf(planner.getCommandYawRate() * 1000), t.velocity[2]);
+    TEST_ASSERT_EQUAL(lroundf(planner.getHeightSpeed() * 10), t.heightSpeed);
     // no gait yet, no battery reading: those stay 0
     s.sample = nullptr;
     s.batteryValid = false;
@@ -224,6 +274,15 @@ void test_tick_built_from_the_planner_and_the_sources(){
     TEST_ASSERT_EQUAL(0, empty.batteryMv);
 }
 
+void test_system_values(){
+    TEST_ASSERT_EQUAL(500, SystemStats::idlePermille(120000000, 240000000ull));
+    TEST_ASSERT_EQUAL(1000, SystemStats::idlePermille(250000000, 240000000ull));
+    TEST_ASSERT_EQUAL(0, SystemStats::idlePermille(5, 0));
+    TEST_ASSERT_EQUAL(0, SystemStats::controllerCode("none"));
+    TEST_ASSERT_EQUAL(1, SystemStats::controllerCode("serial"));
+    TEST_ASSERT_EQUAL(2, SystemStats::controllerCode("simulator"));
+    TEST_ASSERT_EQUAL(3, SystemStats::controllerCode("app"));
+}
 
 int main(int argc, char** argv){
     UNITY_BEGIN();
@@ -235,5 +294,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_only_what_the_file_misses_is_appended);
     RUN_TEST(test_writes_a_sample_for_the_decoder);
     RUN_TEST(test_tick_built_from_the_planner_and_the_sources);
+    RUN_TEST(test_system_values);
     return UNITY_END();
 }

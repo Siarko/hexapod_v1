@@ -802,6 +802,26 @@ public class GaitPlanner {
     }
 
     /**
+     * The body velocity the planner follows (the command after the governor and the acceleration limits): mm/s along
+     * body X / Y, rad/s counter-clockwise; the height rate, mm/s
+     */
+    public float getCommandVx() {
+        return commandVx;
+    }
+
+    public float getCommandVy() {
+        return commandVy;
+    }
+
+    public float getCommandYawRate() {
+        return commandYawRate;
+    }
+
+    public float getHeightSpeed() {
+        return heightSpeed;
+    }
+
+    /**
      * On four legs: the leg the crawl lifts next (-1: none, not on four legs) - its support triangle is the other
      * three feet (a leg in the air: where it lands). For the simulator's floor overlay.
      */

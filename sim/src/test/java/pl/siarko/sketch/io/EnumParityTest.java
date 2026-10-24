@@ -129,5 +129,22 @@ class EnumParityTest {
             }
         }
         assertEquals(flags, javaFlags, "BlackboxFile.FLAG_* vs record.h TickFlag");
+
+        TreeSet<Integer> flags2 = new TreeSet<>(cEnum(record, "TickFlag2").values());
+        TreeSet<Integer> javaFlags2 = new TreeSet<>();
+        for (Field f : BlackboxFile.class.getFields()) {
+            if (Modifier.isStatic(f.getModifiers()) && f.getName().startsWith("FLAG2_") && f.getType() == int.class) {
+                javaFlags2.add(f.getInt(null));
+            }
+        }
+        assertEquals(flags2, javaFlags2, "BlackboxFile.FLAG2_* vs record.h TickFlag2");
+        Matcher p2 = Pattern.compile("^FLAGS2\\s*=\\s*\\{([^}]*)}", Pattern.MULTILINE).matcher(read("tools/blackbox.py"));
+        assertTrue(p2.find());
+        TreeSet<Integer> pythonFlags2 = new TreeSet<>();
+        Matcher k2 = Pattern.compile("(\\d+)\\s*:").matcher(p2.group(1));
+        while (k2.find()) {
+            pythonFlags2.add(Integer.parseInt(k2.group(1)));
+        }
+        assertEquals(flags2, pythonFlags2, "tools/blackbox.py FLAGS2");
     }
 }

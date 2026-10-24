@@ -30,6 +30,7 @@ namespace Blackbox {
         uint32_t dropped = 0;       // records lost (the queue was full, or the card failed) since boot
         uint32_t marks = 0;         // "Mark in log" received
         uint32_t errors = 0;        // write errors since boot (each: card remounted, a new file)
+        uint32_t queueMax = 0;      // the most records waiting in the queue at once, since boot
     };
 
     /** After SdCard::begin() - nothing is recorded without a card */
@@ -40,7 +41,7 @@ namespace Blackbox {
      */
     void start(const Header& header);
     bool isStarted();
-    /** An 80 B record (Tick / Event) - any task, never blocks */
+    /** A RECORD_SIZE record (Tick / Event / System) - any task, never blocks */
     void log(const void* record);
     void logEvent(EventCode code, uint32_t ms, int32_t a = 0, int32_t b = 0, const char* text = nullptr);
     /** "Mark in log" from a remote */

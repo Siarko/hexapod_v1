@@ -1,0 +1,41 @@
+#ifndef SYSTEM_STATS_H2S_H
+#define SYSTEM_STATS_H2S_H
+
+#include <stdint.h>
+#include <string.h>
+
+/*
+ * How the board is doing, once a second into the black box (Blackbox::System, docs/firmware.md "Black box"): free heap
+ * (now, the least since boot, the largest block), each core's idle share, the least free stack of the main tasks, the
+ * hotspot's clients, who controls the robot, the slowest control tick, the black box's own queue and SD timing.
+ *
+ * Idle share: an idle hook per core counts the CPU cycles between its calls - the hook returns false, so the idle task
+ * keeps looping (never sleeps in waiti; a few mA more - nothing next to the servos); a gap longer than IDLE_GAP_CYCLES
+ * means another task ran in between and is not counted.
+ */
+namespace SystemStats {
+
+    /** A gap between two idle hook calls longer than this (cycles, ~10 us at 240 MHz) was not idle time */
+    const uint32_t IDLE_GAP_CYCLES = 2400;
+
+    /** Idle cycles out of all the cycles of a period -> 1/1000 (at most 1000) */
+    inline uint16_t idlePermille(uint32_t idleCycles, uint64_t periodCycles){
+        if(periodCycles == 0){
+            return 0;
+        }
+        uint64_t p = (uint64_t)idleCycles * 1000 / periodCycles;
+        return (uint16_t)(p > 1000 ? 1000 : p);
+    }
+
+    /** Who holds the control token (Websocket::controllerName) -> Blackbox::System.controller: 0 none, 1 serial, 2 simulator, 3 app */
+    inline uint8_t controllerCode(const char* name){
+        return strcmp(name, "serial") == 0 ? 1 : strcmp(name, "simulator") == 0 ? 2 : strcmp(name, "app") == 0 ? 3 : 0;
+    }
+
+    /** The idle hooks and the 1 Hz task (core 0, low priority) - after Blackbox::begin */
+    void begin();
+    /** The control loop, at the end of every tick: its work, us, and the overruns since boot */
+    void noteTick(uint32_t workUs, uint32_t overruns);
+}
+
+#endif

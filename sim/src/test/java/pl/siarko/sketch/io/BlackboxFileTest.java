@@ -36,6 +36,26 @@ class BlackboxFileTest {
         assertEquals(1, first.governor, 1e-4);
         assertEquals(0.6f, file.getTicks().get(149).governor, 1e-4);
         assertEquals(Math.toRadians(5.5), file.getTicks().get(149).roll, 1e-4);   // 0.1 rad in 0.5 deg steps
+        // version 4: the planner's velocity, the stick mode TILT, the crawl's next leg
+        assertTrue(first.hasVelocity);
+        assertEquals(80, first.velocity[1], 1e-4);
+        assertEquals(-0.15f, first.velocity[2], 1e-4);
+        assertEquals(2.5f, first.heightSpeed, 1e-4);
+        assertEquals(-1, first.crawlNext);
+        assertEquals(0, first.flags2);
+        assertEquals(BlackboxFile.FLAG2_TILT, file.getTicks().get(149).flags2);
+        assertEquals(3, file.getSystem().size());
+        BlackboxFile.SystemRecord system = file.getSystem().get(1);
+        assertEquals(1000 + 99 * 20, system.ms);
+        assertEquals("app", system.controllerName());
+        assertEquals(1, system.wifiClients);
+        assertEquals(90000 - 99 * 100, system.heapFree);
+        assertEquals(80000, system.heapMin);
+        assertEquals(0.35f, system.idle[1], 1e-4);
+        assertEquals(3000, system.stackFree[0]);
+        assertEquals(-1, system.stackFree[3]);
+        assertEquals(13000, system.loopMaxUs);
+        assertEquals(12, system.queueMax);
         assertEquals(2, file.getEvents().size());
         BlackboxFile.Event mark = file.getEvents().get(1);
         assertEquals(BlackboxFile.EV_MARK, mark.code);
@@ -65,10 +85,11 @@ class BlackboxFileTest {
     @Test
     void thePythonDecoderAgrees() throws Exception {
         String script = "import sys; sys.path.insert(0, 'tools'); import blackbox as bb\n"
-                + "h, t, e = bb.read(sys.argv[1])\n"
+                + "h, t, e, s = bb.read(sys.argv[1])\n"
                 + "print(h['session'], h['build'], h['startMs'], len(t), t[0]['ms'], t[0]['mode'], t[0]['posture'], "
                 + "t[0]['sticks'][1], round(t[0]['pose'][2], 3), t[0]['joints'][0], round(t[0]['batteryV'], 3), "
-                + "round(t[149]['governor'], 3), len(e), e[1]['text'])\n";
+                + "round(t[149]['governor'], 3), len(e), e[1]['text'], t[0]['velocity'][1], t[149]['flags2'], len(s), "
+                + "s[1]['heapFree'], s[1]['idle'][1])\n";
         Process p;
         try {
             p = new ProcessBuilder("python3", "-c", script, sample().toAbsolutePath().toString())
@@ -83,7 +104,7 @@ class BlackboxFileTest {
         BlackboxFile file = new BlackboxFile(sample());
         BlackboxFile.Tick first = file.getTicks().get(0);
         assertEquals("42 test 1000 150 1000 2 2 100 80.0 " + Math.round(Math.toDegrees(first.joints[0]) * 10) / 10.0
-                + " 7.6 0.6 2 leg 3 looked weak", out);
+                + " 7.6 0.6 2 leg 3 looked weak 80.0 1 3 80100 0.35", out);
     }
 
     @Test

@@ -23,8 +23,10 @@ import java.util.stream.Stream;
  */
 public final class Recordings {
 
-    /** What tells recordings apart: the header and the first record */
+    /** What tells recordings apart: the header and the first record (read this much: the largest record size) */
     private static final int KEY_SIZE = BlackboxFile.HEADER_SIZE + BlackboxFile.RECORD_SIZE;
+    /** Header.recordSize (record.h): 80 B before format 4 */
+    private static final int HEADER_RECORD_SIZE = 12;
     /** Record type and event code of the remote's clock (record.h) */
     private static final int RECORD_EVENT = 2;
 
@@ -36,14 +38,19 @@ public final class Recordings {
      * later) and the session event after it. null if not a black box file or too short to tell (only the header)
      */
     public static Object key(byte[] data) {
-        if (data.length < KEY_SIZE || !Arrays.equals(Arrays.copyOf(data, BlackboxFile.MAGIC.length), BlackboxFile.MAGIC)) {
+        if (data.length < BlackboxFile.HEADER_SIZE || !Arrays.equals(Arrays.copyOf(data, BlackboxFile.MAGIC.length), BlackboxFile.MAGIC)) {
             return null;
         }
-        long id = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getInt(BlackboxFile.HEADER_ID) & 0xFFFFFFFFL;
+        ByteBuffer buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+        int size = BlackboxFile.HEADER_SIZE + (buffer.getShort(HEADER_RECORD_SIZE) & 0xFFFF);
+        if (data.length < size) {
+            return null;
+        }
+        long id = buffer.getInt(BlackboxFile.HEADER_ID) & 0xFFFFFFFFL;
         if (id != 0) {
             return id;
         }
-        byte[] header = Arrays.copyOf(data, KEY_SIZE);
+        byte[] header = Arrays.copyOf(data, size);
         Arrays.fill(header, BlackboxFile.HEADER_START_UNIX_MS, BlackboxFile.HEADER_ID, (byte) 0);
         return ByteBuffer.wrap(header);   // equals / hashCode by content
     }

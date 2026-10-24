@@ -107,6 +107,12 @@ namespace Gait {
         const float* getFootInLegFrame(int i) const { return footLeg[i]; }
         /** Leg i's neutral point (level body frame) as last computed - for the parity trace */
         const float* getNeutralPoint(int i) const { return neutral.get(i); }
+        /** The body velocity the planner follows (the command after the governor and the acceleration limits): mm/s along
+         * body X / Y, rad/s counter-clockwise; the height rate, mm/s */
+        float getCommandVx() const { return commandVx; }
+        float getCommandVy() const { return commandVy; }
+        float getCommandYawRate() const { return commandYawRate; }
+        float getHeightSpeed() const { return heightSpeed; }
         /** 1 = moving at the commanded speed, 0 = blocked by a leg's range of motion */
         float getSpeedScale() const { return speedScale; }
         /** The speed governor's share of the command in the last tick (1 = not limited) */

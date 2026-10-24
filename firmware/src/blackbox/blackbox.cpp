@@ -10,8 +10,8 @@
 
 namespace Blackbox {
 
-    /** Records the queue holds - 400 x 80 B = 32 KB, ~8 s of ticks: covers the SD card's stalls */
-    static const int QUEUE_RECORDS = 400;
+    /** Records the queue holds - 336 x 96 B = 32 KB, ~6.7 s of ticks: covers the SD card's stalls */
+    static const int QUEUE_RECORDS = 336;
     /** Written in blocks of this many bytes (whole sectors) */
     static const int BLOCK = 4096;
     static const uint32_t FLUSH_MS = 1000;
@@ -47,6 +47,7 @@ namespace Blackbox {
     static std::atomic<uint32_t> dropped(0);
     static std::atomic<uint32_t> marks(0);
     static std::atomic<uint32_t> errors(0);
+    static std::atomic<uint32_t> queueMax(0);
 
     static uint8_t block[BLOCK];
 
@@ -345,6 +346,9 @@ namespace Blackbox {
         if(xQueueSend(queue, record, 0) != pdTRUE){
             dropped++;
         }
+        uint32_t waiting = uxQueueMessagesWaiting(queue), seen = queueMax.load();
+        while(waiting > seen && !queueMax.compare_exchange_weak(seen, waiting)){
+        }
         portENTER_CRITICAL(&tailLock);
         tailAdd(rtcTail, record);
         portEXIT_CRITICAL(&tailLock);
@@ -407,10 +411,12 @@ namespace Blackbox {
                     && memcmp(header.magic, MAGIC, sizeof(MAGIC)) == 0){
                 start = header.startUnixMs;
                 id = header.recordingId;
-                size_t records = (size - HEADER_SIZE) / RECORD_SIZE;
+                // older recordings: 80 B records (format 1-3)
+                size_t recordSize = header.recordSize == RECORD_SIZE_V3 ? RECORD_SIZE_V3 : RECORD_SIZE;
+                size_t records = (size - HEADER_SIZE) / recordSize;
                 uint8_t last[RECORD_SIZE];
-                if(records > 0 && entry.seek(HEADER_SIZE + (records - 1) * RECORD_SIZE)
-                        && entry.read(last, RECORD_SIZE) == RECORD_SIZE){
+                if(records > 0 && entry.seek(HEADER_SIZE + (records - 1) * recordSize)
+                        && entry.read(last, recordSize) == recordSize){
                     seconds = (int32_t)(recordMs(last) - header.startMs) / 1000.0;
                 }
             }
@@ -434,6 +440,7 @@ namespace Blackbox {
         s.dropped = dropped;
         s.marks = marks;
         s.errors = errors;
+        s.queueMax = queueMax;
         return s;
     }
 }

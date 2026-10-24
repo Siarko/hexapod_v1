@@ -204,17 +204,29 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
 - **When**: one file per boot, `/blackbox/NNNNN.hbb`, created when walk or manual mode first begins (just
   powering on writes nothing). Then every control tick (50 Hz) in walk / manual, once a second in the other
   modes (the battery in the menu too).
-- **Format** (`record.h`; a tick record is built by `tickBuilder.h`, host tested; version 3 - v1: dropped records 2 bytes, no governor; v2: no tilt, a battery minimum
-  instead - all 2026-10-19; the decoders read 1-3): a 512 B header (build time, the calibration of every joint, leg map),
-  then fixed 80 B records. Tick: time, mode, posture, the remote's command (sticks, speed, step height,
-  up/down, fresh), body pose, speed scale, stability margin, legs in the air / driven, 18 joint angles
-  (0.1 deg, like the telemetry), battery (v1-2 also its minimum over the last second - the decoder works it
-  out from the ticks since v3), body roll / pitch (0.5 deg, v3), the tick's work time, lost records (at
-  most 255), the speed governor's share (x 200). Event: code, two
-  numbers, 64 chars - session start (reset reason: BROWNOUT = the power dipped), mode requests, gait start,
-  back from manual, legs the servos can't drive, the controller lost (lying down / the menu), the remote's clock (Unix time from `controlUpdate.time`,
-  once - the decoder shows wall clock times), marks. ~4 KB/s, ~14 MB per hour of walking.
-- **Never in the way of the control loop**: the loop copies a record into a 400-record queue (32 KB, ~8 s)
+- **Format** (`record.h`; a tick record is built by `tickBuilder.h`, host tested; version 4 since 2026-10-24 - 96 B
+  records; v1-3: 80 B, v1 dropped records 2 bytes, no governor, v2 no tilt but a battery minimum - the decoders read
+  1-4): a 512 B header (build time, the calibration of every joint, leg map, the record size), then fixed size
+  records. Tick: time, mode, posture, the remote's command (sticks, speed, step height, up/down, fresh; v4 the stick
+  mode TILT in `flags2`), body pose, speed scale, stability margin, legs in the air / driven, 18 joint angles
+  (0.1 deg, like the telemetry), battery (v1-2 also its minimum over the last second - the decoder works it out from
+  the ticks since v3), body roll / pitch (0.5 deg, v3), the tick's work time, lost records (at most 255), the speed
+  governor's share (x 200); v4: the planner's own commanded velocity (after the governor and the acceleration
+  limit: x, y 0.1 mm/s, yaw mrad/s - the decoders no longer copy the stick mapping) and height rate, the crawl's
+  next leg on four legs, 6 B reserved. Event: code, two numbers, 80 chars (v1-3: 64) - session start (reset reason:
+  BROWNOUT = the power dipped), mode requests, gait start, back from manual, legs the servos can't drive, the
+  controller lost (lying down / the menu), the remote's clock (Unix time from `controlUpdate.time`, once - the
+  decoder shows wall clock times), marks. ~4.8 KB/s, ~17 MB per hour of walking.
+- **System record** (v4, `diagnostics/systemStats.h`, once a second while recording, a priority 1 task on core 0):
+  the heap malloc uses (8-bit capable: free now, the least since boot, the largest block - `robotState.heapKb` counts
+  the IRAM heap too, ~40 KB more), each core's idle share (idle hooks count the cycles between their calls - the idle
+  task then never sleeps, a few mA), the least free stack of the control loop, web, black box writer and AsyncTCP
+  tasks, who controls the robot, the hotspot's clients, the slowest control tick of that second, overruns, the
+  black box's queue high-water mark, its slowest SD block write / flush, lost records. First on the robot
+  (2026-10-24, walk resting, servos unpowered): heap 47 KB free (42 least), idle 93 / 83 %, stacks 4.9 / 6.9 / 4.3
+  / 15.9 KB free, the slowest tick 10 ms, the queue at most 14 records. `tools/blackbox.py summary` sums them up,
+  `csv` writes `-system.csv`; the simulator reads them (`BlackboxFile.getSystem`).
+- **Never in the way of the control loop**: the loop copies a record into a 336-record queue (32 KB, ~6.7 s)
   and never waits - a full queue drops and counts. A priority 2 task on core 0 writes 4 KB blocks and
   flushes every second (a power loss costs at most ~1 s). FatFs locks the card, so the web
   file API can work at the same time. No card or a write error: nothing is recorded, the robot works on.
@@ -255,7 +267,7 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   like the sweep - ticks over 20 ms, the remote going quiet, lost records, the lowest battery and when),
   `csv <file>`. `test_blackbox` checks the record layout the decoder reads and writes a sample
   (`.pio/blackbox_sample.hbb`).
-- **The last ~1.3 s before a reset** (`tail.h`, 2026-10-19): every record also goes into a 64-record ring in RTC
+- **The last ~1.1 s before a reset** (`tail.h`, 2026-10-19; 56 records since format 4, magic "HBT2" - an older tail is not taken): every record also goes into a 56-record ring in RTC
   slow memory (5 KB; kept over a reset - brownout, watchdog, panic - not over a power loss: then its check
   fails). After the next boot the writer appends what the previous session's file misses (after its last
   record; a record cut by the reset is padded with a type 0 record) and an `EV_RESET` event with the new

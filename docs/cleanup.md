@@ -57,6 +57,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | X-BLACKBOX v4 + system record | this commit | 96 B records, SYSTEM 1 Hz; decoders 1-4; board recording decoded |
 | 2026-10-24 | P-OTHER | this commit | JointLoad out of the core, ServoModel latency checked, LegClearance lengths; traces identical, live render |
 | 2026-10-24 | P-FLAGS | this commit | closed: three layers on purpose (doc); startLyingDown; traces identical |
 | 2026-10-24 | P-STRUCTDIFF | this commit | minf / maxf = Math.min / max; deliberate differences in gait.md |
@@ -692,7 +693,7 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   them; `EnumParityTest` (Java) reads boardMode.h / gaitTypes.h / robotState.h / record.h and tools/blackbox.py and checks
   every copy (modes, postures, the Java Posture order, event codes, tick flags; a swapped Python entry fails it); Java
   `POSTURES` from `GaitPlanner.Posture`, `BlackboxFile.isGaitMode`, the missing flags 32 / 64 / 128; Python `GAIT_MODES`.
-- [ ] **X-BLACKBOX**: record layout coded three times (`record.h`, Python `struct` strings + hard-coded offset 160,
+- [x] **X-BLACKBOX**: record layout coded three times (`record.h`, Python `struct` strings + hard-coded offset 160,
   Java hand offsets + header offset 152); `BlackboxFile` lacks the newer flags (32 gaitStarted, 64 quadruped, 128
   dance). Tilt mode isn't recorded (all 8 flag bits used) - `tools/blackbox.py commanded_speed` copies
   `GaitDriver::fromCommand` and counts the right stick X as crab speed in tilt mode -> a v4 record with a second flags
@@ -701,6 +702,12 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   current layout); refreshed, `BlackboxFileTest` fails when it differs from the firmware's fresh `.pio/blackbox_sample.hbb`,
   checks the header offsets, and runs tools/blackbox.py on it (the same values as Java). Flags 32 / 64 / 128 in Java
   (X-ENUMS). Open: v4 with tilt mode recorded - a file format change, for the user.
+  Done 2026-10-24 (this commit; user: "we need the data", plus system data): format 4 - 96 B records; the tick
+  gets `flags2` (TILT), the planner's commanded velocity / height rate (the decoders' copy of the stick mapping is
+  only the fallback for v1-3), the crawl's next leg; a 1 Hz SYSTEM record (`diagnostics/systemStats`: heap, idle per
+  core, task stacks, controller, Wi-Fi clients, slowest tick, queue high-water, SD timing). The layout stays coded in
+  three languages, guarded: firmware offsets test, the C-written sample decoded by Java and Python to the same values,
+  EnumParityTest (TickFlag2 too). Checked on the board (servos unpowered): a walk recording decoded.
 - [ ] **X-CONST**: leg count defined 5x in the firmware (`LegConfig::LEG_COUNT`, `GaitDriver::LEG_COUNT`,
   `Control::TELEMETRY_LEGS`, `Blackbox::LEGS`, `Manual::`) -> `static_assert`s; 0.1 deg conversion in `telemetry.h`,
   `record.h`, `ManualPosePacket.h` + Java; stick ranges and limits in `main.js` (STEP_MIN / MAX), `index.html` (speed

@@ -18,6 +18,7 @@ class RecordingsTest {
     private static byte[] recording(long id, int session) {
         ByteBuffer b = ByteBuffer.allocate(BlackboxFile.HEADER_SIZE + BlackboxFile.RECORD_SIZE).order(ByteOrder.LITTLE_ENDIAN);
         b.put(new byte[]{'H', 'E', 'X', 'B', 'B', 0, 0, 0});
+        b.putShort(12, (short) BlackboxFile.RECORD_SIZE_V3);   // files without an id: format 1-3, 80 B records
         b.putLong(152, 1234567890L);    // start time: filled in later, not part of an old file's key
         b.putInt(160, (int) id);
         b.putInt(BlackboxFile.HEADER_SIZE + 8, session);

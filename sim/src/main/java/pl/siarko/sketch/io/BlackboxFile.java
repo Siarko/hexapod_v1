@@ -14,13 +14,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A black box recording of the robot (firmware/src/blackbox/record.h, versions 1-3; the Python decoder:
- * firmware/tools/blackbox.py): a 512 B header, then 80 B tick / event records, little endian.
+ * A black box recording of the robot (firmware/src/blackbox/record.h, versions 1-4; the Python decoder:
+ * firmware/tools/blackbox.py): a 512 B header, then tick / event / system records (96 B, versions 1-3: 80 B, no
+ * system records), little endian.
  */
 public class BlackboxFile {
 
     public static final int HEADER_SIZE = 512;
-    public static final int RECORD_SIZE = 80;
+    /** The record size of version 4 / of versions 1-3 (the header's recordSize) */
+    public static final int RECORD_SIZE = 96, RECORD_SIZE_V3 = 80;
     public static final int LEGS = RobotGeometry.LEG_COUNT;
     /** The header starts with it */
     public static final byte[] MAGIC = {'H', 'E', 'X', 'B', 'B', 0, 0, 0};
@@ -42,6 +44,10 @@ public class BlackboxFile {
     /** Tick flags (record.h TickFlag) */
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
             FLAG_BATTERY_LOW = 16, FLAG_GAIT_STARTED = 32, FLAG_QUADRUPED = 64, FLAG_DANCE = 128;
+    /** Tick flags2 (record.h TickFlag2, version 4) */
+    public static final int FLAG2_TILT = 1;
+    /** SystemRecord.controller (record.h System) */
+    public static final String[] CONTROLLERS = {"none", "serial", "simulator", "app"};
 
     /** Walk or manual: the gait's posture means something */
     public static boolean isGaitMode(int mode) {
@@ -72,6 +78,12 @@ public class BlackboxFile {
         public float governor = 1;
         /** Body tilt, rad (version 3) */
         public float roll, pitch;
+        /** Version 4: TickFlag2; on four legs the leg the crawl lifts next (-1 = none) */
+        public int flags2, crawlNext = -1;
+        /** Version 4: the planner's commanded body velocity - x, y mm/s (body frame), yaw rad/s; the height rate mm/s */
+        public final float[] velocity = new float[3];
+        public float heightSpeed;
+        public boolean hasVelocity;
         /** Body pose in the world: x, y, z mm, yaw rad */
         public final float[] pose = new float[4];
         /** Geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
@@ -83,6 +95,21 @@ public class BlackboxFile {
 
         public String postureName() {
             return name(POSTURES, posture);
+        }
+    }
+
+    /** Once a second (version 4, record.h System): how the board was doing */
+    public static final class SystemRecord {
+        public long ms;
+        public int controller, wifiClients, loopMaxUs, sdWriteMaxMs, sdFlushMaxMs, queueMax;
+        public long heapFree, heapMin, heapLargest, overruns, dropped;
+        /** Each core's idle share of the last second, 0..1 */
+        public final float[] idle = new float[2];
+        /** The least free stack since boot, bytes: control loop, web task, black box writer, AsyncTCP (-1 = not found) */
+        public final int[] stackFree = new int[4];
+
+        public String controllerName() {
+            return name(CONTROLLERS, controller);
         }
     }
 
@@ -114,6 +141,7 @@ public class BlackboxFile {
     private final String build;
     private final List<Tick> ticks = new ArrayList<>();
     private final List<Event> events = new ArrayList<>();
+    private final List<SystemRecord> system = new ArrayList<>();
     /** Robot ms -> Unix ms (the remote's clock event), null if none */
     private final Long clockOffset;
     /** When the recording started (Unix ms; the remote's clock event or the header), null if not known */
@@ -132,19 +160,22 @@ public class BlackboxFile {
         }
         int version = data.getShort(8) & 0xFFFF;
         int recordSize = data.getShort(12) & 0xFFFF;
-        if (version < 1 || version > 3 || recordSize != RECORD_SIZE) {
-            throw new IOException(path + ": format version " + version + " - this simulator reads versions 1-3");
+        if (version < 1 || version > 4 || recordSize != (version >= 4 ? RECORD_SIZE : RECORD_SIZE_V3)) {
+            throw new IOException(path + ": format version " + version + ", record " + recordSize
+                    + " B - this simulator reads versions 1-4");
         }
         session = data.getInt(16);
         build = cString(data, 24, 32);
         Long clock = null;
-        int end = data.limit() - (data.limit() - HEADER_SIZE) % RECORD_SIZE;
-        for (int offset = HEADER_SIZE; offset < end; offset += RECORD_SIZE) {
+        int end = data.limit() - (data.limit() - HEADER_SIZE) % recordSize;
+        for (int offset = HEADER_SIZE; offset < end; offset += recordSize) {
             int type = data.get(offset) & 0xFF;
             if (type == 1) {
                 ticks.add(tick(data, offset, version));
+            } else if (type == 3 && version >= 4) {
+                system.add(system(data, offset));
             } else if (type == 2) {
-                Event e = event(data, offset);
+                Event e = event(data, offset, recordSize);
                 events.add(e);
                 if (e.code == EV_CLOCK && clock == null) {
                     clock = (((long) e.a << 32) | (e.b & 0xFFFFFFFFL)) - e.ms;
@@ -195,16 +226,49 @@ public class BlackboxFile {
         } else {
             t.dropped = d.getShort(o + 78) & 0xFFFF;
         }
+        if (version >= 4) {
+            t.flags2 = d.get(o + 80) & 0xFF;
+            t.crawlNext = d.get(o + 81);
+            t.velocity[0] = d.getShort(o + 82) / 10f;
+            t.velocity[1] = d.getShort(o + 84) / 10f;
+            t.velocity[2] = d.getShort(o + 86) / 1000f;
+            t.heightSpeed = d.getShort(o + 88) / 10f;
+            t.hasVelocity = true;
+        }
         return t;
     }
 
-    private static Event event(ByteBuffer d, int o) {
+    private static SystemRecord system(ByteBuffer d, int o) {
+        SystemRecord s = new SystemRecord();
+        s.controller = d.get(o + 1) & 0xFF;
+        s.wifiClients = d.get(o + 2) & 0xFF;
+        s.ms = d.getInt(o + 4) & 0xFFFFFFFFL;
+        s.heapFree = d.getInt(o + 8) & 0xFFFFFFFFL;
+        s.heapMin = d.getInt(o + 12) & 0xFFFFFFFFL;
+        s.heapLargest = d.getInt(o + 16) & 0xFFFFFFFFL;
+        for (int i = 0; i < 2; i++) {
+            s.idle[i] = (d.getShort(o + 20 + i * 2) & 0xFFFF) / 1000f;
+        }
+        for (int i = 0; i < 4; i++) {
+            int free = d.getShort(o + 24 + i * 2) & 0xFFFF;
+            s.stackFree[i] = free == 0xFFFF ? -1 : free;
+        }
+        s.loopMaxUs = d.getShort(o + 32) & 0xFFFF;
+        s.sdWriteMaxMs = d.getShort(o + 34) & 0xFFFF;
+        s.sdFlushMaxMs = d.getShort(o + 36) & 0xFFFF;
+        s.queueMax = d.getShort(o + 38) & 0xFFFF;
+        s.overruns = d.getInt(o + 40) & 0xFFFFFFFFL;
+        s.dropped = d.getInt(o + 44) & 0xFFFFFFFFL;
+        return s;
+    }
+
+    private static Event event(ByteBuffer d, int o, int recordSize) {
         Event e = new Event();
         e.code = d.get(o + 1) & 0xFF;
         e.ms = d.getInt(o + 4) & 0xFFFFFFFFL;
         e.a = d.getInt(o + 8);
         e.b = d.getInt(o + 12);
-        e.text = cString(d, o + 16, 64);
+        e.text = cString(d, o + 16, recordSize - 16);
         return e;
     }
 
@@ -270,6 +334,11 @@ public class BlackboxFile {
 
     public List<Tick> getTicks() {
         return ticks;
+    }
+
+    /** Version 4: once a second (empty in older recordings) */
+    public List<SystemRecord> getSystem() {
+        return system;
     }
 
     public List<Event> getEvents() {
