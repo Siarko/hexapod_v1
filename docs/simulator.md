@@ -11,7 +11,7 @@ or open `sim/pom.xml` in IntelliJ and use the shared `Main` run configuration (`
 | `pl.siarko.robot.gait` | `GaitPlanner`, `SupportPolygon`, `LegClearance` - see `gait.md` |
 | `pl.siarko.di` | own small DI container (`ObjectManager`, `@AutoDependency`); errors -> `DependencyInjectionException` |
 | `pl.siarko.sketch` | Processing app: `Hex` (PApplet), `Config` (app settings + leg colours) |
-| `sketch.kinematics` | `HexModel`, old `IK`/`FK` (delegate to `LegKinematics`), `LegMovementAreaResolver` |
+| `sketch.kinematics` | `HexModel`, `ServoTravel` (the servo travel in force), `LegMovementAreaResolver` |
 | `sketch.kinematics.gait` | `IGait` implementations: `FreeGait` (default), `ManualControlGait`, `RobotGait`, `ReplayGait` |
 | `sketch.models` | rendering: `HexLeg`, `HexBody`, STL loading (assets on the classpath) |
 | `sketch.uiLib` | own GUI library loaded from `assets/gui/gui.xml` via XStream - **work in progress, don't restructure** |
