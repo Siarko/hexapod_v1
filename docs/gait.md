@@ -30,7 +30,7 @@ to put it down.
 3. **Swings** (`SwingLegs.advance`): legs in the air progress; land at progress 1.
 4. **Lift-off** (`liftLegs`, only while a motion is commanded): stance legs sorted by urgency
    (time until they run out of room); the most urgent are lifted first if allowed.
-   **Settling** (`settleLegs`, after `settleDelay` = 1 s without a motion command; height changes
+   **Settling** (`Settler.settle`, after `settleDelay` = 1 s without a motion command; height changes
    don't count as motion): feet further than `settleTolerance` (3 mm) from their neutral points step back
    there, furthest first, with the same rules (no neighbour in the air, stable without the leg, foothold
    clear). Slower, lower steps (0.5 s, 10 mm). The body stays where it is.
@@ -277,7 +277,7 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   centre of mass (as far as reachable). With 20 deg for the rear legs the stance was long, the centring put the
   middle feet at the front of their reach and only forwards / sideways worked; sweep (every 45 deg, 40 mm/s,
   middle 10-30, rear 20-40, 60-75 mm): 30 / 40 and 20 / 30 walk every way, 30 / 40 from 40 to 100 mm.
-- **Settling with body shifts** (`settleShifting`, also for the six legs step into the quadruped stance): one leg at
+- **Settling with body shifts** (`Settler.settleShifting`, also for the six legs step into the quadruped stance): one leg at
   a time, the body shifts before a leg that can't be lifted otherwise, the feet are judged against their neutral
   points moved by those shifts (`bodyShift`), and the body moves back at the end. Judging them against the mean
   offset of the feet instead swallowed the centring move and left the stance lopsided.

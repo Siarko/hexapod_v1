@@ -98,8 +98,6 @@ public class GaitPlanner {
     static final float BLOCKED_SCALE = 0.05f;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     private static final float ARC_MIN_TURN = 1e-4f;
-    /** Settling (and posture) steps are this much lower than walking steps, but at least settleStepHeight, mm */
-    private static final float SETTLE_STEP_LOWER = 5;
     /** maxStepHeight searches up to this, mm */
     private static final float MAX_STEP_SEARCH = 60;
     /** How fast the body tilts, rad/s */
@@ -148,18 +146,18 @@ public class GaitPlanner {
     /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
     private float heightBobWanted = 0, heightBob = 0;
     /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
-    private float bodyShiftX, bodyShiftY;
+    float bodyShiftX, bodyShiftY;
 
     /** Velocity the body moves with: the command, limited in acceleration */
     float commandVx, commandVy, commandYawRate;
     /** Body height speed, mm/s, limited in acceleration */
-    private float heightSpeed = 0;
+    float heightSpeed = 0;
     /** The last height change was cut short by a leg's reach */
     private boolean heightLimited = false;
     /** How long no motion has been commanded, s */
     private float idleTime = 0;
     float lastDt = 0;
-    private Posture posture = Posture.STANDING;
+    Posture posture = Posture.STANDING;
     /** Step within a posture transition, see updatePosture */
     private int postureStep = 0;
     /** Time spent in the current posture step, s */
@@ -194,8 +192,8 @@ public class GaitPlanner {
     private final JointAngles angles;
     private final float[] point = new float[3];
     private final float[] point2 = new float[3];
-    /** settleLegs: legs already judged */
-    private final boolean[] considered;
+    /** Feet back to their neutral points when idle */
+    private final Settler settler;
     /** Support polygon, stability margins */
     final Stability stability;
     private final LegClearance clearance;
@@ -235,7 +233,7 @@ public class GaitPlanner {
         this.raiseMask = mask;
         this.neutral = new NeutralPoints(this, config, legs, raiseMask);
         this.raised = new RaisedLegs(this, config, kinematics, legs, raiseMask);
-        this.considered = new boolean[legCount];
+        this.settler = new Settler(this, config, legCount);
         this.lifts = new LiftScheduler(this, config, legCount);
         this.crawl = new Crawl(this, legCount);
         this.stability = new Stability(this, config, legCount);
@@ -393,7 +391,7 @@ public class GaitPlanner {
             idleTime += dt;
             crawl.idle();
             if (shouldSettle()) {
-                settleLegs();
+                settler.settle();
             }
         }
         updatePosture();
@@ -1118,119 +1116,8 @@ public class GaitPlanner {
         return lo > 0;
     }
 
-    /**
-     * Standing still: feet away from their neutral points step back there, the furthest first, under
-     * the same rules as walking (no neighbour in the air, the rest keeps the centre of mass inside the
-     * support polygon, foothold clear of the neighbours). The body does not move.
-     */
-    private void settleLegs() {
-        if (hasRaisedLegs() || posture == Posture.RAISING_LEGS) {
-            settleShifting();
-            return;
-        }
-        int stanceCount = 0;
-        for (int i = 0; i < legCount; i++) {
-            considered[i] = phase[i] != Phase.STANCE;
-            if (phase[i] == Phase.STANCE) {
-                stanceCount++;
-            }
-        }
-        while (stanceCount > 3) {
-            int best = -1;
-            float bestOffset = heightSpeed != 0 ? config.movingSettleTolerance : config.settleTolerance;
-            for (int i = 0; i < legCount; i++) {
-                if (!considered[i]) {
-                    float offset = i == tiltBlockingLeg ? Float.MAX_VALUE : neutralOffset(i);
-                    if (offset > bestOffset) {
-                        best = i;
-                        bestOffset = offset;
-                    }
-                }
-            }
-            if (best < 0) {
-                break;
-            }
-            considered[best] = true;
-            if (phase[nextLeg(best)] == Phase.SWING || phase[previousLeg(best)] == Phase.SWING
-                    || !stability.isStableWithout(best)) {
-                continue;
-            }
-            neutralPoint(best, nextSwing);
-            if (!swingLegs.isFootholdClear(best, nextSwing)) {
-                continue;
-            }
-            swings[best].target[0] = nextSwing[0];
-            swings[best].target[1] = nextSwing[1];
-            swings[best].target[2] = nextSwing[2];
-            swingLegs.start(best, settleDuration(), Math.max(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
-            stanceCount--;
-        }
-    }
-
-    /**
-     * settleLegs on four legs (and on six into the quadruped stance): lifting a leg may need the body shifted towards
-     * the others first (on four the other three's triangle has the middle on its edge). The feet are judged against
-     * their neutral points moved by those shifts (bodyShift: the body is that far from where it was, so the feet
-     * belong that much the other way) - one leg at a time, the body shifting before it when needed. When every foot
-     * is in place, the body moves back - then each foot is at its neutral point.
-     */
-    private void settleShifting() {
-        int count = 0;
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.RAISED) {
-                continue;
-            }
-            if (phase[i] != Phase.STANCE) {
-                return;     // one leg in the air at a time
-            }
-            count++;
-        }
-        if (count < 4) {
-            return;
-        }
-        int best = -1;
-        float bestOffset = heightSpeed != 0 ? config.movingSettleTolerance : config.settleTolerance;
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] != Phase.STANCE) {
-                continue;
-            }
-            neutralPoint(i, point2);
-            float offset = i == tiltBlockingLeg ? Float.MAX_VALUE
-                    : (float) Math.hypot(footBody[i][0] - point2[0] + bodyShiftX, footBody[i][1] - point2[1] + bodyShiftY);
-            if (offset > bestOffset) {
-                best = i;
-                bestOffset = offset;
-            }
-        }
-        if (best < 0) {
-            // the feet in place: the body back (world frame)
-            float cos = (float) Math.cos(pose.yaw), sin = (float) Math.sin(pose.yaw);
-            shiftBody(-bodyShiftX * cos + bodyShiftY * sin, -bodyShiftX * sin - bodyShiftY * cos, lastDt);
-            return;
-        }
-        if (!stability.isStableWithout(best)) {
-            shiftBodyTowardsSupportWithout(best, lastDt);
-            return;
-        }
-        neutralPoint(best, nextSwing);
-        nextSwing[0] -= bodyShiftX;
-        nextSwing[1] -= bodyShiftY;
-        if (!swingLegs.isFootholdClear(best, nextSwing)) {
-            return;
-        }
-        swings[best].target[0] = nextSwing[0];
-        swings[best].target[1] = nextSwing[1];
-        swings[best].target[2] = nextSwing[2];
-        swingLegs.start(best, settleDuration(), Math.max(config.settleStepHeight, config.stepHeight - SETTLE_STEP_LOWER));
-    }
-
-    /** Settling steps standing (slow - nothing is in a hurry) or in a posture transition (as walking steps) */
-    private float settleDuration() {
-        return posture == Posture.STANDING ? config.settleSwingDuration : config.postureSwingDuration;
-    }
-
     /** Horizontal distance of leg i's foot from its neutral point (body frame), mm */
-    private float neutralOffset(int i) {
+    float neutralOffset(int i) {
         neutralPoint(i, point2);
         float dx = footBody[i][0] - point2[0];
         float dy = footBody[i][1] - point2[1];
