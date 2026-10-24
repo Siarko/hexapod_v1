@@ -52,6 +52,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
 | `web/` | `remoteCommands.h` / `remoteMessages.h` (the protocol's JSON in / out, host tested), `network.cpp` (the web task: Wi-Fi, the HTTP server, packet handlers -> `control/channels.h`, robotState / telemetry / servo limits out), WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
 | `sdcard/` | contents of the robot's SD card (web app: `index.html`, `style.css`, `assets/js/main.js`, joy.js MIT) |
+| `tools/webapp_test.js` | the web app without a browser (stub DOM / WebSocket / joysticks): a scenario's checks; with another `main.js` as the argument, every sent command and shown text compared (`node tools/webapp_test.js`) |
 | `tools/sd.py` | SD card over Wi-Fi from the computer |
 | `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `web/network.cpp`); client mode, when enabled, falls back to the hotspot after 20 s |
 | `hardware/legConfig.*` | servo channels per leg, current calibration (`Board::LEGS` defaults overridden by NVS) |

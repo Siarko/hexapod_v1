@@ -57,6 +57,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | F-WEBAPP | this commit | main.js regrouped, text-only status, webapp_test.js (old vs new: only the TILT note) |
 | 2026-10-24 | X-CONST limits | this commit | limits message on connect / hello; web app sliders, simulator check; live serial + Wi-Fi |
 | 2026-10-24 | X-BLACKBOX v4 + system record | this commit | 96 B records, SYSTEM 1 Hz; decoders 1-4; board recording decoded |
 | 2026-10-24 | P-OTHER | this commit | JointLoad out of the core, ServoModel latency checked, LegClearance lengths; traces identical, live render |
@@ -678,10 +679,17 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   0 errors, loop max 8.6 ms), serial / Wi-Fi file transfers byte-identical, web app, a full `blackbox pull` (40 MB).
   The 2 ms pauses stay (without: faster, but a longer AsyncTCP queue - B17). B16 closed after 5 of 5 uploads. Not
   done: the new 16 GB card (failed with the Arduino driver) not retried.
-- [ ] **F-WEBAPP**: `main.js` - ~15 page-level globals + `MODE='prod'` dev switches; localStorage try/catch load / save x4
+- [x] **F-WEBAPP**: `main.js` - ~15 page-level globals + `MODE='prod'` dev switches; localStorage try/catch load / save x4
   (-> `persisted(slider, key)`); `updateLock()` mixes lock state, button sync, status HTML (runs every 250 ms + every
   message) -> state + render; `joyleft` vs `joyRight`; status `innerHTML` with robot values; ignores `tokenInfo` (can't
   say the simulator holds control).
+  Done 2026-10-24 (this commit): `main.js` regrouped - the elements in `el`, the link's state in `link`, the page's
+  wishes in `controls`; `persisted(slider, key, show)` + `loadSetting` / `saveSetting` for the four saved settings;
+  `updateLock` (lock / overlay) and `showStatus` (text only - nothing from the robot as HTML) apart; `MODE` dev switch
+  gone; `joyLeft`; stale references to deleted firmware files fixed; the controller lock (tokenInfo, robotState
+  controller) was already there. One intended change: in the stick mode TILT the governor note no longer counts the
+  right stick as crab speed. New `tools/webapp_test.js` (node, stub DOM): the scenario's checks + the old main.js
+  through it - only that note differs. On the card (byte-identical); the user's phone test pending.
 
 ## X - shared constants / formats (firmware, simulator, tools, web app)
 

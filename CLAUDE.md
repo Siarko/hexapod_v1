@@ -32,6 +32,7 @@ cd firmware && pio run                          # build default env (hexapod)
 cd firmware && pio test -e native               # host unit tests (no board, 137 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
+cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)
 cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmware/blackbox (Wi-Fi or USB serial)
 # serial: 921600 Bd since 2026-10-20 - the remote protocol works over it too (docs/firmware.md Serial link)
 ```
