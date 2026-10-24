@@ -34,7 +34,7 @@ public class BlackboxFile {
 
     /** Event codes (record.h EventCode) */
     public static final int EV_SESSION = 1, EV_MODE_REQUEST = 2, EV_GAIT_START = 3, EV_MANUAL_RETURN = 4,
-            EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9;
+            EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9, EV_CONTROLLER_LOST = 10;
     /** Tick flags */
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
             FLAG_BATTERY_LOW = 16;
@@ -78,6 +78,8 @@ public class BlackboxFile {
                 case EV_MARK -> "MARK #" + a + " " + text;
                 case EV_INVALID_LEGS -> a == 0 ? "all legs driven again" : "legs not driven: " + Integer.toBinaryString(a);
                 case EV_RESET -> "RESET (" + name(RESET_REASONS, a) + ")";
+                case EV_CONTROLLER_LOST -> a == 1 ? "controller lost: lying down" : a == 2 ? "controller lost: the menu"
+                        : "controller lost: lying down timed out, the menu";
                 default -> text;
             };
         }

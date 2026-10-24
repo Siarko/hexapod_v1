@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include "../../src/control/command.h"
+#include "../../src/control/controllerWatchdog.h"
 #include "../../src/control/robotState.h"
 #include "../../src/control/telemetry.h"
 
@@ -135,6 +136,54 @@ void test_servo_limits_format(void){
     TEST_ASSERT_EQUAL(0, formatServoLimits(small, sizeof(small), center, half, 2));
 }
 
+void test_watchdog_waits_for_a_controller(){
+    Control::ControllerWatchdog dog;
+    dog.begin();
+    TEST_ASSERT_FALSE(dog.update(false, 1000));
+    TEST_ASSERT_FALSE(dog.update(false, 1000 + 60000));   // nobody took over: stays as it is
+    TEST_ASSERT_EQUAL(Control::ControllerWatchdog::IDLE, dog.getState());
+}
+
+void test_watchdog_lost_after_ten_seconds_once(){
+    Control::ControllerWatchdog dog;
+    dog.begin();
+    dog.update(true, 5000);
+    TEST_ASSERT_FALSE(dog.update(false, 5000 + Control::CONTROLLER_LOST_MS - 1));
+    TEST_ASSERT_FALSE(dog.isLost());
+    TEST_ASSERT_TRUE(dog.update(false, 5000 + Control::CONTROLLER_LOST_MS));
+    TEST_ASSERT_TRUE(dog.isLost());
+    // latched: the controller back does not cancel it, no second "lost"
+    TEST_ASSERT_FALSE(dog.update(true, 16000));
+    TEST_ASSERT_TRUE(dog.isLost());
+    dog.begin();
+    TEST_ASSERT_FALSE(dog.isLost());
+}
+
+void test_watchdog_a_reconnect_in_time_keeps_it(){
+    Control::ControllerWatchdog dog;
+    dog.begin();
+    dog.update(true, 0);
+    dog.update(false, 9000);
+    dog.update(true, 9500);                                // back within 10 s
+    TEST_ASSERT_FALSE(dog.update(false, 18000));
+    TEST_ASSERT_TRUE(dog.update(false, 19500));
+}
+
+void test_watchdog_lying_down_times_out(){
+    Control::ControllerWatchdog dog;
+    dog.begin();
+    dog.update(true, 0xFFFFF000u);                         // across the millis() wrap
+    uint32_t lost = 0xFFFFF000u + Control::CONTROLLER_LOST_MS;
+    TEST_ASSERT_TRUE(dog.update(false, lost));
+    TEST_ASSERT_FALSE(dog.lyingDownTimedOut(lost + Control::LOST_LIE_DOWN_TIMEOUT_MS - 1));
+    TEST_ASSERT_TRUE(dog.lyingDownTimedOut(lost + Control::LOST_LIE_DOWN_TIMEOUT_MS));
+    Control::Command command = Control::ControllerWatchdog::lieDownCommand(lost);
+    TEST_ASSERT_FALSE(command.active);
+    TEST_ASSERT_FALSE(command.quadruped);
+    TEST_ASSERT_EQUAL(0, command.leftY);
+}
+
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_packet_axes_are_clamped);
@@ -148,5 +197,9 @@ int main(int argc, char** argv){
     RUN_TEST(test_telemetry_format);
     RUN_TEST(test_telemetry_that_does_not_fit_is_not_sent);
     RUN_TEST(test_servo_limits_format);
+    RUN_TEST(test_watchdog_waits_for_a_controller);
+    RUN_TEST(test_watchdog_lost_after_ten_seconds_once);
+    RUN_TEST(test_watchdog_a_reconnect_in_time_keeps_it);
+    RUN_TEST(test_watchdog_lying_down_times_out);
     return UNITY_END();
 }

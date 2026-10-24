@@ -42,7 +42,9 @@ POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "lo
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",
          64: "quadruped", 128: "dance"}
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
-          7: "invalidLegs", 8: "text", 9: "RESET"}
+          7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost"}
+CONTROLLER_LOST = {1: "nothing from the controller for 10 s: lying down", 2: "lying: the menu",
+                   3: "lying down timed out: the menu"}
 RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
                  "other watchdog", "deep sleep", "BROWNOUT", "SDIO"]
 LEG_NAMES = ["LF", "LM", "LB", "RB", "RM", "RF"]
@@ -190,7 +192,8 @@ def summary(path):
                   6: lambda: f"#{e['a']} {e['text']}",
                   7: lambda: "legs " + (",".join(LEG_NAMES[i] for i in range(LEGS) if e["a"] >> i & 1) or "all driven again"),
                   9: lambda: f"the robot reset here ({name(RESET_REASONS, e['a'])}); the last {e['b']} records"
-                             " came from RTC memory after the next boot"
+                             " came from RTC memory after the next boot",
+                  10: lambda: CONTROLLER_LOST.get(e["a"], str(e["a"]))
                   }.get(e["code"], lambda: e["text"])()
         print(f"  {at(e['ms'], start, clock)}  * {name(EVENTS, e['code'])}: {detail}")
 

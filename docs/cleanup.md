@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) recorded, open. S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) done (B25, B26 to check on the robot). S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -243,7 +243,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   fine (the robot reacted at once); the 1-slot queue + 500 ms timeout keep them fresh.
   Done 2026-10-24 (`Websocket::keepsUp` / `sendLive`: nothing in the library queue, <= 2 KB unacknowledged in the TCP
   buffer, else skipped (gaps in `ms`, not counted); simulator `LinkLag`, status `late Nms`) - to check on the robot.
-- [ ] **B26 Robot: a lost controller -> menu** (user 2026-10-24: the simulator closed, the Wi-Fi client gone,
+- [x] **B26 Robot: a lost controller -> menu** (user 2026-10-24: the simulator closed, the Wi-Fi client gone,
   anything). Today: a command older than 500 ms = the sticks centred, the posture and walk mode stay, servos hold;
   a WebSocket disconnect frees the token but the robot stays in walk (no ping - a client that just vanished from
   Wi-Fi is noticed only by the TCP timeout); the serial client never disconnects. Proposal: in walk / manual with a
@@ -251,6 +251,10 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   holding PRESS (servo commands stop, the servos keep their position, the black box closes with an event).
   **Motion - user's decision**: the timeout, lie down first or not (menu holds the pose; lying down needs commands),
   phone screen lock = lost too (the web app stops sending), what happens with no controller ever taken.
+  User 2026-10-24: 10 s (time to reconnect, no pointless recording); lie down first (standing, the servos keep
+  working); the phone's screen off = lost. Done 2026-10-24 (`Control::ControllerWatchdog`, armed by the first command
+  of the session, latched; from manual the legs step back first; lying down > 20 s -> the menu anyway; black box
+  event 10 in both decoders; host tests) - to check on the robot.
 
 ## T - tests / parity harness
 

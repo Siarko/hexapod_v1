@@ -29,6 +29,7 @@
 #include "control/commandMailbox.h"
 #include "control/robotState.h"
 #include "control/telemetry.h"
+#include "control/controllerWatchdog.h"
 #include "control/fifo.h"
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
@@ -68,6 +69,8 @@ Fifo<Control::TelemetrySample> telemetryFifo;
 volatile bool telemetryWanted = false;
 /** Samples the control loop could not queue (the web task was too slow), since boot */
 volatile uint32_t telemetryDropped = 0;
+/** Walk / manual: the controller lost -> lie down, then the menu */
+Control::ControllerWatchdog controllerWatchdog;
 ControlLoop controlLoop;
 DisplayPager displayPager;
 
@@ -261,7 +264,9 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   }
   display.drawStr(0, 20, line);
 
-  if(fresh){
+  if(controllerWatchdog.isLost()){
+    snprintf(line, sizeof(line), "controller lost: down");
+  }else if(fresh){
     snprintf(line, sizeof(line), "L %4d %4d R %4d %4d", command.leftX, command.leftY, command.rightX, command.rightY);
   }else{
     snprintf(line, sizeof(line), "no control - neutral");
@@ -503,6 +508,27 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   stateMailbox.post(state);
 }
 
+/**
+ * Walk / manual, after the tick: nothing from the controller for Control::CONTROLLER_LOST_MS -> it lies down (the loop
+ * feeds the gait the lie down command), then the menu (cleanup B26)
+ */
+void watchController(bool heard, uint32_t now){
+  if(controllerWatchdog.update(heard, now)){
+    Serial.print("WALK -> the controller is lost: lying down, then the menu\n");
+    Blackbox::logEvent(Blackbox::EV_CONTROLLER_LOST, now, 1);
+  }
+  if(!controllerWatchdog.isLost()){
+    return;
+  }
+  bool rested = gaitDriver.isStarted() && !manualDriver.isActive()
+      && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING;
+  bool givenUp = !gaitDriver.isStarted() || controllerWatchdog.lyingDownTimedOut(now);
+  if((rested || givenUp) && boardUi.requestMode(BoardMode::MENU, now)){
+    Serial.print(rested ? "WALK -> lying, the menu (controller lost)\n" : "WALK -> lying down timed out, the menu (controller lost)\n");
+    Blackbox::logEvent(Blackbox::EV_CONTROLLER_LOST, now, rested ? 2 : 3);
+  }
+}
+
 /** Fixed 50 Hz: input -> servos, then one row of the display */
 void loop() {
 #ifdef GAIT_BENCH
@@ -545,13 +571,23 @@ void loop() {
       // from wherever the legs are, with the calibration as it is now
       startGait();
       walking = true;
+      controllerWatchdog.begin();
     }
+    if(controllerWatchdog.isLost()){
+      // manual: the legs step back to the gait's pose first (WALK after MANUAL), then the gait lies down
+      if(mode == BoardMode::MANUAL && boardUi.requestMode(BoardMode::WALK, now)){
+        mode = BoardMode::WALK;
+      }
+    }
+    // lost: the gait gets the lie down command (the state / black box keep what came from the remote)
+    Control::Command gaitCommand = controllerWatchdog.isLost() ? Control::ControllerWatchdog::lieDownCommand(now) : command;
+    bool gaitFresh = fresh || controllerWatchdog.isLost();
     if(mode == BoardMode::MANUAL){
       poseFresh = manualTick(now);
     }else if(manualDriver.isActive()){
-      returnFromManualTick(command, fresh, now);
+      returnFromManualTick(gaitCommand, gaitFresh, now);
     }else{
-      controlTick(command, fresh, now);
+      controlTick(gaitCommand, gaitFresh, now);
     }
     if(telemetryWanted && gaitDriver.isStarted()){
       Control::TelemetrySample sample;
@@ -564,6 +600,7 @@ void loop() {
         telemetryDropped++;
       }
     }
+    watchController(mode == BoardMode::MANUAL ? poseFresh : fresh, now);
   }else if(walking){
     walking = false;
     manualDriver.stop();

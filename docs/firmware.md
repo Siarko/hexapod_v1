@@ -72,7 +72,14 @@ because the new library has ambiguous overloads (still derived from the file ext
   `tempo` (bpm, 60-160, missing = 120): on four legs the claws and the body move to the beat on the spot, the
   right stick tilts (`docs/gait.md` Quadruped mode, Dance); `robotState.dancing`; black box flag 128.
   The remote must keep sending (>= 5 Hz) while it controls: a command older than 500 ms counts as a
-  centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms; the Java app does not yet.
+  centred joystick. The web app on the SD card (`sdcard/`) sends it every 50 ms, the simulator too.
+  **Controller lost** (2026-10-24, cleanup B26, `control/controllerWatchdog.h`): in walk / manual mode, once
+  something came from the controller in this session, nothing fresh (a command; in manual a pose) for 10 s -> the
+  robot lies down (from manual the legs step back to the gait first; four legs mode left), then goes to the menu
+  (standing, the servos would keep working). Latched: a controller back while it lies down does not stand it up -
+  pick Walk again. Lying down not done in 20 s -> the menu anyway (servos hold). OLED "controller lost: down",
+  black box event `controllerLost`. A robot nobody took over in this session stays as it is. The phone's screen off =
+  lost too (the web app stops sending).
 - `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):
   `{mode, accepts, startsInMs?, gaitStarted?, posture?, height?, speedScale?, control?, battery,
   batteryMin?, batteryLow?, loopMs, overruns}`. mode: `menu` / `walkStarting` / `walk` / `calibration` /
@@ -202,7 +209,7 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   out from the ticks since v3), body roll / pitch (0.5 deg, v3), the tick's work time, lost records (at
   most 255), the speed governor's share (x 200). Event: code, two
   numbers, 64 chars - session start (reset reason: BROWNOUT = the power dipped), mode requests, gait start,
-  back from manual, legs the servos can't drive, the remote's clock (Unix time from `controlUpdate.time`,
+  back from manual, legs the servos can't drive, the controller lost (lying down / the menu), the remote's clock (Unix time from `controlUpdate.time`,
   once - the decoder shows wall clock times), marks. ~4 KB/s, ~14 MB per hour of walking.
 - **Never in the way of the control loop**: the loop copies a record into a 400-record queue (32 KB, ~8 s)
   and never waits - a full queue drops and counts. A priority 2 task on core 0 writes 4 KB blocks and

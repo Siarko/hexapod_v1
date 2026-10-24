@@ -46,6 +46,8 @@ namespace Blackbox {
         EV_TEXT = 8,            // anything else; text
         EV_RESET = 9,           // the robot reset here: a = esp_reset_reason() of the next boot, b = tail records
                                 // appended after the next boot (the last ~1.3 s, from RTC memory - tail.h)
+        EV_CONTROLLER_LOST = 10,// the controller lost (Control::ControllerWatchdog): a = 1 lost, lying down; 2 lying,
+                                // the menu; 3 lying down timed out (or no gait), the menu
     };
 
     /** Every control tick in walk / manual (1 Hz in the other modes) */
