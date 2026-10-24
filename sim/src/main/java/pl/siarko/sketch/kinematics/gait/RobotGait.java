@@ -93,7 +93,8 @@ public class RobotGait implements IGait {
             servos.advance((float) ((at - modelMs) / 1000));
             modelMs = at;
         }
-        // legs not commanded this tick (the start poses them one by one) keep their last command
+        // legs not commanded this tick (the servos can't reach that pose; firmware before 2026-10-24: the start posed them
+        // one by one) keep their last command
         for (int i = 0; i < RobotGeometry.LEG_COUNT; i++) {
             if ((sample.driven & (1 << i)) != 0) {
                 System.arraycopy(sample.joints, i * 3, commanded, i * 3, 3);

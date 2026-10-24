@@ -32,8 +32,6 @@ namespace GaitDriver {
     const float DEFAULT_TEMPO = 120.0f;
     /** How often the highest possible lift is recomputed, ticks (~80 IK calls) */
     const int MAX_STEP_HEIGHT_PERIOD = 10;
-    /** Delay between legs when going to the start pose, ms */
-    const uint32_t START_STAGGER_MS = 300;
     const int LEG_COUNT = Gait::RobotGeometry::LEG_COUNT;
     const int MAX_COMMANDS = LEG_COUNT * 3;
 
@@ -75,10 +73,13 @@ namespace GaitDriver {
             planner.getConfig().restHeight = restHeight;
         }
 
-        /** Start (again): servo limits from the calibration, rest pose. @return false if impossible */
-        bool begin(uint32_t nowMs){
+        /**
+         * Start (again): servo limits from the calibration, rest pose - all legs go there on the first tick (user
+         * 2026-10-24: the old one-leg-every-300-ms start never worked, B27, and was not missed). @return false if impossible
+         */
+        bool begin(){
             updateLimits();
-            startMs = nowMs;
+            posed = false;
             started = planner.resetResting();
             return started;
         }
@@ -99,9 +100,8 @@ namespace GaitDriver {
             if(!started){
                 return 0;
             }
-            posedLegs = (int)((nowMs - startMs) / START_STAGGER_MS) + 1;
-            if(posedLegs >= LEG_COUNT){
-                posedLegs = LEG_COUNT;
+            // the first tick only poses the legs (the gait's joint angles exist from then on); the planner runs after it
+            if(posed){
                 if(fresh){
                     if(stepHeight(command) > 0){
                         planner.getConfig().stepHeight = stepHeight(command);
@@ -138,9 +138,10 @@ namespace GaitDriver {
                     maxStepHeight = highest < MAX_STEP_HEIGHT ? highest : MAX_STEP_HEIGHT;
                 }
             }
+            posed = true;
             invalidLegs = 0;
             int count = 0;
-            for(int i = 0; i < posedLegs; i++){
+            for(int i = 0; i < LEG_COUNT; i++){
                 ServoAngles servo;
                 if(!servoAngles(i, servo, joints[i])){
                     // never expected - the planner stays within the limits; the leg holds its position
@@ -176,8 +177,8 @@ namespace GaitDriver {
         /** Dancing on four legs (the remote's DANCE) */
         bool isDancing() const { return dancing; }
         bool isStarted() const { return started; }
-        /** All legs in the start pose, the planner follows the commands */
-        bool isRunning() const { return started && posedLegs >= LEG_COUNT; }
+        /** The legs were posed (a tick ran), the planner follows the commands */
+        bool isRunning() const { return started && posed; }
         /**
          * Highest foot lift for the remote's slider, mm: what the servos allow at the neutral points at the
          * current height (updated while standing), at most MAX_STEP_HEIGHT
@@ -200,7 +201,7 @@ namespace GaitDriver {
                 if(planner.getPhase(i) != Gait::GaitPlanner::STANCE){
                     sample.swinging |= 1 << i;
                 }
-                if(started && i < posedLegs && !(invalidLegs & (1 << i))){
+                if(started && posed && !(invalidLegs & (1 << i))){
                     sample.driven |= 1 << i;
                 }
                 sample.joints[i * 3] = joints[i].coxa;
@@ -229,8 +230,8 @@ namespace GaitDriver {
         Gait::StickCommand sticks;
         bool dancing = false;
         bool started = false;
-        uint32_t startMs = 0;
-        int posedLegs = 0;
+        /** The first tick after begin() commanded the start pose */
+        bool posed = false;
         int ticksSinceMaxStep = 0;
         float maxStepHeight = MAX_STEP_HEIGHT;
         int invalidLegs = 0;

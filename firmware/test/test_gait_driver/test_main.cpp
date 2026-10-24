@@ -145,16 +145,15 @@ void test_limits_from_calibration_end_at_the_servo_travel(void){
 
 static const float REST = 20, STAND = 50;
 
-void test_legs_are_posed_one_after_another_before_the_planner_runs(void){
+void test_all_legs_are_posed_on_the_first_tick_before_the_planner_runs(void){
     static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
-    TEST_ASSERT_TRUE(driver.begin(1000));
-    TEST_ASSERT_EQUAL(3, driver.tick(command(0, 100, 0, 0), true, DT, 1000, ids, angles));
+    TEST_ASSERT_TRUE(driver.begin());
     TEST_ASSERT_FALSE(driver.isRunning());
-    TEST_ASSERT_EQUAL(6, driver.tick(command(0, 100, 0, 0), true, DT, 1000 + START_STAGGER_MS, ids, angles));
-    // walking was commanded all along, but nothing moved yet
-    TEST_ASSERT_EQUAL_FLOAT(0, driver.getPlanner().getPose().y);
-    TEST_ASSERT_EQUAL(MAX_COMMANDS, driver.tick(Control::Command(), true, DT, 1000 + LEG_COUNT * START_STAGGER_MS, ids, angles));
+    TEST_ASSERT_EQUAL(MAX_COMMANDS, driver.tick(command(0, 100, 0, 0), true, DT, 1000, ids, angles));
     TEST_ASSERT_TRUE(driver.isRunning());
+    // walking was commanded, but the first tick only poses the legs
+    TEST_ASSERT_EQUAL_FLOAT(0, driver.getPlanner().getPose().y);
+    TEST_ASSERT_EQUAL(MAX_COMMANDS, driver.tick(Control::Command(), true, DT, 1020, ids, angles));
     // the start pose is the rest pose
     TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, driver.getPlanner().getPosture());
     for(int i = 0; i < MAX_COMMANDS; i++){
@@ -164,12 +163,12 @@ void test_legs_are_posed_one_after_another_before_the_planner_runs(void){
 
 void test_telemetry_is_what_was_commanded(void){
     static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
-    TEST_ASSERT_TRUE(driver.begin(1000));
+    TEST_ASSERT_TRUE(driver.begin());
     Control::TelemetrySample sample;
     driver.tick(command(0, 0, 0, 0), true, DT, 1000, ids, angles);
     driver.fillTelemetry(sample, 1000);
     TEST_ASSERT_EQUAL(1000, sample.ms);
-    TEST_ASSERT_EQUAL(1, sample.driven);   // the start poses one leg at a time
+    TEST_ASSERT_EQUAL(63, sample.driven);  // the start poses all legs at once
     uint32_t now = 1000;
     for(int k = 0; k < 800; k++){            // stand up (~8 s) and walk
         now += 20;
@@ -199,7 +198,7 @@ void test_telemetry_is_what_was_commanded(void){
 void test_tilt_mode_tilts_with_the_right_stick_and_walks_with_the_left(void){
     static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
     uint32_t now = 0;
-    driver.begin(now);
+    driver.begin();
     for(int k = 0; k < 600; k++){            // stand up
         now += 20;
         driver.tick(command(0, 0, 0, 0), true, DT, now, ids, angles);
@@ -248,7 +247,7 @@ static void walksTurnsAndChangesHeight(const int* map){
     driverPtr = new Driver(IDS, CAL, map, REST, STAND);
     Driver& driver = *driverPtr;
     uint32_t now = 0;
-    driver.begin(now);
+    driver.begin();
     drive(driver, now, 2, Control::fromPacket(0, 0, 0, 0, 0, 0, false));
     TEST_ASSERT_TRUE(driver.isRunning());
     TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, driver.getPlanner().getPosture());
@@ -291,7 +290,7 @@ void test_four_legs_with_the_real_calibration(void){
     driverPtr = new Driver(IDS, CAL, ROBOT_MAP, REST, STAND);
     Driver& driver = *driverPtr;
     uint32_t now = 0;
-    driver.begin(now);
+    driver.begin();
     drive(driver, now, 8, Control::fromPacket(0, 0, 0, 0, 0, 40, true));                // stand up
     drive(driver, now, 10, Control::fromPacket(0, 0, 0, 0, 0, 40, true, 0, false, true)); // 4 LEGS
     const Gait::GaitPlanner& planner = driver.getPlanner();
@@ -342,8 +341,8 @@ void test_same_with_the_robot_leg_map(void){
     walksTurnsAndChangesHeight(ROBOT_MAP);
     // planner leg 0 (left front) drives firmware leg 6
     static Driver driver(IDS, CAL, ROBOT_MAP, REST, STAND);
-    driver.begin(0);
-    TEST_ASSERT_EQUAL(3, driver.tick(Control::Command(), true, DT, 0, ids, angles));
+    driver.begin();
+    TEST_ASSERT_EQUAL(MAX_COMMANDS, driver.tick(Control::Command(), true, DT, 0, ids, angles));
     TEST_ASSERT_EQUAL(17, ids[0]);
     TEST_ASSERT_EQUAL(12, ids[1]);
     TEST_ASSERT_EQUAL(16, ids[2]);
@@ -409,9 +408,9 @@ void test_step_height_slider_is_clamped(void){
 void test_step_height_reaches_the_planner_and_its_maximum_follows_the_height(void){
     static Driver driver(IDS, CAL, ROBOT_MAP, REST, STAND);
     uint32_t now = 1000;
-    TEST_ASSERT_TRUE(driver.begin(now));
+    TEST_ASSERT_TRUE(driver.begin());
     Control::Command up = Control::fromPacket(0, 0, 0, 0, 0, 0, true, 30);
-    drive(driver, now, LEG_COUNT * START_STAGGER_MS / 1000.0f + 15, up);
+    drive(driver, now, 15, up);
     TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
     TEST_ASSERT_EQUAL_FLOAT(30, driver.getPlanner().getConfig().stepHeight);
     float atStand = driver.getMaxStepHeight();
@@ -509,7 +508,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_speed_slider_scales_full_stick);
     RUN_TEST(test_deadzone);
     RUN_TEST(test_limits_from_calibration_end_at_the_servo_travel);
-    RUN_TEST(test_legs_are_posed_one_after_another_before_the_planner_runs);
+    RUN_TEST(test_all_legs_are_posed_on_the_first_tick_before_the_planner_runs);
     RUN_TEST(test_telemetry_is_what_was_commanded);
     RUN_TEST(test_four_legs_with_the_real_calibration);
     RUN_TEST(test_tilt_mode_tilts_with_the_right_stick_and_walks_with_the_left);

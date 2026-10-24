@@ -23,7 +23,7 @@ namespace Control {
         uint32_t ms = 0;
         /** Bit i = planner leg i in the air */
         uint8_t swinging = 0;
-        /** Bit i = planner leg i was commanded this tick (the start poses legs one by one) */
+        /** Bit i = planner leg i was commanded this tick (a leg the servos can't drive is not) */
         uint8_t driven = 0;
         /** Body pose in the world: x, y, z (height) mm, yaw, roll, pitch rad */
         float pose[6] = {};

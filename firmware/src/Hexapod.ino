@@ -278,7 +278,6 @@ void loop() {
   Manual::Pose pose;
   input.pose = mode == BoardMode::MANUAL && channels.manualPoses.read(pose) ? &pose : nullptr;
   input.nowMs = now;
-  input.startMs = millis();
   input.legMapValid = LegConfig::isLegMapValid();
   static Control::RobotController::Output out;
   since = micros();

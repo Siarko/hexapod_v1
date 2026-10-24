@@ -34,7 +34,7 @@ void setUp(void){
     static GaitDriver::Driver* gait = nullptr;
     if(gait == nullptr){
         gait = new GaitDriver::Driver(IDS, CAL, IDENTITY, 20, 50);
-        gait->begin(0);
+        gait->begin();
         uint32_t now = 0;
         for(int k = 0; k < 600; k++){
             now += 20;

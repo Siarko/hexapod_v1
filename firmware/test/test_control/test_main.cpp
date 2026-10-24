@@ -199,7 +199,7 @@ void test_state_snapshot_of_the_gait_and_the_battery(){
     Control::fillGaitState(state, gait, true, false);
     TEST_ASSERT_FALSE(state.gaitStarted);
     TEST_ASSERT_TRUE(state.controlFresh);
-    TEST_ASSERT_TRUE(gait.begin(0));
+    TEST_ASSERT_TRUE(gait.begin());
     Control::fillGaitState(state, gait, false, true);
     TEST_ASSERT_TRUE(state.gaitStarted);
     TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, state.posture);

@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) done (B25, B26 to check on the robot). F-INO done 2026-10-24 (to flash and test); B27 waits for the user. S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) done (B25, B26 to check on the robot). F-INO done 2026-10-24, B27 done (both to flash and test); B28 recorded (later). S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -257,12 +257,16 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   working); the phone's screen off = lost. Done 2026-10-24 (`Control::ControllerWatchdog`, armed by the first command
   of the session, latched; from manual the legs step back first; lying down > 20 s -> the menu anyway; black box
   event 10 in both decoders; host tests) - to check on the robot.
-- [ ] **B27 Firmware: the staggered start drives all six legs on its first tick** (found 2026-10-24 by F-INO):
+- [x] **B27 Firmware: the staggered start drives all six legs on its first tick** (found 2026-10-24 by F-INO):
   `startGait` calls `gaitDriver.begin(millis())` after the black box file is created, a few ms after the tick's `now`;
   `posedLegs = (now - startMs) / START_STAGGER_MS + 1` underflows (unsigned) -> all 6 legs commanded to the rest pose
   at once on that tick, then one leg at a time as designed. The black box shows it: `driven` = 63 on the first walk
   tick in 8 of 12 recordings. Fix: `begin(now)` (`RobotController::Input::startMs` = `nowMs`), or a signed age in the
   driver. **Motion - user's decision** (the legs would really move one by one, as the stagger was meant to).
+  User 2026-10-24: the battery is no reason (all servos work while walking anyway), the start was always simultaneous
+  and fine - remove the one-by-one start. Done 2026-10-24: `GaitDriver` poses all legs on the first tick (the planner
+  runs from the second), no START_STAGGER_MS / start time; the gait answers ~1.5 s sooner after Walk. Calibration /
+  servo test keep their own (working) stagger.
 
 - [ ] **B28 Planner: on four legs, walking and turning at once jams the crawl** (user 2026-10-24, robot at 80 mm,
   speed 157, stick forward + left: 1-3 mm/s for 10+ s; black box 00032). Not a cleanup regression - the same since

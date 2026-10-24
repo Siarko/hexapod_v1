@@ -266,7 +266,7 @@ Menu item **Manual (simulator)** right below Walk, or `setMode` from the simulat
 walk, Manual = manual). The robot is a puppet: the legs go where the simulator puts them (`manualPose`),
 no gait, no balance, no collision checks (user: "I steer the legs myself, the robot is a doll"). It starts
 holding the pose it is in - from walk the gait's last angles (its planner stays frozen), from the menu the
-gait first poses the legs (rest pose, one by one). Protections only: a joint turns at most 120 deg/s (a
+gait first poses the legs (rest pose, all at once - one tick). Protections only: a joint turns at most 120 deg/s (a
 slider jump must not snap a servo; the joints of a leg move together and arrive at once - each at its own
 limit, the femur finished first and then the tibia), a leg whose angles the servos can't reach keeps its last target, a pose
 older than 500 ms holds the legs where they are. Telemetry goes on (the body pose is the frozen gait's).

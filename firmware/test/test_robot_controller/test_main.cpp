@@ -39,7 +39,6 @@ struct Rig{
         in.fresh = command != nullptr && Control::isFresh(*command, now);
         in.pose = pose;
         in.nowMs = now;
-        in.startMs = now;
         in.legMapValid = legMapValid;
         controller.tick(in, out);
         now += TICK_MS;
@@ -91,12 +90,12 @@ void test_menu_drives_nothing(){
     TEST_ASSERT_FALSE(r.controller.startsGait(BoardMode::MENU));
 }
 
-void test_walk_starts_the_gait_one_leg_at_a_time(){
+void test_walk_starts_the_gait_all_legs_at_once(){
     Rig r;
     r.tick(BoardMode::WALK, nullptr);
     TEST_ASSERT_TRUE(r.logged(Blackbox::EV_GAIT_START, 1));
     TEST_ASSERT_TRUE(r.printed("rest pose"));
-    TEST_ASSERT_EQUAL(3, r.out.count);           // the first leg (staggered start)
+    TEST_ASSERT_EQUAL(LEG_COUNT * 3, r.out.count);   // all legs to the start pose at once (B27)
     TEST_ASSERT_EQUAL(BoardMode::WALK, r.out.request);
     TEST_ASSERT_FALSE(r.controller.startsGait(BoardMode::WALK));
     r.silent(BoardMode::WALK, 100);
@@ -220,7 +219,7 @@ void test_lost_without_a_gait_goes_to_the_menu_at_once(){
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_menu_drives_nothing);
-    RUN_TEST(test_walk_starts_the_gait_one_leg_at_a_time);
+    RUN_TEST(test_walk_starts_the_gait_all_legs_at_once);
     RUN_TEST(test_without_the_leg_map_nothing_moves);
     RUN_TEST(test_manual_poses_the_legs_then_holds_the_simulators_pose);
     RUN_TEST(test_a_robot_nobody_took_over_stays);

@@ -39,8 +39,6 @@ namespace Control {
             /** Manual mode: the simulator's last pose, nullptr if none came yet */
             const Manual::Pose* pose = nullptr;
             uint32_t nowMs = 0;
-            /** The time the gait's begin() gets on the tick it starts (B27: millis() after the black box file opened) */
-            uint32_t startMs = 0;
             /** The LEG_* map in hardware.h is set - without it no leg is driven */
             bool legMapValid = true;
         };
@@ -166,9 +164,9 @@ namespace Control {
                 log(out, "GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven\n");
                 return;
             }
-            bool started = gait.begin(in.startMs);
+            bool started = gait.begin();
             log(out, started ? "GAIT -> rest pose (remote ON stands up)\n" : "GAIT -> rest pose not reachable - legs are not driven\n",
-                Blackbox::EV_GAIT_START, in.startMs, started);
+                Blackbox::EV_GAIT_START, in.nowMs, started);
         }
 
         /**
@@ -193,7 +191,7 @@ namespace Control {
 
         /**
          * MANUAL: the legs as the simulator sets them, starting from where they are. Coming from the menu the gait
-         * first poses the legs (rest pose, one by one) as for walking.
+         * first poses the legs (the rest pose, all at once - one tick) as for walking.
          * @return the remote's pose is fresh
          */
         bool manualTick(const Input& in, Output& out){
