@@ -4,7 +4,7 @@
 #include <atomic>
 
 #include <ESPAsyncWebServer.h>
-#include "AbstractDataPacket.h"
+#include <ArduinoJson.h>
 
 class Websocket{
     public:
@@ -22,13 +22,13 @@ class Websocket{
      */
     static void handleMessage(uint32_t clientId, const char* who, char* data);
 
-    static void send(AsyncWebSocketClient *client, AbstractDataPacket* packet);
-    /** To one client, WebSocket or serial */
-    static void sendTo(uint32_t clientId, AbstractDataPacket* packet);
-    /** To every client, the serial one too (once it has spoken) */
-    static void send(AbstractDataPacket* packet);
-    /** Live data (robotState): like send, but a WebSocket client whose link falls behind misses it (keepsUp) */
-    static void sendLive(AbstractDataPacket* packet);
+    /** A message (web/remoteMessages.h) to one client, WebSocket or serial */
+    static void sendTo(uint32_t clientId, const char* text, size_t length);
+    /**
+     * Live data (robotState) to every client, the serial one too (once it has spoken) - a WebSocket client whose
+     * link falls behind misses it (keepsUp)
+     */
+    static void sendLive(const char* text, size_t length);
     /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
     static void sendTokenInfoToAll();
 
@@ -66,6 +66,8 @@ class Websocket{
     static void setCommandHandlers(const CommandHandler* handlers, int count);
 
     private:
+    /** tokenInfo as this client sees it (directly - onConnect runs under the library's client list lock) */
+    static void sendTokenInfo(AsyncWebSocketClient* client);
     static AsyncWebSocket* wsServer;
     static const CommandHandler* commandHandlers;
     static int commandHandlerCount;

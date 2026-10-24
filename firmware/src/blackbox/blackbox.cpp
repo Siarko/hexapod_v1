@@ -436,14 +436,4 @@ namespace Blackbox {
         s.errors = errors;
         return s;
     }
-
-    const char* stateName(State s){
-        switch(s){
-            case NO_CARD: return "noCard";
-            case IDLE: return "idle";
-            case RECORDING: return "recording";
-            case FAILED: return "failed";
-        }
-        return "unknown";
-    }
 }

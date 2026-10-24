@@ -2,7 +2,7 @@
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 
-#include "dataPacketTypes/TokenInfoPacket.h"
+#include "remoteMessages.h"
 #include "controlToken.h"
 #include "../blackbox/blackbox.h"
 #include "serialLink.h"
@@ -116,24 +116,25 @@ void Websocket::setCommandHandlers(const CommandHandler* handlers, int count){
     commandHandlers = handlers;
     commandHandlerCount = count;
 }
-void Websocket::send(AsyncWebSocketClient *client, AbstractDataPacket* packet){
-    client->text(packet->createJson());
-}
-void Websocket::sendTo(uint32_t clientId, AbstractDataPacket* packet){
-    String json = packet->createJson();
+void Websocket::sendTo(uint32_t clientId, const char* text, size_t length){
+    if(length == 0){
+        return;
+    }
     if(clientId == SERIAL_CLIENT){
-        SerialLink::sendJson(json.c_str(), json.length());
+        SerialLink::sendJson(text, length);
         return;
     }
     AsyncWebSocketClient* client = Websocket::getServer()->client(clientId);
     if(client != nullptr){
-        client->text(json);
+        client->text(text, length);
     }
 }
-void Websocket::send(AbstractDataPacket* packet){
-    String json = packet->createJson();
-    Websocket::getServer()->textAll(json);
-    SerialLink::sendJson(json.c_str(), json.length());
+void Websocket::sendTokenInfo(AsyncWebSocketClient* client){
+    char text[48];
+    size_t length = Remote::tokenInfo(token.viewFor(client->id()), text, sizeof(text));
+    if(length > 0){
+        client->text(text, length);
+    }
 }
 void Websocket::freeTokenOfLostController(){
     uint32_t holder = token.holder();
@@ -154,25 +155,26 @@ bool Websocket::keepsUp(AsyncWebSocketClient* client, size_t length){
     size_t waiting = space < CONFIG_LWIP_TCP_SND_BUF_DEFAULT ? CONFIG_LWIP_TCP_SND_BUF_DEFAULT - space : 0;
     return space >= length && (waiting == 0 || waiting + length <= LIVE_MAX_WAITING);
 }
-void Websocket::sendLive(AbstractDataPacket* packet){
-    String json = packet->createJson();
+void Websocket::sendLive(const char* text, size_t length){
+    if(length == 0){
+        return;
+    }
     for(AsyncWebSocketClient& client : Websocket::getServer()->getClients()){
-        if(keepsUp(&client, json.length())){
-            client.text(json);
+        if(keepsUp(&client, length)){
+            client.text(text, length);
         }
     }
-    SerialLink::sendJson(json.c_str(), json.length());
+    SerialLink::sendJson(text, length);
 }
 void Websocket::sendTokenInfoToAll(){
     for(AsyncWebSocketClient& client : Websocket::getServer()->getClients()){
         if(client.status() == WS_CONNECTED){
-            TokenInfoPacket tokenPacket(token.viewFor(client.id()));
-            Websocket::send(&client, &tokenPacket);
+            sendTokenInfo(&client);
         }
     }
     if(SerialLink::isActive()){
-        TokenInfoPacket tokenPacket(token.viewFor(SERIAL_CLIENT));
-        Websocket::sendTo(SERIAL_CLIENT, &tokenPacket);
+        char text[48];
+        sendTo(SERIAL_CLIENT, text, Remote::tokenInfo(token.viewFor(SERIAL_CLIENT), text, sizeof(text)));
     }
 }
 
@@ -202,8 +204,7 @@ void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u connected from %s\n", client->id(), client->remoteIP().toString().c_str());
     // its view only - connecting takes no token (until 2026-10-23 the first WebSocket client got it, even from
     // the serial client, and an observing simulator connected first kept the phone's commands out)
-    TokenInfoPacket tokenPacket(token.viewFor(client->id()));
-    Websocket::send(client, &tokenPacket);
+    sendTokenInfo(client);
 }
 
 void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
@@ -270,8 +271,8 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
             Websocket::sendTokenInfoToAll();
             Serial.printf("WEB -> control token taken by %s\n", who);
         }else{
-            TokenInfoPacket tokenPacket(token.viewFor(clientId));
-            Websocket::sendTo(clientId, &tokenPacket);
+            char text[48];
+            sendTo(clientId, text, Remote::tokenInfo(token.viewFor(clientId), text, sizeof(text)));
             Serial.printf("WEB -> control token refused to %s (%s holds it)\n", who, Websocket::controllerName());
         }
         return;

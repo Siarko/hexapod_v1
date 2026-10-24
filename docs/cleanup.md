@@ -550,12 +550,16 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   the packet handlers) + `control/channels.h` (the mailboxes / telemetry FIFO between the loop and the web side as one
   struct). `Hexapod.ino` 775 -> ~350 lines: setup, the inputs, `loop()`, postState / logBlackbox glue.
   Review fixes: `RobotController::isPicked` (the black box, with *_STARTING) next to `isDriving` (servos, telemetry). To check on the robot (flash + walk / manual / lost controller).
-- [ ] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
+- [x] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
   get `AbstractDataPacket*` and cast C-style; IDs `static const String` in headers ("include in one TU only"),
   `ControllUpdatePacket` (typo) with a 2-line `.cpp`; `std::map<String, fnptr>` lookup; `RobotStatePacket` magic slots
   `text[10][12]` (`format(7, ...)`). -> dispatch table `{const char* type, bool (*parse)(JsonObjectConst, T&)}` producing the
   existing POD types (`Control::Command`, `Manual::Pose`, `ModeRequest`) posted to the mailboxes; host-testable
   (ArduinoJson is header-only); rename to `ControlUpdate`.
+  Done 2026-10-24 (dff9fb8 + next): `web/remoteCommands.h` (controlUpdate / setMode / manualPose -> Command / Mode /
+  Pose), `web/remoteMessages.h` (robotState / tokenInfo into a buffer, named number buffers), a dispatch table
+  (`Websocket::setCommandHandlers`); all packet classes + AbstractDataPacket gone; test_remote_commands (8), ArduinoJson
+  in the native env. Checked on the board: serial + Wi-Fi state, take / free, setMode, Control robot (walk, manual).
 - [x] **F-TOKEN**: see B2 (token class, grant hack, any message takes a free token) - done with B2.
 - [ ] **F-BOARD (medium, reusable driver)**: board definition spread - `hardware.h` 6 legs x 9 per-leg `#define`s + `LEG_*`,
   no include guard, Maestro defines; `legConfig.cpp` token-pastes them (`LEG_CALIBRATION(n)`); LED pins, `SERVO_FREQ`

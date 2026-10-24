@@ -4,7 +4,7 @@
 #include "websocket.h"
 #include "fileApi.h"
 #include "serialLink.h"
-#include "dataPacketTypes/RobotStatePacket.h"
+#include "remoteMessages.h"
 #include "remoteCommands.h"
 #include "../blackbox/blackbox.h"
 #include "../control/telemetry.h"
@@ -21,7 +21,6 @@
 namespace {
 
 AsyncWebServer server(80);
-RobotStatePacket statePacket;
 Config* config = nullptr;
 Control::Channels* channels = nullptr;
 
@@ -238,9 +237,8 @@ void webLoop(){
     ws->cleanupClients();
     Control::RobotState state;
     if((ws->count() > 0 || SerialLink::isActive()) && channels->states.read(state)){
-        statePacket.set(state);
-        statePacket.setController(Websocket::controllerName());
-        Websocket::sendLive(&statePacket);
+        static char text[1536];
+        Websocket::sendLive(text, Remote::robotState(state, Websocket::controllerName(), text, sizeof(text)));
     }
 }
 

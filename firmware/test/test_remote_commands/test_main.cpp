@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 
 #include "../../src/web/remoteCommands.h"
+#include "../../src/web/remoteMessages.h"
 
 void setUp(void){}
 void tearDown(void){}
@@ -74,11 +75,85 @@ void test_manual_pose(){
     TEST_ASSERT_EQUAL(123, pose.receivedMs);
 }
 
+void test_token_info(){
+    char text[48];
+    size_t n = Remote::tokenInfo(-1, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("{\"type\":\"tokenInfo\",\"data\":{\"token\":-1}}", text);
+    TEST_ASSERT_EQUAL(strlen(text), n);
+    TEST_ASSERT_EQUAL(0, Remote::tokenInfo(1, text, 10));   // does not fit
+}
+
+/** The shape the web app and the simulator read (docs/firmware.md Protocol robotState) */
+void test_robot_state_walking(){
+    Control::RobotState s;
+    s.mode = BoardMode::WALK;
+    s.gaitStarted = true;
+    s.posture = Gait::GaitPlanner::STANDING;
+    s.bodyHeight = 80.04f;
+    s.speedScale = 0.555f;
+    s.governorScale = 1;
+    s.roll = (float)(M_PI / 18);   // 10 deg
+    s.stepHeight = 15;
+    s.maxStepHeight = 38.6f;
+    s.controlFresh = true;
+    s.batteryValid = true;
+    s.batteryVolts = 7.6f;
+    s.batteryMinVolts = 7.512f;
+    s.loopMaxMs = 9.25f;
+    s.overruns = 3;
+    s.partsUs[2] = 4100;
+    s.blackboxState = Blackbox::RECORDING;
+    s.blackboxSession = 33;
+    s.blackboxBytes = 4096;
+    s.freeHeap = 90 * 1024;
+    char text[1536];
+    size_t n = Remote::robotState(s, "simulator", text, sizeof(text));
+    TEST_ASSERT_TRUE(n > 0);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(text, "\"height\":80.0,"), text);   // short numbers, not 80.04000092
+    // (deserializeJson below parses the buffer in place)
+    StaticJsonDocument<2048> back;
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    TEST_ASSERT_EQUAL_STRING("robotState", back["type"]);
+    JsonObject d = back["data"];
+    TEST_ASSERT_EQUAL_STRING("walk", d["mode"]);
+    TEST_ASSERT_TRUE(d["accepts"]);
+    TEST_ASSERT_EQUAL_STRING("simulator", d["controller"]);
+    TEST_ASSERT_EQUAL_STRING("standing", d["posture"]);
+    TEST_ASSERT_EQUAL_FLOAT(80.0f, d["height"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(0.56f, d["speedScale"].as<float>());   // 2 decimals
+    TEST_ASSERT_EQUAL_FLOAT(10.0f, d["roll"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(39.0f, d["maxStepHeight"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(7.6f, d["battery"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(7.51f, d["batteryMin"].as<float>());
+    TEST_ASSERT_EQUAL(3, d["overruns"].as<int>());
+    TEST_ASSERT_EQUAL(4100, d["partsUs"][2].as<int>());
+    TEST_ASSERT_EQUAL_STRING("recording", d["blackbox"]["state"]);
+    TEST_ASSERT_EQUAL(4, d["blackbox"]["kb"].as<int>());
+    TEST_ASSERT_EQUAL(90, d["heapKb"].as<int>());
+}
+
+void test_robot_state_menu_without_battery(){
+    Control::RobotState s;   // the menu
+    char text[1536];
+    TEST_ASSERT_TRUE(Remote::robotState(s, "none", text, sizeof(text)) > 0);
+    StaticJsonDocument<2048> back;
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    JsonObject d = back["data"];
+    TEST_ASSERT_EQUAL_STRING("menu", d["mode"]);
+    TEST_ASSERT_FALSE(d.containsKey("posture"));   // walk only
+    TEST_ASSERT_TRUE(d["battery"].isNull());
+    TEST_ASSERT_FALSE(d.containsKey("batteryMin"));
+}
+
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_control_update_full);
     RUN_TEST(test_control_update_missing_fields);
     RUN_TEST(test_set_mode);
     RUN_TEST(test_manual_pose);
+    RUN_TEST(test_token_info);
+    RUN_TEST(test_robot_state_walking);
+    RUN_TEST(test_robot_state_menu_without_battery);
     return UNITY_END();
 }

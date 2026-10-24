@@ -6,7 +6,7 @@
 #include "../gait/gaitPlanner.h"
 
 /*
- * What the robot is doing, for the remotes (WebSocket robotState, see web/dataPacketTypes/RobotStatePacket.h).
+ * What the robot is doing, for the remotes (WebSocket robotState, see web/remoteMessages.h).
  * Filled by the control loop every tick (a plain copy, no allocation); the web task sends it. No Arduino
  * dependencies, unit tested on the host.
  */

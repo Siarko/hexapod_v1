@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <Arduino.h>
 #include "record.h"
+#include "state.h"
 
 /*
  * Black box: a flight recorder of the walking sessions on the SD card (docs/firmware.md "Black box").
@@ -15,8 +16,6 @@
  * file's size on the card after every flush) the card is remounted and the recording goes on in a new file.
  */
 namespace Blackbox {
-
-    enum State : uint8_t { NO_CARD, IDLE, RECORDING, FAILED };
 
     /**
      * The SD card's SPI clock (SdCard::begin, also the remount): the SDSPI driver's default speed (2026-10-23: reads
@@ -64,7 +63,6 @@ namespace Blackbox {
     Status status();
     /** The slowest block write and flush of the current file, ms (diagnostics: CpuProfile) */
     void slowest(uint32_t& writeMs, uint32_t& flushMs);
-    const char* stateName(State state);
 }
 
 #endif

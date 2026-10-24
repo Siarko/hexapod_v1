@@ -50,7 +50,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `math/` | `Vector3F` (the IMU's angles) |
 | `hardware/imu/` | MPU6050 with DMP (yaw/pitch/roll) |
 | `hardware/joystick.*` | on-board 5-way switch (interrupts) |
-| `web/` | `network.cpp` (the web task: Wi-Fi, the HTTP server, packet handlers -> `control/channels.h`, robotState / telemetry / servo limits out), WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
+| `web/` | `remoteCommands.h` / `remoteMessages.h` (the protocol's JSON in / out, host tested), `network.cpp` (the web task: Wi-Fi, the HTTP server, packet handlers -> `control/channels.h`, robotState / telemetry / servo limits out), WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
 | `sdcard/` | contents of the robot's SD card (web app: `index.html`, `style.css`, `assets/js/main.js`, joy.js MIT) |
 | `tools/sd.py` | SD card over Wi-Fi from the computer |
 | `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `web/network.cpp`); client mode, when enabled, falls back to the hotspot after 20 s |
@@ -81,7 +81,7 @@ because the new library has ambiguous overloads (still derived from the file ext
   too (2026-10-24 - a serial client never disconnects, its token locked the phone out). OLED "controller lost: down",
   black box event `controllerLost`. A robot nobody took over in this session stays as it is. The phone's screen off =
   lost too (the web app stops sending).
-- `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):
+- `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `web/remoteMessages.h`):
   `{mode, accepts, startsInMs?, gaitStarted?, posture?, height?, speedScale?, control?, battery,
   batteryMin?, batteryLow?, loopMs, overruns}`. mode: `menu` / `walkStarting` / `walk` / `calibration` /
   `servoTest`; `accepts` = the remote's sticks and STAND UP / LIE DOWN do something (walk mode, gait
@@ -486,8 +486,6 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
   silicon erratum (spurious short pulses while Wi-Fi/ADC is active) - interrupts would see them (the old
   interrupt `Joystick` class, removed 2026-10-20); `BoardUi` polls with a 30 ms debounce instead. A touch would have to last 1.5 s to
   leave the walk mode. Hardware fix: ~10 k pull-downs.
-- Packet ID constants defined in headers (`TokenInfoPacket.h`, `ModeRequestPacket.h`) - fine
-  while included in one translation unit only.
 - `lib_deps` dropped `rene-mt/SH1106` and Adafruit MPU6050 (unused; display uses U8g2, IMU uses
   electroniccats/MPU6050).
 
