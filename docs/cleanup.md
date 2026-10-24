@@ -342,6 +342,27 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   stays in the loop, it shares the bus with the PCA9685) - ~5 ms off the worst tick, no motion change; (2) fewer
   feasibility checks in the planner (an algorithm change, traces change - six legs!); (3) a speed / height limit high
   up (behaviour). Until then: high (> ~90 mm) and fast walking overruns now and then (as before the cleanup).
+  **The planner analysed (2026-10-25)**, tools: `gait/gaitProfile.h` (sections with inclusive / self time and calls per
+  tick, the CPU cycle counter; only with `-D GAIT_PROFILE`), env `gait-profile` (live, a report every 10 s on the
+  serial port), the gait bench replaying a black box recording through `GaitDriver` (`/gait/replay.hbb`, envs
+  `gait-bench` / `gait-bench-profile`; `docs/firmware.md` Planner profile). Findings:
+  - **The replay of 00039 is exact** (posture, height, position identical in all 6504 walk ticks) - the user's session
+    is now a repeatable benchmark.
+  - **On the bench the same ticks take at most 12.4 ms** (mean 1.4, p99 9.0; 23 over 10 ms, none over 15) - **on the
+    robot in that session up to ~28 ms** (`workUs` 30.7 minus ~3 ms servos / UI; 106 over 20 ms). The planner's work is
+    the same (deterministic): **the robot runs it 2-2.5x slower than the idle bench** - the rest of the firmware on the
+    other core (Wi-Fi / AsyncTCP, web task, SD writer) slows the loop down, most likely through the flash cache (the
+    planner runs from flash). Evidence: the profile build (only more code, the same work) replays *faster* (mean 0.95
+    ms, worst 8.5) - the timing depends on the code's layout in flash by ~40 %. Not proven yet: to measure.
+  - Where the time goes (the worst tick on the bench, 8.3 ms): **IK 52 %** (422 calls, ~10 us each; live up to ~21 us
+    each), liftLegs 4.8 ms (`timeToLimit` -> `isLegFeasibleAt` 59 calls 3.8 ms), moveBody 1.7 (`feasibility` x9 - the
+    bisection), tilt 1.7, neutral points recomputed 1.4; segment ends 267 calls 0.6 ms, reach checks 278. Live (90 mm,
+    turning): two kinds of slow tick - liftLegs heavy (timeToLimit 7.7 ms + chooseFoothold 5.5) and moveBody's
+    bisection heavy (13 feasibility calls ~6 ms).
+  - Next (to decide with the user): (a) the cache first - the hot planner code (IK, Frames, Reach, LegClearance) into
+    IRAM (`IRAM_ATTR`, no behaviour change, traces identical), measured on the robot; (b) fewer IK calls - the same
+    foot's IK is computed several times per tick (reach, segment ends, feasibility at the look-ahead): a per-tick
+    cache; (c) a shorter bisection (behaviour: traces change).
 
 - [x] **B30 Firmware: the heap fell to 5 KB during Wi-Fi downloads** (found 2026-10-24 by the black box's system record
   - B17's "heap >= 12 KB" was sampled once a second; the true minimum, `heap_caps_get_minimum_free_size`, is lower): the

@@ -208,6 +208,16 @@ robotState); the speed is the same (~66 KB/s), a cancel stops it within ~30 ms. 
 be written or removed. ~14 KB/s (1 MB in 75 s, byte-identical back, 0 resends). The UART interrupt fires at 64 bytes
 in its 128 B FIFO (the driver's 120 lost 16 characters now and then at 921600 Bd), RX buffer 2 KB.
 
+## Planner profile (2026-10-25, B29)
+`gait/gaitProfile.h`: `GAIT_PROFILE_SCOPE(SECTION)` at the start of the planner's main functions - nothing without
+`-D GAIT_PROFILE`. Per section: calls, inclusive and self time per tick, over all ticks / the slow ones (> 10 ms) / the
+worst. Env `gait-profile`: the normal firmware + a report every 10 s of walking on the serial port (one line per tick).
+The gait bench replays a black box recording if `/gait/replay.hbb` is on the card (`robot.py --wifi put
+firmware/blackbox/00039.hbb /gait/replay.hbb`; `pio run -e gait-bench[-profile] -t upload`, results on the serial
+port): every walk tick through `GaitDriver` with the recording's commands and calibration, tick time percentiles,
+the replay compared with the recording; without the file the Java trace as before. The profiler changes the timing
+itself (code layout in flash): compare times between builds of the same env only.
+
 ## Black box (2026-10-19, `blackbox/`)
 A flight recorder of the walking sessions on the SD card, for diagnosis (stalls, "the legs lose strength").
 - **When**: one file per session, `/blackbox/NNNNN.hbb`: created when walk or manual mode begins (just powering on
