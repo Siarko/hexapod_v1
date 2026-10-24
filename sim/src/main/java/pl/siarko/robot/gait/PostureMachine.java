@@ -67,6 +67,8 @@ final class PostureMachine {
     private float stageStartHeight, stageEndHeight;
     /** Quadruped mode wanted (setQuadruped) / in it (see the class doc) */
     boolean quadWanted = false, quad = false;
+    /** RAISING_LEGS TO_QUAD_HEIGHT: the height it goes to, mm (fixed at its start: the approach slows down to it) */
+    private float quadEntry;
     /** lieDown() in the quadruped mode: lie down once the legs are down */
     private boolean lieDownPending = false;
 
@@ -157,7 +159,7 @@ final class PostureMachine {
             case STANDING_UP:
                 return step == Step.STAGE_MOVE ? stageHeight() : Float.NaN;
             case RAISING_LEGS:
-                return step == Step.TO_QUAD_HEIGHT ? quadEntryHeight() : Float.NaN;
+                return step == Step.TO_QUAD_HEIGHT ? quadEntry : Float.NaN;
             default:
                 return Float.NaN;
         }
@@ -327,14 +329,18 @@ final class PostureMachine {
                 if (quadWanted != quad) {
                     posture = quadWanted ? GaitPlanner.Posture.RAISING_LEGS : GaitPlanner.Posture.LOWERING_LEGS;
                     setStep(quadWanted ? Step.TO_QUAD_HEIGHT : Step.WAIT_STILL);
+                    quadEntry = quadEntryHeight();
                 } else if (lieDownPending) {
                     lieDownPending = false;
                     lieDown();
                 }
                 break;
             case RAISING_LEGS:
-                // (0) into the four legs height range on six legs first
-                if (step == Step.TO_QUAD_HEIGHT && isAtHeight(quadEntryHeight()) && isStill()) {
+                // into the four legs height range on six legs first; a leg's reach stopped the body: from here
+                if (step == Step.TO_QUAD_HEIGHT && planner.heightLimited) {
+                    quadEntry = planner.getPose().z;
+                }
+                if (step == Step.TO_QUAD_HEIGHT && isAtHeight(quadEntry) && isStill()) {
                     planner.neutral.setQuad(true);
                     setStep(Step.FEET_TO_QUAD);
                 } else if (step == Step.FEET_TO_QUAD && (areFeetSettled() || isSteppingStuck())) {

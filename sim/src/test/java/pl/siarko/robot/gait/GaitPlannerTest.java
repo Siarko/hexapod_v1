@@ -726,6 +726,20 @@ class GaitPlannerTest {
         assertSettled(6.5f);
     }
 
+    @Test
+    void entersTheFourLegsHeightRangeExactly() {
+        // review 2026-10-24 (B21): the target was the current height clamped to the range - it braked only inside and
+        // ended ~0.4 mm past the bound
+        float[][] cases = {{30, planner.getConfig().quadMinHeight}, {115, planner.getConfig().quadMaxHeight}};
+        for (float[] c : cases) {
+            setUp();
+            planner.reset(c[0]);
+            planner.setQuadruped(true);
+            runUntilQuadruped(true, 30);
+            assertEquals(c[1], planner.getPose().z, 0.06f, "from " + c[0] + " mm");
+        }
+    }
+
     /** On four legs for `seconds` with the command, one leg in the air at most; distance (mm) and turn (rad) */
     private float[] driveOnFour(float seconds, float vx, float vy, float yawRate) {
         float x = planner.getPose().x, y = planner.getPose().y, yaw = planner.getPose().yaw;

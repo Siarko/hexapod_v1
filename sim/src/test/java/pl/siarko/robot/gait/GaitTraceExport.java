@@ -135,6 +135,12 @@ class GaitTraceExport {
             lieDown();
             run(6, 0, 0, 0, 0);
 
+            // quadruped mode from below its height range: up to quadMinHeight first, then the legs up (B21)
+            reset(30);
+            quadruped(true);
+            untilStanding(true, 30);
+            run(2, 0, SPEED, 0, 0);
+
             // quadruped mode: in, crawling every way (diagonal, backwards, turning, height change), settling, out
             reset(80);
             run(0.5f, 0, 0, 0, 0);
