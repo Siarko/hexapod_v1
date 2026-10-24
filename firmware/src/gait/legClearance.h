@@ -2,6 +2,7 @@
 #define GAIT_LEG_CLEARANCE_H2S_H
 
 #include "gaitMath.h"
+#include "gaitProfile.h"
 #include "frames.h"
 #include "legKinematics.h"
 
@@ -38,6 +39,7 @@ namespace Gait {
          * leg frame, with its IK angles if reachable (nullptr if not)
          */
         void segmentEndAt(const LegMount& mount, float x, float y, const float* legPoint, const JointAngles* footAngles, float* out) const {
+            GAIT_PROFILE_SCOPE(SEGMENT_END);
             float footRadial = (float)GaitMath::sqrt(legPoint[0] * legPoint[0] + legPoint[1] * legPoint[1]);
             float extent = footRadial;
             if(footAngles != nullptr){
@@ -58,11 +60,13 @@ namespace Gait {
 
         /** Outer end of the leg's top view segment for a foot in the body frame (one IK) */
         void segmentEndOf(const LegMount& mount, float x, float y, float z, float* out){
+            GAIT_PROFILE_SCOPE(SEGMENT_END);
             segmentEnd(mount, x, y, z, out);
         }
 
         /** distance() from both segment ends (segmentEndAt / segmentEndOf) */
         static float distanceBetweenEnds(const LegMount& a, const float* endOfA, const LegMount& b, const float* endOfB){
+            GAIT_PROFILE_SCOPE(PAIR_CLEARANCE);
             return segmentDistance(a.x, a.y, endOfA[0], endOfA[1], b.x, b.y, endOfB[0], endOfB[1]);
         }
 

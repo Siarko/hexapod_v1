@@ -1,4 +1,5 @@
 #include "governor.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 
 namespace Gait {
@@ -12,6 +13,7 @@ namespace Gait {
     static const int PERIOD = 5;
 
     float Governor::scale(float vx, float vy, float yawRate){
+        GAIT_PROFILE_SCOPE(GOVERNOR);
         float yaw = yawRate * YAW_RADIUS;
         float norm = (float)GaitMath::sqrt(vx * vx + vy * vy + yaw * yaw);
         if(config.governorK <= 0 || norm < GaitPlanner::EPSILON){
@@ -55,6 +57,7 @@ namespace Gait {
     }
 
     float Governor::legLimit(int i, float vx, float vy, float yawRate){
+        GAIT_PROFILE_SCOPE(GOVERNOR_LEG);
         float maxAhead = config.maxCenteredStepOffset > config.maxStepOffset ? config.maxCenteredStepOffset : config.maxStepOffset;
         planner.neutralPoint(i, from);
         float ux = -(vx - yawRate * from[1]);

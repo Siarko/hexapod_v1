@@ -1,4 +1,5 @@
 #include "reach.h"
+#include "gaitProfile.h"
 #include "frames.h"
 
 namespace Gait {
@@ -31,6 +32,7 @@ namespace Gait {
     }
 
     bool Reach::inRealLeg(int i, float x, float y, float z){
+        GAIT_PROFILE_SCOPE(REACH);
         return x * x + y * y >= config.minFootRadius * config.minFootRadius
             && kinematics.isReachable(limits[i], x, y, z, angles, SERVO_MARGIN)
             && angles.tibia > SERVO_MARGIN;
@@ -103,6 +105,7 @@ namespace Gait {
     }
 
     float Reach::legDistance(int i, float x, float y, float z, int j, float xj, float yj, float zj, const Tilt& t){
+        GAIT_PROFILE_SCOPE(LEG_DISTANCE);
         if(t.level){
             return clearance.distance(legs[i], x, y, z, legs[j], xj, yj, zj);
         }

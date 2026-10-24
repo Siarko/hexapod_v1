@@ -2,6 +2,7 @@
 #define GAIT_SUPPORT_POLYGON_H2S_H
 
 #include "gaitMath.h"
+#include "gaitProfile.h"
 #include "robotGeometry.h"
 
 namespace Gait {
@@ -68,6 +69,7 @@ namespace Gait {
          * -INFINITY when fewer than 3 feet support the body.
          */
         float margin(float x, float y) const {
+            GAIT_PROFILE_SCOPE(SUPPORT_MARGIN);
             if(hullSize < 3){
                 return -INFINITY;
             }

@@ -1,4 +1,5 @@
 #include "raisedLegs.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 #include "frames.h"
 
@@ -109,6 +110,7 @@ namespace Gait {
     }
 
     void RaisedLegs::advance(float dt){
+        GAIT_PROFILE_SCOPE(RAISED);
         for(int i = 0; i < legCount; i++){
             Raise& r = raises[i];
             if(planner.phase[i] == GaitPlanner::RAISED && r.direction == 0){

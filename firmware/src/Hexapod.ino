@@ -31,6 +31,7 @@
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
 #include "hardware/sdCard.h"
+#include "gait/gaitProfile.h"
 
 
 
@@ -231,6 +232,36 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
 }
 
 /** Fixed 50 Hz: input -> servos, then one row of the display */
+#ifdef GAIT_PROFILE
+/**
+ * env gait-profile: every 10 s with planner ticks the report is made (text only) and the sums start again; its lines
+ * go out one per tick (a whole report at once would stall the loop on the UART)
+ */
+void gaitProfileReport(){
+  static char lines[Gait::Profile::COUNT + 2][200];
+  static int count = 0, sent = 0;
+  static uint32_t lastMs = 0;
+  if(sent < count){
+    Serial.print(lines[sent++]);
+    return;
+  }
+  if(millis() - lastMs < 10000){
+    return;
+  }
+  lastMs = millis();
+  if(Gait::Profile::state().all.ticks == 0){
+    return;
+  }
+  count = sent = 0;
+  Gait::Profile::report([](const char* line, void*){
+    if(count < Gait::Profile::COUNT + 2){
+      strncpy(lines[count++], line, sizeof(lines[0]) - 1);
+    }
+  }, nullptr);
+  Gait::Profile::clear();
+}
+#endif
+
 void loop() {
 #ifdef GAIT_BENCH
   // benchmark build: never drive the servos
@@ -340,4 +371,7 @@ void loop() {
   displayPager.sendPiece(display);
   lap(Control::PART_DISPLAY_SEND, since);
   SystemStats::noteTick(controlLoop.getElapsedUs(), controlLoop.getOverruns());
+#ifdef GAIT_PROFILE
+  gaitProfileReport();
+#endif
 }

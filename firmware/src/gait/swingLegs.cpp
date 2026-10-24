@@ -1,4 +1,5 @@
 #include "swingLegs.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 #include "frames.h"
 
@@ -36,6 +37,7 @@ namespace Gait {
     }
 
     void SwingLegs::advance(float dt){
+        GAIT_PROFILE_SCOPE(SWING_ADVANCE);
         float ground = -planner.pose.z;
         for(int i = 0; i < legCount; i++){
             if(planner.phase[i] != GaitPlanner::SWING){
@@ -67,6 +69,7 @@ namespace Gait {
      * never end - start a new swing from where the foot is now, to a foothold clear of the neighbours
      */
     void SwingLegs::replan(int i){
+        GAIT_PROFILE_SCOPE(SWING_REPLAN);
         // not predicting the neighbours: they are stuck too (the body waits for this leg to land)
         if(!chooseFoothold(i, nextSwing, false)){
             putDown(i);
@@ -100,6 +103,7 @@ namespace Gait {
     }
 
     bool SwingLegs::wouldGetCloser(int i, const float* next){
+        GAIT_PROFILE_SCOPE(WOULD_GET_CLOSER);
         for(int k = -1; k <= 1; k += 2){
             int j = planner.neighbour(i, k);
             float after = planner.reach.legDistance(i, next, j, planner.footBody[j], planner.poseTilt);
@@ -116,6 +120,7 @@ namespace Gait {
      * lowered where the servos don't allow the full lift; joint space fallback close to the body.
      */
     void SwingLegs::position(int i, float* out){
+        GAIT_PROFILE_SCOPE(SWING_POSITION);
         float t = GaitMath::minf(1, swings[i].progress);
         float s = t * t * (3 - 2 * t);
         const LegMount& mount = legs[i];
@@ -270,6 +275,7 @@ namespace Gait {
      * during stance, most of the way to the edge of reach - so the next stance is as long as possible.
      */
     bool SwingLegs::chooseFoothold(int i, float* out, bool predict){
+        GAIT_PROFILE_SCOPE(CHOOSE_FOOTHOLD);
         planner.neutralPoint(i, point2);
         float ux = planner.footVelocityX(point2[0], point2[1]);
         float uy = planner.footVelocityY(point2[0], point2[1]);
@@ -300,6 +306,7 @@ namespace Gait {
      * middle of the swing must be clear of the neighbours now
      */
     bool SwingLegs::isFootholdClear(int i, const float* target, bool predict){
+        GAIT_PROFILE_SCOPE(FOOTHOLD_CLEAR);
         if(!planner.isFootAllowed(i, target[0], target[1], target[2])){
             return false;
         }

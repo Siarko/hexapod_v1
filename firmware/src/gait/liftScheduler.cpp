@@ -1,9 +1,11 @@
 #include "liftScheduler.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 
 namespace Gait {
 
     void LiftScheduler::liftLegs(float dt){
+        GAIT_PROFILE_SCOPE(LIFT_LEGS);
         int blockedByStability = -1;
         int stanceCount = 0;
         for(int i = 0; i < legCount; i++){

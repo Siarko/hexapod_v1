@@ -2,6 +2,7 @@
 #define GAIT_LEG_KINEMATICS_H2S_H
 
 #include "gaitMath.h"
+#include "gaitProfile.h"
 #include "robotGeometry.h"
 
 namespace Gait {
@@ -34,6 +35,7 @@ namespace Gait {
 
         /** @return false if the point is out of reach - the angles are NaN then */
         bool inverse(float x, float y, float z, JointAngles& out) const {
+            GAIT_PROFILE_SCOPE(IK);
             float coxaAngle = (float)GaitMath::atan2(y, x);
             float horizontal = (float)GaitMath::sqrt(x * x + y * y) - coxa;
             float vertical = -z;
@@ -48,6 +50,7 @@ namespace Gait {
 
         /** Foot position for the given angles, written to out[0..2] */
         void forward(const JointAngles& a, float* out) const {
+            GAIT_PROFILE_SCOPE(FK);
             float reach = (float)(femur * GaitMath::cos(a.femur) + tibia * GaitMath::cos(a.femur + a.tibia)) + coxa;
             out[0] = reach * (float)GaitMath::cos(a.coxa);
             out[1] = reach * (float)GaitMath::sin(a.coxa);

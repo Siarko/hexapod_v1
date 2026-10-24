@@ -1,4 +1,5 @@
 #include "crawl.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 
 namespace Gait {
@@ -41,6 +42,7 @@ namespace Gait {
     // ---------------------------------------------------------------- body
 
     void Crawl::moveBody(float dt){
+        GAIT_PROFILE_SCOPE(CRAWL);
         if(stage != SHIFT){
             planner.speedScale = stage == SWING_STAGE ? scale : 1;
             return;
@@ -87,6 +89,7 @@ namespace Gait {
     // ---------------------------------------------------------------- steps
 
     void Crawl::step(){
+        GAIT_PROFILE_SCOPE(CRAWL);
         const BodyPose& pose = planner.pose;
         if(!anchored){
             nominalX = pose.x;

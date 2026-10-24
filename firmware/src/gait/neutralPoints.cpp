@@ -1,4 +1,5 @@
 #include "neutralPoints.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 #include "frames.h"
 
@@ -72,6 +73,7 @@ namespace Gait {
     }
 
     bool NeutralPoints::update(float height, bool level){
+        GAIT_PROFILE_SCOPE(NEUTRAL_POINTS);
         float computed[RobotGeometry::LEG_COUNT][3];
         // for that tilt, also when called for a candidate pose (isFeasible)
         const Tilt& tilt = level ? planner.levelTilt : planner.poseTilt;

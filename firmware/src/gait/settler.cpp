@@ -1,4 +1,5 @@
 #include "settler.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 #include <float.h>
 
@@ -15,6 +16,7 @@ namespace Gait {
      * support polygon, foothold clear of the neighbours). The body does not move.
      */
     void Settler::settle(){
+        GAIT_PROFILE_SCOPE(SETTLE);
         if(planner.hasRaisedLegs() || planner.postures.posture == GaitPlanner::RAISING_LEGS){
             settleShifting();
             return;

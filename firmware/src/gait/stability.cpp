@@ -1,4 +1,5 @@
 #include "stability.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 #include "frames.h"
 
@@ -21,6 +22,7 @@ namespace Gait {
     }
 
     float Stability::margin(){
+        GAIT_PROFILE_SCOPE(STABILITY);
         const BodyPose& pose = planner.getPose();
         return support().margin(pose.x, pose.y);
     }

@@ -1,4 +1,5 @@
 #include "gaitPlanner.h"
+#include "gaitProfile.h"
 #include "frames.h"
 #include <float.h>
 
@@ -127,6 +128,7 @@ namespace Gait {
     }
 
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
+        GAIT_PROFILE_SCOPE(TICK);
         lastDt = dt;
         bool standing = postures.posture == STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
@@ -184,6 +186,7 @@ namespace Gait {
      * clear of the neighbours...) - levelling too: the feet may have stepped since the body tilted.
      */
     void GaitPlanner::tilt(float dt, float roll, float pitch){
+        GAIT_PROFILE_SCOPE(TILT);
         if(pose.roll == roll && pose.pitch == pitch){
             tiltBlockingLeg = -1;
             return;
@@ -298,6 +301,7 @@ namespace Gait {
     // ---------------------------------------------------------------- body motion
 
     void GaitPlanner::moveBody(float dt){
+        GAIT_PROFILE_SCOPE(MOVE_BODY);
         if(!isMovingCommanded()){
             speedScale = 1;
             return;
@@ -324,6 +328,7 @@ namespace Gait {
     }
 
     bool GaitPlanner::moveHeight(float dz){
+        GAIT_PROFILE_SCOPE(HEIGHT);
         float top = postures.quad ? GaitMath::minf(config.maxBodyHeight, config.quadMaxHeight) : config.maxBodyHeight;
         if(dz > 0 && pose.z + dz > top){
             dz = GaitMath::maxf(0, top - pose.z);
@@ -399,6 +404,7 @@ namespace Gait {
 
     /** feasibility, candidateTilt set */
     int GaitPlanner::feasibilityTilted(const BodyPose& candidatePose, const SupportPolygon& support, int lifted){
+        GAIT_PROFILE_SCOPE(FEASIBILITY);
         for(int i = 0; i < legCount; i++){
             if(phase[i] == RAISED){
                 continue;   // its joints don't follow the body
@@ -491,6 +497,7 @@ namespace Gait {
 
     /** Leg i may put its foot at (x, y, z) in the body frame: reachable and clear of both neighbours now */
     bool GaitPlanner::isFootAllowedBy(int i, float x, float y, float z, bool neighbours){
+        GAIT_PROFILE_SCOPE(FOOT_ALLOWED);
         if(neighbours){
             return isFootAllowed(i, x, y, z);
         }
@@ -524,6 +531,7 @@ namespace Gait {
     }
 
     bool GaitPlanner::isClearOf(int i, float x, float y, float z, int j, const float* footJ){
+        GAIT_PROFILE_SCOPE(CLEAR_OF);
         return reach.legDistance(i, x, y, z, j, footJ[0], footJ[1], footJ[2], poseTilt) >= config.legClearance;
     }
 
@@ -536,6 +544,7 @@ namespace Gait {
      * standing still (otherwise back to the base). The neutral points stay those of the base height (no stepping).
      */
     bool GaitPlanner::moveHeightBob(float dt){
+        GAIT_PROFILE_SCOPE(HEIGHT);
         float wanted = postures.posture == STANDING && !isMovingCommanded() ? heightBobWanted : 0;
         float step = approach(heightBob, wanted, config.heightBobSpeed * dt) - heightBob;
         float before = pose.z;
@@ -582,6 +591,7 @@ namespace Gait {
      * feasible. @return false if it could not move at all
      */
     bool GaitPlanner::shiftBody(float dx, float dy, float dt){
+        GAIT_PROFILE_SCOPE(SHIFT_BODY);
         float distance = (float)GaitMath::sqrt(dx * dx + dy * dy);
         if(distance < EPSILON){
             return true;
@@ -630,6 +640,7 @@ namespace Gait {
      * as soon as that is certain, the rest of the look-ahead would only cost time.
      */
     float GaitPlanner::timeToLimit(int i){
+        GAIT_PROFILE_SCOPE(TIME_TO_LIMIT);
         if(!isLegFeasibleAt(i, pose)){
             return 0;
         }
@@ -662,6 +673,7 @@ namespace Gait {
 
     /** Stance leg i within its comfort radius, reachable and clear of both neighbours with the body at `at` */
     bool GaitPlanner::isLegFeasibleAt(int i, const BodyPose& at){
+        GAIT_PROFILE_SCOPE(LEG_FEASIBLE_AT);
         footAt(i, at, footI);
         neutralPoint(i, point2);
         float ox = footI[0] - point2[0], oy = footI[1] - point2[1];
@@ -731,6 +743,7 @@ namespace Gait {
 
     /** @param neighbours also stop at a neighbour's foot (where it is now); false: the reach alone */
     float GaitPlanner::reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours){
+        GAIT_PROFILE_SCOPE(REACH_RAY);
         if(!isFootAllowedBy(i, x, y, z, neighbours)){
             return -1;
         }
@@ -751,10 +764,12 @@ namespace Gait {
 
     /** Neutral foot point of leg i on the ground (level body frame) - see NeutralPoints */
     void GaitPlanner::neutralPoint(int i, float* out){
+        GAIT_PROFILE_SCOPE(NEUTRAL_POINT);
         neutral.point(i, out);
     }
 
     float GaitPlanner::maxStepHeight(){
+        GAIT_PROFILE_SCOPE(MAX_STEP_HEIGHT);
         float result = MAX_STEP_SEARCH;
         for(int i = 0; i < legCount; i++){
             if(phase[i] == RAISED){
@@ -784,6 +799,7 @@ namespace Gait {
     // ---------------------------------------------------------------- output
 
     void GaitPlanner::updateFeet(){
+        GAIT_PROFILE_SCOPE(UPDATE_FEET);
         for(int i = 0; i < legCount; i++){
             if(phase[i] == RAISED){
                 raised.foot(i, footBody[i], footLeg[i]);

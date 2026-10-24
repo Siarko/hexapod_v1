@@ -1,4 +1,5 @@
 #include "postureMachine.h"
+#include "gaitProfile.h"
 #include "gaitPlanner.h"
 
 namespace Gait {
@@ -212,6 +213,7 @@ namespace Gait {
      * direction in its first, unloaded step.
      */
     void PostureMachine::update(){
+        GAIT_PROFILE_SCOPE(POSTURES);
         stepTime += planner.lastDt;
         switch(posture){
             case GaitPlanner::LYING_DOWN:
