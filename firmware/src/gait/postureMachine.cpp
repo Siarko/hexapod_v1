@@ -44,9 +44,13 @@ namespace Gait {
             return;
         }
         if(posture == GaitPlanner::STANDING || posture == GaitPlanner::STANDING_UP){
-            posture = GaitPlanner::LYING_DOWN;
-            setStep(Step::PLAN);
+            startLyingDown();
         }
+    }
+
+    void PostureMachine::startLyingDown(){
+        posture = GaitPlanner::LYING_DOWN;
+        setStep(Step::PLAN);
     }
 
     void PostureMachine::setQuadruped(bool on){
@@ -245,8 +249,9 @@ namespace Gait {
                     setStep(quadWanted ? Step::TO_QUAD_HEIGHT : Step::WAIT_STILL);
                     quadEntry = quadEntryHeight();
                 }else if(lieDownPending){
+                    // asked in the quadruped mode: the legs are down now
                     lieDownPending = false;
-                    lieDown();
+                    startLyingDown();
                 }
                 break;
             case GaitPlanner::RAISING_LEGS:

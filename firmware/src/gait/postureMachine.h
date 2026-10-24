@@ -95,6 +95,7 @@ namespace Gait {
 
         float targetHeight() const;
         void setStep(Step next);
+        void startLyingDown();
         bool isSteppingStuck() const;
         void setWalkingNeutral();
         void setRestNeutral();

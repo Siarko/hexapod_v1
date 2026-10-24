@@ -116,9 +116,13 @@ final class PostureMachine {
             return;
         }
         if (posture == GaitPlanner.Posture.STANDING || posture == GaitPlanner.Posture.STANDING_UP) {
-            posture = GaitPlanner.Posture.LYING_DOWN;
-            setStep(Step.PLAN);
+            startLyingDown();
         }
+    }
+
+    private void startLyingDown() {
+        posture = GaitPlanner.Posture.LYING_DOWN;
+        setStep(Step.PLAN);
     }
 
     /**
@@ -331,8 +335,9 @@ final class PostureMachine {
                     setStep(quadWanted ? Step.TO_QUAD_HEIGHT : Step.WAIT_STILL);
                     quadEntry = quadEntryHeight();
                 } else if (lieDownPending) {
+                    // asked in the quadruped mode: the legs are down now
                     lieDownPending = false;
-                    lieDown();
+                    startLyingDown();
                 }
                 break;
             case RAISING_LEGS:

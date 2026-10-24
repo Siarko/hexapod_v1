@@ -57,6 +57,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-FLAGS | this commit | closed: three layers on purpose (doc); startLyingDown; traces identical |
 | 2026-10-24 | P-STRUCTDIFF | this commit | minf / maxf = Math.min / max; deliberate differences in gait.md |
 | 2026-10-24 | P-HIDDEN | this commit | infeasible leg / height cut short as return values; traces identical |
 | 2026-10-24 | S-BIG (part): STL tables, ConnectionControls, FreeGait.renderWorld | beb488f, 2d71b8b, 7955941 | renders byte-identical before / after (3 views) |
@@ -400,13 +401,18 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   blocking leg (`tilt()` takes it from its first check); `moveHeight` / `moveHeightBob` return "cut short", `tick()`
   sets `heightLimited` from them in one place; `swayHold` is `Crawl.isHolding()` since P-SPLIT; `point2` is a local
   scratch filled by `neutralPoint(i, out)` - nothing hidden. Traces identical.
-- [ ] **P-FLAGS (high)**: mode flags overlap - `quad`, `quadWanted`, `quadNeutral`, `neutralCachedQuad`,
+- [x] **P-FLAGS (high)**: mode flags overlap - `quad`, `quadWanted`, `quadNeutral`, `neutralCachedQuad`,
   `hasRaisedLegs()` (from phases, 9 uses; true during RAISING step 2 while `quad` is false), RAISING / LOWERING
   postures, `raiseMask`; `lieDown()` re-enters itself via `lieDownPending` from `updatePosture`. One clear model
   (e.g. stance mode enum + transition) in the PostureMachine.
   Partly 2026-10-24 (88432c0, 09ad106): quad / quadWanted / lieDownPending live in PostureMachine with one doc of how they
   relate to the RAISED phases and NeutralPoints' quad; no new state model (would change the transition logic -
   to discuss).
+  Closed 2026-10-24 (this commit; the user accepted a new model only if it improves things): the flags are three
+  layers on purpose - the request (`quadWanted`, `lieDownPending`), the mode (`quad`, its neutral points) and the
+  legs really in the air (the RAISED phases: `hasRaisedLegs()` picks the crawl / stability / governor values, true
+  already while the legs go up). One enum would multiply the postures (lying down / dancing from four legs...) for
+  no gain. Done: `lieDown()` no longer re-enters itself from `update()` (`startLyingDown`). Traces identical.
 - [x] **P-NEUTRALCACHE (high)**: the neutral point cache key is a NaN sentinel (`neutralSpecHeight` NaN = follow
   the height) + 4 spec fields + 4 cached copies + `neutralHeight/Roll/Pitch` + `neutralCachedQuad`; it misses
   `posture == STANDING_UP` and `standHeight`, which `computeNeutralPoint` reads (works only because they change with
