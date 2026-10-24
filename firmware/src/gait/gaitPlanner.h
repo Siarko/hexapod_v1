@@ -11,6 +11,7 @@
 #include "governor.h"
 #include "neutralPoints.h"
 #include "raisedLegs.h"
+#include "stability.h"
 
 namespace Gait {
 
@@ -121,7 +122,7 @@ namespace Gait {
         /** No reachable neutral foot point at the current height - the neutral points were not updated */
         bool hasNeutralError() const { return neutral.hasError(); }
         /** The stability margin in force, mm: on four legs quadStabilityMargin, else minStabilityMargin */
-        float getMinStabilityMargin() const { return requiredMargin(); }
+        float getMinStabilityMargin() const { return stability.required(); }
 
         /**
          * Dance: turn the joints of raised leg i from the raised pose (rad: coxa counter-clockwise, femur down, tibia
@@ -205,7 +206,7 @@ namespace Gait {
         /** lieDown() in the quadruped mode: lie down once the legs are down */
         bool lieDownPending = false;
         /** swayNeed: the direction of the shift (world frame) */
-        float swayX = 0, swayY = 0;
+        float sway[2] = {0, 0};
         /** On four legs a due leg waits for the body shift: the body does not follow the command meanwhile */
         bool swayHold = false;
         /** On four legs: the leg the body shifts for (-1 = none) and the last leg of the crawl that stepped */
@@ -216,6 +217,9 @@ namespace Gait {
         /** The legs out of the gait (RAISED) */
         RaisedLegs raised;
         friend class RaisedLegs;
+        /** Support polygon, stability margins */
+        Stability stability;
+        friend class Stability;
         /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
         float heightBobWanted = 0, heightBob = 0;
 
@@ -260,7 +264,6 @@ namespace Gait {
         bool considered[MAX_LEGS];
         /** liftLegs: urgent legs waiting for a neighbour to land - their other neighbours let them go first */
         bool waiting[MAX_LEGS];
-        SupportPolygon polygon;
         LegClearance clearance;
         /** Where the feet can go */
         Reach reach;
@@ -309,8 +312,8 @@ namespace Gait {
         void moveBody(float dt);
         void moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);
-        bool isFeasible(const BodyPose& candidatePose);
-        bool isFeasibleTilted(const BodyPose& candidatePose);
+        bool isFeasible(const BodyPose& candidatePose, const SupportPolygon& support);
+        bool isFeasibleTilted(const BodyPose& candidatePose, const SupportPolygon& support);
         bool infeasibleAt(int i);
         bool isFootAllowed(int i, float x, float y, float z);
         bool isClearOf(int i, float x, float y, float z, int j, const float* footJ);
@@ -327,7 +330,6 @@ namespace Gait {
         float settleDuration() const { return posture == STANDING ? config.settleSwingDuration : config.postureSwingDuration; }
         void moveHeightBob(float dt);
         void liftLegs(float dt);
-        float requiredMargin() const;
         bool hasRaisedLegs() const;
         void shiftBodyTowardsSupportWithout(int lifted, float dt);
         void liftLegsOnFour(float dt);
@@ -337,7 +339,6 @@ namespace Gait {
         static int frontLegs(const LegMount* legs, int legCount);
         bool isAgainstMotion(float dx, float dy) const;
         float behindNeutral(int i);
-        float swayNeed(int lifted);
         bool swayFor(int lifted, float dt);
         bool shiftBody(float dx, float dy, float dt);
         bool hasSwingingNeighbour(int i) const;
@@ -365,10 +366,8 @@ namespace Gait {
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         void tilt(float dt, float roll, float pitch);
-        bool isTiltFeasible(float roll, float pitch);
+        bool isTiltFeasible(float roll, float pitch, const SupportPolygon& support);
         void neutralPoint(int i, float* out);
-        bool isStableWithout(int lifted);
-        float currentStabilityMargin();
         void updateFeet();
     };
 }

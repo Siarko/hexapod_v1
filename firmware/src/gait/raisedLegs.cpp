@@ -39,7 +39,7 @@ namespace Gait {
                 }
                 continue;
             }
-            if(planner.isStableWithout(i)){
+            if(planner.stability.isStableWithout(i)){
                 start(i, planner.footBody[i], 1);
             }else{
                 planner.shiftBodyTowardsSupportWithout(i, planner.lastDt);

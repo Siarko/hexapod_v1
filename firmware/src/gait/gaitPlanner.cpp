@@ -57,8 +57,6 @@ namespace Gait {
     static const float BLOCKED_SCALE = 0.05f;
     /** Below this rotation (rad) a body move is a straight line - the arc formula would divide by ~0 */
     static const float ARC_MIN_TURN = 1e-4f;
-    /** On four legs the body shifts this much further than the stability margin needs before a lift, mm */
-    static const float SWAY_EXTRA = 3;
     /** Below this body speed (mm/s) the crawl order is the one for turning in place */
     static const float CRAWL_MIN_SPEED = 2;
     /** sin 45 deg: |sin 2 x direction| above it = within 22.5 deg of a diagonal */
@@ -85,7 +83,8 @@ namespace Gait {
         : governor(*this, config), kinematics(kinematics), legs(legs), limits(limits),
           legCount(legCount > MAX_LEGS ? MAX_LEGS : legCount), raiseMask(frontLegs(legs, this->legCount)),
           neutral(*this, config, legs, this->legCount, raiseMask),
-          raised(*this, config, kinematics, legs, limits, this->legCount, raiseMask), clearance(kinematics), reach(kinematics, legs, limits, config, clearance){
+          raised(*this, config, kinematics, legs, limits, this->legCount, raiseMask),
+          stability(*this, config, this->legCount), clearance(kinematics), reach(kinematics, legs, limits, config, clearance){
         for(int i = 0; i < MAX_LEGS; i++){
             phase[i] = STANCE;
             swings[i].progress = 0;
@@ -146,7 +145,7 @@ namespace Gait {
         idleTime = 0;
         speedScale = 1;
         updateFeet();
-        stabilityMargin = currentStabilityMargin();
+        stabilityMargin = stability.margin();
         return true;
     }
 
@@ -165,7 +164,7 @@ namespace Gait {
             Frames::levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
         }
         updateFeet();
-        stabilityMargin = currentStabilityMargin();
+        stabilityMargin = stability.margin();
         return true;
     }
 
@@ -238,7 +237,7 @@ namespace Gait {
         }
         updatePosture();
         updateFeet();
-        stabilityMargin = currentStabilityMargin();
+        stabilityMargin = stability.margin();
     }
 
     /**
@@ -259,9 +258,9 @@ namespace Gait {
             nextRoll = pose.roll + dr * step / distance;
             nextPitch = pose.pitch + dp * step / distance;
         }
-        currentStabilityMargin(); // builds the support polygon used by isFeasible
+        const SupportPolygon& support = stability.support();
         tiltBlockingLeg = -1;
-        if(!isTiltFeasible(nextRoll, nextPitch)){
+        if(!isTiltFeasible(nextRoll, nextPitch, support)){
             if(roll == 0 && pitch == 0 && infeasibleLeg >= 0 && neutralOffset(infeasibleLeg) > SETTLE_MIN_OFFSET){
                 tiltBlockingLeg = infeasibleLeg;
             }
@@ -271,7 +270,7 @@ namespace Gait {
             float lo = 0, hi = 1;
             for(int i = 0; i < TILT_SEARCH_ITERATIONS; i++){
                 float mid = (lo + hi) / 2;
-                if(isTiltFeasible(nextRoll * mid, nextPitch * mid)){
+                if(isTiltFeasible(nextRoll * mid, nextPitch * mid, support)){
                     lo = mid;
                 }else{
                     hi = mid;
@@ -289,10 +288,10 @@ namespace Gait {
             }
             lo = 0;
             hi = 1;
-            if(!isTiltFeasible(pose.roll + dr, pose.pitch + dp)){
+            if(!isTiltFeasible(pose.roll + dr, pose.pitch + dp, support)){
                 for(int i = 0; i < TILT_SEARCH_ITERATIONS; i++){
                     float mid = (lo + hi) / 2;
-                    if(isTiltFeasible(pose.roll + dr * mid, pose.pitch + dp * mid)){
+                    if(isTiltFeasible(pose.roll + dr * mid, pose.pitch + dp * mid, support)){
                         lo = mid;
                     }else{
                         hi = mid;
@@ -309,11 +308,11 @@ namespace Gait {
         poseTilt.set(pose.roll, pose.pitch);
     }
 
-    bool GaitPlanner::isTiltFeasible(float roll, float pitch){
+    bool GaitPlanner::isTiltFeasible(float roll, float pitch, const SupportPolygon& support){
         candidate = pose;
         candidate.roll = roll;
         candidate.pitch = pitch;
-        return isFeasible(candidate);
+        return isFeasible(candidate, support);
     }
 
     GaitPlanner& GaitPlanner::setBodyTilt(float roll, float pitch){
@@ -617,14 +616,14 @@ namespace Gait {
             speedScale = 0;
             return;
         }
-        currentStabilityMargin();   // builds the support polygon used by isFeasible
+        const SupportPolygon& support = stability.support();
         float scale = 1;
-        if(!isFeasible(stepPose(dt, 1))){
+        if(!isFeasible(stepPose(dt, 1), support)){
             // Bisection: lo is always feasible (current pose), hi never is
             float lo = 0, hi = 1;
             for(int i = 0; i < SEARCH_ITERATIONS; i++){
                 float mid = (lo + hi) / 2;
-                if(isFeasible(stepPose(dt, mid))){
+                if(isFeasible(stepPose(dt, mid), support)){
                     lo = mid;
                 }else{
                     hi = mid;
@@ -646,17 +645,17 @@ namespace Gait {
         if(quad && dz < 0 && pose.z + dz < config.quadMinHeight){
             dz = GaitMath::minf(0, config.quadMinHeight - pose.z);
         }
-        currentStabilityMargin();   // builds the support polygon used by isFeasible
+        const SupportPolygon& support = stability.support();
         float lo = 0, hi = 1;
         candidate = pose;
         candidate.z = GaitMath::maxf(MIN_BODY_HEIGHT, pose.z + dz);
-        if(!isFeasible(candidate)){
+        if(!isFeasible(candidate, support)){
             heightLimited = true;
             for(int i = 0; i < SEARCH_ITERATIONS; i++){
                 float mid = (lo + hi) / 2;
                 candidate = pose;
                 candidate.z = GaitMath::maxf(MIN_BODY_HEIGHT, pose.z + dz * mid);
-                if(isFeasible(candidate)){
+                if(isFeasible(candidate, support)){
                     lo = mid;
                 }else{
                     hi = mid;
@@ -698,13 +697,13 @@ namespace Gait {
      * only a height change moves their landing point) and neighbouring legs must keep their clearance -
      * or at least not get any closer if they already are too close.
      */
-    bool GaitPlanner::isFeasible(const BodyPose& candidatePose){
+    bool GaitPlanner::isFeasible(const BodyPose& candidatePose, const SupportPolygon& support){
         candidateTilt.set(candidatePose.roll, candidatePose.pitch);
-        return isFeasibleTilted(candidatePose);
+        return isFeasibleTilted(candidatePose, support);
     }
 
     /** isFeasible with poseTilt set to the candidate's tilt */
-    bool GaitPlanner::isFeasibleTilted(const BodyPose& candidatePose){
+    bool GaitPlanner::isFeasibleTilted(const BodyPose& candidatePose, const SupportPolygon& support){
         infeasibleLeg = -1;
         for(int i = 0; i < legCount; i++){
             if(phase[i] == RAISED){
@@ -787,9 +786,9 @@ namespace Gait {
         }
         // Lift-off decisions predict where the body goes; if the command changes mid-swing the
         // prediction is wrong - never let the body move closer to tipping over than this
-        float floor = requiredMargin() / 2;
-        float before = polygon.margin(pose.x, pose.y);
-        float after = polygon.margin(candidatePose.x, candidatePose.y);
+        float floor = stability.required() / 2;
+        float before = support.margin(pose.x, pose.y);
+        float after = support.margin(candidatePose.x, candidatePose.y);
         return after >= floor || after >= before - EPSILON;
     }
 
@@ -1033,7 +1032,7 @@ namespace Gait {
             if(hasWaitingNeighbour(best)){
                 continue;
             }
-            if(!isStableWithout(best)){
+            if(!stability.isStableWithout(best)){
                 if(blockedByStability < 0){
                     blockedByStability = best;
                 }
@@ -1050,11 +1049,6 @@ namespace Gait {
 
     bool GaitPlanner::hasWaitingNeighbour(int i) const {
         return waiting[nextLeg(i)] || waiting[previousLeg(i)];
-    }
-
-    /** The stability margin in force: quadStabilityMargin with legs raised, else minStabilityMargin, mm */
-    float GaitPlanner::requiredMargin() const {
-        return hasRaisedLegs() ? config.quadStabilityMargin : config.minStabilityMargin;
     }
 
     bool GaitPlanner::hasRaisedLegs() const {
@@ -1106,7 +1100,7 @@ namespace Gait {
                 // While a leg is in the air the body does not run past the edge of the next leg's triangle (its
                 // landing point counts): it would have to come back before that leg (a small step back after every
                 // second step - the middle legs, ~13 mm). It stops instead.
-                if(next >= 0 && swayNeed(next) > -SWAY_EXTRA && isAgainstMotion(swayX, swayY)){
+                if(next >= 0 && stability.swayNeed(next, sway) > -Stability::SWAY_EXTRA && isAgainstMotion(sway[0], sway[1])){
                     swayHold = true;
                 }
                 return;
@@ -1122,7 +1116,7 @@ namespace Gait {
                 due |= i == next ? urgency[i] <= liftAheadFor(i) : urgency[i] <= 0;
             }
         }
-        if(!isStableWithout(next)){
+        if(!stability.isStableWithout(next)){
             if(!swayFor(next, dt) && due){
                 // the shift is not possible (a leg out of its reach that way): the next leg in the order goes first
                 crawlLast = next;
@@ -1238,59 +1232,13 @@ namespace Gait {
     }
 
     /**
-     * On four legs: how far the body must shift before leg `lifted` can be lifted (<= 0: none) - the centre of
-     * mass, now and where the command takes it by the end of a swing (isStableWithout checks there too),
-     * SWAY_EXTRA more than the stability margin inside the other three's triangle. swayX / swayY: the direction
-     * (world frame), away from the triangle's edge closest to it.
-     */
-    float GaitPlanner::swayNeed(int lifted){
-        polygon.clear();
-        for(int i = 0; i < legCount; i++){
-            if(i != lifted && phase[i] == STANCE){
-                polygon.add(footWorld[i][0], footWorld[i][1]);
-            }else if(i != lifted && phase[i] == SWING){
-                // where it lands
-                Frames::levelToWorld(pose, swings[i].target[0], swings[i].target[1], 0, point2);
-                polygon.add(point2[0], point2[1]);
-            }
-        }
-        polygon.build();
-        int hull = polygon.getHullSize();
-        if(hull < 3){
-            return INFINITY;
-        }
-        float c, s;
-        pose.toWorldTrig(c, s);
-        float qx = pose.x + (commandVx * c - commandVy * s) * config.swingDuration;
-        float qy = pose.y + (commandVx * s + commandVy * c) * config.swingDuration;
-        float worst = INFINITY;
-        for(int e = 0; e < hull; e++){
-            float ax = polygon.getHullX(e), ay = polygon.getHullY(e);
-            float ex = polygon.getHullX((e + 1) % hull) - ax, ey = polygon.getHullY((e + 1) % hull) - ay;
-            float length = (float)GaitMath::sqrt(ex * ex + ey * ey);
-            if(length == 0){
-                continue;
-            }
-            // counter-clockwise hull: inside on the left, the inward normal (-ey, ex)
-            float distance = GaitMath::minf((ex * (pose.y - ay) - ey * (pose.x - ax)) / length,
-                                            (ex * (qy - ay) - ey * (qx - ax)) / length);
-            if(distance < worst){
-                worst = distance;
-                swayX = -ey / length;
-                swayY = ex / length;
-            }
-        }
-        return requiredMargin() + SWAY_EXTRA - worst;
-    }
-
-    /**
      * On four legs: shift the body as little as it takes to lift leg `lifted` (swayNeed) - towards the middle of
      * the triangle it was ~45 mm, and every shift costs the legs reach (walking stalled)
      */
     bool GaitPlanner::swayFor(int lifted, float dt){
-        float need = swayNeed(lifted);
+        float need = stability.swayNeed(lifted, sway);
         if(need > 0 && need < INFINITY){
-            return shiftBody(swayX * need, swayY * need, dt);
+            return shiftBody(sway[0] * need, sway[1] * need, dt);
         }
         return true;
     }
@@ -1307,14 +1255,14 @@ namespace Gait {
         float step = GaitMath::minf(distance, (hasRaisedLegs() ? config.quadShiftSpeed : BODY_SHIFT_SPEED) * dt);
         dx *= step / distance;
         dy *= step / distance;
-        currentStabilityMargin();   // support polygon for isFeasible
+        const SupportPolygon& support = stability.support();
         float lo = 0, hi = 1;
         candidate.set(pose.x + dx, pose.y + dy, pose.z, pose.yaw, pose.roll, pose.pitch);
-        if(!isFeasible(candidate)){
+        if(!isFeasible(candidate, support)){
             for(int k = 0; k < SEARCH_ITERATIONS; k++){
                 float mid = (lo + hi) / 2;
                 candidate.set(pose.x + dx * mid, pose.y + dy * mid, pose.z, pose.yaw, pose.roll, pose.pitch);
-                if(isFeasible(candidate)){
+                if(isFeasible(candidate, support)){
                     lo = mid;
                 }else{
                     hi = mid;
@@ -1467,7 +1415,7 @@ namespace Gait {
                 break;
             }
             considered[best] = true;
-            if(hasSwingingNeighbour(best) || !isStableWithout(best)){
+            if(hasSwingingNeighbour(best) || !stability.isStableWithout(best)){
                 continue;
             }
             neutralPoint(best, nextSwing);
@@ -1522,7 +1470,7 @@ namespace Gait {
             shiftBody(-bodyShiftX * c + bodyShiftY * s, -bodyShiftX * s - bodyShiftY * c, lastDt);
             return;
         }
-        if(!isStableWithout(best)){
+        if(!stability.isStableWithout(best)){
             shiftBodyTowardsSupportWithout(best, lastDt);
             return;
         }
@@ -1770,36 +1718,6 @@ namespace Gait {
     }
 
     // ---------------------------------------------------------------- stability
-
-    bool GaitPlanner::isStableWithout(int lifted){
-        polygon.clear();
-        for(int i = 0; i < legCount; i++){
-            if(i != lifted && phase[i] == STANCE){
-                polygon.add(footWorld[i][0], footWorld[i][1]);
-            }
-        }
-        polygon.build();
-        if(polygon.margin(pose.x, pose.y) < requiredMargin()){
-            return false;
-        }
-        // Where the centre of mass will be when the leg lands
-        float c, s;
-        pose.toWorldTrig(c, s);
-        float dx = commandVx * config.swingDuration;
-        float dy = commandVy * config.swingDuration;
-        return polygon.margin(pose.x + dx * c - dy * s, pose.y + dx * s + dy * c) >= requiredMargin();
-    }
-
-    float GaitPlanner::currentStabilityMargin(){
-        polygon.clear();
-        for(int i = 0; i < legCount; i++){
-            if(phase[i] == STANCE){
-                polygon.add(footWorld[i][0], footWorld[i][1]);
-            }
-        }
-        polygon.build();
-        return polygon.margin(pose.x, pose.y);
-    }
 
     // ---------------------------------------------------------------- output
 
