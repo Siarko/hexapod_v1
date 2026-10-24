@@ -285,6 +285,24 @@ class GaitPlannerTest {
     }
 
     @Test
+    void standUpOutsideTheRangeStillEnds() {
+        // review 2026-10-24 (B18): standUp(0) never left STANDING_UP, NaN neither
+        setUp();
+        planner.resetResting();
+        planner.standUp(Float.NaN);
+        run(1, 0, 0, 0, 0);
+        assertEquals(GaitPlanner.Posture.RESTING, planner.getPosture());
+        planner.standUp(0);
+        runUntil(GaitPlanner.Posture.STANDING, 20);
+        assertEquals(planner.getConfig().restHeight, planner.getPose().z, 0.1f);
+        setUp();
+        planner.resetResting();
+        planner.standUp(500);
+        runUntil(GaitPlanner.Posture.STANDING, 40);
+        assertEquals(planner.getConfig().maxBodyHeight, planner.getPose().z, 0.1f);
+    }
+
+    @Test
     void liesDownFromAnyHeight() {
         // bug 2026-10-18: after raising the body with the stick, lying down got stuck at ~65 mm
         for (float extra = 0; extra <= 60; extra += 5) {

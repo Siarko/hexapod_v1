@@ -87,10 +87,16 @@ final class PostureMachine {
         setRestNeutral();
     }
 
-    /** Get up from RESTING (or stop lying down) to the given body height, mm */
+    /**
+     * Get up from RESTING (or stop lying down) to the given body height, mm - within restHeight..maxBodyHeight (lower
+     * the transition never ended); NaN is ignored
+     */
     void standUp(float bodyHeight) {
+        if (Float.isNaN(bodyHeight)) {
+            return;
+        }
         lieDownPending = false;
-        standHeight = Math.min(bodyHeight, config.maxBodyHeight);
+        standHeight = GaitPlanner.clamp(bodyHeight, config.restHeight, config.maxBodyHeight);
         if (posture == GaitPlanner.Posture.RESTING || posture == GaitPlanner.Posture.LYING_DOWN) {
             posture = GaitPlanner.Posture.STANDING_UP;
             setStep(Step.PLAN);
