@@ -231,7 +231,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   than the plan, the servo model is late anyway), in both gaits; the planner untouched.
   Done 2026-10-24 (`IGait.getDrawnPose`, `BodyPose.interpolate`; Free, Robot and Replay; live: the plan moved
   0 / 1.6 mm per frame (every 6th frame 0), the drawn body 1.31-1.37 mm every frame).
-- [ ] **B25 Robot -> simulator lag grows to seconds** (user 2026-10-24: in Control robot a fraction of a second, after
+- [x] **B25 Robot -> simulator lag grows to seconds** (user 2026-10-24: in Control robot a fraction of a second, after
   ~40 s several seconds). Cause (very likely, to confirm with a measurement): the firmware sends the telemetry every
   100 ms (5 samples) and robotState every 200 ms = ~15 WebSocket messages/s; `AsyncWebSocket` queues up to 32
   messages per client and `client->canSend()` (`Websocket::sendTelemetry`) only refuses when that queue is full. A
@@ -241,6 +241,8 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   the simulator already bridges missing samples), the same for robotState; the simulator shows the link lag
   (arrival - robot ms, relative to the minimum seen) so it can be checked. The commands (simulator -> robot) were
   fine (the robot reacted at once); the 1-slot queue + 500 ms timeout keep them fresh.
+  Done 2026-10-24 (`Websocket::keepsUp` / `sendLive`: nothing in the library queue, <= 2 KB unacknowledged in the TCP
+  buffer, else skipped (gaps in `ms`, not counted); simulator `LinkLag`, status `late Nms`) - to check on the robot.
 - [ ] **B26 Robot: a lost controller -> menu** (user 2026-10-24: the simulator closed, the Wi-Fi client gone,
   anything). Today: a command older than 500 ms = the sticks centred, the posture and walk mode stay, servos hold;
   a WebSocket disconnect frees the token but the robot stays in walk (no ping - a client that just vanished from

@@ -59,7 +59,8 @@ only when it does something (not connected: the local gait; connected: only when
 connected the view always shows the robot** (the Robot gait is switched on by itself, the
 previous one back on disconnect - never the local planner). `RobotLink` (`sketch.io`) asks for the `telemetry` (does not take the control token - the old
 `setSelfAdmin` on connect did, any first message grabs a free token) and keeps the latest `robotState`
-(status line under the checkbox: mode, posture, height, battery, loop time, lost samples). `RobotGait`: the
+(status line under the checkbox: mode, posture, height, battery, loop time, lost samples, `late Nms` = the telemetry
+arrives that much later than at its best - `LinkLag`, shown from 100 ms). `RobotGait`: the
 robot's ticks (only in its walk mode - in the menu nothing moves) played back 150 ms late in its own time (Wi-Fi bursts; resync after a
 stall or a robot restart) through the servo model - the same drawing and statistics as the free gait.
 **Control robot** checkbox: takes the control token (`takeControl` - the phone's commands are ignored

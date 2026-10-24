@@ -25,6 +25,8 @@ public class RobotLink {
     private static final long STATE_TIMEOUT_MS = 1000;
     /** Telemetry samples kept until played: 10 s at the robot's 50 Hz */
     static final int MAX_QUEUED_SAMPLES = 500;
+    /** The link lag is shown from this much, ms - below it is the normal Wi-Fi jitter (the playback waits 150 ms) */
+    static final long LINK_LAG_SHOWN_MS = 100;
 
     private final ConnectionManager connection;
     /**
@@ -38,6 +40,9 @@ public class RobotLink {
     private volatile long stateReceivedMs;
     private volatile long dropped;
     private volatile long samplesReceived;
+    /** How late the telemetry arrives (link lag) */
+    private final LinkLag linkLag = new LinkLag();
+    private volatile long linkLagMs;
 
     private volatile boolean controlling = false;
     /** tokenInfo: 1 = we hold the control token, 0 = another remote, -1 = nobody */
@@ -66,6 +71,8 @@ public class RobotLink {
         state = null;
         token = -1;
         samples.clear();
+        linkLag.reset();
+        linkLagMs = 0;
         // first: over Wi-Fi the simulator's control priority (serial link > simulator > other remotes)
         connection.sendText(RobotProtocol.hello());
         connection.sendText(RobotProtocol.telemetry(true));
@@ -84,6 +91,8 @@ public class RobotLink {
         servoLimits = null;
         token = -1;
         samples.clear();
+        linkLag.reset();
+        linkLagMs = 0;
         manualReady = false;
     }
 
@@ -106,12 +115,17 @@ public class RobotLink {
         } else if (type.equals(RobotProtocol.TELEMETRY)) {
             dropped = data.getLong("dropped", 0);
             JSONArray list = data.getJSONArray("samples");
+            RobotProtocol.Sample sample = null;
             for (int k = 0; k < list.size(); k++) {
-                RobotProtocol.Sample sample = RobotProtocol.sample(list.getJSONArray(k));
+                sample = RobotProtocol.sample(list.getJSONArray(k));
                 while (!samples.offer(sample)) {
                     samples.poll();
                 }
                 samplesReceived++;
+            }
+            if (sample != null) {
+                linkLag.onSample(System.currentTimeMillis(), sample.ms);
+                linkLagMs = linkLag.getLagMs();
             }
         }
     }
@@ -119,6 +133,11 @@ public class RobotLink {
     /** The robot's servo travel (servoLimits, planner legs: centre x3, half x3, rad), null if unknown / disconnected */
     public float[][] getServoLimits() {
         return servoLimits;
+    }
+
+    /** How much later than at its best the last telemetry arrived, ms (see LinkLag) */
+    public long getLinkLagMs() {
+        return linkLagMs;
     }
 
     /** The next telemetry sample in order, null if none */
@@ -372,6 +391,10 @@ public class RobotLink {
         }
         if (dropped > 0) {
             sb.append(" lost ").append(dropped);
+        }
+        // the telemetry later than at its best: the robot seconds behind once (cleanup B25)
+        if (linkLagMs >= LINK_LAG_SHOWN_MS) {
+            sb.append(" late ").append(linkLagMs).append("ms");
         }
         // Control robot ticked but refused: a client of a higher priority (or the same, it took it later) controls
         if (controlling && token != 1) {

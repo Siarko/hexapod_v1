@@ -74,6 +74,16 @@ class RobotLinkTest {
     }
 
     @Test
+    void theLinkLagComesFromTheNewestSampleOfEachMessage() {
+        RobotLink link = new RobotLink(new ConnectionManager());
+        link.handle(telemetry(0, 5));
+        assertEquals(0, link.getLinkLagMs());
+        link.onDisconnected();
+        assertEquals(0, link.getLinkLagMs());
+        link.close();
+    }
+
+    @Test
     void disconnectingForgetsTheRobot() {
         RobotLink link = new RobotLink(new ConnectionManager());
         link.handle(JSONObject.parse("{\"type\":\"robotState\",\"data\":{\"mode\":\"walk\"}}"));
