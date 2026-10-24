@@ -20,9 +20,6 @@
 #include "diagnostics/walkScreens.h"
 #include "diagnostics/gaitBench.h"
 #include "diagnostics/cpuProfile.h"
-#include "control/command.h"
-#include "control/robotState.h"
-#include "control/telemetry.h"
 #include "control/robotController.h"
 #include "control/stateSnapshot.h"
 #include "control/controlLoop.h"
@@ -102,7 +99,6 @@ void setup() {
  
   Serial.print("WEB -> Registering web thread\n");
 
-  channels.begin();   // before the web task can post
   Blackbox::begin(configManager.isStorageAvailable());
   Network::start(configManager, channels);
   digitalWrite(LED_GREEN_2, HIGH);
@@ -178,8 +174,7 @@ void startBlackbox(){
  */
 void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fresh, uint32_t now,
                  const Control::TelemetrySample* sample){
-  bool driving = mode == BoardMode::WALK || mode == BoardMode::MANUAL
-      || mode == BoardMode::WALK_STARTING || mode == BoardMode::MANUAL_STARTING;
+  bool driving = Control::RobotController::isPicked(mode);
   if(driving){
     startBlackbox();
   }

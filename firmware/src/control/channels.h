@@ -4,7 +4,7 @@
 #include "commandMailbox.h"
 #include "fifo.h"
 #include "mailbox.h"
-#include "manualDriver.h"
+#include "manualPose.h"
 #include "robotState.h"
 #include "telemetry.h"
 #include "../diagnostics/boardMode.h"

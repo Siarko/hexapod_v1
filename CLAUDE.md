@@ -197,5 +197,5 @@ The old card's recordings are in `firmware/blackbox/card1/`, the new card's (000
 5. Done 2026-10-20: cleanup (item 10).
 
 Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
-in `Hexapod.ino`); the client mode config on the SD card (`/config.cf`) is ignored. Client mode, if
+in `firmware/src/web/network.cpp`); the client mode config on the SD card (`/config.cf`) is ignored. Client mode, if
 re-enabled, falls back to the hotspot after 20 s.

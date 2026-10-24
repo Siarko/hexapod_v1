@@ -12,6 +12,7 @@
 #include "../control/telemetry.h"
 #include "../hardware/legConfig.h"
 #include "../hardware/sdCard.h"
+#include "../gait/servoLimits.h"
 
 /*
  * The web side (cleanup F-INO - it was in Hexapod.ino): the web task on core 0 (Wi-Fi, the HTTP server with the
@@ -23,7 +24,6 @@ namespace {
 
 AsyncWebServer server(80);
 RobotStatePacket statePacket;
-TaskHandle_t webTask;
 Config* config = nullptr;
 Control::Channels* channels = nullptr;
 
@@ -252,6 +252,7 @@ namespace Network {
     void start(Config& robotConfig, Control::Channels& controlChannels){
         config = &robotConfig;
         channels = &controlChannels;
-        xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, &webTask, 0);
+        controlChannels.begin();   // before the web task can post
+        xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, nullptr, 0);
     }
 }

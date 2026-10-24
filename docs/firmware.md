@@ -41,7 +41,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | Path | Role |
 |---|---|
 | `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()`: the inputs (`Control::Channels`), `RobotController`, servos, telemetry, robotState, black box, OLED |
-| `control/` | `command.h` (remote input, clamping, timeout - host tested), `commandMailbox.h` (WebSocket -> loop), `controlLoop.h` (fixed rate + timing stats), `stateSnapshot.h` (robotState from the gait / battery), `robotController.h` (walk / manual / back from manual / controller lost - one tick in, servo commands, mode request and log events out; host tested), `controllerWatchdog.h` |
+| `control/` | `command.h` (remote input, clamping, timeout - host tested), `channels.h` (loop <-> web side: command / mode / manual pose / robotState mailboxes, the telemetry FIFO), `commandMailbox.h`, `manualPose.h`, `controlLoop.h` (fixed rate + timing stats), `stateSnapshot.h` (robotState from the gait / battery), `robotController.h` (walk / manual / back from manual / controller lost - one tick in, servo commands, mode request and log events out; host tested), `controllerWatchdog.h` |
 | `hardware/displayPager.h` | sends the OLED buffer half an 8 px row per tick, drawing in a tick of its own |
 | `hardware/hardware.h` | pins, leg lengths, servo channels, calibration offsets, `INVERT_*` flags |
 | `hardware/servo.*` | 16 servos on PCA9685 (I2C 0x40) + 2 on ESP32 LEDC (servo 16 -> GPIO 25, 17 -> GPIO 26), 50 Hz |
@@ -53,7 +53,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `web/` | `network.cpp` (the web task: Wi-Fi, the HTTP server, packet handlers -> `control/channels.h`, robotState / telemetry / servo limits out), WebSocket `/ws` with JSON packets, files from the SD card, SD file API (`fileApi.*`) |
 | `sdcard/` | contents of the robot's SD card (web app: `index.html`, `style.css`, `assets/js/main.js`, joy.js MIT) |
 | `tools/sd.py` | SD card over Wi-Fi from the computer |
-| `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `Hexapod.ino`); client mode, when enabled, falls back to the hotspot after 20 s |
+| `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `web/network.cpp`); client mode, when enabled, falls back to the hotspot after 20 s |
 | `hardware/legConfig.*` | servo channels per leg, current calibration (hardware.h defaults overridden by NVS) |
 | `diagnostics/` | on-board joystick + OLED: the menu (`boardUi`), servo calibration (every build), servo test (`servo-test` build), the walk / manual screens (`walkScreens`) |
 

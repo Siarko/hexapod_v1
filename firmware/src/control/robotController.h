@@ -69,7 +69,12 @@ namespace Control {
             return !running && isDriving(mode);
         }
 
-        /** Walk or manual: the servos are driven */
+        /** Walk or manual picked, its start delay too: the black box records every tick */
+        static bool isPicked(BoardMode::Mode mode){
+            return isDriving(mode) || mode == BoardMode::WALK_STARTING || mode == BoardMode::MANUAL_STARTING;
+        }
+
+        /** Walk or manual: the servos are driven (the telemetry goes out) */
         static bool isDriving(BoardMode::Mode mode){
             return mode == BoardMode::WALK || mode == BoardMode::MANUAL;
         }

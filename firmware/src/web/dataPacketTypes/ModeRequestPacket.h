@@ -7,7 +7,7 @@
 /**
  * Remote -> robot: {"type":"setMode","data":{"mode":"walk"|"manual"|"menu"}} - only from the controlling client
  * (token); BoardMode::Logic::requestMode decides if the switch is allowed. Include in one translation unit
- * only (Hexapod.ino) - it defines ID.
+ * only (web/network.cpp) - it defines ID.
  */
 class ModeRequestPacket : public AbstractDataPacket{
     private:

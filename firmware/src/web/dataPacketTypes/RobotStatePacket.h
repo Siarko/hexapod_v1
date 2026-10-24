@@ -17,7 +17,7 @@
  * battery: volts or null if unknown; partsUs: longest battery read, board UI, gait planner, servo writes,
  * display drawing, display send (I2C) over the last display frame (17 ticks), microseconds;
  * blackbox: {state: noCard / idle / recording / failed, file, kb, dropped, marks, errors}; heapKb: free heap.
- * Include in one translation unit only (Hexapod.ino) - it defines ID.
+ * Include in one translation unit only (web/network.cpp) - it defines ID.
  */
 class RobotStatePacket : public AbstractDataPacket{
     private:

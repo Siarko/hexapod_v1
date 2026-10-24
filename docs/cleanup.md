@@ -46,6 +46,8 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | F-INO + review fixes | 068d066, d4719b4, 64ff67a, e0a1f1d, bcce0ee, this commit | RobotController, buildTick, stateSnapshot, walkScreens, network.cpp + Channels; review: stale comments / docs, `isPicked`, `manualPose.h`, Channels begun by Network::start; tests 126; to flash and test |
+| 2026-10-24 | B23-B26 (user's issues) + serial damaged lines | aa8ae64, 8e73d2b, 402f030, 3692676, 902c968, 9b4a0c3 | body height, stutter, telemetry lag, lost controller; B25 / B26 tested by the user ("everything works") |
 | 2026-10-24 | S-BIG (part) | 865fc3f | Hex.draw, GaitControls.configure split; live check |
 | 2026-10-24 | S-DI | 61d49b7 | DI by type, create() unregistered, service locators out; tests + live check |
 | 2026-10-24 | S-IK | 5941d9d | the IK / FK wrappers gone, HexLeg on LegKinematics, tests moved; live check |
@@ -527,8 +529,7 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   Step 5 done 2026-10-24: `web/network.cpp` (Wi-Fi, HTTP routes, the web task loop, telemetry batching, servo limits,
   the packet handlers) + `control/channels.h` (the mailboxes / telemetry FIFO between the loop and the web side as one
   struct). `Hexapod.ino` 775 -> ~350 lines: setup, the inputs, `loop()`, postState / logBlackbox glue.
-  Left for later: the telemetry/black box `driving` predicate vs `RobotController::isDriving` (the black box also counts
-  *_STARTING), F-PACKETS. To check on the robot (flash + walk / manual / lost controller).
+  Review fixes: `RobotController::isPicked` (the black box, with *_STARTING) next to `isDriving` (servos, telemetry). To check on the robot (flash + walk / manual / lost controller).
 - [ ] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
   get `AbstractDataPacket*` and cast C-style; IDs `static const String` in headers ("include in one TU only"),
   `ControllUpdatePacket` (typo) with a 2-line `.cpp`; `std::map<String, fnptr>` lookup; `RobotStatePacket` magic slots

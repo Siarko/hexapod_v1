@@ -5,6 +5,7 @@
 #include <math.h>
 #include "gaitDriver.h"
 #include "telemetry.h"
+#include "manualPose.h"
 
 /*
  * Manual mode (BoardMode::MANUAL): the legs where the remote (the simulator) puts them - geometric joint
@@ -33,12 +34,6 @@ namespace Manual {
     const float RETURN_SKIP = 1.0f;
     /** The legs step back alternating sides (planner order LF, LM, LB, RB, RM, RF) */
     const int RETURN_ORDER[LEG_COUNT] = {0, 3, 1, 4, 2, 5};
-
-    /** From the remote: geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
-    struct Pose{
-        float joints[LEG_COUNT * 3] = {};
-        uint32_t receivedMs = 0;
-    };
 
     class Driver{
     public:
