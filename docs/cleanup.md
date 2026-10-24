@@ -36,8 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-Next (paused 2026-10-23 evening): P-SPLIT step (6) Reach with P-HIDDEN (`reachTilt` as a parameter); then (7) RaisedLegs ...
-Only hexapod / gait-bench / gait_sweep were built after step 5 (not the other 3 envs); the robot still runs the F-SDSPI firmware.
+Next: P-SPLIT step (7) RaisedLegs; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
 
 Newest first.
 
@@ -47,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-SPLIT step 6: Reach + P-HIDDEN reachTilt | 481cc87, 8f9d1c8 | Reach (Java + C++ gait/reach.{h,cpp}), Tilt own file; reachTilt + swaps gone, tilt passed explicitly; trace unchanged, 115 / 108 tests |
 | 2026-10-23 | P-SPLIT step 5: NeutralPoints + P-NEUTRALCACHE | 5fa3e34, fc9e0da | NeutralPoints class (Java + C++ gait/neutralPoints.{h,cpp}); one Spec key incl. standUpTo; trace changed in 3 rows (neutral columns only, stale cache fixed), C++ matches; 115 / 108 tests |
 | 2026-10-23 | P-SPLIT step 4: Governor | 3bf07be, 42deacb | Governor class (Java package-private, C++ gait/governor.{h,cpp}, friend); planner keeps governorScale; trace unchanged, 115 / 108 tests |
 | 2026-10-23 | P-LEGSTRUCTS Swing / Raise structs | 098708a, 502596d | 17 per-leg arrays -> swings[] / raises[] (Java + C++); trace unchanged, 115 / 108 tests |
@@ -202,7 +202,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   by-value members), cross-calls through references, no interfaces / lambdas. Components and their state:
   | Component | Members | Own state |
   |---|---|---|
-  | Reach (tilt-aware queries) | `isReachableIn{Body,Leg,RealLeg}`, `levelLegToLeg` / `legToLevelLeg`, `isFootAllowed(By)`, `isClearOf`, `legDistance`, `reachAlongRay`, `reachRange` / `reachEdge` / `isReachableAtSample`, `maxStepHeight` | `reachTilt`, `reachHint[]`, `angles` (hidden output), `minFootRadius`, `minStanceKnee`, `legClearance` |
+  | Reach (tilt-aware queries) - **done** (`Reach`: the pure queries; isFootAllowed / isClearOf / reachAlongRay / maxStepHeight stay in the planner - they need the feet) | `isReachableIn{Body,Leg,RealLeg}`, `levelLegToLeg` / `legToLevelLeg`, `isFootAllowed(By)`, `isClearOf`, `legDistance`, `reachAlongRay`, `reachRange` / `reachEdge` / `isReachableAtSample`, `maxStepHeight` | `reachTilt`, `reachHint[]`, `angles` (hidden output), `minFootRadius`, `minStanceKnee`, `legClearance` |
   | NeutralPoints - **done** | `neutralPoint`, `computeNeutralPoint`, `centreQuadrupedNeutral`, `isQuadrupedShiftReachable`, `neutralOffset` | `neutral[][]`, spec + cache fields, `quadNeutral`, `raiseMask` |
   | Feasibility | `isFeasible(Tilted)`, `infeasibleAt`, `isLegFeasibleAt`, `footAt`, `timeToLimit`, `stepPose` | `candidate`, `candidateTilt`, `candidateFoot`, `infeasibleLeg` |
   | Stability | `currentStabilityMargin`, `isStableWithout`, `requiredMargin`, `swayNeed` | `polygon`, `stabilityMargin`, `swayX/Y` |
@@ -235,6 +235,8 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   read in `updatePosture`; `swayHold` set in `liftLegsOnFour`, read by `moveBody` next tick; `point2` overwritten by
   `neutralPoint`; the polygon built by `currentStabilityMargin()` before `isFeasible` uses it. Make them explicit
   parameters / return values where it doesn't change float results.
+  `reachTilt` done 2026-10-24 (481cc87, 8f9d1c8): every Reach query takes its Tilt; `angles` stays Reach's IK output
+  (documented, the planner reads the knee right after a check).
 - [ ] **P-FLAGS (high)**: mode flags overlap - `quad`, `quadWanted`, `quadNeutral`, `neutralCachedQuad`,
   `hasRaisedLegs()` (from phases, 9 uses; true during RAISING step 2 while `quad` is false), RAISING / LOWERING
   postures, `raiseMask`; `lieDown()` re-enters itself via `lieDownPending` from `updatePosture`. One clear model
