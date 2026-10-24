@@ -54,6 +54,33 @@ namespace GaitDriver {
         return LegMath::toServoAngles(firmware.coxa, firmware.femur, firmware.tibia, calibrations[firmwareLeg[i]], out);
     }
 
+    /** Leg i's three servo commands appended to the channel / angle pairs (ids, angles) at count */
+    inline void appendCommands(const ServoAngles& servo, int i, const int (*servoIds)[3], const int* firmwareLeg,
+                               int* ids, float* angles, int& count){
+        const float command3[3] = {servo.coxa, servo.femur, servo.tibia};
+        for(int j = 0; j < 3; j++){
+            ids[count] = servoIds[firmwareLeg[i]][j];
+            angles[count] = command3[j];
+            count++;
+        }
+    }
+
+    /** Telemetry: the joint angles of the legs (planner order) and the body pose */
+    inline void fillJointsAndPose(Control::TelemetrySample& sample, const Gait::JointAngles* joints,
+                                  const Gait::BodyPose& pose){
+        for(int i = 0; i < LEG_COUNT; i++){
+            sample.joints[i * 3] = joints[i].coxa;
+            sample.joints[i * 3 + 1] = joints[i].femur;
+            sample.joints[i * 3 + 2] = joints[i].tibia;
+        }
+        sample.pose[0] = pose.x;
+        sample.pose[1] = pose.y;
+        sample.pose[2] = pose.z;
+        sample.pose[3] = pose.yaw;
+        sample.pose[4] = pose.roll;
+        sample.pose[5] = pose.pitch;
+    }
+
     class Driver{
     public:
         /**
@@ -148,12 +175,7 @@ namespace GaitDriver {
                     invalidLegs |= 1 << i;
                     continue;
                 }
-                const float command3[3] = {servo.coxa, servo.femur, servo.tibia};
-                for(int j = 0; j < 3; j++){
-                    ids[count] = servoIds[firmwareLeg[i]][j];
-                    angles[count] = command3[j];
-                    count++;
-                }
+                appendCommands(servo, i, servoIds, firmwareLeg, ids, angles, count);
             }
             return count;
         }
@@ -204,17 +226,8 @@ namespace GaitDriver {
                 if(started && posed && !(invalidLegs & (1 << i))){
                     sample.driven |= 1 << i;
                 }
-                sample.joints[i * 3] = joints[i].coxa;
-                sample.joints[i * 3 + 1] = joints[i].femur;
-                sample.joints[i * 3 + 2] = joints[i].tibia;
             }
-            const Gait::BodyPose& pose = planner.getPose();
-            sample.pose[0] = pose.x;
-            sample.pose[1] = pose.y;
-            sample.pose[2] = pose.z;
-            sample.pose[3] = pose.yaw;
-            sample.pose[4] = pose.roll;
-            sample.pose[5] = pose.pitch;
+            fillJointsAndPose(sample, joints, planner.getPose());
         }
 
     private:

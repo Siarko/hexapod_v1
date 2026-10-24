@@ -115,12 +115,7 @@ namespace Manual {
                     invalidLegs |= 1 << i;   // never expected - targets are checked; the leg holds
                     continue;
                 }
-                const float command3[3] = {servo.coxa, servo.femur, servo.tibia};
-                for(int j = 0; j < 3; j++){
-                    ids[count] = servoIds[firmwareLeg[i]][j];
-                    angles[count] = command3[j];
-                    count++;
-                }
+                GaitDriver::appendCommands(servo, i, servoIds, firmwareLeg, ids, angles, count);
             }
             return count;
         }
@@ -137,16 +132,8 @@ namespace Manual {
                 if(!(invalidLegs & (1 << i))){
                     sample.driven |= 1 << i;
                 }
-                sample.joints[i * 3] = current[i].coxa;
-                sample.joints[i * 3 + 1] = current[i].femur;
-                sample.joints[i * 3 + 2] = current[i].tibia;
             }
-            sample.pose[0] = pose.x;
-            sample.pose[1] = pose.y;
-            sample.pose[2] = pose.z;
-            sample.pose[3] = pose.yaw;
-            sample.pose[4] = pose.roll;
-            sample.pose[5] = pose.pitch;
+            GaitDriver::fillJointsAndPose(sample, current, pose);
         }
 
     private:

@@ -568,8 +568,9 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   speed depends on IMU init; it also runs a blocking calibration at boot). -> one `boardConfig.h/.cpp` with `constexpr`
   structs (`LegHardware{servo[3], offsetDeg[3], inverted[3]}` x 6, pins, PCA address / frequency); `printCalibration`
   prints that format.
-- [ ] **F-DRIVERS**: `gaitDriver.h` / `manualDriver.h` duplicate the servo emission loop and the pose copy in
+- [x] **F-DRIVERS**: `gaitDriver.h` / `manualDriver.h` duplicate the servo emission loop and the pose copy in
   `fillTelemetry` -> `emitLeg(...)`, `fillPose(...)`.
+  Done 2026-10-24: `GaitDriver::appendCommands` / `fillJointsAndPose`, used by both drivers.
 - [ ] **F-MAGIC**: `vTaskDelay(11)` (ticks, not ms), web task stack 10000 / priority 6, `% 50` (once a second), IMU offsets
   hard-coded in `imu.cpp`; black box records straddling the 4096 B block boundary (correct but hard to read - 4080 B
   blocks = 51 records would remove the split).
