@@ -190,7 +190,6 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   isQuadruped()` - `quad` stays true through LOWERING_LEGS; harmless today (the planner acts on the dance only while
   STANDING). Fix with B21 / P-FLAGS (`isQuadruped() && posture == STANDING` or a "dancing allowed" query).
 
-
 ## T - tests / parity harness
 
 - [x] **T-PARITY (high, before P-*)**: `test_gait` compares with a 1e-3 mm tolerance and `speedScale` to 1e-3, parses
