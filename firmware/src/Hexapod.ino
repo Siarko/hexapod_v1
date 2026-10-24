@@ -29,7 +29,7 @@
 #include "control/commandMailbox.h"
 #include "control/robotState.h"
 #include "control/telemetry.h"
-#include "control/controllerWatchdog.h"
+#include "control/robotController.h"
 #include "control/fifo.h"
 #include "control/controlLoop.h"
 #include "control/gaitDriver.h"
@@ -69,8 +69,6 @@ Fifo<Control::TelemetrySample> telemetryFifo;
 volatile bool telemetryWanted = false;
 /** Samples the control loop could not queue (the web task was too slow), since boot */
 volatile uint32_t telemetryDropped = 0;
-/** Walk / manual: the controller lost -> lie down, then the menu */
-Control::ControllerWatchdog controllerWatchdog;
 ControlLoop controlLoop;
 DisplayPager displayPager;
 
@@ -79,6 +77,8 @@ GaitDriver::Driver gaitDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegC
 /** Manual mode: the legs where the simulator sets them; the gait's planner is frozen meanwhile */
 Manual::Driver manualDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegConfig::PLANNER_TO_FIRMWARE_LEG,
                             gaitDriver.getKinematics());
+/** Walk / manual: the gait, the simulator's pose, the steps back, the controller lost */
+Control::RobotController robotController(gaitDriver, manualDriver, ControlLoop::PERIOD_MS / 1000.0f);
 /** WebSocket -> control loop: the simulator's leg pose (manualPose) */
 Mailbox<Manual::Pose> manualPoseMailbox;
 /** WebSocket -> control loop: walk / manual (setMode); seq tells a new request from the one already done */
@@ -95,18 +95,6 @@ const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
 /** For now the robot always starts its own access point, the client mode config on the SD card is ignored */
 const bool ALWAYS_HOTSPOT = true;
 
-
-/** Gait from the start pose; it uses the current calibration (hardware.h defaults or saved in NVS) */
-void startGait(){
-  if(!LegConfig::isLegMapValid()){
-    Serial.print("GAIT -> leg positions (LEG_* in hardware.h) not set - legs are not driven\n");
-    return;
-  }
-  startBlackbox();   // before its first event
-  bool started = gaitDriver.begin(millis());
-  Serial.print(started ? "GAIT -> rest pose (remote ON stands up)\n" : "GAIT -> rest pose not reachable - legs are not driven\n");
-  Blackbox::logEvent(Blackbox::EV_GAIT_START, millis(), started);
-}
 
 // the setup function runs once when you press reset or power the board
 void setup() {
@@ -228,20 +216,6 @@ void updateManualPose(AbstractDataPacket* p){
   }
 }
 
-/**
- * Normal operation: the gait planner walks as the remote commands (GaitDriver). A stale command
- * counts as centred joysticks (Control::effective) - the robot stops.
- */
-void controlTick(const Control::Command& command, bool fresh, uint32_t now){
-  int ids[GaitDriver::MAX_COMMANDS];
-  float angles[GaitDriver::MAX_COMMANDS];
-  uint32_t since = micros();
-  int count = gaitDriver.tick(command, fresh, ControlLoop::PERIOD_MS / 1000.0f, now, ids, angles);
-  lap(Control::PART_GAIT, since);
-  Servo::setAngles(ids, angles, count);
-  lap(Control::PART_SERVOS, since);
-}
-
 void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   char line[32];
   display.clearBuffer();
@@ -264,7 +238,7 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   }
   display.drawStr(0, 20, line);
 
-  if(controllerWatchdog.isLost()){
+  if(robotController.isControllerLost()){
     snprintf(line, sizeof(line), "controller lost: down");
   }else if(fresh){
     snprintf(line, sizeof(line), "L %4d %4d R %4d %4d", command.leftX, command.leftY, command.rightX, command.rightY);
@@ -295,8 +269,6 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   display.drawStr(0, 53, line);
   display.drawStr(0, 63, "hold P: menu");
 }
-
-bool walking = false;
 
 /** The black box starts recording (its file is created) with the calibration as it is now */
 void startBlackbox(){
@@ -339,11 +311,7 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   t.posture = planner.getPosture();
   if(gaitDriver.isStarted()){
     Control::TelemetrySample sample;
-    if(manualDriver.isActive()){
-      manualDriver.fillTelemetry(sample, now, planner.getPose());
-    }else{
-      gaitDriver.fillTelemetry(sample, now);
-    }
+    robotController.fillTelemetry(sample, now);
     t.swinging = sample.swinging;
     t.driven = sample.driven;
     for(int j = 0; j < Control::TELEMETRY_LEGS * 3; j++){
@@ -354,7 +322,7 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   bool batteryValid = battery.hasReading() && !battery.isBelowRange();
   t.flags = (fresh ? Blackbox::FLAG_COMMAND_FRESH : 0) | (command.active ? Blackbox::FLAG_ACTIVE : 0)
       | (command.quadruped ? Blackbox::FLAG_QUADRUPED : 0) | (gaitDriver.isDancing() ? Blackbox::FLAG_DANCE : 0)
-      | (manualDriver.isActive() ? Blackbox::FLAG_MANUAL_DRIVER : 0)
+      | (robotController.isManualActive() ? Blackbox::FLAG_MANUAL_DRIVER : 0)
       | (batteryValid ? Blackbox::FLAG_BATTERY_VALID : 0) | (battery.isLow() ? Blackbox::FLAG_BATTERY_LOW : 0)
       | (gaitDriver.isStarted() ? Blackbox::FLAG_GAIT_STARTED : 0);
   t.sticks[0] = Blackbox::stick(command.leftX);
@@ -382,77 +350,11 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
 
   // legs the servos can't drive: when that changes
   static int lastInvalid = 0;
-  int invalid = manualDriver.isActive() ? manualDriver.getInvalidLegs() : gaitDriver.getInvalidLegs();
+  int invalid = robotController.getInvalidLegs();
   if(invalid != lastInvalid){
     lastInvalid = invalid;
     Blackbox::logEvent(Blackbox::EV_INVALID_LEGS, now, invalid);
   }
-}
-
-/** Servo commands of the manual driver (the simulator's pose, or the steps back to the gait) */
-void manualDriverTick(const Manual::Pose* pose, bool fresh){
-  int ids[Manual::MAX_COMMANDS];
-  float angles[Manual::MAX_COMMANDS];
-  uint32_t since = micros();
-  int count = manualDriver.tick(pose, fresh, ControlLoop::PERIOD_MS / 1000.0f, ids, angles);
-  lap(Control::PART_GAIT, since);
-  Servo::setAngles(ids, angles, count);
-  lap(Control::PART_SERVOS, since);
-}
-
-/** The gait's last joint angles (its planner is frozen in manual mode) */
-void gaitJoints(Gait::JointAngles* out){
-  for(int i = 0; i < GaitDriver::LEG_COUNT; i++){
-    out[i] = gaitDriver.getJoints(i);
-  }
-}
-
-/**
- * MANUAL: the legs as the simulator sets them, starting from where they are. Coming from the menu the gait
- * first poses the legs (rest pose, one by one) as for walking.
- * @return the remote's pose is fresh
- */
-bool manualTick(uint32_t now){
-  if(!manualDriver.isActive()){
-    if(!gaitDriver.isRunning()){
-      controlTick(Control::Command(), false, now);   // posing the legs - nothing else happens
-      return false;
-    }
-    Gait::JointAngles start[GaitDriver::LEG_COUNT];
-    gaitJoints(start);
-    manualDriver.begin(start);
-    Serial.print("MANUAL -> holding the pose, the simulator sets the legs\n");
-  }else if(manualDriver.isReturning() || manualDriver.isReturned()){
-    // back to manual while stepping back to the gait: hold where the legs are now
-    Gait::JointAngles here[GaitDriver::LEG_COUNT];
-    for(int i = 0; i < GaitDriver::LEG_COUNT; i++){
-      here[i] = manualDriver.getJoints(i);
-    }
-    manualDriver.begin(here);
-  }
-  Manual::Pose pose;
-  bool received = manualPoseMailbox.read(pose);
-  bool fresh = received && Control::ageMs(pose.receivedMs, now) < (int32_t)Manual::TIMEOUT_MS;
-  manualDriverTick(received ? &pose : nullptr, fresh);
-  return fresh;
-}
-
-/** WALK after MANUAL: the legs step back to where the frozen gait had them, then the gait goes on */
-void returnFromManualTick(const Control::Command& command, bool fresh, uint32_t now){
-  if(!manualDriver.isReturning() && !manualDriver.isReturned()){
-    Gait::JointAngles to[GaitDriver::LEG_COUNT];
-    gaitJoints(to);
-    manualDriver.startReturn(to);
-    Serial.print("WALK -> legs step back to the gait's pose\n");
-    Blackbox::logEvent(Blackbox::EV_MANUAL_RETURN, now);
-  }
-  if(manualDriver.isReturned()){
-    manualDriver.stop();
-    Serial.print("WALK -> the gait goes on\n");
-    controlTick(command, fresh, now);
-    return;
-  }
-  manualDriverTick(nullptr, false);
 }
 
 void drawManual(U8G2& display, bool fresh){
@@ -460,10 +362,10 @@ void drawManual(U8G2& display, bool fresh){
   display.clearBuffer();
   display.setFont(u8g2_font_6x10_tf);
   bool rec = Blackbox::status().state == Blackbox::RECORDING;
-  display.drawStr(0, 9, manualDriver.isReturning() ? (rec ? "WALK<- REC" : "WALK<-") : (rec ? "MANUAL REC" : "MANUAL"));
+  display.drawStr(0, 9, robotController.isManualReturning() ? (rec ? "WALK<- REC" : "WALK<-") : (rec ? "MANUAL REC" : "MANUAL"));
   BatterySense::describe(line, sizeof(line));
   display.drawStr(display.getDisplayWidth() - display.getStrWidth(line), 9, line);
-  display.drawStr(0, 20, !manualDriver.isActive() ? "posing the legs..." : fresh ? "pose from the simulator" : "holding (no simulator)");
+  display.drawStr(0, 20, !robotController.isManualActive() ? "posing the legs..." : fresh ? "pose from the simulator" : "holding (no simulator)");
   snprintf(line, sizeof(line), "loop %4.1fms over %u", controlLoop.getMaxWorkUs() / 1000.0f,
            (unsigned)controlLoop.getOverruns());
   display.drawStr(0, 53, line);
@@ -488,7 +390,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.stepHeight = planner.getConfig().stepHeight;
   state.maxStepHeight = gaitDriver.getMaxStepHeight();
   state.controlFresh = fresh;
-  state.manualHolding = manualDriver.isActive() && !manualDriver.isReturning() && !manualDriver.isReturned();
+  state.manualHolding = robotController.isManualHolding();
   const Battery::Monitor& battery = BatterySense::monitor();
   state.batteryValid = battery.hasReading() && !battery.isBelowRange();
   state.batteryLow = battery.isLow();
@@ -506,27 +408,6 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
   stateMailbox.post(state);
-}
-
-/**
- * Walk / manual, after the tick: nothing from the controller for Control::CONTROLLER_LOST_MS -> it lies down (the loop
- * feeds the gait the lie down command), then the menu (cleanup B26)
- */
-void watchController(bool heard, uint32_t now){
-  if(controllerWatchdog.update(heard, now)){
-    Serial.print("WALK -> the controller is lost: lying down, then the menu\n");
-    Blackbox::logEvent(Blackbox::EV_CONTROLLER_LOST, now, 1);
-  }
-  if(!controllerWatchdog.isLost()){
-    return;
-  }
-  bool rested = gaitDriver.isStarted() && !manualDriver.isActive()
-      && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING;
-  bool givenUp = !gaitDriver.isStarted() || controllerWatchdog.lyingDownTimedOut(now);
-  if((rested || givenUp) && boardUi.requestMode(BoardMode::MENU, now)){
-    Serial.print(rested ? "WALK -> lying, the menu (controller lost)\n" : "WALK -> lying down timed out, the menu (controller lost)\n");
-    Blackbox::logEvent(Blackbox::EV_CONTROLLER_LOST, now, rested ? 2 : 3);
-  }
 }
 
 /** Fixed 50 Hz: input -> servos, then one row of the display */
@@ -565,46 +446,45 @@ void loop() {
   BoardMode::Mode mode = boardUi.update(now);
   lap(Control::PART_UI, since);
   Websocket::setTestResetAllowed(mode == BoardMode::MENU);
-  bool poseFresh = false;
-  if(mode == BoardMode::WALK || mode == BoardMode::MANUAL){
-    if(!walking){
-      // from wherever the legs are, with the calibration as it is now
-      startGait();
-      walking = true;
-      controllerWatchdog.begin();
-    }
-    if(controllerWatchdog.isLost()){
-      // manual: the legs step back to the gait's pose first (WALK after MANUAL), then the gait lies down
-      if(mode == BoardMode::MANUAL && boardUi.requestMode(BoardMode::WALK, now)){
-        mode = BoardMode::WALK;
-      }
-    }
-    // lost: the gait gets the lie down command (the state / black box keep what came from the remote)
-    Control::Command gaitCommand = controllerWatchdog.isLost() ? Control::ControllerWatchdog::lieDownCommand(now) : command;
-    bool gaitFresh = fresh || controllerWatchdog.isLost();
-    if(mode == BoardMode::MANUAL){
-      poseFresh = manualTick(now);
-    }else if(manualDriver.isActive()){
-      returnFromManualTick(gaitCommand, gaitFresh, now);
-    }else{
-      controlTick(gaitCommand, gaitFresh, now);
-    }
+  // walk / manual: the black box file before the gait's first event
+  if(robotController.startsGait(mode) && LegConfig::isLegMapValid()){
+    startBlackbox();
+  }
+  Control::RobotController::Input input;
+  input.mode = mode;
+  input.command = command;
+  input.fresh = fresh;
+  Manual::Pose pose;
+  input.pose = mode == BoardMode::MANUAL && manualPoseMailbox.read(pose) ? &pose : nullptr;
+  input.nowMs = now;
+  input.startMs = millis();
+  input.legMapValid = LegConfig::isLegMapValid();
+  static Control::RobotController::Output out;
+  since = micros();
+  robotController.tick(input, out);
+  mode = out.mode;
+  bool poseFresh = out.poseFresh;
+  if(Control::RobotController::isDriving(mode)){
+    lap(Control::PART_GAIT, since);
+    Servo::setAngles(out.ids, out.angles, out.count);
+    lap(Control::PART_SERVOS, since);
     if(telemetryWanted && gaitDriver.isStarted()){
       Control::TelemetrySample sample;
-      if(manualDriver.isActive()){
-        manualDriver.fillTelemetry(sample, now, gaitDriver.getPlanner().getPose());
-      }else{
-        gaitDriver.fillTelemetry(sample, now);
-      }
+      robotController.fillTelemetry(sample, now);
       if(!telemetryFifo.push(sample)){
         telemetryDropped++;
       }
     }
-    watchController(mode == BoardMode::MANUAL ? poseFresh : fresh, now);
-  }else if(walking){
-    walking = false;
-    manualDriver.stop();
-    Serial.print("WALK -> stopped, servos hold their position\n");
+  }
+  for(int i = 0; i < out.eventCount; i++){
+    const Control::RobotController::Event& e = out.events[i];
+    Serial.print(e.text);
+    if(e.blackbox != 0){
+      Blackbox::logEvent(e.blackbox, e.ms, e.a);
+    }
+  }
+  if(out.request != mode){
+    boardUi.requestMode(out.request, now);
   }
 
   postState(mode, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
@@ -614,7 +494,7 @@ void loop() {
     memcpy(lastFramePartUs, partUs, sizeof(partUs));
     memset(partUs, 0, sizeof(partUs));
     since = micros();
-    if(mode == BoardMode::MANUAL || (mode == BoardMode::WALK && manualDriver.isActive())){
+    if(mode == BoardMode::MANUAL || (mode == BoardMode::WALK && robotController.isManualActive())){
       drawManual(display, poseFresh);
     }else if(mode == BoardMode::WALK){
       drawStatus(display, command, fresh);

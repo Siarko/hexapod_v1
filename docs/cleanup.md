@@ -255,6 +255,13 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   working); the phone's screen off = lost. Done 2026-10-24 (`Control::ControllerWatchdog`, armed by the first command
   of the session, latched; from manual the legs step back first; lying down > 20 s -> the menu anyway; black box
   event 10 in both decoders; host tests) - to check on the robot.
+- [ ] **B27 Firmware: the staggered start drives all six legs on its first tick** (found 2026-10-24 by F-INO):
+  `startGait` calls `gaitDriver.begin(millis())` after the black box file is created, a few ms after the tick's `now`;
+  `posedLegs = (now - startMs) / START_STAGGER_MS + 1` underflows (unsigned) -> all 6 legs commanded to the rest pose
+  at once on that tick, then one leg at a time as designed. The black box shows it: `driven` = 63 on the first walk
+  tick in 8 of 12 recordings. Fix: `begin(now)` (`RobotController::Input::startMs` = `nowMs`), or a signed age in the
+  driver. **Motion - user's decision** (the legs would really move one by one, as the stagger was meant to).
+
 
 ## T - tests / parity harness
 
@@ -509,6 +516,9 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   telemetry sample computed twice per tick with both black box and telemetry on; `mode == MANUAL ? poseFresh : fresh`
   repeated; ad hoc "driving" / manual-screen predicates; `hasReading() && !isBelowRange()` x3 (-> `Monitor::isValid()`);
   `isActive && !isReturning && !isReturned` (-> `manualDriver.isHolding()`); global `walking` also covers manual.
+  Step 1 done 2026-10-24: `control/robotController.h` (startGait, controlTick, manualTick, returnFromManualTick,
+  watchController, `walking` -> one class; `isManualHolding()`; test_robot_controller, 8 cases) - behaviour identical
+  (B27 kept on purpose).
 - [ ] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
   get `AbstractDataPacket*` and cast C-style; IDs `static const String` in headers ("include in one TU only"),
   `ControllUpdatePacket` (typo) with a 2-line `.cpp`; `std::map<String, fnptr>` lookup; `RobotStatePacket` magic slots
