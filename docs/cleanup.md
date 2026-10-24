@@ -36,6 +36,12 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
+**User's decisions 2026-10-24 (late):** finish the cleanup first (readable architecture, ready for further work),
+then the four legs plan (`quadruped-plan.md`). X-BLACKBOX: the v4 format is accepted ("we need the data") - plus
+system data (CPU, memory...) in the black box. X-CONST: send the limits to the remotes (wanted). P-FLAGS: one model
+of the six / four legs modes accepted if it improves things. Remaining order: P-HIDDEN, P-STRUCTDIFF, P-FLAGS,
+P-OTHER, X-BLACKBOX v4 + system data, X-CONST limits, F-WEBAPP, S-BIG, T-APP, T-FW.
+
 Status 2026-10-24 evening: B-* done except B28 (four legs walking + turning jams - needs a design, user). P-SPLIT, S-*
 done except the rest of S-BIG (SimControl.start, HexModel.drawTargetVector, MovementControls.initializeGamepad). F-*
 done except F-WEBAPP. X-ENUMS done; X-BLACKBOX / X-CONST parts done, open: the v4 record (tilt mode) and the limits in
