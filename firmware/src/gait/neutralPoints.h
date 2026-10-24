@@ -3,6 +3,7 @@
 
 #include "robotGeometry.h"
 #include "gaitConfig.h"
+#include "tilt.h"
 
 namespace Gait {
 
@@ -87,9 +88,9 @@ namespace Gait {
         bool isStale(float height, float roll, float pitch) const;
         /** All points for that body height, the body level or at its tilt - none is changed unless all are found */
         bool update(float height, bool level);
-        bool compute(int i, float bodyHeight, float* out);
-        void centreQuadruped(float bodyHeight, float (*computed)[3]);
-        bool isQuadrupedShiftReachable(float bodyHeight, float (*computed)[3], float dx, float dy);
+        bool compute(int i, float bodyHeight, const Tilt& tilt, float* out);
+        void centreQuadruped(float bodyHeight, const Tilt& tilt, float (*computed)[3]);
+        bool isQuadrupedShiftReachable(float bodyHeight, float (*computed)[3], float dx, float dy, const Tilt& tilt);
     };
 }
 

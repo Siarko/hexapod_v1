@@ -70,17 +70,14 @@ namespace Gait {
     bool NeutralPoints::update(float height, bool level){
         float computed[RobotGeometry::LEG_COUNT][3];
         // for that tilt, also when called for a candidate pose (isFeasible)
-        const GaitPlanner::Tilt& tilt = level ? planner.levelTilt : planner.poseTilt;
-        GaitPlanner::Tilt saved = planner.reachTilt;
-        planner.reachTilt = tilt;
+        const Tilt& tilt = level ? planner.levelTilt : planner.poseTilt;
         bool found = true;
         for(int k = 0; found && k < legCount; k++){
-            found = compute(k, height, computed[k]);
+            found = compute(k, height, tilt, computed[k]);
         }
         if(found && wanted.quad){
-            centreQuadruped(height, computed);
+            centreQuadruped(height, tilt, computed);
         }
-        planner.reachTilt = saved;
         if(!found){
             return false;
         }
@@ -101,7 +98,7 @@ namespace Gait {
      * (0 = straight out sideways, 1 = coxa centre): the middle of the reach; for a loaded transition stage the
      * middle of the reach common to both stage heights, at most TRANSITION_RADIUS out
      */
-    bool NeutralPoints::compute(int i, float bodyHeight, float* out){
+    bool NeutralPoints::compute(int i, float bodyHeight, const Tilt& tilt, float* out){
         const LegMount& mount = legs[i];
         float z = -bodyHeight;
         float heading = wanted.blend * mount.coxaCenter;
@@ -112,20 +109,16 @@ namespace Gait {
         float c = (float)GaitMath::cos(heading);
         float s = (float)GaitMath::sin(heading);
         float first, last;
-        if(!planner.reachRange(i, bodyHeight, c, s, first, last)){
+        if(!planner.reach.range(i, bodyHeight, c, s, first, last, tilt)){
             // tilted, the floor along this ray may be out of the leg's reach: the level body's point
-            GaitPlanner::Tilt saved = planner.reachTilt;
-            planner.reachTilt = planner.levelTilt;
-            bool found = planner.reachRange(i, bodyHeight, c, s, first, last);
-            planner.reachTilt = saved;
-            if(!found){
+            if(!planner.reach.range(i, bodyHeight, c, s, first, last, planner.levelTilt)){
                 return false;
             }
         }
         float d = (first + last) / 2;
         if(wanted.transition){
             float first2, last2;
-            if(!isnan(wanted.from) && planner.reachRange(i, wanted.from, c, s, first2, last2)
+            if(!isnan(wanted.from) && planner.reach.range(i, wanted.from, c, s, first2, last2, tilt)
                     && GaitMath::maxf(first, first2) <= GaitMath::minf(last, last2)){
                 first = GaitMath::maxf(first, first2);
                 last = GaitMath::minf(last, last2);
@@ -136,7 +129,7 @@ namespace Gait {
             // standing up: straight to the walking neutral point of the final height if it is fine for this
             // stage too - then no correcting step at the end
             float walkFirst, walkLast;
-            if(!isnan(wanted.standUpTo) && planner.reachRange(i, wanted.standUpTo, c, s, walkFirst, walkLast)){
+            if(!isnan(wanted.standUpTo) && planner.reach.range(i, wanted.standUpTo, c, s, walkFirst, walkLast, tilt)){
                 float walking = (walkFirst + walkLast) / 2;
                 if(walking >= first + TRANSITION_MARGIN && walking <= last - TRANSITION_MARGIN){
                     d = walking;
@@ -153,7 +146,7 @@ namespace Gait {
      * body shift (their triangles' long edges cross the middle). The raised legs keep their own points (put down
      * there).
      */
-    void NeutralPoints::centreQuadruped(float bodyHeight, float (*computed)[3]){
+    void NeutralPoints::centreQuadruped(float bodyHeight, const Tilt& tilt, float (*computed)[3]){
         float cx = 0, cy = 0;
         int n = 0;
         for(int k = 0; k < legCount; k++){
@@ -166,12 +159,12 @@ namespace Gait {
         cx /= n;
         cy /= n;
         float lo = 0, hi = 1;
-        if(isQuadrupedShiftReachable(bodyHeight, computed, cx, cy)){
+        if(isQuadrupedShiftReachable(bodyHeight, computed, cx, cy, tilt)){
             lo = 1;
         }else{
             for(int k = 0; k < GaitPlanner::SEARCH_ITERATIONS; k++){
                 float mid = (lo + hi) / 2;
-                if(isQuadrupedShiftReachable(bodyHeight, computed, cx * mid, cy * mid)){
+                if(isQuadrupedShiftReachable(bodyHeight, computed, cx * mid, cy * mid, tilt)){
                     lo = mid;
                 }else{
                     hi = mid;
@@ -186,10 +179,10 @@ namespace Gait {
         }
     }
 
-    bool NeutralPoints::isQuadrupedShiftReachable(float bodyHeight, float (*computed)[3], float dx, float dy){
+    bool NeutralPoints::isQuadrupedShiftReachable(float bodyHeight, float (*computed)[3], float dx, float dy, const Tilt& tilt){
         for(int k = 0; k < legCount; k++){
             if((raiseMask & (1 << k)) == 0
-                    && !planner.isFootAllowedBy(k, computed[k][0] - dx, computed[k][1] - dy, -bodyHeight, false)){
+                    && !planner.reach.isStanceFoot(k, computed[k][0] - dx, computed[k][1] - dy, -bodyHeight, tilt)){
                 return false;
             }
         }

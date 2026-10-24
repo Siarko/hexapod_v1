@@ -5,6 +5,8 @@
 #include "legKinematics.h"
 #include "supportPolygon.h"
 #include "legClearance.h"
+#include "tilt.h"
+#include "reach.h"
 #include "gaitConfig.h"
 #include "governor.h"
 #include "neutralPoints.h"
@@ -194,8 +196,6 @@ namespace Gait {
         Swing swings[MAX_LEGS];
         /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
         float jointNow[MAX_LEGS][3];
-        /** reachRange: middle of the last range found for each leg, in samples (-1 = none) - only a starting point */
-        int reachHint[MAX_LEGS];
         /** Legs the quadruped mode raises: the front pair (the largest mount y) */
         int raiseMask;
         /** The legs' neutral points */
@@ -255,33 +255,8 @@ namespace Gait {
         float governorScale = 1;
         /** Body tilt wanted (setBodyTilt), rad */
         float tiltRoll = 0, tiltPitch = 0;
-        /**
-         * A body tilt for the level frame <-> body frame step: cosines and sines of roll and pitch, found again
-         * only when the angles change (the reach checks use them hundreds of times per tick)
-         */
-        struct Tilt{
-            float roll = 0, pitch = 0;
-            bool level = true;
-            float cr = 1, sr = 0, cp = 1, sp = 0;
-
-            void set(float r, float p){
-                if(r == roll && p == pitch){
-                    return;
-                }
-                roll = r;
-                pitch = p;
-                level = r == 0 && p == 0;
-                cr = (float)GaitMath::cos(r);
-                sr = (float)GaitMath::sin(r);
-                cp = (float)GaitMath::cos(p);
-                sp = (float)GaitMath::sin(p);
-            }
-        };
-        /**
-         * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use reachTilt - the
-         * candidate's inside isFeasible, the pose's everywhere else (copies: a few floats)
-         */
-        Tilt poseTilt, candidateTilt, reachTilt;
+        /** The body's tilt (pose.roll / pitch) and a candidate pose's (isFeasible) - the tilt every Reach query takes */
+        Tilt poseTilt, candidateTilt;
         Tilt levelTilt;
         /**
          * Levelling is blocked by this stance leg (-1 = not blocked): the feet stepped while the body was tilted
@@ -294,7 +269,6 @@ namespace Gait {
 
         // --- scratch ---
         BodyPose candidate;
-        JointAngles angles;
         float point[3];
         float point2[3];
         float urgency[MAX_LEGS];
@@ -303,6 +277,10 @@ namespace Gait {
         bool waiting[MAX_LEGS];
         SupportPolygon polygon;
         LegClearance clearance;
+        /** Where the feet can go */
+        Reach reach;
+        /** The joint angles of the last reach check (Reach::angles - the same object) and other IK / FK scratch */
+        JointAngles& angles = reach.angles;
         float candidateFoot[MAX_LEGS][3];
         JointAngles startAngles;
         JointAngles targetAngles;
@@ -313,8 +291,6 @@ namespace Gait {
         float footI[3];
         float footNeighbour[3];
         float segmentEndI[2];
-        float tilted[3];
-        float tiltedJ[3];
         float bodyI[3];
         /** isFeasible: each leg's top view segment end with the body at the candidate pose */
         float candidateEnd[MAX_LEGS][2];
@@ -353,8 +329,6 @@ namespace Gait {
         bool isFeasible(const BodyPose& candidatePose);
         bool isFeasibleTilted(const BodyPose& candidatePose);
         bool infeasibleAt(int i);
-        float legDistance(int i, const float* a, int j, const float* b, const Tilt& t);
-        float legDistance(int i, float x, float y, float z, int j, float xj, float yj, float zj, const Tilt& t);
         bool isFootAllowed(int i, float x, float y, float z);
         bool isClearOf(int i, float x, float y, float z, int j, const float* footJ);
         /** The neighbours of leg i: the next legs either way that are not RAISED (i + 1, i - 1 on six legs) */
@@ -414,15 +388,7 @@ namespace Gait {
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         void tilt(float dt, float roll, float pitch);
         bool isTiltFeasible(float roll, float pitch);
-        bool isReachableInBody(int i, float x, float y, float z);
-        bool isReachableInLeg(int i, float x, float y, float z);
-        bool isReachableInRealLeg(int i, float x, float y, float z);
-        void levelLegToLeg(int i, float x, float y, float z, float* out, const Tilt& t);
-        void legToLevelLeg(int i, float x, float y, float z, float* out, const Tilt& t);
         void neutralPoint(int i, float* out);
-        bool reachRange(int i, float bodyHeight, float c, float s, float& first, float& last);
-        int reachEdge(int i, int inside, int direction, int samples, float c, float s, float z);
-        bool isReachableAtSample(int i, int k, float c, float s, float z);
         bool isStableWithout(int lifted);
         float currentStabilityMargin();
         void updateFeet();
