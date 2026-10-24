@@ -105,6 +105,11 @@ because the new library has ambiguous overloads (still derived from the file ext
   loop only copies a struct into a queue (`control/fifo.h`, 32 ticks, a full queue drops and counts:
   `dropped` since boot); the web task formats (`control/telemetry.h`, host tested) and sends to each
   subscribed client whose send queue is not full. At most 4 clients.
+- `servoLimits` (2026-10-24, robot -> the telemetry clients): `{legs:[[c0,c1,c2,h0,h1,h2], x6]}` - the servo travel
+  of the planner legs (LF, LM, LB, RB, RM, RF; coxa, femur, tibia: centre and half width, geometric angles as in the
+  telemetry, 0.1 deg) from the calibration, i.e. what the gait plans with (`limitsFromCalibration`). Sent to a client
+  when it asks for the telemetry, and to all of them when the calibration changes (the web task compares once a
+  second). The simulator plans and poses within them (`JointLimits`; cleanup P-LIMITS).
 - `setMode` (2026-10-19, controlling client only): `{mode:"walk"|"manual"|"menu"}` - from the menu with the 1 s start
   delay, between walk and manual at once; `menu` (2026-10-23) like holding PRESS: the servo commands stop, the
   servos keep their position (a standing robot stays standing), the black box goes on (one file per boot); refused

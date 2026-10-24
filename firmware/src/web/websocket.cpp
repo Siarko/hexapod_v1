@@ -13,6 +13,7 @@ AsyncWebSocket* Websocket::wsServer = nullptr;
 std::vector<AbstractDataPacket*> Websocket::packetPool;
 std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
 uint32_t Websocket::telemetryClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
+std::atomic<bool> Websocket::telemetryStarted(false);
 uint32_t Websocket::simulatorClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
 volatile bool Websocket::testResetAllowed = false;
 portMUX_TYPE Websocket::telemetryLock = portMUX_INITIALIZER_UNLOCKED;
@@ -42,6 +43,9 @@ void Websocket::setTelemetry(uint32_t clientId, bool on){
     portENTER_CRITICAL(&telemetryLock);
     setMember(telemetryClients, MAX_TELEMETRY_CLIENTS, clientId, on);
     portEXIT_CRITICAL(&telemetryLock);
+    if(on){
+        telemetryStarted = true;
+    }
 }
 void Websocket::setSimulator(uint32_t clientId, bool on){
     portENTER_CRITICAL(&telemetryLock);

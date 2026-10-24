@@ -715,12 +715,47 @@ void sendTelemetry(){
   }while(count == Control::TELEMETRY_QUEUE / 2);
 }
 
+/**
+ * Web task: the servo travel from the calibration (planner legs, as the gait plans with it) to the telemetry clients -
+ * to a client that just subscribed, and to all when the calibration changed (checked once a second)
+ */
+void sendServoLimits(bool force){
+  static float sentCenter[LegConfig::LEG_COUNT][3], sentHalf[LegConfig::LEG_COUNT][3];
+  static bool sent = false;
+  float center[LegConfig::LEG_COUNT][3], half[LegConfig::LEG_COUNT][3];
+  for(int i = 0; i < LegConfig::LEG_COUNT; i++){
+    Gait::JointLimits l = Gait::limitsFromCalibration(LegConfig::calibration[LegConfig::PLANNER_TO_FIRMWARE_LEG[i]],
+                                                      Gait::RobotGeometry::LEGS[i]);
+    for(int j = 0; j < 3; j++){
+      center[i][j] = l.center[j];
+      half[i][j] = l.half[j];
+    }
+  }
+  bool changed = !sent || memcmp(center, sentCenter, sizeof(center)) != 0 || memcmp(half, sentHalf, sizeof(half)) != 0;
+  if(!force && !changed){
+    return;
+  }
+  static char text[512];
+  int length = Control::formatServoLimits(text, sizeof(text), center, half, LegConfig::LEG_COUNT);
+  if(length > 0){
+    Websocket::sendTelemetry(text, length);
+    memcpy(sentCenter, center, sizeof(center));
+    memcpy(sentHalf, half, sizeof(half));
+    sent = true;
+  }
+}
+
 /** Web task: the robot state to every remote, every Control::STATE_PERIOD_MS; the telemetry */
 void webLoop(){
-  static uint32_t lastStateMs = 0, lastTelemetryMs = 0;
+  static uint32_t lastStateMs = 0, lastTelemetryMs = 0, lastLimitsMs = 0;
   uint32_t now = millis();
   AsyncWebSocket* ws = Websocket::getServer();
   SerialLink::poll();   // the serial remote: its messages, a file going out
+  bool started = Websocket::takeTelemetryStart();
+  if(started || now - lastLimitsMs >= 1000){
+    lastLimitsMs = now;
+    sendServoLimits(started);
+  }
   if(now - lastTelemetryMs >= Control::TELEMETRY_PERIOD_MS){
     lastTelemetryMs = now;
     sendTelemetry();

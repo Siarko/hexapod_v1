@@ -2,6 +2,7 @@
 #define WEBSOCKET_H2S_H
 
 #include <vector>
+#include <atomic>
 #include <map>
 #include <functional>
 
@@ -43,6 +44,8 @@ class Websocket{
     static bool hasTelemetryClients();
     /** The text to every client that asked for the telemetry, unless its send queue is full. @return how many got it */
     static int sendTelemetry(const char* text, size_t length);
+    /** A client asked for the telemetry since the last call (it needs the servo limits once) - clears the request */
+    static bool takeTelemetryStart(){ return telemetryStarted.exchange(false); }
 
     /**
      * {type:"testReset"} restarts the board (esp_restart) - to test the black box's tail after a reset.
@@ -65,6 +68,7 @@ class Websocket{
     static uint32_t telemetryClients[MAX_TELEMETRY_CLIENTS];
     static portMUX_TYPE telemetryLock;
     static void setTelemetry(uint32_t clientId, bool on);
+    static std::atomic<bool> telemetryStarted;
     /** WebSocket clients that said {type:"hello",data:{client:"simulator"}} - control priority 2; under telemetryLock */
     static uint32_t simulatorClients[MAX_TELEMETRY_CLIENTS];
     static void setSimulator(uint32_t clientId, bool on);

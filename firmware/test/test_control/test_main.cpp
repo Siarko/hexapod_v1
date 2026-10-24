@@ -123,6 +123,18 @@ void test_telemetry_that_does_not_fit_is_not_sent(){
     TEST_ASSERT_TRUE(formatTelemetry(big, sizeof(big), samples, 16, 4000000000u) > 0);
 }
 
+void test_servo_limits_format(void){
+    const float DEG = (float)(M_PI / 180);
+    float center[2][3] = {{45 * DEG, -7.5f * DEG, 63 * DEG}, {0, 0.04f * DEG, 0}};
+    float half[2][3] = {{72.5f * DEG, 72.5f * DEG, 60 * DEG}, {72.5f * DEG, 72.5f * DEG, 72.5f * DEG}};
+    char text[256];
+    int n = formatServoLimits(text, sizeof(text), center, half, 2);
+    TEST_ASSERT_EQUAL_STRING("{\"type\":\"servoLimits\",\"data\":{\"legs\":[[450,-75,630,725,725,600],[0,0,0,725,725,725]]}}", text);
+    TEST_ASSERT_EQUAL((int)strlen(text), n);
+    char small[40];
+    TEST_ASSERT_EQUAL(0, formatServoLimits(small, sizeof(small), center, half, 2));
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_packet_axes_are_clamped);
@@ -135,5 +147,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_state_names_match_the_web_app);
     RUN_TEST(test_telemetry_format);
     RUN_TEST(test_telemetry_that_does_not_fit_is_not_sent);
+    RUN_TEST(test_servo_limits_format);
     return UNITY_END();
 }

@@ -74,6 +74,28 @@ namespace Control {
         }
         return (int)n;
     }
+
+    /**
+     * {"type":"servoLimits","data":{"legs":[[c0,c1,c2,h0,h1,h2],...]}} - the servo travel of the planner legs in
+     * order (centre and half of coxa / femur / tibia, geometric angles as in the telemetry, 0.1 deg integers): from
+     * the calibration, so a remote plans and poses within the robot's real ranges.
+     * @param center, half [leg][joint] rad
+     * @return length, 0 if it did not fit into size
+     */
+    inline int formatServoLimits(char* out, size_t size, const float (*center)[3], const float (*half)[3], int legs){
+        const float TENTH_DEGREE = (float)(1800 / M_PI);
+        int n = snprintf(out, size, "{\"type\":\"servoLimits\",\"data\":{\"legs\":[");
+        for(int i = 0; i < legs && n > 0 && (size_t)n < size; i++){
+            n += snprintf(out + n, size - n, "%s[%ld,%ld,%ld,%ld,%ld,%ld]", i ? "," : "",
+                          lroundf(center[i][0] * TENTH_DEGREE), lroundf(center[i][1] * TENTH_DEGREE),
+                          lroundf(center[i][2] * TENTH_DEGREE), lroundf(half[i][0] * TENTH_DEGREE),
+                          lroundf(half[i][1] * TENTH_DEGREE), lroundf(half[i][2] * TENTH_DEGREE));
+        }
+        if(n > 0 && (size_t)n < size){
+            n += snprintf(out + n, size - n, "]}}");
+        }
+        return n > 0 && (size_t)n < size ? n : 0;
+    }
 }
 
 #endif
