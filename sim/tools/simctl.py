@@ -16,6 +16,10 @@
   simctl.py sticks LX LY RX RY       on-screen joysticks held at -100..100 (left x turn, y forward;
                                      right x sideways, y height / tilt);  simctl.py sticks off
   simctl.py frames N                 wait N drawn frames
+  simctl.py pause on|off             the Free gait's time stops / runs (the window keeps drawing)
+  simctl.py step N                   pause, then exactly N planner ticks (20 ms each) - repeatable screenshots
+  simctl.py reset                    the Free gait from the start: standing at 80 mm at the origin, tick 0
+                                     (with pause + step: the same sticks give the same frames)
   simctl.py legs                     legs and body of the gait shown (JSON): commanded / servo model angles and
                                      feet; Free: the planner (phases, neutral points, swing targets); Robot:
                                      robotState, link lag
@@ -132,6 +136,10 @@ def main():
             else:
                 c.update(lx=float(rest[0]), ly=float(rest[1]), rx=float(rest[2]), ry=float(rest[3]))
         elif cmd == "frames":
+            c["n"] = int(rest[0]) if rest else 1
+        elif cmd == "pause":
+            c["on"] = not rest or rest[0] in ("on", "1", "true")
+        elif cmd == "step":
             c["n"] = int(rest[0]) if rest else 1
         elif cmd == "camera":
             for arg in rest:

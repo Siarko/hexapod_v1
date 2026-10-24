@@ -32,7 +32,7 @@ public class FreeGait implements IGait {
 
     /** Plans within the servo travel in force: the robot's while connected, the simulator's model otherwise */
     private final GaitPlanner planner = new GaitPlanner(LegKinematics.DEFAULT, RobotGeometry.LEGS, ServoTravel.get().limits());
-    private final ServoMonitor servos = new ServoMonitor(planner.getLegCount());
+    private ServoMonitor servos = new ServoMonitor(planner.getLegCount());
     private long lastTickNanos = 0;
     /** Time since the last planner tick, s */
     private float sinceTick = 0;
@@ -49,6 +49,11 @@ public class FreeGait implements IGait {
     private boolean tiltMode = false;
     private final StickCommand command = new StickCommand();
     private final JointAngles angles = new JointAngles();
+    /** Paused (testing, simctl.py pause / step): no tick unless stepped - pendingSteps ticks are still to run */
+    private boolean paused = false;
+    private int pendingSteps = 0;
+    /** Planner ticks since the start */
+    private long ticks = 0;
     /** The pose before the last tick and the one drawn (getDrawnPose) */
     private final BodyPose previousPose = new BodyPose(), drawnPose = new BodyPose();
 
@@ -78,32 +83,28 @@ public class FreeGait implements IGait {
         float dt = lastTickNanos == 0 ? 0 : Math.min(MAX_DT, (now - lastTickNanos) / 1e9f);
         lastTickNanos = now;
 
-        // fixed ticks like the robot; the servos move in between
-        float covered = sinceTick; // the servo model is this far past the last tick
-        sinceTick += dt;
-        while (sinceTick >= GaitPlanner.TICK) {
-            servos.advance(GaitPlanner.TICK - covered);
-            covered = 0;
-            sinceTick -= GaitPlanner.TICK;
-            // the sticks as the robot maps them (StickCommand, firmware GaitDriver); dancing: on the spot, the right
-            // stick tilts and leans the dance
-            boolean dance = isDancing();
-            command.set(leftX, leftY, rightX, rightY, Math.round(maxSpeed), tiltMode, dance);
-            planner.setBodyTilt(command.roll, command.pitch);
-            if (dance) {
-                this.dance.tick(planner, RobotGeometry.LEGS, GaitPlanner.TICK, tempo, planner.getPose().roll / planner.getConfig().maxTilt);
-                dancing = true;
-            } else if (dancing) {
-                Dance.stop(planner);
-                this.dance.restart();
-                dancing = false;
+        if (paused) {
+            // exact ticks only: the servo model goes to the tick boundary, the body is drawn where the tick left it
+            while (pendingSteps > 0) {
+                servos.advance(GaitPlanner.TICK - sinceTick);
+                sinceTick = 0;
+                tick();
+                pendingSteps--;
             }
-            previousPose.set(planner.getPose());
-            planner.tick(GaitPlanner.TICK, command.vx, command.vy, command.vz, command.yawRate);
-            servos.afterTick(planner, GaitPlanner.TICK);
+            drawnPose.set(planner.getPose());
+        } else {
+            // fixed ticks like the robot; the servos move in between
+            float covered = sinceTick; // the servo model is this far past the last tick
+            sinceTick += dt;
+            while (sinceTick >= GaitPlanner.TICK) {
+                servos.advance(GaitPlanner.TICK - covered);
+                covered = 0;
+                sinceTick -= GaitPlanner.TICK;
+                tick();
+            }
+            servos.advance(sinceTick - covered);
+            drawnPose.interpolate(previousPose, planner.getPose(), Math.min(1, sinceTick / GaitPlanner.TICK));
         }
-        servos.advance(sinceTick - covered);
-        drawnPose.interpolate(previousPose, planner.getPose(), Math.min(1, sinceTick / GaitPlanner.TICK));
 
         for (int i = 0; i < planner.getLegCount(); i++) {
             if (showServoModel) {
@@ -113,6 +114,66 @@ public class FreeGait implements IGait {
                 movementController.getLeg(i).move(new PVector(foot[0], foot[1], foot[2]));
             }
         }
+    }
+
+    /** One planner tick with the sticks as they are, its angles to the servo model */
+    private void tick() {
+        // the sticks as the robot maps them (StickCommand, firmware GaitDriver); dancing: on the spot, the right
+        // stick tilts and leans the dance
+        boolean dance = isDancing();
+        command.set(leftX, leftY, rightX, rightY, Math.round(maxSpeed), tiltMode, dance);
+        planner.setBodyTilt(command.roll, command.pitch);
+        if (dance) {
+            this.dance.tick(planner, RobotGeometry.LEGS, GaitPlanner.TICK, tempo, planner.getPose().roll / planner.getConfig().maxTilt);
+            dancing = true;
+        } else if (dancing) {
+            Dance.stop(planner);
+            this.dance.restart();
+            dancing = false;
+        }
+        previousPose.set(planner.getPose());
+        planner.tick(GaitPlanner.TICK, command.vx, command.vy, command.vz, command.yawRate);
+        servos.afterTick(planner, GaitPlanner.TICK);
+        ticks++;
+    }
+
+    /**
+     * Testing: from the start again - standing at BODY_HEIGHT at the origin, tick 0, a new servo model (paused or not
+     * stays): with pause + step the same sticks give the same frames
+     */
+    public void restart() {
+        planner.reset(BODY_HEIGHT);
+        previousPose.set(planner.getPose());
+        drawnPose.set(planner.getPose());
+        servos = new ServoMonitor(planner.getLegCount());
+        sinceTick = 0;
+        pendingSteps = 0;
+        ticks = 0;
+        if (dancing) {
+            dance.restart();
+            dancing = false;
+        }
+    }
+
+    /** Testing: stop the time (no tick unless stepped) or let it run again */
+    public void setPaused(boolean paused) {
+        this.paused = paused;
+        pendingSteps = 0;
+    }
+
+    public boolean isPaused() {
+        return paused;
+    }
+
+    /** Testing: pauses, then n exact ticks run in the next frame */
+    public void step(int n) {
+        paused = true;
+        pendingSteps += Math.max(0, n);
+    }
+
+    /** Planner ticks since the start */
+    public long getTicks() {
+        return ticks;
     }
 
     @Override

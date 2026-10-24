@@ -46,7 +46,8 @@ import java.util.concurrent.TimeUnit;
  * input id text; key key [mods] (key: a character or ctrl / alt / shift / enter / backspace; mods: "ctrl,alt");
  * keydown / keyup (same, one half); mouse action x y [mods] [button] (press, release, click, drag, move, wheel);
  * sticks lx ly rx ry (-100..100, held until changed; "off" = let go); frames n; screenshot path; legs (GaitDump);
- * camera [yaw pitch fov dist x y].
+ * camera [yaw pitch fov dist x y]; pause on|off,
+ * step n, reset (the Free gait: exact ticks, from the start again).
  */
 final class SimControl {
 
@@ -184,6 +185,21 @@ final class SimControl {
                     result.complete(ok());
                 }
                 case "frames" -> afterFrames(Math.max(1, c.getInt("n", 1)), result, () -> result.complete(ok().setInt("frame", frame)));
+                case "pause", "step", "reset" -> {
+                    if (!(hex.gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait free)) {
+                        throw new IllegalStateException("no Free gait");
+                    }
+                    if (cmd.equals("reset")) {
+                        free.restart();
+                    } else if (cmd.equals("pause")) {
+                        free.setPaused(c.getBoolean("on", true));
+                    } else {
+                        free.step(c.getInt("n", 1));
+                    }
+                    // the next frame runs the steps
+                    afterFrames(1, result, () -> result.complete(ok().setBoolean("paused", free.isPaused())
+                            .setLong("ticks", free.getTicks())));
+                }
                 case "legs" -> result.complete(ok().setJSONObject("dump",
                         GaitDump.dump(hex.gaitController.getActiveGait(), hex.robotLink)));
                 case "camera" -> {
@@ -432,6 +448,7 @@ final class SimControl {
             s.setJSONObject("free", new JSONObject().setString("posture", p.getPosture().name())
                     .setBoolean("quadruped", p.isQuadruped()).setBoolean("dancing", free.isDancing())
                     .setFloat("speedScale", p.getSpeedScale()).setFloat("stabilityMargin", p.getStabilityMargin())
+                    .setBoolean("paused", free.isPaused()).setLong("ticks", free.getTicks())
                     .setFloat("x", p.getPose().x).setFloat("y", p.getPose().y).setFloat("z", p.getPose().z)
                     .setJSONArray("phases", phases));
         }
