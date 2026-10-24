@@ -44,7 +44,7 @@ namespace Gait {
           raiseMask(frontLegs(legs, this->legCount)),
           neutral(*this, config, legs, this->legCount, raiseMask), postures(*this, config),
           raised(*this, config, kinematics, legs, limits, this->legCount, raiseMask),
-          stability(*this, config, this->legCount), lifts(*this, config, this->legCount), crawl(*this, this->legCount),
+          stability(*this, config, this->legCount), lifts(*this, config, this->legCount), crawl(*this, config, this->legCount),
           settler(*this, config, this->legCount), clearance(kinematics), reach(kinematics, legs, limits, config, clearance){
         for(int i = 0; i < MAX_LEGS; i++){
             phase[i] = STANCE;
@@ -123,7 +123,8 @@ namespace Gait {
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
         tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
-        if(standing){
+        bool crawling = crawl.isActive();
+        if(standing && !crawling){
             governorScale = governor.scale(vx, vy, yawRate);
             vx *= governorScale;
             vy *= governorScale;
@@ -139,21 +140,28 @@ namespace Gait {
         if(heightBob != 0 || heightBobWanted != 0){
             heightLimited |= moveHeightBob(dt);
         }
-        moveBody(dt);
+        // on four legs the crawl moves the body (shifts between its steps) and the legs, standing still too
+        if(crawling){
+            crawl.moveBody(dt);
+        }else{
+            crawl.inactive();
+            moveBody(dt);
+        }
         swingLegs.advance(dt);
         raised.advance(dt);
         if(isMovingCommanded()){
             idleTime = 0;
             bodyShiftX = bodyShiftY = 0;
-            if(hasRaisedLegs()){
-                crawl.liftLegs(dt);
-            }else{
+            if(crawling){
+                crawl.step();
+            }else if(!hasRaisedLegs()){
                 lifts.liftLegs(dt);
             }
         }else{
             idleTime += dt;
-            crawl.idle();
-            if(postures.shouldSettle()){
+            if(crawling){
+                crawl.step();
+            }else if(postures.shouldSettle()){
                 settler.settle();
             }
         }
@@ -239,7 +247,7 @@ namespace Gait {
         candidate = pose;
         candidate.roll = roll;
         candidate.pitch = pitch;
-        return feasibility(candidate, support);
+        return feasibility(candidate, support, -1);
     }
 
     GaitPlanner& GaitPlanner::setBodyTilt(float roll, float pitch){
@@ -283,11 +291,6 @@ namespace Gait {
     void GaitPlanner::moveBody(float dt){
         if(!isMovingCommanded()){
             speedScale = 1;
-            crawl.release();
-            return;
-        }
-        if(crawl.isHolding()){
-            speedScale = 0;
             return;
         }
         const SupportPolygon& support = stability.support();
@@ -373,16 +376,20 @@ namespace Gait {
      * or at least not get any closer if they already are too close.
      */
     bool GaitPlanner::isFeasible(const BodyPose& candidatePose, const SupportPolygon& support){
-        return feasibility(candidatePose, support) == FEASIBLE;
+        return feasibility(candidatePose, support, -1) == FEASIBLE;
     }
 
-    int GaitPlanner::feasibility(const BodyPose& candidatePose, const SupportPolygon& support){
+    bool GaitPlanner::isFeasibleLifting(const BodyPose& candidatePose, const SupportPolygon& support, int lifted){
+        return feasibility(candidatePose, support, lifted) == FEASIBLE;
+    }
+
+    int GaitPlanner::feasibility(const BodyPose& candidatePose, const SupportPolygon& support, int lifted){
         candidateTilt.set(candidatePose.roll, candidatePose.pitch);
-        return feasibilityTilted(candidatePose, support);
+        return feasibilityTilted(candidatePose, support, lifted);
     }
 
     /** feasibility, candidateTilt set */
-    int GaitPlanner::feasibilityTilted(const BodyPose& candidatePose, const SupportPolygon& support){
+    int GaitPlanner::feasibilityTilted(const BodyPose& candidatePose, const SupportPolygon& support, int lifted){
         for(int i = 0; i < legCount; i++){
             if(phase[i] == RAISED){
                 continue;   // its joints don't follow the body
@@ -441,6 +448,9 @@ namespace Gait {
             }
             // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
             // the body waits for a leg that can't step instead of dragging it to the edge of its reach
+            if(i == lifted){
+                continue;
+            }
             neutralPoint(i, point2);
             float ax = candidateFoot[i][0] - point2[0], ay = candidateFoot[i][1] - point2[1];
             float after = ax * ax + ay * ay;
@@ -787,7 +797,7 @@ namespace Gait {
     }
 
     int GaitPlanner::getCrawlNext() const {
-        return hasRaisedLegs() ? crawl.nextLeg() : -1;
+        return crawl.isActive() ? crawl.nextLeg() : -1;
     }
 
     void GaitPlanner::standUp(float bodyHeight){

@@ -209,7 +209,7 @@ final class Crawl {
         if (!moving) {
             walking = false;
             orderPosition = 0;
-            if (planner.idleTime <= config.settleDelay) {
+            if (!planner.postures.shouldSettle()) {   // after settleDelay, not while the stick tilts the body
                 stepLeg = -1;
                 scale = 1;
                 return;

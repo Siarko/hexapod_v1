@@ -76,16 +76,18 @@ namespace Gait {
         float raisedCoxaTurn = (float)(20 * (M_PI / 180));
         float raisedFemur = (float)(45 * (M_PI / 180));
         float raisedTibia = (float)(40 * (M_PI / 180));
-        /**
-         * On four legs the body shifts this fast before a lift (mm/s), and the governor wants a stance of at
-         * least this many swings - each leg waits for three others' swings and shifts
-         */
+        /** Quadruped mode: the body shifts at least this fast (Crawl, the way into / out of it: shiftBody), mm/s */
         float quadShiftSpeed = 40.0f;
-        float quadGovernorK = 8.0f;
+        /**
+         * The four legs crawl (Crawl): each step the body shifts for quadShiftTime (all four feet down) and a leg
+         * swings for swingDuration; every foot stays within quadStride of its neutral point - see GaitConfig.java
+         */
+        float quadShiftTime = 0.3f;
+        float quadStride = 25.0f;
+        /** The crawl shifts the body this much further into the triangle than the stability margin needs, mm */
+        float quadSwayExtra = 0.0f;
         /** Body height range on four legs, mm (the way in moves the body into it) - see GaitConfig.java */
-        float quadMinHeight = 40.0f, quadMaxHeight = 100.0f;
-        /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
-        float quadLiftAheadTime = 1.5f;
+        float quadMinHeight = 40.0f, quadMaxHeight = 80.0f;
         /** How long raising or lowering a leg takes, s */
         float raiseDuration = 1.2f;
         /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */

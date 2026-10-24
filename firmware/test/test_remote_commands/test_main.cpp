@@ -106,7 +106,7 @@ void test_limits(){
     TEST_ASSERT_EQUAL(20, data["tilt"].as<int>());
     TEST_ASSERT_EQUAL_FLOAT(120, data["height"][1].as<float>());
     TEST_ASSERT_EQUAL_FLOAT(40, data["quadHeight"][0].as<float>());
-    TEST_ASSERT_EQUAL_FLOAT(100, data["quadHeight"][1].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(80, data["quadHeight"][1].as<float>());
 }
 
 /** The shape the web app and the simulator read (docs/firmware.md Protocol robotState) */
