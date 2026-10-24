@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. Next: the planner leftovers (P-SPECIALS, P-DUP, P-STRUCTDIFF, P-LIMITS, P-OTHER, P-FLAGS / P-STEPS rest), then S-*; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. Next: P-STRUCTDIFF / P-LIMITS / P-OTHER, B18-B22 (user decisions), then S-*; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-DUP | ca2ff27, 42a652f | advanceStages, behindNeutral, startHere, staysDown; the rest kept on purpose (different rounding - see the item); trace unchanged |
 | 2026-10-24 | Robot test of the split planner | - | firmware at 684a65d flashed (robot in the menu, battery off); user drove it from the simulator: works |
 | 2026-10-24 | P-SPECIALS + P-STEPS numbers | d2f2f5b, 4ff9c6a | urgency(i) helper, named constants; C++ INFINITY -> FLT_MAX parity; trace unchanged |
 | 2026-10-24 | P-STEPS enum + review fixes; B18-B22 recorded | f804aed, abe54e6 | Step enum (Java) / enum class (C++); quad doc, one clamp, stage defaults, dead constants, docs (gait.md settleTolerance, layout); review findings with motion changes -> B18-B22 for the user; trace unchanged |
@@ -288,7 +289,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
 - [x] **P-SPECIALS**: `tiltBlockingLeg` override in 5 places; `governorCachedLimit = NaN` invalidation in 3.
   Done 2026-10-24 (d2f2f5b, 4ff9c6a): `GaitPlanner.urgency(i)`, Settler `FIRST` (C++ used INFINITY in one of the two -
   same choice); the governor invalidation is `Governor.forgetLimit` / `restart` since step 4.
-- [ ] **P-DUP (medium)**: `behindNeutral` == `rememberLiftOffset`'s formula; `describeBlock` an old drifted copy of
+- [x] **P-DUP (medium)**: `behindNeutral` == `rememberLiftOffset`'s formula; `describeBlock` an old drifted copy of
   `isFeasibleTilted` (delete with D-PLANNER); two near-duplicate branches of `isLegFeasibleAt`; best-leg selection in
   `settleLegs` and `settleShifting`; the polar swing arc midpoint in `swingPosition` and `isFootholdClear`; the
   swing-start copy in `startSwing`, `replanSwing`, `putDown`; stage steps 1-2 same for LYING_DOWN and STANDING_UP;
@@ -296,6 +297,13 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `(raiseMask & (1 << i)) == 0` x5; "skip RAISED" loops (RAISED appears 30x); neighbour loop `for k = -1..1 step 2` x4;
   12 hand-written bisections (a helper needs a non-allocating predicate in Java - pre-built inner objects - or keep).
   Careful: `neutralOffset` (sqrt) and `settleShifting` (`Math.hypot`) round differently - don't merge.
+  Done 2026-10-24 (ca2ff27, 42a652f): stage steps (`PostureMachine.advanceStages`), `behindNeutral` once
+  (`SwingLegs`), the swing start copy (`startHere`), the raiseMask test in NeutralPoints (`staysDown`); `describeBlock`
+  went with D-PLANNER. Kept on purpose: the predicted centre of mass (isStableWithout multiplies by swingDuration
+  before the rotation, swayNeed / isAgainstMotion after - different rounding), the two branches of isLegFeasibleAt
+  (the tilted one reuses the IK for the clearance), the settling best-leg loops (sqrt vs hypot), the swing arc
+  midpoint (position interpolates by s, isFootholdClear takes the middle), the neighbour loops and the bisections
+  (a shared helper would need a predicate object in Java).
 - [x] **P-STEPS**: posture steps 0-4 bare ints -> per-posture enums (same values); magic numbers 0.5f (cache step, reach
   grid x3), 0.2f (foothold fraction step), 3 (min stance legs), 4 (crawl), `Float.MAX_VALUE` as a priority.
   Steps named 2026-10-24 (88432c0, 09ad106), an enum since (f804aed, abe54e6 - the quadruped transitions start at
