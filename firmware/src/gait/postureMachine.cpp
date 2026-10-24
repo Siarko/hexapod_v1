@@ -226,7 +226,7 @@ namespace Gait {
                 }
                 break;
             case GaitPlanner::STANDING_UP:
-                if(step == Step::PLAN && planner.heightSpeed == 0 && planner.pose.isLevel()){
+                if(step == Step::PLAN && !planner.isMovingCommanded() && planner.heightSpeed == 0 && planner.pose.isLevel()){
                     startStages(GaitMath::maxf(planner.pose.z, config.restHeight), standHeight);
                     setStep(Step::STAGE_STEP);
                 }else if(step == Step::STAGE_STEP || step == Step::STAGE_MOVE){
