@@ -21,7 +21,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
   lambdas / interfaces in hot paths (a capturing lambda allocates in Java).
 - Keep the order of float operations and of side effects on scratch buffers when moving code (see P-HIDDEN).
 - `sketch/uiLib` is the user's work in progress: targeted fixes only.
-- Tests: `cd sim && mvn test` (127), `cd firmware && pio test -e native` (112) after every step; screenshots for
+- Tests: `cd sim && mvn test` (125), `cd firmware && pio test -e native` (112) after every step; screenshots for
   rendering changes (`docs/simulator.md`).
 
 ## Plan (agreed order)
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-IK | 5941d9d | the IK / FK wrappers gone, HexLeg on LegKinematics, tests moved; live check |
 | 2026-10-24 | S-LAYERS | 20082cc | IGait.getServos, ServoMonitor.Stats, the show-all-limits flag out of GaitControls; live check |
 | 2026-10-24 | S-CONST | ce10410 | GaitPlanner.TICK, LEG_COUNT, GOVERNOR_SHOWN_BELOW, StickCommand.DEADZONE in Manual, Environment / MODEL_DEBUG final |
 | 2026-10-24 | S-PROTOCOL + S-ROBOTLINK | 34abfef | RobotProtocol (JSON messages, parsers, layout constants, postures), ControlSender (lazy thread); live take / free |
@@ -437,9 +438,10 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Done 2026-10-24 (ce10410): tick, leg count, governor threshold, manual dead zone, the mutable statics. Left as they are
   (local, used once): the status refresh counters, the gamepad button ids, the camera start values, the gamepad dead
   zone 0.1 (a stick axis -1..1, not the protocol's 5 of 100).
-- [ ] **S-IK**: `sketch/kinematics/IK` + `FK` + `AbstractKinematicModel` duplicate `robot/LegKinematics` (IK is a thin wrapper
+- [x] **S-IK**: `sketch/kinematics/IK` + `FK` + `AbstractKinematicModel` duplicate `robot/LegKinematics` (IK is a thin wrapper
   with offsets; `HexLeg.move` / `isInRangeOfMotion` use it, `setAngles` uses LegKinematics; FK only `IKTest`) -> unify on
   LegKinematics (from D2).
+  Done 2026-10-24 (5941d9d): HexLeg uses LegKinematics; IK / FK / AbstractKinematicModel and IKTest deleted (tests moved).
 - [x] **S-UILIB (targeted)**: three `catch (Exception e)` in the XML converters swallow layout errors.
   Checked 2026-10-24: already rethrown as ConversionException with the type / id (ac25d7c, the first cleanup) - the
   review read an old copy; only the unknown style tag is skipped on purpose (logged).
