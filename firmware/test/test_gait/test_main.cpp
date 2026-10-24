@@ -181,8 +181,42 @@ void test_planner_matches_the_java_traces(void){
     TEST_ASSERT_GREATER_THAN(12000, ticks);
 }
 
+/** A reset to an impossible height fails and leaves the planner as it was (B20) - here on four legs */
+void test_failed_reset_changes_nothing(void){
+    for(int i = 0; i < RobotGeometry::LEG_COUNT; i++){
+        limits[i] = simulatorLimits(RobotGeometry::LEGS[i]);
+    }
+    GaitPlanner* planner = new GaitPlanner(kinematics, RobotGeometry::LEGS, limits, RobotGeometry::LEG_COUNT);
+    TEST_ASSERT_TRUE(planner->reset(60));
+    planner->setQuadruped(true);
+    for(int t = 0; t < 1500 && !planner->isQuadruped(); t++){
+        planner->tick(DT, 0, 0, 0, 0);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(planner->isQuadruped(), "not on four legs after 30 s");
+    float z = planner->getPose().z;
+    float neutral0 = planner->getNeutralPoint(0)[0];
+    TEST_ASSERT_FALSE(planner->reset(1000));
+    TEST_ASSERT_TRUE(planner->isQuadruped());
+    TEST_ASSERT_TRUE(planner->isQuadrupedWanted());
+    TEST_ASSERT_EQUAL_FLOAT(z, planner->getPose().z);
+    TEST_ASSERT_EQUAL_FLOAT(neutral0, planner->getNeutralPoint(0)[0]);
+    int raised = 0;
+    for(int i = 0; i < RobotGeometry::LEG_COUNT; i++){
+        raised += planner->getPhase(i) == GaitPlanner::RAISED;
+    }
+    TEST_ASSERT_EQUAL_INT(2, raised);
+    // and it still walks on four
+    for(int t = 0; t < 100; t++){
+        planner->tick(DT, 0, 40, 0, 0);
+    }
+    TEST_ASSERT_TRUE(planner->isQuadruped());
+    TEST_ASSERT_TRUE(planner->getPose().y > 20);
+    delete planner;
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_planner_matches_the_java_traces);
+    RUN_TEST(test_failed_reset_changes_nothing);
     return UNITY_END();
 }

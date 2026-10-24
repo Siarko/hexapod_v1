@@ -71,17 +71,16 @@ namespace Gait {
     }
 
     bool GaitPlanner::reset(float bodyHeight){
+        // the only step that can fail first: nothing is changed then
+        if(!neutral.prepareWalking(bodyHeight)){
+            return false;
+        }
         postures.reset();
         crawl.reset();
-        neutral.setQuad(false);
         heightBob = heightBobWanted = 0;
         raised.reset();
         bodyShiftX = bodyShiftY = 0;
-        neutral.walking();
         heightSpeed = 0;
-        if(!neutral.prepare(bodyHeight)){
-            return false;
-        }
         pose.set(0, 0, bodyHeight, 0);
         poseTilt.set(0, 0);
         tiltRoll = tiltPitch = 0;

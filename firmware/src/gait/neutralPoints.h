@@ -39,10 +39,10 @@ namespace Gait {
         /** No reachable point for the last spec, height or tilt - the points were not updated */
         bool hasError() const { return error; }
         /**
-         * GaitPlanner::reset: the walking points for a level body at that height, unless cached.
-         * @return false if not reachable (nothing changed then)
+         * GaitPlanner::reset: the walking spec (six legs) and its points for a level body at that height, unless cached.
+         * @return false if not reachable (nothing changed then - the spec neither)
          */
-        bool prepare(float bodyHeight);
+        bool prepareWalking(float bodyHeight);
         /** The points for the wanted spec at the body's tilt, now. @return false if not reachable (nothing changed) */
         bool recompute();
 

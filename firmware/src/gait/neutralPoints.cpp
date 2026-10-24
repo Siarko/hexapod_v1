@@ -39,9 +39,13 @@ namespace Gait {
         out[2] = -pose.z;
     }
 
-    bool NeutralPoints::prepare(float bodyHeight){
+    bool NeutralPoints::prepareWalking(float bodyHeight){
+        Spec saved = wanted;
+        walking();
+        setQuad(false);
         updateStandUp();
         if(isStale(bodyHeight, 0, 0) && !update(bodyHeight, true)){
+            wanted = saved;
             return false;
         }
         error = false;
