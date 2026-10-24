@@ -96,8 +96,6 @@ public class GaitPlanner {
      * (the robot stalled every few steps).
      */
     private static final float STANCE_OFFSET_MARGIN = 10;
-    /** On four legs the body shifts this much further than minStabilityMargin needs before a lift, mm */
-    private static final float SWAY_EXTRA = 3;
     /** Below this body speed (mm/s) the crawl order is the one for turning in place */
     private static final float CRAWL_MIN_SPEED = 2;
     /** sin 45 deg: |sin 2 x direction| above it = within 22.5 deg of a diagonal */
@@ -156,7 +154,7 @@ public class GaitPlanner {
     /** lieDown() in the quadruped mode: lie down once the legs are down */
     private boolean lieDownPending = false;
     /** swayNeed: the direction of the shift (world frame) */
-    private float swayX, swayY;
+    private final float[] sway = new float[2];
     /** On four legs a due leg waits for the body shift: the body does not follow the command meanwhile */
     private boolean swayHold = false;
     /** On four legs: the leg the body shifts for (-1 = none) and the last leg of the crawl that stepped */
@@ -175,7 +173,7 @@ public class GaitPlanner {
     private float bodyShiftX, bodyShiftY;
 
     /** Velocity the body moves with: the command, limited in acceleration */
-    private float commandVx, commandVy, commandYawRate;
+    float commandVx, commandVy, commandYawRate;
     /** Body height speed, mm/s, limited in acceleration */
     private float heightSpeed = 0;
     /** The last height change was cut short by a leg's reach */
@@ -222,7 +220,8 @@ public class GaitPlanner {
     private final boolean[] considered;
     /** liftLegs: urgent legs that wait for a neighbour to land - their other neighbours let them go first */
     private final boolean[] waiting;
-    private final SupportPolygon polygon;
+    /** Support polygon, stability margins */
+    final Stability stability;
     private final LegClearance clearance;
     /** Where the feet can go */
     final Reach reach;
@@ -291,7 +290,7 @@ public class GaitPlanner {
         this.urgency = new float[legCount];
         this.considered = new boolean[legCount];
         this.waiting = new boolean[legCount];
-        this.polygon = new SupportPolygon(legCount);
+        this.stability = new Stability(this, config, legCount);
         this.clearance = new LegClearance(kinematics, RobotGeometry.COXA_LENGTH, RobotGeometry.FEMUR_LENGTH);
         this.reach = new Reach(kinematics, legs, config, clearance);
         this.angles = reach.angles;
@@ -325,7 +324,7 @@ public class GaitPlanner {
         idleTime = 0;
         speedScale = 1;
         updateFeet();
-        stabilityMargin = currentStabilityMargin();
+        stabilityMargin = stability.margin();
     }
 
     /** Lie on the floor in the rest pose (restHeight), as if lying down had just finished */
@@ -338,7 +337,7 @@ public class GaitPlanner {
             Frames.levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
         }
         updateFeet();
-        stabilityMargin = currentStabilityMargin();
+        stabilityMargin = stability.margin();
     }
 
     /** Get up from RESTING (or stop lying down) to the given body height, mm */
@@ -447,7 +446,7 @@ public class GaitPlanner {
         }
         updatePosture();
         updateFeet();
-        stabilityMargin = currentStabilityMargin();
+        stabilityMargin = stability.margin();
     }
 
     /**
@@ -468,9 +467,9 @@ public class GaitPlanner {
             nextRoll = pose.roll + dr * step / distance;
             nextPitch = pose.pitch + dp * step / distance;
         }
-        currentStabilityMargin(); // builds the support polygon used by isFeasible
+        SupportPolygon support = stability.support();
         tiltBlockingLeg = -1;
-        if (!isTiltFeasible(nextRoll, nextPitch)) {
+        if (!isTiltFeasible(nextRoll, nextPitch, support)) {
             if (roll == 0 && pitch == 0 && infeasibleLeg >= 0 && neutralOffset(infeasibleLeg) > SETTLE_MIN_OFFSET) {
                 tiltBlockingLeg = infeasibleLeg;
             }
@@ -480,7 +479,7 @@ public class GaitPlanner {
             float lo = 0, hi = 1;
             for (int i = 0; i < TILT_SEARCH_ITERATIONS; i++) {
                 float mid = (lo + hi) / 2;
-                if (isTiltFeasible(nextRoll * mid, nextPitch * mid)) {
+                if (isTiltFeasible(nextRoll * mid, nextPitch * mid, support)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -498,10 +497,10 @@ public class GaitPlanner {
             }
             lo = 0;
             hi = 1;
-            if (!isTiltFeasible(pose.roll + dr, pose.pitch + dp)) {
+            if (!isTiltFeasible(pose.roll + dr, pose.pitch + dp, support)) {
                 for (int i = 0; i < TILT_SEARCH_ITERATIONS; i++) {
                     float mid = (lo + hi) / 2;
-                    if (isTiltFeasible(pose.roll + dr * mid, pose.pitch + dp * mid)) {
+                    if (isTiltFeasible(pose.roll + dr * mid, pose.pitch + dp * mid, support)) {
                         lo = mid;
                     } else {
                         hi = mid;
@@ -518,11 +517,11 @@ public class GaitPlanner {
         poseTilt.set(pose.roll, pose.pitch);
     }
 
-    private boolean isTiltFeasible(float roll, float pitch) {
+    private boolean isTiltFeasible(float roll, float pitch, SupportPolygon support) {
         candidate.set(pose);
         candidate.roll = roll;
         candidate.pitch = pitch;
-        return isFeasible(candidate);
+        return isFeasible(candidate, support);
     }
 
     /** Body velocity towards the command, changing by at most the acceleration limits */
@@ -825,14 +824,14 @@ public class GaitPlanner {
             speedScale = 0;
             return;
         }
-        currentStabilityMargin(); // builds the support polygon used by isFeasible
+        SupportPolygon support = stability.support();
         float scale = 1;
-        if (!isFeasible(stepPose(dt, 1))) {
+        if (!isFeasible(stepPose(dt, 1), support)) {
             // Bisection: lo is always feasible (current pose), hi never is
             float lo = 0, hi = 1;
             for (int i = 0; i < SEARCH_ITERATIONS; i++) {
                 float mid = (lo + hi) / 2;
-                if (isFeasible(stepPose(dt, mid))) {
+                if (isFeasible(stepPose(dt, mid), support)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -854,17 +853,17 @@ public class GaitPlanner {
         if (quad && dz < 0 && pose.z + dz < config.quadMinHeight) {
             dz = Math.min(0, config.quadMinHeight - pose.z);
         }
-        currentStabilityMargin(); // builds the support polygon used by isFeasible
+        SupportPolygon support = stability.support();
         float lo = 0, hi = 1;
         candidate.set(pose);
         candidate.z = Math.max(MIN_BODY_HEIGHT, pose.z + dz);
-        if (!isFeasible(candidate)) {
+        if (!isFeasible(candidate, support)) {
             heightLimited = true;
             for (int i = 0; i < SEARCH_ITERATIONS; i++) {
                 float mid = (lo + hi) / 2;
                 candidate.set(pose);
                 candidate.z = Math.max(MIN_BODY_HEIGHT, pose.z + dz * mid);
-                if (isFeasible(candidate)) {
+                if (isFeasible(candidate, support)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -909,13 +908,13 @@ public class GaitPlanner {
      * only a height change moves their landing point) and neighbouring legs must keep their clearance - or at least not get any closer if they already
      * are too close.
      */
-    private boolean isFeasible(BodyPose candidatePose) {
+    private boolean isFeasible(BodyPose candidatePose, SupportPolygon support) {
         candidateTilt.set(candidatePose.roll, candidatePose.pitch);
-        return isFeasibleTilted(candidatePose);
+        return isFeasibleTilted(candidatePose, support);
     }
 
     /** isFeasible, candidateTilt set */
-    private boolean isFeasibleTilted(BodyPose candidatePose) {
+    private boolean isFeasibleTilted(BodyPose candidatePose, SupportPolygon support) {
         infeasibleLeg = -1;
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.RAISED) {
@@ -990,9 +989,9 @@ public class GaitPlanner {
         }
         // Lift-off decisions predict where the body goes; if the command changes mid-swing the
         // prediction is wrong - never let the body move closer to tipping over than this
-        float floor = requiredMargin() / 2;
-        float before = polygon.margin(pose.x, pose.y);
-        float after = polygon.margin(candidatePose.x, candidatePose.y);
+        float floor = stability.required() / 2;
+        float before = support.margin(pose.x, pose.y);
+        float after = support.margin(candidatePose.x, candidatePose.y);
         return after >= floor || after >= before - EPSILON;
     }
 
@@ -1298,7 +1297,7 @@ public class GaitPlanner {
             if (hasWaitingNeighbour(best)) {
                 continue;
             }
-            if (!isStableWithout(best)) {
+            if (!stability.isStableWithout(best)) {
                 if (blockedByStability < 0) {
                     blockedByStability = best;
                 }
@@ -1311,11 +1310,6 @@ public class GaitPlanner {
         if (blockedByStability >= 0 && phase[blockedByStability] == Phase.STANCE) {
             shiftBodyTowardsSupportWithout(blockedByStability, dt);
         }
-    }
-
-    /** The stability margin in force: quadStabilityMargin with legs raised, else minStabilityMargin, mm */
-    private float requiredMargin() {
-        return hasRaisedLegs() ? config.quadStabilityMargin : config.minStabilityMargin;
     }
 
     boolean hasRaisedLegs() {
@@ -1370,7 +1364,7 @@ public class GaitPlanner {
                 // While a leg is in the air the body does not run past the edge of the next leg's triangle (its
                 // landing point counts): it would have to come back before that leg (a small step back after every
                 // second step - the middle legs, ~13 mm). It stops instead.
-                if (next >= 0 && swayNeed(next) > -SWAY_EXTRA && isAgainstMotion(swayX, swayY)) {
+                if (next >= 0 && stability.swayNeed(next, sway) > -Stability.SWAY_EXTRA && isAgainstMotion(sway[0], sway[1])) {
                     swayHold = true;
                 }
                 return;
@@ -1386,7 +1380,7 @@ public class GaitPlanner {
                 due |= i == next ? urgency[i] <= liftAheadFor(i) : urgency[i] <= 0;
             }
         }
-        if (!isStableWithout(next)) {
+        if (!stability.isStableWithout(next)) {
             if (!swayFor(next, dt) && due) {
                 // the shift is not possible (a leg out of its reach that way): the next leg in the order goes first
                 crawlLast = next;
@@ -1501,58 +1495,13 @@ public class GaitPlanner {
     }
 
     /**
-     * On four legs: how far the body must shift before leg `lifted` can be lifted (<= 0: none) - the centre of mass,
-     * now and where the command takes it by the end of a swing (isStableWithout checks there too), SWAY_EXTRA more
-     * than minStabilityMargin inside the other three's triangle. swayX / swayY: the direction (world frame), away
-     * from the triangle's edge closest to it.
-     */
-    private float swayNeed(int lifted) {
-        polygon.clear();
-        for (int i = 0; i < legCount; i++) {
-            if (i != lifted && phase[i] == Phase.STANCE) {
-                polygon.add(footWorld[i][0], footWorld[i][1]);
-            } else if (i != lifted && phase[i] == Phase.SWING) {
-                // where it lands
-                Frames.levelToWorld(pose, swings[i].target[0], swings[i].target[1], 0, point2);
-                polygon.add(point2[0], point2[1]);
-            }
-        }
-        polygon.build();
-        int hull = polygon.getHullSize();
-        if (hull < 3) {
-            return Float.POSITIVE_INFINITY;
-        }
-        float cos = (float) Math.cos(pose.yaw), sin = (float) Math.sin(pose.yaw);
-        float qx = pose.x + (commandVx * cos - commandVy * sin) * config.swingDuration;
-        float qy = pose.y + (commandVx * sin + commandVy * cos) * config.swingDuration;
-        float worst = Float.POSITIVE_INFINITY;
-        for (int e = 0; e < hull; e++) {
-            float ax = polygon.getHullX(e), ay = polygon.getHullY(e);
-            float ex = polygon.getHullX((e + 1) % hull) - ax, ey = polygon.getHullY((e + 1) % hull) - ay;
-            float length = (float) Math.sqrt(ex * ex + ey * ey);
-            if (length == 0) {
-                continue;
-            }
-            // counter-clockwise hull: inside on the left, the inward normal (-ey, ex)
-            float distance = Math.min((ex * (pose.y - ay) - ey * (pose.x - ax)) / length,
-                    (ex * (qy - ay) - ey * (qx - ax)) / length);
-            if (distance < worst) {
-                worst = distance;
-                swayX = -ey / length;
-                swayY = ex / length;
-            }
-        }
-        return requiredMargin() + SWAY_EXTRA - worst;
-    }
-
-    /**
      * On four legs: shift the body as little as it takes to lift leg `lifted` (swayNeed) - towards the middle of the
      * triangle it was ~45 mm, and every shift costs the legs reach (walking stalled)
      */
     private boolean swayFor(int lifted, float dt) {
-        float need = swayNeed(lifted);
+        float need = stability.swayNeed(lifted, sway);
         if (need > 0 && need < Float.POSITIVE_INFINITY) {
-            return shiftBody(swayX * need, swayY * need, dt);
+            return shiftBody(sway[0] * need, sway[1] * need, dt);
         }
         return true;
     }
@@ -1570,14 +1519,14 @@ public class GaitPlanner {
         float step = Math.min(distance, (hasRaisedLegs() ? config.quadShiftSpeed : BODY_SHIFT_SPEED) * dt);
         dx *= step / distance;
         dy *= step / distance;
-        currentStabilityMargin(); // support polygon for isFeasible
+        SupportPolygon support = stability.support();
         float lo = 0, hi = 1;
         candidate.set(pose.x + dx, pose.y + dy, pose.z, pose.yaw, pose.roll, pose.pitch);
-        if (!isFeasible(candidate)) {
+        if (!isFeasible(candidate, support)) {
             for (int k = 0; k < SEARCH_ITERATIONS; k++) {
                 float mid = (lo + hi) / 2;
                 candidate.set(pose.x + dx * mid, pose.y + dy * mid, pose.z, pose.yaw, pose.roll, pose.pitch);
-                if (isFeasible(candidate)) {
+                if (isFeasible(candidate, support)) {
                     lo = mid;
                 } else {
                     hi = mid;
@@ -1723,7 +1672,7 @@ public class GaitPlanner {
                 break;
             }
             considered[best] = true;
-            if (hasSwingingNeighbour(best) || !isStableWithout(best)) {
+            if (hasSwingingNeighbour(best) || !stability.isStableWithout(best)) {
                 continue;
             }
             neutralPoint(best, nextSwing);
@@ -1779,7 +1728,7 @@ public class GaitPlanner {
             shiftBody(-bodyShiftX * cos + bodyShiftY * sin, -bodyShiftX * sin - bodyShiftY * cos, lastDt);
             return;
         }
-        if (!isStableWithout(best)) {
+        if (!stability.isStableWithout(best)) {
             shiftBodyTowardsSupportWithout(best, lastDt);
             return;
         }
@@ -2026,36 +1975,6 @@ public class GaitPlanner {
 
     // ---------------------------------------------------------------- stability
 
-    boolean isStableWithout(int lifted) {
-        polygon.clear();
-        for (int i = 0; i < legCount; i++) {
-            if (i != lifted && phase[i] == Phase.STANCE) {
-                polygon.add(footWorld[i][0], footWorld[i][1]);
-            }
-        }
-        polygon.build();
-        if (polygon.margin(pose.x, pose.y) < requiredMargin()) {
-            return false;
-        }
-        // Where the centre of mass will be when the leg lands
-        float cos = (float) Math.cos(pose.yaw);
-        float sin = (float) Math.sin(pose.yaw);
-        float dx = commandVx * config.swingDuration;
-        float dy = commandVy * config.swingDuration;
-        return polygon.margin(pose.x + dx * cos - dy * sin, pose.y + dx * sin + dy * cos) >= requiredMargin();
-    }
-
-    private float currentStabilityMargin() {
-        polygon.clear();
-        for (int i = 0; i < legCount; i++) {
-            if (phase[i] == Phase.STANCE) {
-                polygon.add(footWorld[i][0], footWorld[i][1]);
-            }
-        }
-        polygon.build();
-        return polygon.margin(pose.x, pose.y);
-    }
-
     // ---------------------------------------------------------------- output
 
     private void updateFeet() {
@@ -2188,8 +2107,7 @@ public class GaitPlanner {
 
     /** Support polygon of the last stability evaluation (world frame) */
     public SupportPolygon getSupportPolygon() {
-        currentStabilityMargin();
-        return polygon;
+        return stability.support();
     }
 
     /** Top view distance between leg i and the next leg (i + 1 on six legs), mm; infinite for a RAISED leg */
@@ -2202,7 +2120,7 @@ public class GaitPlanner {
     }
 
     public float getMinStabilityMargin() {
-        return requiredMargin();
+        return stability.required();
     }
 
     /** The tuning - see GaitConfig */
