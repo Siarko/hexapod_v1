@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-STEPS enum + review fixes; B18-B22 recorded | f804aed, abe54e6 | Step enum (Java) / enum class (C++); quad doc, one clamp, stage defaults, dead constants, docs (gait.md settleTolerance, layout); review findings with motion changes -> B18-B22 for the user; trace unchanged |
 | 2026-10-24 | P-SPLIT step 12: PostureMachine (+ P-STEPS names, P-FLAGS in one place) | 88432c0, 09ad106 | PostureMachine (Java + C++ gait/postureMachine.{h,cpp}), named steps, gaitTypes.h; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 11: Settler | 7cffb5d, 5ba9252 | Settler (Java + C++ gait/settler.{h,cpp}); copy3 shared in gaitMath.h; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 10: LiftScheduler + Crawl | 20b12d0, 8906489 | LiftScheduler (six legs) and Crawl (four legs), Java + C++ gait/liftScheduler, gait/crawl; trace unchanged, 115 / 108 tests |
@@ -171,6 +172,24 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   + SDSPI at 20 MHz (reads 3x faster). 26 single 5 MB downloads fine (queue <= 62-115, heap >= 12 KB); three at
   once: without the brake the Wi-Fi died in 4 s, with it the Wi-Fi stayed up (2 of 6 timed out - one big download at
   a time is the supported case).
+- [ ] **B18 Planner: `standUp(h)` caps h only from above** (code review 2026-10-24, older than the split): `standUp(0)`
+  stays in STANDING_UP for good (body at MIN_BODY_HEIGHT), `standUp(5)` stands 13 mm below the belly's rest height (the
+  legs would push the body into the floor); NaN: Java hangs, C++ (`minf`) stands up to 120. The apps never send such
+  values, gait-bench reads them from a file. Fix: clamp to [restHeight, maxBodyHeight], NaN -> ignore. **Changes motion
+  - user's decision.**
+- [ ] **B19 Planner: STANDING_UP PLAN does not wait for the body to stop** (review 2026-10-24): LYING_DOWN's PLAN checks
+  `!isMovingCommanded()`, STANDING_UP's not - walking fast, lieDown then standUp at once plans the stages while the
+  body still coasts (walking steps during the transition). **Motion - user's decision.**
+- [ ] **B20 Planner (C++): `reset()` changes state before it can fail** (review 2026-10-24): the doc says "state
+  unchanged" on false, but posture / quad flags / raised legs are reset before `neutral.prepare` - a failed reset leaves
+  RAISED phases with the flags cleared. Fix: prepare first (or document); no trace change expected.
+- [ ] **B21 Planner: RAISING_LEGS TO_QUAD_HEIGHT can hang** (review 2026-10-24): no fallback when a leg's reach stops
+  the height change (STAGE_MOVE has `heightLimited` -> restart, stepping steps have STEP_TIMEOUT); the target is the
+  clamped current height, so the approach overshoots the range by ~0.4 mm. **Motion - user's decision.**
+- [ ] **B22 Firmware: `GaitDriver` dances while the legs go down** (review 2026-10-24): `dance = command.dance &&
+  isQuadruped()` - `quad` stays true through LOWERING_LEGS; harmless today (the planner acts on the dance only while
+  STANDING). Fix with B21 / P-FLAGS (`isQuadruped() && posture == STANDING` or a "dancing allowed" query).
+
 
 ## T - tests / parity harness
 
@@ -276,7 +295,8 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Careful: `neutralOffset` (sqrt) and `settleShifting` (`Math.hypot`) round differently - don't merge.
 - [ ] **P-STEPS**: posture steps 0-4 bare ints -> per-posture enums (same values); magic numbers 0.5f (cache step, reach
   grid x3), 0.2f (foothold fraction step), 3 (min stance legs), 4 (crawl), `Float.MAX_VALUE` as a priority.
-  Steps named 2026-10-24 (88432c0, 09ad106: PLAN, STAGE_STEP, ...; same values); the magic numbers listed are still open.
+  Steps named 2026-10-24 (88432c0, 09ad106), an enum since (f804aed, abe54e6 - the quadruped transitions start at
+  their own first step); the magic numbers listed are still open.
 - [x] **P-COMMENTS**: comments telling history (dates, "before", "12 made the slowest ticks") -> `docs/gait.md`, keep a
   one-line why. Stale: `.h` Posture doc says stages ~10 mm (STAGE_HEIGHT 20); `neutralSpecHeight` doc mentions a
   non-existent field; `maxStepHeight` hard-codes "60"; Java orphan Javadoc before the governor; `getStepHeight` carries
