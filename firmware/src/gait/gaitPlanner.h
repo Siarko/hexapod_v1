@@ -12,6 +12,7 @@
 #include "neutralPoints.h"
 #include "raisedLegs.h"
 #include "stability.h"
+#include "swingLegs.h"
 
 namespace Gait {
 
@@ -172,28 +173,11 @@ namespace Gait {
         float footWorld[MAX_LEGS][3];
         float footBody[MAX_LEGS][3];
         float footLeg[MAX_LEGS][3];
-        /** A leg's swing: from start to target (level body frame) over time s, lifted by lift mm */
-        struct Swing{
-            float start[3];
-            float target[3];
-            /** 0 = lift-off .. 1 = landed */
-            float progress;
-            float lift;
-            /** Duration of the current swing, s */
-            float time;
-            /** The shortest it was allowed to take (swingDuration or settleSwingDuration) - for a replan */
-            float minTime;
-            /** The swing puts the foot straight down where it was held (putDown) */
-            bool down;
-            /** Ticks a neighbour in its way has held it (see SWING_HOLD_REPLAN_TICKS) */
-            int heldTicks;
-            /** Duration of the leg's last walking swing, s (0 = none yet) */
-            float lastWalkTime;
-            /** How far behind its neutral point (along the foot's motion) the leg was last lifted, mm */
-            float liftBehind;
-        };
-        /** Each leg's swing (the current one, SWING legs) and what its walking swings leave behind */
-        Swing swings[MAX_LEGS];
+        /** The legs in the air (SWING) */
+        SwingLegs swingLegs;
+        friend class SwingLegs;
+        /** Each leg's swing (SwingLegs::swings) */
+        SwingLegs::Swing (&swings)[MAX_LEGS] = swingLegs.swings;
         /** Joint angles of each leg's current foot position (coxa, femur, tibia) - the joint speed limit */
         float jointNow[MAX_LEGS][3];
         /** Legs the quadruped mode raises: the front pair (the largest mount y) */
@@ -321,11 +305,6 @@ namespace Gait {
         int nextLeg(int i) const;
         int previousLeg(int i) const;
         int neighbour(int i, int k) const { return k > 0 ? nextLeg(i) : previousLeg(i); }
-        void advanceSwings(float dt);
-        void replanSwing(int i);
-        bool wouldGetCloser(int i, const float* next);
-        void swingPosition(int i, float* out);
-        void jointSpaceSwingPosition(int i, float s, float* out);
         /** Settling steps standing (slow) or in a posture transition (as walking steps), s */
         float settleDuration() const { return posture == STANDING ? config.settleSwingDuration : config.postureSwingDuration; }
         void moveHeightBob(float dt);
@@ -343,20 +322,12 @@ namespace Gait {
         bool shiftBody(float dx, float dy, float dt);
         bool hasSwingingNeighbour(int i) const;
         bool hasWaitingNeighbour(int i) const;
-        void rememberLiftOffset(int i);
         bool lift(int i);
-        void startSwing(int i, float duration, float height);
-        void putDown(int i);
-        float swingTimeFor(int i, float minTime);
-        float stepTimeFor(int i, const float* from, const float* to, float lift, float minTime);
-        static float largestJointChange(const JointAngles& a, const JointAngles& b);
         float liftAheadFor(int i) const;
         void settleLegs();
         void settleShifting();
         float neutralOffset(int i);
         /** @param predict also keep clear of where the neighbours will be when the foot lands */
-        bool chooseFoothold(int i, float* out, bool predict = true);
-        bool isFootholdClear(int i, const float* target, bool predict = true);
         float timeToLimit(int i);
         bool isLegFeasibleAt(int i, const BodyPose& at);
         void footAt(int i, const BodyPose& at, float* out);
