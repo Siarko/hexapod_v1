@@ -74,7 +74,7 @@ final class Crawl {
         // the body could not follow the command (not waiting for a shift: speedScale is 0 then)
         boolean blocked = !swayHold && planner.speedScale <= GaitPlanner.BLOCKED_SCALE;
         swayHold = false;
-        int next = next();
+        int next = nextInOrder();
         swayLeg = next;
         for (int i = 0; i < legCount; i++) {
             if (planner.phase[i] == GaitPlanner.Phase.SWING) {
@@ -114,7 +114,7 @@ final class Crawl {
      * (crawlLast). Hind / fore: the two feet behind / ahead along the body's motion (their neutral points), A / B: the
      * two sides of it. Turning in place: around the body against the turn. -1: no motion or fewer than four legs.
      */
-    private int next() {
+    private int nextInOrder() {
         int count = 0;
         for (int i = 0; i < legCount; i++) {
             if (planner.phase[i] != GaitPlanner.Phase.RAISED) {

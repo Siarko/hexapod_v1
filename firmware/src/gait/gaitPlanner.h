@@ -13,6 +13,8 @@
 #include "raisedLegs.h"
 #include "stability.h"
 #include "swingLegs.h"
+#include "liftScheduler.h"
+#include "crawl.h"
 
 namespace Gait {
 
@@ -159,6 +161,8 @@ namespace Gait {
         static constexpr float EPSILON = 1e-4f;
         /** Iterations of every bisection search - 2^-12 of the searched range */
         static const int SEARCH_ITERATIONS = 12;
+        /** Speed scale below this: the body is blocked, waiting for the legs */
+        static constexpr float BLOCKED_SCALE = 0.05f;
         /** The neutral points and the governor's limit are found again when the tilt changes by this, rad */
         static constexpr float SAME_TILT = (float)(1 * M_PI / 180);
 
@@ -189,13 +193,6 @@ namespace Gait {
         bool quadWanted = false, quad = false;
         /** lieDown() in the quadruped mode: lie down once the legs are down */
         bool lieDownPending = false;
-        /** swayNeed: the direction of the shift (world frame) */
-        float sway[2] = {0, 0};
-        /** On four legs a due leg waits for the body shift: the body does not follow the command meanwhile */
-        bool swayHold = false;
-        /** On four legs: the leg the body shifts for (-1 = none) and the last leg of the crawl that stepped */
-        int swayLeg = -1;
-        int crawlLast = -1;
         /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
         float bodyShiftX = 0, bodyShiftY = 0;
         /** The legs out of the gait (RAISED) */
@@ -204,6 +201,11 @@ namespace Gait {
         /** Support polygon, stability margins */
         Stability stability;
         friend class Stability;
+        /** Stepping on six legs / on four */
+        LiftScheduler lifts;
+        friend class LiftScheduler;
+        Crawl crawl;
+        friend class Crawl;
         /** Dance (setHeightBob): the body height moved from its base (mm), wanted and now (rate limited) */
         float heightBobWanted = 0, heightBob = 0;
 
@@ -244,10 +246,8 @@ namespace Gait {
         BodyPose candidate;
         float point[3];
         float point2[3];
-        float urgency[MAX_LEGS];
+        /** settleLegs: legs already judged */
         bool considered[MAX_LEGS];
-        /** liftLegs: urgent legs waiting for a neighbour to land - their other neighbours let them go first */
-        bool waiting[MAX_LEGS];
         LegClearance clearance;
         /** Where the feet can go */
         Reach reach;
@@ -266,11 +266,6 @@ namespace Gait {
         float bodyI[3];
         /** isFeasible: each leg's top view segment end with the body at the candidate pose */
         float candidateEnd[MAX_LEGS][2];
-        /** crawlNext: the four legs, their position along the motion and side of it, the order */
-        int crawlLegs[4];
-        float crawlKey[4];
-        float crawlSide[4];
-        int crawlOrder[4];
 
         bool isMovingCommanded() const;
         void accelerate(float dt, float vx, float vy, float yawRate);
@@ -308,22 +303,10 @@ namespace Gait {
         /** Settling steps standing (slow) or in a posture transition (as walking steps), s */
         float settleDuration() const { return posture == STANDING ? config.settleSwingDuration : config.postureSwingDuration; }
         void moveHeightBob(float dt);
-        void liftLegs(float dt);
         bool hasRaisedLegs() const;
         void shiftBodyTowardsSupportWithout(int lifted, float dt);
-        void liftLegsOnFour(float dt);
-        int crawlNext();
-        void swapCrawl(int a, int b);
-        static int indexIn(const int* order, int leg);
         static int frontLegs(const LegMount* legs, int legCount);
-        bool isAgainstMotion(float dx, float dy) const;
-        float behindNeutral(int i);
-        bool swayFor(int lifted, float dt);
         bool shiftBody(float dx, float dy, float dt);
-        bool hasSwingingNeighbour(int i) const;
-        bool hasWaitingNeighbour(int i) const;
-        bool lift(int i);
-        float liftAheadFor(int i) const;
         void settleLegs();
         void settleShifting();
         float neutralOffset(int i);

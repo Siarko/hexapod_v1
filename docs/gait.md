@@ -282,7 +282,7 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   points moved by those shifts (`bodyShift`), and the body moves back at the end. Judging them against the mean
   offset of the feet instead swallowed the centring move and left the stance lopsided.
 - **The crawl** (`Crawl.liftLegs`): on four legs every lift needs a body shift - the other three's triangle has the
-  middle on its edge. Order fixed (`Crawl.next`): a hind leg, the fore leg on its side, the other hind leg, the other
+  middle on its edge. Order fixed (`Crawl.nextInOrder`): a hind leg, the fore leg on its side, the other hind leg, the other
   fore leg (hind / fore along the motion; forward that is left rear, left middle, right rear, right middle);
   within 22.5 deg of a diagonal the fore leg on the other side (diagonal order - the lateral one got stuck there,
   the diagonal one straight); turning in place: around the body. A next leg whose shift is impossible is skipped. The body shifts for the next leg at once (`swayFor`: straight away from the
