@@ -135,6 +135,15 @@ class GaitTraceExport {
             lieDown();
             run(6, 0, 0, 0, 0);
 
+            // walking fast, lie down and at once stand up again: standing up plans its stages once the body has
+            // stopped (B19)
+            reset(HEIGHT);
+            run(2, 0, SPEED * 2, 0, 0);
+            lieDown();
+            run(0.04f, 0, 0, 0, 0);
+            standUp(HEIGHT);
+            untilPosture(GaitPlanner.Posture.STANDING, 30);
+
             // quadruped mode from below its height range: up to quadMinHeight first, then the legs up (B21)
             reset(30);
             quadruped(true);

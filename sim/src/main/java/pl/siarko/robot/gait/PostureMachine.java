@@ -312,7 +312,7 @@ final class PostureMachine {
                 }
                 break;
             case STANDING_UP:
-                if (step == Step.PLAN && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
+                if (step == Step.PLAN && !planner.isMovingCommanded() && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
                     startStages(Math.max(planner.getPose().z, config.restHeight), standHeight);
                     setStep(Step.STAGE_STEP);
                 } else if (step == Step.STAGE_STEP || step == Step.STAGE_MOVE) {
