@@ -9,15 +9,6 @@ namespace Gait {
     static const float RAY_LENGTH = 150;
     static const float MIN_BODY_HEIGHT = 5;
     constexpr float GaitPlanner::EPSILON;
-    /** A posture transition counts as at its target height within this, mm */
-    static const float HEIGHT_TOLERANCE = 0.05f;
-    /**
-     * Height change per posture transition stage (one step of every foot each), mm, and stage count limits:
-     * 20 -> 50 mm is two stages - feet in and up half way, then the walking footholds and up the rest
-     */
-    static const float STAGE_HEIGHT = 20;
-    static const int MIN_STAGES = 2;
-    static const int MAX_STAGES = 4;
     /**
      * Loaded transition footholds: the middle of the reach common to the stage's start and end height, but
      * not further out than this, mm (less torque when the body is low), and this far from the inner edge, mm
@@ -25,8 +16,6 @@ namespace Gait {
     static const float TRANSITION_RADIUS = 115;
     static const float TRANSITION_MARGIN = 8;   // more than settleTolerance: a foot left within it stays reachable
 
-    /** A posture stepping step that makes no progress for this long goes on anyway, s */
-    static const float STEP_TIMEOUT = 3;
     /** Look-ahead of the time to limit, s - beyond liftAheadTime the exact value does not matter */
     static const float URGENCY_HORIZON = 1.5f;
     /** Step of that look-ahead, s (marching: a foot path can leave the reachable area and come back) */
@@ -54,16 +43,13 @@ namespace Gait {
     /** A leg that blocks levelling steps only if its neutral point is at least this far, mm */
     static const float SETTLE_MIN_OFFSET = 2;
 
-    static float clampf(float value, float min, float max){
-        return GaitMath::maxf(min, GaitMath::minf(max, value));
-    }
 
 
     GaitPlanner::GaitPlanner(const LegKinematics& kinematics, const LegMount* legs, const JointLimits* limits, int legCount)
         : governor(*this, config), kinematics(kinematics), legs(legs), limits(limits),
           legCount(legCount > MAX_LEGS ? MAX_LEGS : legCount), swingLegs(*this, config, kinematics, legs, this->legCount),
           raiseMask(frontLegs(legs, this->legCount)),
-          neutral(*this, config, legs, this->legCount, raiseMask),
+          neutral(*this, config, legs, this->legCount, raiseMask), postures(*this, config),
           raised(*this, config, kinematics, legs, limits, this->legCount, raiseMask),
           stability(*this, config, this->legCount), lifts(*this, config, this->legCount), crawl(*this, this->legCount),
           settler(*this, config, this->legCount), clearance(kinematics), reach(kinematics, legs, limits, config, clearance){
@@ -92,8 +78,7 @@ namespace Gait {
     }
 
     bool GaitPlanner::reset(float bodyHeight){
-        posture = STANDING;
-        quadWanted = quad = lieDownPending = false;
+        postures.reset();
         crawl.reset();
         neutral.setQuad(false);
         heightBob = heightBobWanted = 0;
@@ -126,8 +111,7 @@ namespace Gait {
         if(!reset(config.restHeight - config.restFootLift)){
             return false;
         }
-        posture = RESTING;
-        setRestNeutral();
+        postures.resting();
         if(!neutral.recompute()){
             reset(config.restHeight - config.restFootLift);
             return false;
@@ -141,37 +125,9 @@ namespace Gait {
         return true;
     }
 
-    void GaitPlanner::standUp(float bodyHeight){
-        lieDownPending = false;
-        standHeight = GaitMath::minf(bodyHeight, config.maxBodyHeight);
-        if(posture == RESTING || posture == LYING_DOWN){
-            posture = STANDING_UP;
-            setStep(0);
-        }
-    }
-
-    void GaitPlanner::lieDown(){
-        if(quad || posture == RAISING_LEGS || posture == LOWERING_LEGS){
-            quadWanted = false;
-            lieDownPending = true;
-            return;
-        }
-        if(posture == STANDING || posture == STANDING_UP){
-            posture = LYING_DOWN;
-            setStep(0);
-        }
-    }
-
-    void GaitPlanner::setQuadruped(bool on){
-        quadWanted = on;
-        if(on){
-            lieDownPending = false;
-        }
-    }
-
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
         lastDt = dt;
-        bool standing = posture == STANDING;
+        bool standing = postures.posture == STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
         tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
@@ -184,7 +140,7 @@ namespace Gait {
             governorScale = 1;
         }
         accelerate(dt, standing ? vx : 0, standing ? vy : 0, standing ? yawRate : 0);
-        heightSpeed = approach(heightSpeed, standing ? vz : postureSpeed(),
+        heightSpeed = approach(heightSpeed, standing ? vz : postures.speed(),
                                (standing ? config.maxHeightAcceleration : config.postureHeightAcceleration) * dt);
 
         heightLimited = false;
@@ -208,11 +164,11 @@ namespace Gait {
         }else{
             idleTime += dt;
             crawl.idle();
-            if(shouldSettle()){
+            if(postures.shouldSettle()){
                 settler.settle();
             }
         }
-        updatePosture();
+        postures.update();
         updateFeet();
         stabilityMargin = stability.margin();
     }
@@ -324,259 +280,6 @@ namespace Gait {
         return value + (target > value ? step : -step);
     }
 
-    /** Height speed a posture transition wants: towards its target, slowing down to arrive (v = sqrt(2 a d)) */
-    float GaitPlanner::postureSpeed(){
-        float target = postureTargetHeight();
-        if(isnan(target)){
-            return 0;
-        }
-        float distance = target - pose.z;
-        if(fabsf(distance) < HEIGHT_TOLERANCE){
-            return 0;
-        }
-        float speed = GaitMath::minf(config.postureHeightSpeed, (float)GaitMath::sqrt(2 * config.postureHeightAcceleration * fabsf(distance)));
-        return distance > 0 ? speed : -speed;
-    }
-
-    /** NaN: the current step does not move the body */
-    float GaitPlanner::postureTargetHeight() const {
-        switch(posture){
-            case LYING_DOWN:
-                return postureStep == 2 ? stageHeight() : postureStep == 3 ? config.restHeight - config.restFootLift : NAN;
-            case STANDING_UP:
-                return postureStep == 2 ? stageHeight() : NAN;
-            case RAISING_LEGS:
-                return postureStep == 0 ? quadEntryHeight() : NAN;
-            default:
-                return NAN;
-        }
-    }
-
-    /** Standing still: after settleDelay. Posture transitions: in their stepping steps */
-    bool GaitPlanner::shouldSettle() const {
-        if(tiltBlockingLeg >= 0){
-            return true;
-        }
-        switch(posture){
-            case STANDING:
-                // not while the stick tilts the body: the neutral points move with the tilt, the feet would
-                // shuffle (standing tilted they stay put)
-                return idleTime > config.settleDelay && tiltRoll == 0 && tiltPitch == 0;
-            case LYING_DOWN:
-                return postureStep == 1 || postureStep == 4;
-            case STANDING_UP:
-                return postureStep == 1 || postureStep == 3;
-            case RAISING_LEGS:
-                return postureStep == 1;
-            case LOWERING_LEGS:
-                return postureStep == 2;
-            default:
-                return false;
-        }
-    }
-
-    void GaitPlanner::setStep(int step){
-        postureStep = step;
-        postureStepTime = 0;
-    }
-
-    /**
-     * A stepping step that can't finish (a foothold blocked by a neighbour already in place) must not keep
-     * the robot stepping forever: after STEP_TIMEOUT with no leg in the air the transition goes on
-     */
-    bool GaitPlanner::isSteppingStuck() const {
-        if(postureStepTime < STEP_TIMEOUT){
-            return false;
-        }
-        for(int i = 0; i < legCount; i++){
-            if(phase[i] == SWING || raised.isMoving(i)){
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Walking neutral points for the current height */
-    void GaitPlanner::setWalkingNeutral(){
-        neutral.walking();
-    }
-
-    /** The rest points: straight out sideways, middle of the reach at restHeight - only ever reached unloaded */
-    void GaitPlanner::setRestNeutral(){
-        neutral.rest(config.restHeight);
-    }
-
-    /** Plan the stages from fromHeight to toHeight */
-    void GaitPlanner::startStages(float fromHeight, float toHeight){
-        stageStartHeight = fromHeight;
-        stageEndHeight = toHeight;
-        stageCount = (int)ceil(fabsf(toHeight - fromHeight) / STAGE_HEIGHT);
-        stageCount = stageCount < MIN_STAGES ? MIN_STAGES : stageCount > MAX_STAGES ? MAX_STAGES : stageCount;
-        stage = 1;
-        applyStage();
-    }
-
-    float GaitPlanner::stageHeight() const {
-        return stageStartHeight + (stageEndHeight - stageStartHeight) * stage / stageCount;
-    }
-
-    /** Neutral points of the current stage (the body is where it starts): walking direction, reachable over the stage */
-    void GaitPlanner::applyStage(){
-        neutral.stage(stageHeight(), pose.z);
-    }
-
-    /** A leg's reach stopped the body inside a stage: footholds for where the body is */
-    void GaitPlanner::restartStageHere(){
-        neutral.stageAt(pose.z);
-        setStep(1);
-    }
-
-    /** Stage step 2 done: next stage, or true if it was the last one */
-    bool GaitPlanner::nextStage(){
-        if(stage >= stageCount){
-            return true;
-        }
-        stage++;
-        applyStage();
-        setStep(1);
-        return false;
-    }
-
-    /**
-     * LYING_DOWN  0: wait until the body has stopped, plan stages down to restHeight / sideways
-     *             1: every foot steps to the stage's neutral point
-     *             2: body to the stage height on the planted feet; next stage -> 1
-     *             3: lower restFootLift more (the belly takes the weight)
-     *             4: the unloaded feet step out to the rest points -> RESTING
-     * STANDING_UP 0: wait until the body has stopped, plan stages up (from restHeight when resting: the
-     *                first step pulls the hovering feet in before they load)
-     *             1, 2: as above
-     *             3: at standHeight the feet step to the walking neutral points -> STANDING
-     * A stepping step (1, 3, 4) stuck for STEP_TIMEOUT goes on anyway (isSteppingStuck).
-     * If a leg's reach stops the body in step 2: neutral points of where the body is, step 1 again.
-     * Lying down turns the legs sideways (blend 0) only in step 4, standing up turns them to the walking
-     * direction in its first, unloaded step.
-     */
-    void GaitPlanner::updatePosture(){
-        postureStepTime += lastDt;
-        switch(posture){
-            case LYING_DOWN:
-                if(postureStep == 0 && !isMovingCommanded() && heightSpeed == 0 && pose.isLevel()){
-                    startStages(pose.z, config.restHeight);
-                    setStep(1);
-                }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
-                    setStep(2);
-                }else if(postureStep == 2){
-                    if(isAtHeight(stageHeight())){
-                        if(nextStage()){
-                            setStep(3);
-                        }
-                    }else if(heightLimited){
-                        restartStageHere();
-                    }
-                }else if(postureStep == 3 && isAtHeight(config.restHeight - config.restFootLift)){
-                    setRestNeutral();
-                    setStep(4);
-                }else if(postureStep == 4 && (areFeetSettled() || isSteppingStuck())){
-                    posture = RESTING;
-                }
-                break;
-            case STANDING_UP:
-                if(postureStep == 0 && heightSpeed == 0 && pose.isLevel()){
-                    startStages(GaitMath::maxf(pose.z, config.restHeight), standHeight);
-                    setStep(1);
-                }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
-                    setStep(2);
-                }else if(postureStep == 2){
-                    if(isAtHeight(stageHeight())){
-                        if(nextStage()){
-                            setWalkingNeutral();
-                            setStep(3);
-                        }
-                    }else if(heightLimited){
-                        restartStageHere();
-                    }
-                }else if(postureStep == 3 && (areFeetSettled() || isSteppingStuck())){
-                    posture = STANDING;
-                    idleTime = 0;
-                }
-                break;
-            case STANDING:
-                if(quadWanted != quad){
-                    posture = quadWanted ? RAISING_LEGS : LOWERING_LEGS;
-                    setStep(0);
-                }else if(lieDownPending){
-                    lieDownPending = false;
-                    lieDown();
-                }
-                break;
-            case RAISING_LEGS:
-                // (0) into the four legs height range on six legs first
-                if(postureStep == 0 && isAtHeight(quadEntryHeight()) && isStill()){
-                    neutral.setQuad(true);
-                    setStep(1);
-                }else if(postureStep == 1 && (areFeetSettled() || isSteppingStuck())){
-                    setStep(2);
-                }else if(postureStep == 2 && raised.raiseNext()){
-                    quad = true;
-                    governor.forgetLimit();
-                    posture = STANDING;
-                    idleTime = 0;
-                }
-                break;
-            case LOWERING_LEGS:
-                if(postureStep == 0 && isStill()){
-                    setStep(1);
-                }else if(postureStep == 1 && raised.lowerNext()){
-                    quad = false;
-                    governor.forgetLimit();
-                    neutral.setQuad(false);
-                    setStep(2);
-                }else if(postureStep == 2 && (areFeetSettled() || isSteppingStuck())){
-                    posture = STANDING;
-                    idleTime = 0;
-                }
-                break;
-            default:
-                break;
-        }
-    }
-
-    /** The height the way into the quadruped mode moves the body to: the current one within the range */
-    float GaitPlanner::quadEntryHeight() const {
-        return clampf(pose.z, config.quadMinHeight, GaitMath::minf(config.maxBodyHeight, config.quadMaxHeight));
-    }
-
-    /** The body stopped, level, no leg stepping */
-    bool GaitPlanner::isStill() const {
-        if(isMovingCommanded() || heightSpeed != 0 || !pose.isLevel()){
-            return false;
-        }
-        for(int i = 0; i < legCount; i++){
-            if(phase[i] == SWING){
-                return false;
-            }
-        }
-        return true;
-    }
-
-    bool GaitPlanner::isAtHeight(float height) const {
-        return fabsf(pose.z - height) < HEIGHT_TOLERANCE && heightSpeed == 0;
-    }
-
-    /** Every foot on the ground at its neutral point */
-    bool GaitPlanner::areFeetSettled(){
-        for(int i = 0; i < legCount; i++){
-            if(phase[i] == RAISED){
-                continue;
-            }
-            if(phase[i] != STANCE || neutralOffset(i) > config.settleTolerance){
-                return false;
-            }
-        }
-        return true;
-    }
-
     bool GaitPlanner::isMovingCommanded() const {
         return commandVx != 0 || commandVy != 0 || commandYawRate != 0;
     }
@@ -615,11 +318,11 @@ namespace Gait {
     }
 
     void GaitPlanner::moveHeight(float dz){
-        float top = quad ? GaitMath::minf(config.maxBodyHeight, config.quadMaxHeight) : config.maxBodyHeight;
+        float top = postures.quad ? GaitMath::minf(config.maxBodyHeight, config.quadMaxHeight) : config.maxBodyHeight;
         if(dz > 0 && pose.z + dz > top){
             dz = GaitMath::maxf(0, top - pose.z);
         }
-        if(quad && dz < 0 && pose.z + dz < config.quadMinHeight){
+        if(postures.quad && dz < 0 && pose.z + dz < config.quadMinHeight){
             dz = GaitMath::minf(0, config.quadMinHeight - pose.z);
         }
         const SupportPolygon& support = stability.support();
@@ -821,7 +524,7 @@ namespace Gait {
      * standing still (otherwise back to the base). The neutral points stay those of the base height (no stepping).
      */
     void GaitPlanner::moveHeightBob(float dt){
-        float wanted = posture == STANDING && !isMovingCommanded() ? heightBobWanted : 0;
+        float wanted = postures.posture == STANDING && !isMovingCommanded() ? heightBobWanted : 0;
         float step = approach(heightBob, wanted, config.heightBobSpeed * dt) - heightBob;
         float before = pose.z;
         moveHeight(step);
@@ -1091,5 +794,17 @@ namespace Gait {
 
     int GaitPlanner::getCrawlNext() const {
         return hasRaisedLegs() ? crawl.nextLeg() : -1;
+    }
+
+    void GaitPlanner::standUp(float bodyHeight){
+        postures.standUp(bodyHeight);
+    }
+
+    void GaitPlanner::lieDown(){
+        postures.lieDown();
+    }
+
+    void GaitPlanner::setQuadruped(bool on){
+        postures.setQuadruped(on);
     }
 }

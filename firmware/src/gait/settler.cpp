@@ -13,7 +13,7 @@ namespace Gait {
      * support polygon, foothold clear of the neighbours). The body does not move.
      */
     void Settler::settle(){
-        if(planner.hasRaisedLegs() || planner.posture == GaitPlanner::RAISING_LEGS){
+        if(planner.hasRaisedLegs() || planner.postures.posture == GaitPlanner::RAISING_LEGS){
             settleShifting();
             return;
         }
@@ -110,7 +110,7 @@ namespace Gait {
     }
 
     float Settler::duration() const {
-        return planner.posture == GaitPlanner::STANDING ? config.settleSwingDuration : config.postureSwingDuration;
+        return planner.postures.posture == GaitPlanner::STANDING ? config.settleSwingDuration : config.postureSwingDuration;
     }
 
     float Settler::stepHeight() const {

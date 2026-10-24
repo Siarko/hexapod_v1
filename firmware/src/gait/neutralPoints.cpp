@@ -54,7 +54,7 @@ namespace Gait {
     }
 
     void NeutralPoints::updateStandUp(){
-        wanted.standUpTo = wanted.transition && planner.getPosture() == GaitPlanner::STANDING_UP ? planner.standHeight : NAN;
+        wanted.standUpTo = wanted.transition && planner.getPosture() == GaitPlanner::STANDING_UP ? planner.postures.standHeight : NAN;
     }
 
     /**

@@ -7,9 +7,6 @@ namespace Gait {
     /** Raising a leg: this share of the way lifts the foot straight up, the rest turns the joints to the raised pose */
     static const float LIFT_SHARE = 0.25f;
 
-    static float clampf(float value, float min, float max){
-        return GaitMath::maxf(min, GaitMath::minf(max, value));
-    }
 
     RaisedLegs::RaisedLegs(GaitPlanner& planner, const GaitConfig& config, const LegKinematics& kinematics,
                            const LegMount* legs, const JointLimits* limits, int legCount, int raiseMask)
@@ -154,9 +151,9 @@ namespace Gait {
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float h0 = l.half[0] - Reach::SERVO_MARGIN, h1 = l.half[1] - Reach::SERVO_MARGIN, h2 = l.half[2] - Reach::SERVO_MARGIN;
         const float* offset = raises[i].offset;
-        out.set(clampf(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], l.center[0] - h0, l.center[0] + h0),
-                clampf(-config.raisedFemur + offset[1], l.center[1] - h1, l.center[1] + h1),
-                clampf(config.raisedTibia + offset[2], l.center[2] - h2, l.center[2] + h2));
+        out.set(GaitMath::clampf(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], l.center[0] - h0, l.center[0] + h0),
+                GaitMath::clampf(-config.raisedFemur + offset[1], l.center[1] - h1, l.center[1] + h1),
+                GaitMath::clampf(config.raisedTibia + offset[2], l.center[2] - h2, l.center[2] + h2));
     }
 
     void RaisedLegs::foot(int i, float* footBody, float* footLeg){

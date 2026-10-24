@@ -8,6 +8,7 @@
 #include "tilt.h"
 #include "reach.h"
 #include "gaitConfig.h"
+#include "gaitTypes.h"
 #include "governor.h"
 #include "neutralPoints.h"
 #include "raisedLegs.h"
@@ -16,6 +17,7 @@
 #include "liftScheduler.h"
 #include "crawl.h"
 #include "settler.h"
+#include "postureMachine.h"
 
 namespace Gait {
 
@@ -36,25 +38,8 @@ namespace Gait {
      *
      * Units: mm, mm/s, radians, rad/s, seconds. No allocations.
      */
-    class GaitPlanner{
+    class GaitPlanner : public GaitTypes{
     public:
-        /**
-         * STANCE: the foot on the ground. SWING: stepping. RAISED: out of the gait, off the ground (quadruped
-         * mode: the front legs) - on its way up, held up, or on its way down to a foothold.
-         */
-        enum Phase { STANCE, SWING, RAISED };
-
-        /**
-         * RESTING: lying on the floor, legs straight out sideways (parallel), feet just above the floor -
-         * the belly takes the weight. STANDING: walking; motion commands are ignored otherwise.
-         * Transitions go in stages of ~STAGE_HEIGHT (20 mm): every foot steps to a foothold reachable over the whole
-         * next stage (at most 115 mm out - less torque), then the body moves to the stage height on the
-         * planted feet; loaded legs keep the walking coxa direction, the sideways rest points are reached
-         * in the air while the belly carries the body. The feet never slide. See GaitPlanner.java.
-         * RAISING_LEGS / LOWERING_LEGS: into / out of the quadruped mode (setQuadruped), standing.
-         */
-        enum Posture { RESTING, STANDING_UP, STANDING, LYING_DOWN, RAISING_LEGS, LOWERING_LEGS };
-
         static const int MAX_LEGS = RobotGeometry::LEG_COUNT;
 
         /**
@@ -78,7 +63,7 @@ namespace Gait {
          * way into / out of it) the raised legs are put down first, the mode is left.
          */
         void lieDown();
-        Posture getPosture() const { return posture; }
+        Posture getPosture() const { return postures.posture; }
 
         /**
          * Walk on four legs (true): standing, the four legs left step to their quadruped neutral points, then
@@ -88,8 +73,8 @@ namespace Gait {
          */
         void setQuadruped(bool on);
         /** In the quadruped mode: the front legs held up (STANDING) */
-        bool isQuadruped() const { return quad; }
-        bool isQuadrupedWanted() const { return quadWanted; }
+        bool isQuadruped() const { return postures.quad; }
+        bool isQuadrupedWanted() const { return postures.quadWanted; }
         /**
          * On four legs: the leg the crawl lifts next (-1: none, not on four legs) - its support triangle is
          * the other three feet (a leg in the air: where it lands)
@@ -190,10 +175,9 @@ namespace Gait {
         /** The legs' neutral points */
         NeutralPoints neutral;
         friend class NeutralPoints;
-        /** Quadruped mode wanted (setQuadruped) / in it (the legs of raiseMask held up, STANDING) */
-        bool quadWanted = false, quad = false;
-        /** lieDown() in the quadruped mode: lie down once the legs are down */
-        bool lieDownPending = false;
+        /** Postures and their transitions, the mode flags */
+        PostureMachine postures;
+        friend class PostureMachine;
         /** How far shiftBody moved the body since the last motion command (level body frame), mm - see settleShifting */
         float bodyShiftX = 0, bodyShiftY = 0;
         /** The legs out of the gait (RAISED) */
@@ -216,19 +200,11 @@ namespace Gait {
         float commandVx = 0, commandVy = 0, commandYawRate = 0;
         /** How long no motion has been commanded, s */
         float idleTime = 0;
+        float lastDt = 0;
         /** Body height speed, mm/s, limited in acceleration */
         float heightSpeed = 0;
         /** The last height change was cut short by a leg's reach */
         bool heightLimited = false;
-        Posture posture = STANDING;
-        int postureStep = 0;
-        /** Time spent in the current posture step, s */
-        float postureStepTime = 0;
-        float lastDt = 0;
-        float standHeight = 0;
-        /** Posture transition stages */
-        int stage = 0, stageCount = 1;
-        float stageStartHeight = 0, stageEndHeight = 0;
         float speedScale = 1;
         /** The speed governor's share of the command in the last tick */
         float governorScale = 1;
@@ -272,24 +248,7 @@ namespace Gait {
         bool isMovingCommanded() const;
         void accelerate(float dt, float vx, float vy, float yawRate);
         static float approach(float value, float target, float step);
-        float postureSpeed();
-        float postureTargetHeight() const;
-        bool shouldSettle() const;
-        void updatePosture();
-        bool isAtHeight(float height) const;
-        bool areFeetSettled();
-        void setRestNeutral();
-        void startStages(float fromHeight, float toHeight);
-        void restartStageHere();
-        void setWalkingNeutral();
-        void setStep(int step);
-        float quadEntryHeight() const;
-        bool isStill() const;
 
-        bool isSteppingStuck() const;
-        float stageHeight() const;
-        void applyStage();
-        bool nextStage();
         void moveBody(float dt);
         void moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);

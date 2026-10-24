@@ -37,6 +37,7 @@ namespace GaitMath {
 
     inline float minf(float a, float b){ return a <= b ? a : b; }
     inline float maxf(float a, float b){ return a >= b ? a : b; }
+    inline float clampf(float value, float min, float max){ return maxf(min, minf(max, value)); }
     inline void copy3(const float* from, float* to){
         to[0] = from[0];
         to[1] = from[1];
