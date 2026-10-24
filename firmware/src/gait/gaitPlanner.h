@@ -76,6 +76,11 @@ namespace Gait {
         bool isQuadruped() const { return postures.quad; }
         bool isQuadrupedWanted() const { return postures.quadWanted; }
         /**
+         * Standing on four legs, no transition: the dance hooks act (setRaisedOffset, setHeightBob) - isQuadruped()
+         * stays true while the legs go down
+         */
+        bool canDance() const { return postures.quad && postures.posture == STANDING; }
+        /**
          * On four legs: the leg the crawl lifts next (-1: none, not on four legs) - its support triangle is
          * the other three feet (a leg in the air: where it lands)
          */

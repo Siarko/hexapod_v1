@@ -226,7 +226,7 @@ public class FreeGait implements IGait {
 
     /** Dancing now: wanted and standing on four legs */
     public boolean isDancing() {
-        return danceWanted && planner.isQuadruped();
+        return danceWanted && planner.canDance();
     }
 
     public void setDance(boolean on) {

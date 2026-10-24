@@ -113,7 +113,7 @@ namespace Gait {
             Raise& r = raises[i];
             if(planner.phase[i] == GaitPlanner::RAISED && r.direction == 0){
                 // held up: the dance's joint offsets, rate limited; back to none outside the four legs stance
-                bool dancing = planner.isQuadruped() && planner.getPosture() == GaitPlanner::STANDING;
+                bool dancing = planner.canDance();
                 for(int j = 0; j < 3; j++){
                     r.offset[j] = GaitPlanner::approach(r.offset[j], dancing ? r.offsetWanted[j] : 0,
                                                         config.raisedOffsetSpeed * dt);

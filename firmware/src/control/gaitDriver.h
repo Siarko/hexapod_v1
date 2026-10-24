@@ -180,7 +180,7 @@ namespace GaitDriver {
                 }
                 Velocity v = fromCommand(command);
                 // DANCE on four legs: on the spot, the right stick always tilts (Dance; the simulator's FreeGait alike)
-                bool dance = command.dance && planner.isQuadruped();
+                bool dance = command.dance && planner.canDance();
                 if(command.tilt || dance){
                     // stick mode TILT: the right stick's deflection is the body's tilt (no crab, no height),
                     // the left stick walks and turns as always (user 2026-10-20: walking tilted)

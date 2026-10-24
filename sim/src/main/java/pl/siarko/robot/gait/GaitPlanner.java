@@ -301,6 +301,14 @@ public class GaitPlanner {
         return postures.quadWanted;
     }
 
+    /**
+     * Standing on four legs, no transition: the dance hooks act (setRaisedOffset, setHeightBob) - isQuadruped() stays
+     * true while the legs go down
+     */
+    public boolean canDance() {
+        return postures.quad && postures.posture == Posture.STANDING;
+    }
+
     public void tick(float dt, float vx, float vy, float yawRate) {
         tick(dt, vx, vy, 0, yawRate);
     }
