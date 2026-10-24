@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-Next: P-SPLIT step (8) Stability; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
+Next: P-SPLIT step (9) Swing; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-SPLIT step 8: Stability + P-HIDDEN polygon | a6168ea, 6e70944 | Stability (Java + C++ gait/stability.{h,cpp}); isFeasible takes the support polygon, checks without a leg use their own; trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 7: RaisedLegs | d16c76b, 1268e2d | RaisedLegs (Java + C++ gait/raisedLegs.{h,cpp}): Raise state, raise / lower, raised pose, dance offsets, foot(); trace unchanged, 115 / 108 tests |
 | 2026-10-24 | P-SPLIT step 6: Reach + P-HIDDEN reachTilt | 481cc87, 8f9d1c8 | Reach (Java + C++ gait/reach.{h,cpp}), Tilt own file; reachTilt + swaps gone, tilt passed explicitly; trace unchanged, 115 / 108 tests |
 | 2026-10-23 | P-SPLIT step 5: NeutralPoints + P-NEUTRALCACHE | 5fa3e34, fc9e0da | NeutralPoints class (Java + C++ gait/neutralPoints.{h,cpp}); one Spec key incl. standUpTo; trace changed in 3 rows (neutral columns only, stale cache fixed), C++ matches; 115 / 108 tests |
@@ -206,7 +207,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   | Reach (tilt-aware queries) - **done** (`Reach`: the pure queries; isFootAllowed / isClearOf / reachAlongRay / maxStepHeight stay in the planner - they need the feet) | `isReachableIn{Body,Leg,RealLeg}`, `levelLegToLeg` / `legToLevelLeg`, `isFootAllowed(By)`, `isClearOf`, `legDistance`, `reachAlongRay`, `reachRange` / `reachEdge` / `isReachableAtSample`, `maxStepHeight` | `reachTilt`, `reachHint[]`, `angles` (hidden output), `minFootRadius`, `minStanceKnee`, `legClearance` |
   | NeutralPoints - **done** | `neutralPoint`, `computeNeutralPoint`, `centreQuadrupedNeutral`, `isQuadrupedShiftReachable`, `neutralOffset` | `neutral[][]`, spec + cache fields, `quadNeutral`, `raiseMask` |
   | Feasibility | `isFeasible(Tilted)`, `infeasibleAt`, `isLegFeasibleAt`, `footAt`, `timeToLimit`, `stepPose` | `candidate`, `candidateTilt`, `candidateFoot`, `infeasibleLeg` |
-  | Stability | `currentStabilityMargin`, `isStableWithout`, `requiredMargin`, `swayNeed` | `polygon`, `stabilityMargin`, `swayX/Y` |
+  | Stability - **done** (`Stability`: support / without polygons) | `currentStabilityMargin`, `isStableWithout`, `requiredMargin`, `swayNeed` | `polygon`, `stabilityMargin`, `swayX/Y` |
   | BodyMotion | `accelerate`, `moveBody`, `moveHeight`, `moveHeightBob`, `shiftBody`, `tilt` | `commandV*`, `heightSpeed`, `heightLimited`, `speedScale`, `bodyShiftX/Y`, `tiltRoll/Pitch`, `tiltBlockingLeg` |
   | Swing | `startSwing`, `advanceSwings`, `replanSwing`, `putDown`, `wouldGetCloser`, `swingPosition`, `jointSpaceSwingPosition`, `swingTimeFor` / `stepTimeFor`, `chooseFoothold`, `isFootholdClear`, `rememberLiftOffset` | `swings[]` (`Swing`) |
   | Governor (most self-contained) - **done** (`Governor` class) | `governor`, `governorLegLimit` | 17 `governor*` fields |
@@ -236,6 +237,8 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   read in `updatePosture`; `swayHold` set in `liftLegsOnFour`, read by `moveBody` next tick; `point2` overwritten by
   `neutralPoint`; the polygon built by `currentStabilityMargin()` before `isFeasible` uses it. Make them explicit
   parameters / return values where it doesn't change float results.
+  The support polygon done 2026-10-24 (a6168ea, 6e70944): isFeasible takes it as a parameter; stability checks use their
+  own polygon; swayNeed's direction is an out parameter.
   `reachTilt` done 2026-10-24 (481cc87, 8f9d1c8): every Reach query takes its Tilt; `angles` stays Reach's IK output
   (documented, the planner reads the knee right after a check).
 - [ ] **P-FLAGS (high)**: mode flags overlap - `quad`, `quadWanted`, `quadNeutral`, `neutralCachedQuad`,
