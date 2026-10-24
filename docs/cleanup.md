@@ -519,6 +519,8 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   Step 1 done 2026-10-24: `control/robotController.h` (startGait, controlTick, manualTick, returnFromManualTick,
   watchController, `walking` -> one class; `isManualHolding()`; test_robot_controller, 8 cases) - behaviour identical
   (B27 kept on purpose).
+  Step 2 done 2026-10-24: `blackbox/tickBuilder.h` (`buildTick`, pure, test_blackbox case), the telemetry sample filled
+  once per tick for the telemetry and the black box, `Battery::Monitor::isValid()` (x3).
 - [ ] **F-PACKETS (medium)**: packets are long-lived `new` objects doubling as parse buffers (shared state), handlers
   get `AbstractDataPacket*` and cast C-style; IDs `static const String` in headers ("include in one TU only"),
   `ControllUpdatePacket` (typo) with a 2-line `.cpp`; `std::map<String, fnptr>` lookup; `RobotStatePacket` magic slots

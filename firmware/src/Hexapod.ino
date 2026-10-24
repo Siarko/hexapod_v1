@@ -35,6 +35,7 @@
 #include "control/gaitDriver.h"
 #include "control/manualDriver.h"
 #include "blackbox/blackbox.h"
+#include "blackbox/tickBuilder.h"
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
 #include "hardware/sdCard.h"
@@ -224,7 +225,7 @@ void drawStatus(U8G2& display, const Control::Command& command, bool fresh){
   // battery now and its lowest value in the last second - sags under load show there
   BatterySense::describe(line, sizeof(line));
   int n = strlen(line);
-  if(BatterySense::monitor().hasReading() && !BatterySense::monitor().isBelowRange()){
+  if(BatterySense::monitor().isValid()){
     snprintf(line + n, sizeof(line) - n, " m%.2f", BatterySense::monitor().getMinVolts());
   }
   display.drawStr(display.getDisplayWidth() - display.getStrWidth(line), 9, line);
@@ -295,7 +296,8 @@ void startBlackbox(){
  * One black box tick: every control tick while the servos are driven (walk / manual), once a second
  * otherwise (the battery in the menu too). A copy into a queue, never waits.
  */
-void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fresh, uint32_t now){
+void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fresh, uint32_t now,
+                 const Control::TelemetrySample* sample){
   bool driving = mode == BoardMode::WALK || mode == BoardMode::MANUAL
       || mode == BoardMode::WALK_STARTING || mode == BoardMode::MANUAL_STARTING;
   if(driving){
@@ -304,48 +306,23 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   if(!Blackbox::isStarted() || (!driving && controlLoop.getTicks() % 50 != 0)){
     return;
   }
-  Blackbox::Tick t;
-  t.mode = mode;
-  t.ms = now;
-  const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
-  t.posture = planner.getPosture();
-  if(gaitDriver.isStarted()){
-    Control::TelemetrySample sample;
-    robotController.fillTelemetry(sample, now);
-    t.swinging = sample.swinging;
-    t.driven = sample.driven;
-    for(int j = 0; j < Control::TELEMETRY_LEGS * 3; j++){
-      t.joints[j] = Blackbox::tenthsOfDegree(sample.joints[j]);
-    }
-  }
+  Blackbox::TickSource source;
+  source.mode = mode;
+  source.ms = now;
+  source.sample = sample;
+  source.command = command;
+  source.fresh = fresh;
+  source.dancing = gaitDriver.isDancing();
+  source.manualDriver = robotController.isManualActive();
+  source.gaitStarted = gaitDriver.isStarted();
   const Battery::Monitor& battery = BatterySense::monitor();
-  bool batteryValid = battery.hasReading() && !battery.isBelowRange();
-  t.flags = (fresh ? Blackbox::FLAG_COMMAND_FRESH : 0) | (command.active ? Blackbox::FLAG_ACTIVE : 0)
-      | (command.quadruped ? Blackbox::FLAG_QUADRUPED : 0) | (gaitDriver.isDancing() ? Blackbox::FLAG_DANCE : 0)
-      | (robotController.isManualActive() ? Blackbox::FLAG_MANUAL_DRIVER : 0)
-      | (batteryValid ? Blackbox::FLAG_BATTERY_VALID : 0) | (battery.isLow() ? Blackbox::FLAG_BATTERY_LOW : 0)
-      | (gaitDriver.isStarted() ? Blackbox::FLAG_GAIT_STARTED : 0);
-  t.sticks[0] = Blackbox::stick(command.leftX);
-  t.sticks[1] = Blackbox::stick(command.leftY);
-  t.sticks[2] = Blackbox::stick(command.rightX);
-  t.sticks[3] = Blackbox::stick(command.rightY);
-  t.maxSpeed = command.maxSpeed > 255 ? 255 : command.maxSpeed;
-  t.stepHeight = command.stepHeight > 255 ? 255 : command.stepHeight;
-  t.speedScale = (uint16_t)lroundf(planner.getSpeedScale() * 1000);
-  t.stabilityMargin = (int16_t)lroundf(constrain(planner.getStabilityMargin() * 10, -32767, 32767));
-  t.pose[0] = planner.getPose().x;
-  t.pose[1] = planner.getPose().y;
-  t.pose[2] = planner.getPose().z;
-  t.pose[3] = planner.getPose().yaw;
-  t.roll = Blackbox::halfDegrees(planner.getPose().roll);
-  t.pitch = Blackbox::halfDegrees(planner.getPose().pitch);
-  if(batteryValid){
-    t.batteryMv = Blackbox::saturate16(lroundf(battery.getVolts() * 1000));
-
-  }
-  t.workUs = Blackbox::saturate16(controlLoop.getElapsedUs());
-  t.dropped = Blackbox::saturate8(Blackbox::status().dropped);
-  t.governor = (uint8_t)lroundf(constrain(planner.getGovernorScale(), 0, 1.27f) * 200);
+  source.batteryValid = battery.isValid();
+  source.batteryLow = battery.isLow();
+  source.batteryVolts = battery.getVolts();
+  source.workUs = controlLoop.getElapsedUs();
+  source.dropped = Blackbox::status().dropped;
+  Blackbox::Tick t;
+  Blackbox::buildTick(gaitDriver.getPlanner(), source, t);
   Blackbox::log(&t);
 
   // legs the servos can't drive: when that changes
@@ -392,7 +369,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.controlFresh = fresh;
   state.manualHolding = robotController.isManualHolding();
   const Battery::Monitor& battery = BatterySense::monitor();
-  state.batteryValid = battery.hasReading() && !battery.isBelowRange();
+  state.batteryValid = battery.isValid();
   state.batteryLow = battery.isLow();
   state.batteryVolts = battery.getVolts();
   state.batteryMinVolts = battery.getMinVolts();
@@ -468,10 +445,17 @@ void loop() {
     lap(Control::PART_GAIT, since);
     Servo::setAngles(out.ids, out.angles, out.count);
     lap(Control::PART_SERVOS, since);
-    if(telemetryWanted && gaitDriver.isStarted()){
-      Control::TelemetrySample sample;
-      robotController.fillTelemetry(sample, now);
-      if(!telemetryFifo.push(sample)){
+  }
+  // what the servos were told this tick - the telemetry and the black box
+  Control::TelemetrySample tickSample;
+  const Control::TelemetrySample* sample = nullptr;
+  if(gaitDriver.isStarted()){
+    robotController.fillTelemetry(tickSample, now);
+    sample = &tickSample;
+  }
+  if(Control::RobotController::isDriving(mode)){
+    if(telemetryWanted && sample != nullptr){
+      if(!telemetryFifo.push(*sample)){
         telemetryDropped++;
       }
     }
@@ -488,7 +472,7 @@ void loop() {
   }
 
   postState(mode, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
-  logBlackbox(mode, command, mode == BoardMode::MANUAL ? poseFresh : fresh, now);
+  logBlackbox(mode, command, mode == BoardMode::MANUAL ? poseFresh : fresh, now, sample);
 
   if(displayPager.startsFrame()){
     memcpy(lastFramePartUs, partUs, sizeof(partUs));

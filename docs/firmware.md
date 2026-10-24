@@ -203,7 +203,7 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
 - **When**: one file per boot, `/blackbox/NNNNN.hbb`, created when walk or manual mode first begins (just
   powering on writes nothing). Then every control tick (50 Hz) in walk / manual, once a second in the other
   modes (the battery in the menu too).
-- **Format** (`record.h`, version 3 - v1: dropped records 2 bytes, no governor; v2: no tilt, a battery minimum
+- **Format** (`record.h`; a tick record is built by `tickBuilder.h`, host tested; version 3 - v1: dropped records 2 bytes, no governor; v2: no tilt, a battery minimum
   instead - all 2026-10-19; the decoders read 1-3): a 512 B header (build time, the calibration of every joint, leg map),
   then fixed 80 B records. Tick: time, mode, posture, the remote's command (sticks, speed, step height,
   up/down, fresh), body pose, speed scale, stability margin, legs in the air / driven, 18 joint angles

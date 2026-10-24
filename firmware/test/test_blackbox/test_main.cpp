@@ -5,6 +5,7 @@
 #include "../../src/blackbox/record.h"
 #include "../../src/blackbox/retention.h"
 #include "../../src/blackbox/tail.h"
+#include "../../src/blackbox/tickBuilder.h"
 
 using namespace Blackbox;
 
@@ -167,6 +168,63 @@ void test_writes_a_sample_for_the_decoder(void){
     fclose(f);
 }
 
+void test_tick_built_from_the_planner_and_the_sources(){
+    Gait::LegKinematics kinematics(Gait::RobotGeometry::COXA_LENGTH, Gait::RobotGeometry::FEMUR_LENGTH,
+                                   Gait::RobotGeometry::TIBIA_LENGTH);
+    Gait::JointLimits limits[Gait::RobotGeometry::LEG_COUNT];
+    for(int i = 0; i < Gait::RobotGeometry::LEG_COUNT; i++){
+        limits[i] = Gait::simulatorLimits(Gait::RobotGeometry::LEGS[i]);
+    }
+    Gait::GaitPlanner planner(kinematics, Gait::RobotGeometry::LEGS, limits, Gait::RobotGeometry::LEG_COUNT);
+    TEST_ASSERT_TRUE(planner.reset(50));
+    Control::TelemetrySample sample;
+    sample.swinging = 5;
+    sample.driven = 63;
+    sample.joints[0] = (float)(M_PI / 4);
+    sample.joints[17] = -0.1f;
+    Blackbox::TickSource s;
+    s.mode = 2;
+    s.ms = 12345;
+    s.sample = &sample;
+    s.command = Control::fromPacket(-150, 50, 0, 100, 0, 300, true, 20, false, true);
+    s.fresh = true;
+    s.gaitStarted = true;
+    s.batteryValid = true;
+    s.batteryVolts = 7.4567f;
+    s.workUs = 70000;
+    s.dropped = 300;
+    Blackbox::Tick t;
+    Blackbox::buildTick(planner, s, t);
+    TEST_ASSERT_EQUAL(2, t.mode);
+    TEST_ASSERT_EQUAL(12345, t.ms);
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, t.posture);
+    TEST_ASSERT_EQUAL(5, t.swinging);
+    TEST_ASSERT_EQUAL(63, t.driven);
+    TEST_ASSERT_EQUAL(450, t.joints[0]);
+    TEST_ASSERT_EQUAL(-57, t.joints[17]);
+    TEST_ASSERT_EQUAL(Blackbox::FLAG_COMMAND_FRESH | Blackbox::FLAG_ACTIVE | Blackbox::FLAG_QUADRUPED
+                      | Blackbox::FLAG_BATTERY_VALID | Blackbox::FLAG_GAIT_STARTED, t.flags);
+    TEST_ASSERT_EQUAL(-100, t.sticks[0]);   // clamped by the packet already
+    TEST_ASSERT_EQUAL(100, t.sticks[3]);
+    TEST_ASSERT_EQUAL(255, t.maxSpeed);
+    TEST_ASSERT_EQUAL(20, t.stepHeight);
+    TEST_ASSERT_EQUAL(1000, t.speedScale);
+    TEST_ASSERT_EQUAL_FLOAT(50, t.pose[2]);
+    TEST_ASSERT_EQUAL(7457, t.batteryMv);
+    TEST_ASSERT_EQUAL(65535, t.workUs);
+    TEST_ASSERT_EQUAL(255, t.dropped);
+    TEST_ASSERT_EQUAL(200, t.governor);
+    // no gait yet, no battery reading: those stay 0
+    s.sample = nullptr;
+    s.batteryValid = false;
+    Blackbox::Tick empty;
+    Blackbox::buildTick(planner, s, empty);
+    TEST_ASSERT_EQUAL(0, empty.driven);
+    TEST_ASSERT_EQUAL(0, empty.joints[0]);
+    TEST_ASSERT_EQUAL(0, empty.batteryMv);
+}
+
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_record_layout_matches_the_decoder);
@@ -176,5 +234,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_the_tail_keeps_the_newest_records);
     RUN_TEST(test_only_what_the_file_misses_is_appended);
     RUN_TEST(test_writes_a_sample_for_the_decoder);
+    RUN_TEST(test_tick_built_from_the_planner_and_the_sources);
     return UNITY_END();
 }

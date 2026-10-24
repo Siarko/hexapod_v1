@@ -96,6 +96,8 @@ namespace Battery {
         float getMinVolts() const { return lastWindowMin; }
         /** The pin reads ~0: the battery is below what can be measured (or not connected) */
         bool isBelowRange() const { return belowRange; }
+        /** A reading in the measurable range - the volts mean something */
+        bool isValid() const { return started && !belowRange; }
         bool isLow() const { return started && (belowRange || slow < cells * LOW_CELL_V); }
         float getLastPinMv() const { return lastPinMv; }
         int getCells() const { return cells; }
