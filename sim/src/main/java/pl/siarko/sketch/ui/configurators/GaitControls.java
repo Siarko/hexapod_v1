@@ -46,30 +46,28 @@ public class GaitControls extends AbstractUiConfigurator{
 
     @Override
     public void configure() {
-        FlatContainer manualGaitControls = (FlatContainer) gui.getById("manualGaitControls");
-        FlatContainer legControlCheckboxes = (FlatContainer) gui.getById("legCheckboxes");
-        FlatContainer freeGaitControls = (FlatContainer) gui.getById("freeGaitControls");
+        this.manualGaitControls = (FlatContainer) gui.getById("manualGaitControls");
+        this.freeGaitControls = (FlatContainer) gui.getById("freeGaitControls");
         configureFreeGait();
-
         gui.getById(Checkbox.class, "showLimits").setOnChange(event -> {
             planeSelectionManager.setShowAllLimits(((Checkbox)event.getInitiator()).isChecked());
         });
-
-        Slider sliderX = gui.getById(Slider.class, "sliderX");
-        Slider sliderY = gui.getById(Slider.class, "sliderY");
-        Slider sliderZ = gui.getById(Slider.class, "sliderZ");
-
-        this.manualGaitControls = manualGaitControls;
-        this.freeGaitControls = freeGaitControls;
         gui.getById(DropdownList.class, "modeSelect").onOptionSelect(event -> {
             DropdownListOption option = (DropdownListOption) event.getInitiator();
             selectMode(ViewState.Mode.valueOf(option.getValue()));
         });
         refresh();   // the panels for the mode selected at startup
+        configureJointSliders();
+        configureLegRadios((FlatContainer) gui.getById("legCheckboxes"));
+    }
 
-        // the selected leg's joints, degrees: coxa from the leg's mount direction, femur from level, tibia bend; each
-        // slider spans that joint's servo travel (ServoTravel: the robot's while connected)
-        Slider[] jointSliders = {sliderX, sliderY, sliderZ};
+    /**
+     * Manual: the selected leg's joints, degrees - coxa from the leg's mount direction, femur from level, tibia bend; each
+     * slider spans that joint's servo travel (ServoTravel: the robot's while connected)
+     */
+    private void configureJointSliders() {
+        Slider[] jointSliders = {gui.getById(Slider.class, "sliderX"), gui.getById(Slider.class, "sliderY"),
+                gui.getById(Slider.class, "sliderZ")};
         for (int j = 0; j < 3; j++) {
             int joint = j;
             jointSliders[j].setMouseWheelResolution(1);
@@ -78,7 +76,10 @@ public class GaitControls extends AbstractUiConfigurator{
         }
         this.jointSliders = jointSliders;
         manualControlGait.onJointsChanged(this::updateJointSliders);
+    }
 
+    /** Manual: a radio button per leg (in its colour) picks the leg the sliders, sticks and mouse move */
+    private void configureLegRadios(FlatContainer legControlCheckboxes) {
         for(int i = 0; i < RobotGeometry.LEG_COUNT; i++){
             FlatContainer legCheckbox = new FlatContainer();
             legCheckbox.setDirection(FlatContainer.HORIZONTAL);
@@ -87,7 +88,7 @@ public class GaitControls extends AbstractUiConfigurator{
             radio.setGroupName("legSelect");
             if(i == 0){
                 radio.setChecked(true);
-                ((ManualControlGait) gaitController.getGaitById(GaitController.GAIT_ID.MANUAL)).useLeg(i);
+                manualControlGait.useLeg(i);
             }
             Label label = new Label();
             label.set("  Leg "+(i+1));
@@ -98,19 +99,15 @@ public class GaitControls extends AbstractUiConfigurator{
             legCheckbox.getStyleContainer().set((new Margin()).setDown(5));
             legControlCheckboxes.add(legCheckbox, new Pixel(25));
         }
-
         gui.getById("mainView").addElementEventReceiver(Radio.class, Checkbox.EVENT.CHECK, new AbstractEventReceiverElement() {
             @Override
             public boolean receive(ElementEvent event) {
                 Radio radio = (Radio) event.getEmitter();
-                int legId = Integer.parseInt(radio.getAttribute("legId"));
-                ManualControlGait gait = (ManualControlGait) gaitController.getGaitById(GaitController.GAIT_ID.MANUAL);
-                gait.useLeg(legId);
+                manualControlGait.useLeg(Integer.parseInt(radio.getAttribute("legId")));
                 resetPlaneSelection();
                 return false;
             }
         });
-
     }
 
     private FlatContainer manualGaitControls, freeGaitControls;
@@ -274,8 +271,7 @@ public class GaitControls extends AbstractUiConfigurator{
     }
 
     private void resetPlaneSelection(){
-        ManualControlGait gait = (ManualControlGait) gaitController.getGaitById(GaitController.GAIT_ID.MANUAL);
-        planeSelectionManager.setTarget(gait.getActiveLeg().getTarget());
+        planeSelectionManager.setTarget(manualControlGait.getActiveLeg().getTarget());
     }
 
 }

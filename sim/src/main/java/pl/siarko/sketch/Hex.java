@@ -153,28 +153,49 @@ public class Hex extends PApplet {
         if (control != null) {
             control.beforeFrame();
         }
+        applyCamera();
+        this.environment.render(this);
 
+        gamepad.checkEvents();
+        uiMovementControls.updateGamePadCamera(camera);
+        Joystick joyLeft = (Joystick)gui.getById("joyLeft");
+        Joystick joyRight = (Joystick)gui.getById("joyRight");
+        ViewState view = uiGaitControls.getView();
+        applySticks(joyLeft, joyRight, view);
+        applyServoTravel();
+        showGait(view);
+        // manual: the left stick moves the selected foot in the body's horizontal plane, the right one up / down
+        uiGaitControls.updateManual(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueY());
+
+        hexModel.updatePosition();
+        this.renderQueue.dispatch();
+        uiGaitControls.update();
+        uiConnectionControls.update();
+        uiReplayControls.update();
+        gui.draw();
+        if (control != null) {
+            control.afterFrame();
+        }
+    }
+
+    /** The camera, in the robot's frame, following the body when a gait moves it */
+    private void applyCamera() {
         translate(camera.getTranslation().x,camera.getTranslation().y, camera.getTranslation().z);
         camera.update();
         rotateX(radians(-90));
         // Processing's axes are left-handed (y down), the robot's right-handed (x right, y forward, z up):
         // without this flip the simulator was the robot's mirror image (its right legs drawn on the left)
         scale(1, -1, 1);
-        // Follow the robot when a gait moves its body
         PVector focus = hexModel.getCameraFocus();
         translate(-focus.x, -focus.y, 0);
-        this.environment.render(this);
+    }
 
-        gamepad.checkEvents();
-        uiMovementControls.updateGamePadCamera(camera);
-
-        Joystick joyLeft = (Joystick)gui.getById("joyLeft");
-        Joystick joyRight = (Joystick)gui.getById("joyRight");
-
-        // the robot's mapping (firmware GaitDriver, web app): left = forward/back + turn, right = sideways + height;
-        // stick mode TILT: the right stick's deflection is the body's tilt (right = the right side down,
-        // forward = the front down) instead of sideways + height; the left stick walks and turns as always
-        // dancing (four legs): the right stick always tilts, no walking (FreeGait / the robot ignore the sticks' walk)
+    /**
+     * The on-screen sticks to the local Free gait and to the robot, both mapping them as the firmware does (StickCommand:
+     * left = forward/back + turn, right = sideways + height; stick mode TILT: the right stick tilts the body; dancing on
+     * four legs: the right stick always tilts, no walking)
+     */
+    private void applySticks(Joystick joyLeft, Joystick joyRight, ViewState view) {
         boolean dancing = gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait danceGait
                 && danceGait.isDancing();
         boolean tilt = uiMovementControls.isTiltMode() || dancing;
@@ -185,15 +206,15 @@ public class Hex extends PApplet {
                     uiMovementControls.isTiltMode());
         }
         robotLink.setTilt(tilt);
-        // the robot's mapping, like the web app: left = forward/back + turn, right = sideways + height
-        ViewState view = uiGaitControls.getView();
         if (view.isReplay()) {
             robotLink.setSticks(0, 0, 0, 0);   // watching a recording - the robot stays where it is
         } else {
             robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
         }
+    }
 
-        // the robot's servo travel while connected (and known), the simulator's model otherwise
+    /** The robot's servo travel while connected (and known), the simulator's model otherwise */
+    private void applyServoTravel() {
         float[][] robotLimits = robotLink.isConnected() ? robotLink.getServoLimits() : null;
         if (robotLimits != null && robotLimits != appliedLimits) {
             ServoTravel.get().setFromRobot(robotLimits);
@@ -201,9 +222,13 @@ public class Hex extends PApplet {
             ServoTravel.get().useModel();
         }
         appliedLimits = robotLimits;
+    }
 
-        // connected: always the robot's own data (its telemetry), never the local planner
-        // (except the black box mode: recordings, also while connected)
+    /**
+     * The gait drawn (ViewState): connected always the robot's own data (its telemetry), never the local planner -
+     * except the black box mode (recordings, also while connected)
+     */
+    private void showGait(ViewState view) {
         GaitController.GAIT_ID shown = view.shownGait();
         if (gaitController.getActiveGait().getId() != shown) {
             if (shown == GaitController.GAIT_ID.ROBOT
@@ -214,17 +239,6 @@ public class Hex extends PApplet {
         }
         if (shown != GaitController.GAIT_ID.ROBOT) {
             robotLink.discardSamples();   // nothing plays them
-        }
-        // manual: the left stick moves the selected foot in the body's horizontal plane, the right one up / down
-        uiGaitControls.updateManual(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueY());
-        hexModel.updatePosition();
-        this.renderQueue.dispatch();
-        uiGaitControls.update();
-        uiConnectionControls.update();
-        uiReplayControls.update();
-        gui.draw();
-        if (control != null) {
-            control.afterFrame();
         }
     }
 
