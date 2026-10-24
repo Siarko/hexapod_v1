@@ -240,6 +240,23 @@ final class PostureMachine {
         setStep(Step.STAGE_STEP);
     }
 
+    /**
+     * STAGE_STEP / STAGE_MOVE of LYING_DOWN and STANDING_UP: the feet settled -> the body moves; at the stage height ->
+     * the next stage; a leg's reach stops the body -> the stage from where it is. True when the last stage is done.
+     */
+    private boolean advanceStages() {
+        if (step == Step.STAGE_STEP) {
+            if (areFeetSettled() || isSteppingStuck()) {
+                setStep(Step.STAGE_MOVE);
+            }
+        } else if (isAtHeight(stageHeight())) {
+            return nextStage();
+        } else if (planner.heightLimited) {
+            restartStageHere();
+        }
+        return false;
+    }
+
     /** STAGE_MOVE done (at the stage height): next stage, or true if it was the last one */
     private boolean nextStage() {
         if (stage >= stageCount) {
@@ -275,15 +292,9 @@ final class PostureMachine {
                 if (step == Step.PLAN && !planner.isMovingCommanded() && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
                     startStages(planner.getPose().z, config.restHeight);
                     setStep(Step.STAGE_STEP);
-                } else if (step == Step.STAGE_STEP && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(Step.STAGE_MOVE);
-                } else if (step == Step.STAGE_MOVE) {
-                    if (isAtHeight(stageHeight())) {
-                        if (nextStage()) {
-                            setStep(Step.LOWER_ONTO_BELLY);
-                        }
-                    } else if (planner.heightLimited) {
-                        restartStageHere();
+                } else if (step == Step.STAGE_STEP || step == Step.STAGE_MOVE) {
+                    if (advanceStages()) {
+                        setStep(Step.LOWER_ONTO_BELLY);
                     }
                 } else if (step == Step.LOWER_ONTO_BELLY && isAtHeight(config.restHeight - config.restFootLift)) {
                     setRestNeutral();
@@ -296,16 +307,10 @@ final class PostureMachine {
                 if (step == Step.PLAN && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
                     startStages(Math.max(planner.getPose().z, config.restHeight), standHeight);
                     setStep(Step.STAGE_STEP);
-                } else if (step == Step.STAGE_STEP && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(Step.STAGE_MOVE);
-                } else if (step == Step.STAGE_MOVE) {
-                    if (isAtHeight(stageHeight())) {
-                        if (nextStage()) {
-                            setWalkingNeutral();
-                            setStep(Step.FEET_TO_WALKING);
-                        }
-                    } else if (planner.heightLimited) {
-                        restartStageHere();
+                } else if (step == Step.STAGE_STEP || step == Step.STAGE_MOVE) {
+                    if (advanceStages()) {
+                        setWalkingNeutral();
+                        setStep(Step.FEET_TO_WALKING);
                     }
                 } else if (step == Step.FEET_TO_WALKING && (areFeetSettled() || isSteppingStuck())) {
                     posture = GaitPlanner.Posture.STANDING;

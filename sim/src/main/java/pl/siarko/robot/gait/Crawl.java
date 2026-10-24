@@ -164,7 +164,7 @@ final class Crawl {
         int last = indexIn(order, crawlLast);
         if (last < 0) {
             // start with the hind leg further behind its neutral point
-            return behindNeutral(order[0]) >= behindNeutral(order[2]) ? order[0] : order[2];
+            return planner.swingLegs.behindNeutral(order[0]) >= planner.swingLegs.behindNeutral(order[2]) ? order[0] : order[2];
         }
         return order[(last + 1) % LEGS];
     }
@@ -194,15 +194,6 @@ final class Crawl {
     private boolean isAgainstMotion(float dx, float dy) {
         float cos = (float) Math.cos(planner.getPose().yaw), sin = (float) Math.sin(planner.getPose().yaw);
         return dx * (planner.commandVx * cos - planner.commandVy * sin) + dy * (planner.commandVx * sin + planner.commandVy * cos) < 0;
-    }
-
-    /** How far behind its neutral point the foot of stance leg i is along the foot's motion, mm */
-    private float behindNeutral(int i) {
-        planner.neutralPoint(i, point);
-        float ux = planner.footVelocityX(point[0], point[1]);
-        float uy = planner.footVelocityY(point[0], point[1]);
-        float speed = (float) Math.sqrt(ux * ux + uy * uy);
-        return speed < GaitPlanner.EPSILON ? 0 : ((planner.footBody[i][0] - point[0]) * ux + (planner.footBody[i][1] - point[1]) * uy) / speed;
     }
 
     /**

@@ -117,9 +117,7 @@ final class SwingLegs {
             return;
         }
         swings[i].down = false;
-        swings[i].start[0] = planner.footBody[i][0];
-        swings[i].start[1] = planner.footBody[i][1];
-        swings[i].start[2] = planner.footBody[i][2];
+        startHere(i);
         swings[i].target[0] = nextSwing[0];
         swings[i].target[1] = nextSwing[1];
         swings[i].target[2] = nextSwing[2];
@@ -137,9 +135,7 @@ final class SwingLegs {
         if (!planner.reach.inBody(i, planner.footBody[i][0], planner.footBody[i][1], -planner.getPose().z, planner.poseTilt)) {
             return;
         }
-        swings[i].start[0] = planner.footBody[i][0];
-        swings[i].start[1] = planner.footBody[i][1];
-        swings[i].start[2] = planner.footBody[i][2];
+        startHere(i);
         swings[i].target[0] = planner.footBody[i][0];
         swings[i].target[1] = planner.footBody[i][1];
         swings[i].target[2] = -planner.getPose().z;
@@ -249,22 +245,32 @@ final class SwingLegs {
         planner.reach.legToLevelLeg(i, out[0], out[1], out[2], out, planner.poseTilt);
     }
 
-    /** swings[i].liftBehind: how far behind its neutral point the foot of leg i is, along the foot's motion */
+    /** swings[i].liftBehind: how far behind its neutral point the foot of leg i is now */
     void rememberLiftOffset(int i) {
+        swings[i].liftBehind = behindNeutral(i);
+    }
+
+    /** How far behind its neutral point the foot of stance leg i is along the foot's motion, mm */
+    float behindNeutral(int i) {
         planner.neutralPoint(i, point2);
         float ux = planner.footVelocityX(point2[0], point2[1]);
         float uy = planner.footVelocityY(point2[0], point2[1]);
         float speed = (float) Math.sqrt(ux * ux + uy * uy);
-        swings[i].liftBehind = speed < GaitPlanner.EPSILON ? 0
+        return speed < GaitPlanner.EPSILON ? 0
                 : ((planner.footBody[i][0] - point2[0]) * ux + (planner.footBody[i][1] - point2[1]) * uy) / speed;
+    }
+
+    /** Swing i starts where its foot is now */
+    private void startHere(int i) {
+        swings[i].start[0] = planner.footBody[i][0];
+        swings[i].start[1] = planner.footBody[i][1];
+        swings[i].start[2] = planner.footBody[i][2];
     }
 
     /** Leg i into the air towards swings[i].target */
     void start(int i, float duration, float height) {
         swings[i].down = false;
-        swings[i].start[0] = planner.footBody[i][0];
-        swings[i].start[1] = planner.footBody[i][1];
-        swings[i].start[2] = planner.footBody[i][2];
+        startHere(i);
         swings[i].progress = 0;
         swings[i].lift = height;
         swings[i].minTime = duration;
