@@ -154,7 +154,9 @@ Open (2026-10-19, in the proposed order):
    `quadruped`, web app button 4 LEGS / 6 LEGS, simulator checkbox sends it - tried on the robot 2026-10-22: "works
    exactly as I wanted" (sways a bit, servos work harder, the centre of mass not ideal). Dance on four legs done
    2026-10-22 (claws + body to a tempo, the tilt leans it; web app DANCE + tempo) - tested on the robot 2026-10-22
-   ("dances great"). Later: use the raised legs (waving,
+   ("dances great"). 2026-10-24: the reactive crawl jammed (B28) -> a periodic crawl (`docs/quadruped-plan.md`; harness
+   `sim/tools/quadsweep.py`: no jam in its envelope 40-75 mm, walking tilt <= 5 deg; 18 mm/s, turning 0.13 rad/s) - to try
+   on the robot. Later: use the raised legs (waving,
    reaching onto an obstacle), the real centre of mass with the legs up (two scales), 2-leg gaits (IMU?).
 16. Faster standing up and lying down (user, 2026-10-22): done 2026-10-22 - 20 -> 50 mm 6.3 -> 3.7 s, -> 80 mm
    8.8 -> 4.9 s (`docs/gait.md` Postures) - tested on the robot 2026-10-24 (user: everything looks right).

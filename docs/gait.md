@@ -282,7 +282,7 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   `raisedFemur` 45 deg up, `raisedTibia` 40 deg bend - clamped to the servo travel), the body tilt turns them with it.
   Raising (`raiseDuration` 1.2 s): the foot straight up `raiseLift` (20 mm, as high as reachable), then the joints
   turn to the raised pose; lowering is the same path back, down onto a foothold.
-- **Postures** `RAISING_LEGS`: (0) body stopped and level, within `quadMinHeight`..`quadMaxHeight` (40..100 mm; the
+- **Postures** `RAISING_LEGS`: (0) body stopped and level, within `quadMinHeight`..`quadMaxHeight` (40..75 mm; the
   height command stays limited to it on four legs), (1) the quadruped neutral points, every foot steps there,
   (2) the front legs go up one after the other, each once the rest keep the centre of mass inside (body shifted
   before if not). `LOWERING_LEGS`: (1) the raised legs down one after the other onto their six legs neutral
@@ -298,24 +298,40 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
   a time, the body shifts before a leg that can't be lifted otherwise, the feet are judged against their neutral
   points moved by those shifts (`bodyShift`), and the body moves back at the end. Judging them against the mean
   offset of the feet instead swallowed the centring move and left the stance lopsided.
-- **The crawl** (`Crawl.liftLegs`): on four legs every lift needs a body shift - the other three's triangle has the
-  middle on its edge. Order fixed (`Crawl.nextInOrder`): a hind leg, the fore leg on its side, the other hind leg, the other
-  fore leg (hind / fore along the motion; forward that is left rear, left middle, right rear, right middle);
-  within 22.5 deg of a diagonal the fore leg on the other side (diagonal order - the lateral one got stuck there,
-  the diagonal one straight); turning in place: around the body. A next leg whose shift is impossible is skipped. The body shifts for the next leg at once (`swayFor`: straight away from the
-  nearest edge of its triangle, as little as needed - `minStabilityMargin` + 3 mm, now and at the end of a swing;
-  `quadShiftSpeed` 40 mm/s; towards the triangle's centre it was ~45 mm and ate the legs' reach), waits for it
-  once the leg is due (`swayHold`), lifts the leg when stable. While a leg is in the air the body stops instead
-  of running past the next leg's triangle (the landing point counts): the body stepped back ~13 mm before
-  every middle leg (user: "a strange little step back after every second step"), now ~3 mm (it is already
-  past by the time the rear leg goes up - removing that needs a look two steps ahead); forward 26 -> 23 mm/s.
-  Going sideways instead of back was ~2x as far: 30 mm side to side, 3 mm/s - dropped. The simulator draws
-  the next leg's triangle (`getCrawlNext`, dashed light blue).
-  `quadStabilityMargin` 5 mm on four legs (minStabilityMargin 10 elsewhere - user: "I want to see what happens";
-  the real centre of mass with the front legs up is not measured yet): backwards in 20 s 41 -> 3.5 mm, forward
-  23 -> 26.5 mm/s, sideways band 4.6..9.8 mm. `quadLiftAheadTime` 1.5 s, `quadGovernorK` 8.
-  Choosing the leg freely (urgency, slack, cost, furthest behind) failed every way: the body waiting for a shift
-  changes the urgencies, it swung between two legs for good or one leg stepped on the spot.
+- **The crawl** (`Crawl`, 2026-10-24 - a periodic crawl, not reactive: user "the four legs gait need not be reactive";
+  `docs/quadruped-plan.md` has why and the measurements). Standing on four legs (`Crawl.isActive`) the crawl moves the
+  body and the legs, standing still too; step after step:
+  - **shift** with all four feet down for `quadShiftTime` (0.3 s): the body to the nominal pose advanced by the
+    command's share of a step (`quadShiftTime + swingDuration`), projected into the other three feet's triangle shrunk
+    by the stability margin (+ `quadSwayExtra` 0 + 0.5 mm aim) - as little sway as the step needs; the step's leg may
+    be dragged past its comfort radius meanwhile (`isFeasibleLifting`), its reach still counts;
+  - **swing**: the leg lifts when the centre of mass is inside with the margin; the body holds still meanwhile.
+  - **footholds**: the neutral point two steps' worth of the foot's own motion ahead (the translation and the turn,
+    `footVelocity` at the neutral point), so four shifts later - its next lift - it is two steps behind.
+  - **the command's share** (`speedScale`): the largest that keeps every stance foot within `quadStride` (25 mm) of
+    its neutral point until its own next step (and the landing point too) - a turn or a reversal slows the body until
+    the steps have re-centred the feet, no foot is ever dragged out of reach.
+  - **order**: hind A, fore A, hind B, fore B along the motion (the old crawl's; within 22.5 deg of a diagonal the fore
+    leg on the other side; turning in place around the body against the turn), rotated to start with the leg furthest
+    behind; set when walking starts and when the command turns > 45 deg, otherwise the cycle goes on (restarting it
+    every cycle made a leg step twice in a row - turning in place halved). A leg whose triangle can't be reached is
+    passed over (it takes the next slot).
+  - **the nominal pose**: the advance without the sway - footholds, foot offsets and the share are judged against it,
+    standing still the feet step back to their neutral points (after `settleDelay`, not while the stick tilts the
+    body) and then the body returns to it; judged against the swaying body, every sway moved every offset and the feet
+    were never "in place".
+  - **envelope** (the harness `sim/tools/quadsweep.py`, simulator limits): height 40-75 mm (`quadMaxHeight` 100 -> 75:
+    jams from 90 up, at 80 tilted 5 deg), the tilt while walking at most `quadWalkTilt` 5 deg as a whole (the stick's
+    tilt scaled down; standing / dancing the full 20); then zero jams in 1710 grid cases (16 directions x 3 speeds x 7
+    turn rates + turning in place, 40-75 mm, tilted up to 20 deg on the stick), the feet always settle; random stick
+    sequences only pause for ~3 s when the direction changes every 1-2 s (the feet are re-placed). Straight 18-19 mm/s
+    every way, turning in place 0.13 rad/s (stride-limited: 25 mm). The six legs gait is untouched (`tools/trace_gate.py`).
+  The simulator draws the step's leg's triangle (`getCrawlNext`, dashed light blue).
+  `quadStabilityMargin` 5 mm on four legs (minStabilityMargin 10 elsewhere - user: "I want to see what happens"; the
+  real centre of mass with the front legs up is not measured yet).
+  Before (2026-10-22..24): a reactive crawl (the body walked continuously, a leg lifted when due, a shift for the next
+  leg in a fixed order) - it jammed in 364 of 1710 grid cases and the feet did not settle in 651 (B28): the leading
+  legs stepped on the spot while the trailing ones, out of room, could not be lifted.
 
 - **Dance** (user 2026-10-22, "a bit like crab rave", variant: automatic moves + the remote's tilt leaning them):
   `Dance` (Java `pl.siarko.robot.gait.Dance`, C++ `gait/dance.h`, fed by FreeGait / GaitDriver) drives two planner

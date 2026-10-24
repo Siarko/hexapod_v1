@@ -294,7 +294,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   runs from the second), no START_STAGGER_MS / start time; the gait answers ~1.5 s sooner after Walk. Calibration /
   servo test keep their own (working) stagger.
 
-- [ ] **B28 Planner: on four legs, walking and turning at once jams the crawl** (user 2026-10-24, robot at 80 mm,
+- [x] **B28 Planner: on four legs, walking and turning at once jams the crawl** (user 2026-10-24, robot at 80 mm,
   speed 157, stick forward + left: 1-3 mm/s for 10+ s; black box 00032). Not a cleanup regression - the same since
   the quadruped mode (d89043c, 2026-10-22), every height 50-100 mm, also slowly (40 mm/s + 0.15 rad/s); straight lines
   and turning in place work (in place it drifts 20-170 mm in 20 s). Cause: `Crawl.nextInOrder` orders the legs by
@@ -320,6 +320,9 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   shorter than 10 mm goes to the neutral point. B28 scenario 83 -> 162 mm, 20 -> 61 deg in 20 s, the stuck
   straight after it still mostly stuck (22 mm / 10 s) - not enough yet.
   **Motion - user's decision.**
+  Done 2026-10-24 by the four legs plan (`docs/quadruped-plan.md`): the user chose a periodic crawl; harness grid 0 jams
+  in the envelope (40-75 mm, walking tilt <= 5 deg), the feet always settle; the robot's own commands (00032, 00038)
+  replayed without the jam.
 
 
 ## T - tests / parity harness
