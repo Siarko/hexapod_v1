@@ -56,6 +56,36 @@ Agreed with the user 2026-10-24. Working list, updated with every step (like `cl
    on the robot (a list of maneuvers) and the black box analysis.
 8. **Docs**: `docs/gait.md` Quadruped mode rewritten to the final design; B28 closed in `cleanup.md`.
 
+## Step 3: analysis of today's crawl (2026-10-24)
+
+Every jam of the grid (641 episodes in 1710 cases) classified at its start (a scratch tool: the next leg, whether any
+reachable body pose - shifts up to 40 mm, isFeasible - keeps the centre of mass in a leg's triangle now and at the
+look-ahead, the steps of the 2 s before):
+- **No dead end anywhere**: in every jam some leg could be lifted. A recovery that lifts a liftable leg always exists.
+- **F1 - stepping on the spot, 375 (59 %)**: the crawl keeps lifting the legs that already stand at their forward
+  footholds (steps of 0-10 mm), the trailing legs are out of room (urgency 0) and can't be lifted - the centre of mass
+  can't get into their triangle because the body can't move on: the same trailing legs hold it at their reach.
+  Example (h 40, 40 mm/s, 112.5 deg): the middle legs at their targets (-32, -13 mm from neutral), the rear legs 43 mm
+  behind, the body swaying 10 mm to and fro for good. Root: the stance stretched along the motion - the leading legs
+  step a full offset ahead while the trailing ones fall far behind before their turn comes.
+- **F2 - the order, 139 (22 %)**: the next leg can't be lifted from any reachable pose while another could; the
+  fallback "next leg" fires only when no shift is possible at all, the sway swings between two triangle edges (B28).
+- **F3 - the next leg liftable but jammed anyway, 112 (17 %)**: the sway too slow / to and fro, or the lift's
+  foothold refused.
+- **F4 - idle**: 651 of 1710 cases end with the feet away from their neutral points for good (6, 15, 30 s the same):
+  `settleShifting` tries only the furthest leg, whose shift is blocked; no other leg tried (B28).
+- By height: 100 and 40 mm the worst; turning makes F1 / F2 more likely (the outer legs fall behind faster).
+
+Design options for step 4 (the user's decision):
+- **(a) Fix the reactive crawl**: progress detection, a liftable leg instead of a stuck next one (trailing legs first),
+  leading legs' footholds limited so the trailing ones never fall too far, the settler trying other legs, a recovery.
+  Keeps today's behaviour where it works; each fix one more rule in a design that jammed after every change so far.
+- **(b) A periodic crawl** (the classic statically stable crawl): a fixed leg sequence with a fixed timing (duty factor
+  0.75), each leg's foothold from the commanded velocity (neutral point + half a stroke ahead), the body's sway
+  planned with it, a new command taking effect at the next step; the envelope (step 5) keeps every planned pose
+  reachable and stable - no jam by construction, plus the recovery as the safety net. Predictable, simpler to verify
+  (the harness: zero jams in the envelope); less adaptive (a fixed rhythm, a command change waits for the next step).
+
 ## Progress
 
 | Date | Step | Commit | Note |
@@ -63,3 +93,4 @@ Agreed with the user 2026-10-24. Working list, updated with every step (like `cl
 | 2026-10-24 | 0 | | B28 diagnosed from the robot's black box 00038 (`cleanup.md` B28) |
 | 2026-10-24 | 1 | this commit | `firmware/tools/trace_gate.py [--sweep]`: the trace scenarios split at the planner resets, the six legs ones (and the rows before a scenario's first Q,1) must be identical; the six legs sweep against `test/test_gait/sweep_six.txt` (0 stuck of 6400). Plus `mvn test` / `pio test -e native`. The sweep tool was broken since F-BOARD (hardware.h) - fixed |
 | 2026-10-24 | 2 | this commit | `sim/tools/quadsweep.py` (QuadSweep, docs/simulator.md): **baseline of today's crawl** (simulator limits) - grid: 364 of 1710 cases jam, 651 unsettled (the feet never get back - 6, 15 or 30 s idle the same: a lasting block, not slowness); worst at 100 mm (jams 13-26 of 49 per turn rate) and 40 mm; mean distance ratio 0.27-0.45; random: 19 of 20 jam, 14 unsettled; replays 00032 (jam 9.9 s) and 00038 (jam 20 s, unsettled - as on the robot) |
+| 2026-10-24 | 3 | this commit | the analysis above: F1 stepping on the spot 59 %, F2 order 22 %, F3 17 %, F4 idle; no dead end; options (a) / (b) for the user |
