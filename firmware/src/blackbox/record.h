@@ -8,7 +8,7 @@
 
 /*
  * Black box file format (docs/firmware.md "Black box"; decoders: tools/blackbox.py, the simulator's BlackboxFile).
- * One file per boot, /blackbox/NNNNN.hbb: a 512 B header, then fixed size records (Header.recordSize), little
+ * One file per walk / manual session, /blackbox/NNNNN.hbb: a 512 B header, then fixed size records (Header.recordSize), little
  * endian, packed. Version 4 (2026-10-24: 96 B records - the tick got a second flags byte (stick mode TILT), the
  * planner's commanded velocity and the crawl's next leg; the 1 Hz SYSTEM record). Versions 1-3: 80 B records (v2
  * added the speed governor and made dropped 1 byte, v3 the body tilt instead of the battery minimum) - the decoders

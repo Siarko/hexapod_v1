@@ -132,7 +132,7 @@ because the new library has ambiguous overloads (still derived from the file ext
   second). The simulator plans and poses within them (`JointLimits`; cleanup P-LIMITS).
 - `setMode` (2026-10-19, controlling client only): `{mode:"walk"|"manual"|"menu"}` - from the menu with the 1 s start
   delay, between walk and manual at once; `menu` (2026-10-23) like holding PRESS: the servo commands stop, the
-  servos keep their position (a standing robot stays standing), the black box goes on (one file per boot); refused
+  servos keep their position (a standing robot stays standing), the black box file is closed; refused
   in the calibration / servo test (`BoardMode::requestMode`).
 - `manualPose` (controlling client only, manual mode): `{joints:[j0..j17]}` - geometric joint angles of the
   planner legs in 0.1 deg, like the telemetry. See "Manual mode" below. `robotState` in manual mode:
@@ -210,9 +210,12 @@ in its 128 B FIFO (the driver's 120 lost 16 characters now and then at 921600 Bd
 
 ## Black box (2026-10-19, `blackbox/`)
 A flight recorder of the walking sessions on the SD card, for diagnosis (stalls, "the legs lose strength").
-- **When**: one file per boot, `/blackbox/NNNNN.hbb`, created when walk or manual mode first begins (just
-  powering on writes nothing). Then every control tick (50 Hz) in walk / manual, once a second in the other
-  modes (the battery in the menu too).
+- **When**: one file per session, `/blackbox/NNNNN.hbb`: created when walk or manual mode begins (just powering on
+  writes nothing), every control tick (50 Hz) in walk / manual (switching between them stays in the file), closed when
+  the robot leaves them (the menu: PRESS held or `setMode menu`) - the tick of the mode it went to is the last record,
+  the records queued before are written first (`Blackbox::stop` puts a marker into the queue). The next walk / manual
+  = a new file. Until 2026-10-24 one file per boot, also recording the menu once a second (the user: an idle robot in
+  the menu kept "recording" for hours).
 - **Format** (`record.h`; a tick record is built by `tickBuilder.h`, host tested; version 4 since 2026-10-24 - 96 B
   records; v1-3: 80 B, v1 dropped records 2 bytes, no governor, v2 no tilt but a battery minimum - the decoders read
   1-4): a 512 B header (build time, the calibration of every joint, leg map, the record size), then fixed size

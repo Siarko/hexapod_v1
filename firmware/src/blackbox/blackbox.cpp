@@ -21,6 +21,8 @@ namespace Blackbox {
     /** Below the web task (6) and the Wi-Fi / AsyncTCP tasks; core 0, away from the control loop */
     static const UBaseType_t PRIORITY = 2;
     static const uint32_t STACK = 8192;
+    /** stop()'s marker in the queue (not a record type): the file ends after the records before it */
+    static const uint8_t END_OF_SESSION = 0xFF;
 
     static QueueHandle_t queue = nullptr;
     static Header headerTemplate;
@@ -151,6 +153,7 @@ namespace Blackbox {
         int64_t offset = clockOffsetNow();
         header.startUnixMs = offset != 0 ? header.startMs + offset : 0;
         headerClock = offset != 0;
+        clockLogged = false;   // the remote's clock event once per file
         Event start = event(EV_SESSION, header.startMs, (int32_t)esp_reset_reason(), (int32_t)header.startMs, header.build);
         if(file.write((const uint8_t*)&header, sizeof(header)) != sizeof(header)
                 || file.write((const uint8_t*)&start, sizeof(start)) != sizeof(start)){
@@ -215,6 +218,24 @@ namespace Blackbox {
         }
     }
 
+    /** stop()'s marker reached: what is left into the file, closed - nothing of it for a reset to complete */
+    static void endSession(File& file){
+        int used = packer.used();
+        bool ok = used == 0 || file.write(packer.data(), used) == (size_t)used;
+        packer.clear();
+        if(ok){
+            bytes += used;
+            file.flush();
+        }
+        file.close();
+        portENTER_CRITICAL(&tailLock);
+        tailReset(rtcTail, 0);
+        portEXIT_CRITICAL(&tailLock);
+        Serial.printf("BLACKBOX -> %05u.hbb closed (%u bytes%s)\n", (unsigned)session.load(), (unsigned)bytes.load(),
+                      ok ? "" : ", the last write failed");
+        state = IDLE;
+    }
+
     static void writerTask(void*){
         File file;
         uint8_t record[RECORD_SIZE];
@@ -247,6 +268,10 @@ namespace Blackbox {
             bool got = xQueueReceive(queue, record, pdMS_TO_TICKS(100)) == pdTRUE;
             if(state != RECORDING){
                 continue;   // not started yet (nothing is queued then) or failed: dropped (none queued since)
+            }
+            if(got && record[0] == END_OF_SESSION){
+                endSession(file);
+                continue;
             }
             if(got && packer.add(record, RECORD_SIZE)){
                 uint32_t began = millis();
@@ -326,6 +351,18 @@ namespace Blackbox {
         }
     }
 
+    bool stop(){
+        if(!started){
+            return true;
+        }
+        uint8_t marker[RECORD_SIZE] = {END_OF_SESSION};
+        if(queue != nullptr && xQueueSend(queue, marker, 0) != pdTRUE){
+            return false;
+        }
+        started = false;   // log() takes nothing more; the writer closes the file at the marker
+        return true;
+    }
+
     bool isStarted(){
         return started && (state == IDLE || state == RECORDING);
     }
@@ -373,7 +410,8 @@ namespace Blackbox {
     }
 
     bool isRecordingPath(const char* path){
-        if(!started || (state != IDLE && state != RECORDING) || session == 0){
+        // RECORDING after stop() too: the writer is still finishing the file
+        if(session == 0 || !(state == RECORDING || (started && state == IDLE))){
             return false;
         }
         char current[32];

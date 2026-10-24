@@ -11,7 +11,8 @@
  * log() copies a record into a queue and never waits - from any task (the control loop: ticks; the web
  * task: marks, the remote's clock); a full queue drops the record and counts it. A low priority task on
  * core 0 writes the queue to /blackbox/NNNNN.hbb in 4 KB blocks and flushes every second (a power loss
- * costs at most that). One file per boot, created when start() is first called (walk / manual began).
+ * costs at most that). One file per session: created by start() (walk / manual began), closed by stop() (back to
+ * the menu) once the records queued before it are written.
  * Without a card everything is dropped quietly - the robot works as usual. After a write error (checked: the
  * file's size on the card after every flush) the card is remounted and the recording goes on in a new file.
  */
@@ -36,10 +37,16 @@ namespace Blackbox {
     /** After SdCard::begin() - nothing is recorded without a card */
     void begin(bool card);
     /**
-     * Walk / manual began: the writer opens the file (the first call only).
+     * Walk / manual began: the writer opens a new file (the first call of a session).
      * @param header the calibration as it is now (session and start time are set here)
      */
     void start(const Header& header);
+    /**
+     * The session is over (walk / manual left): the records queued so far still go into its file, then it is closed;
+     * the next start() creates a new one. Nothing is recorded meanwhile. False: the queue was full - call it again
+     * (never waits)
+     */
+    bool stop();
     bool isStarted();
     /** A RECORD_SIZE record (Tick / Event / System) - any task, never blocks */
     void log(const void* record);

@@ -165,8 +165,8 @@ void startBlackbox(){
 }
 
 /**
- * One black box tick: every control tick while the servos are driven (walk / manual), once a second
- * otherwise (the battery in the menu too). A copy into a queue, never waits.
+ * One black box tick: every control tick in walk / manual (their start delay too) - the session; leaving them
+ * logs the tick of the mode it went to and ends the file (Blackbox::stop). A copy into a queue, never waits.
  */
 void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fresh, uint32_t now,
                  const Control::TelemetrySample* sample){
@@ -174,7 +174,7 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   if(driving){
     startBlackbox();
   }
-  if(!Blackbox::isStarted() || (!driving && controlLoop.getTicks() % (1000 / ControlLoop::PERIOD_MS) != 0)){
+  if(!Blackbox::isStarted()){
     return;
   }
   Blackbox::TickSource source;
@@ -202,6 +202,9 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   if(invalid != lastInvalid){
     lastInvalid = invalid;
     Blackbox::logEvent(Blackbox::EV_INVALID_LEGS, now, invalid);
+  }
+  if(!driving){
+    Blackbox::stop();   // the queue full: again next tick (this tick logged again - harmless)
   }
 }
 
