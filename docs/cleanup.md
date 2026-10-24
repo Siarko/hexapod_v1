@@ -655,3 +655,7 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
   slider), `blackbox.py` (MAX_SPEED / MIN_SPEED_LIMIT / DEADZONE), `main.js showGovernor`, `Hex.java`; the "standing-ish
   posture" predicate in `main.js` and `RobotLink.java`. Direction: send the limits in `robotState` / a one-off `hello` so
   remotes don't hard-code them.
+  Part done 2026-10-24: every firmware leg count checked by static_asserts in `legConfig.cpp` (`LegConfig::LEG_COUNT` from
+  `Board::LEGS`; telemetry / black box counts stay explicit - their layouts fix them); the 0.1 deg factors in
+  `control/wireUnits.h` (`WireFormat`; not `Wire` - Arduino's I2C object), the same float expressions. Open: the limits
+  in robotState / hello for the remotes - a protocol change (web app, simulator).

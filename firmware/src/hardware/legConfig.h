@@ -3,6 +3,7 @@
 
 #include <Print.h>
 #include "../leg/legMath.h"
+#include "boardConfig.h"
 
 /*
  * Servo channels and calibration of the six legs. The calibration lives in RAM, starts from the
@@ -11,7 +12,8 @@
  */
 namespace LegConfig {
 
-    const int LEG_COUNT = 6;
+    /** Board::LEGS' size */
+    const int LEG_COUNT = sizeof(Board::LEGS) / sizeof(Board::LEGS[0]);
 
     /** [leg][coxa, femur, tibia] servo channels */
     extern const int SERVO_IDS[LEG_COUNT][3];

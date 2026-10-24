@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <math.h>
+#include "wireUnits.h"
 
 /*
  * What the gait planner commanded in one control tick, for the simulator (WebSocket "telemetry", only to
@@ -52,7 +53,7 @@ namespace Control {
         if(!add(snprintf(out, size, "{\"type\":\"telemetry\",\"data\":{\"dropped\":%u,\"samples\":[", (unsigned)dropped))){
             return 0;
         }
-        const float TENTH_DEGREE = (float)(1800 / M_PI);
+        const float TENTH_DEGREE = WireFormat::TENTHS_PER_RADIAN;
         for(int k = 0; k < count; k++){
             const TelemetrySample& s = samples[k];
             if(!add(snprintf(out + n, size - n, "%s[%u,%u,%u,%ld,%ld,%ld,%ld", k ? "," : "", (unsigned)s.ms,
@@ -83,7 +84,7 @@ namespace Control {
      * @return length, 0 if it did not fit into size
      */
     inline int formatServoLimits(char* out, size_t size, const float (*center)[3], const float (*half)[3], int legs){
-        const float TENTH_DEGREE = (float)(1800 / M_PI);
+        const float TENTH_DEGREE = WireFormat::TENTHS_PER_RADIAN;
         int n = snprintf(out, size, "{\"type\":\"servoLimits\",\"data\":{\"legs\":[");
         for(int i = 0; i < legs && n > 0 && (size_t)n < size; i++){
             n += snprintf(out + n, size - n, "%s[%ld,%ld,%ld,%ld,%ld,%ld]", i ? "," : "",

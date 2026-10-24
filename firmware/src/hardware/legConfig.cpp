@@ -2,6 +2,19 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "boardConfig.h"
+#include "../gait/robotGeometry.h"
+#include "../control/telemetry.h"
+#include "../blackbox/record.h"
+#include "../diagnostics/calibrationLogic.h"
+#include "../diagnostics/servoTestLogic.h"
+
+// every leg count in the firmware agrees (cleanup X-CONST): the board, the gait, the formats (telemetry, black box -
+// fixed by their layouts), the board UI's modes
+static_assert(LegConfig::LEG_COUNT == Gait::RobotGeometry::LEG_COUNT, "Board::LEGS vs the gait's geometry");
+static_assert(Control::TELEMETRY_LEGS == Gait::RobotGeometry::LEG_COUNT, "telemetry samples");
+static_assert(Blackbox::LEGS == Gait::RobotGeometry::LEG_COUNT, "black box records");
+static_assert(sizeof(Board::LEG_AT) / sizeof(Board::LEG_AT[0]) == LegConfig::LEG_COUNT, "Board::LEG_AT");
+static_assert(ServoCal::LEG_COUNT == LegConfig::LEG_COUNT && ServoTest::LEG_COUNT == LegConfig::LEG_COUNT, "the board UI's modes");
 
 namespace LegConfig {
 

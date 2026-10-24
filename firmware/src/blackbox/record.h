@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
+#include "../control/wireUnits.h"
 
 /*
  * Black box file format (docs/firmware.md "Black box"; decoder: tools/blackbox.py). One file per boot,
@@ -113,7 +114,7 @@ namespace Blackbox {
     static_assert(sizeof(Header) == HEADER_SIZE, "the header is 512 bytes");
 
     inline int16_t tenthsOfDegree(float radians){
-        float t = radians * (float)(1800 / M_PI);
+        float t = radians * WireFormat::TENTHS_PER_RADIAN;
         return (int16_t)(t > 32767 ? 32767 : t < -32767 ? -32767 : lroundf(t));
     }
 

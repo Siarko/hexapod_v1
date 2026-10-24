@@ -6,6 +6,7 @@
 #include <string.h>
 #include <ArduinoJson.h>
 #include "../control/command.h"
+#include "../control/wireUnits.h"
 #include "../control/manualPose.h"
 #include "../diagnostics/boardMode.h"
 
@@ -58,7 +59,7 @@ namespace Remote {
             return false;
         }
         for(int j = 0; j < Manual::POSE_JOINTS; j++){
-            pose.joints[j] = (list[j] | 0) * (float)(M_PI / 1800);
+            pose.joints[j] = (list[j] | 0) * WireFormat::RADIANS_PER_TENTH;
         }
         pose.receivedMs = nowMs;
         return true;
