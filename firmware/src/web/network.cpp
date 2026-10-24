@@ -4,10 +4,8 @@
 #include "websocket.h"
 #include "fileApi.h"
 #include "serialLink.h"
-#include "dataPacketTypes/ControllUpdatePacket.h"
 #include "dataPacketTypes/RobotStatePacket.h"
-#include "dataPacketTypes/ModeRequestPacket.h"
-#include "dataPacketTypes/ManualPosePacket.h"
+#include "remoteCommands.h"
 #include "../blackbox/blackbox.h"
 #include "../control/telemetry.h"
 #include "../hardware/legConfig.h"
@@ -35,36 +33,37 @@ const bool ALWAYS_HOTSPOT = true;
 void webSetup();
 void webLoop();
 
-/** WebSocket (AsyncTCP task) -> control loop */
-void updateControls(AbstractDataPacket* p){
-    ControllUpdatePacket* packet = (ControllUpdatePacket*)p;
-    Blackbox::clock(millis(), packet->timestamp);   // the remote's Unix time, once per file
-    channels->commands.post(Control::fromPacket(packet->getLeftX(), packet->getLeftY(),
-                                                packet->getRightX(), packet->getRightY(), millis(),
-                                                packet->getMaxSpeed(), packet->isActive(), packet->getStepHeight(),
-                                                packet->isTilt(), packet->isQuadruped(), packet->isDance(),
-                                                packet->getTempo()));
+/** controlUpdate (AsyncTCP task / web task) -> control loop */
+void onControlUpdate(JsonObjectConst data){
+    int64_t remoteTimeMs;
+    uint32_t now = millis();
+    Control::Command command = Remote::parseControlUpdate(data, now, remoteTimeMs);
+    Blackbox::clock(now, remoteTimeMs);   // the remote's Unix time, once per file
+    channels->commands.post(command);
 }
 
-/** WebSocket (AsyncTCP task) -> control loop */
-void requestMode(AbstractDataPacket* p){
-    ModeRequestPacket* packet = (ModeRequestPacket*)p;
+/** setMode -> control loop; seq tells a new request from the one already done */
+void onSetMode(JsonObjectConst data){
     static uint32_t seq = 0;
-    if(packet->isKnown()){
-        channels->modes.post({packet->getTarget(), ++seq});
+    BoardMode::Mode mode;
+    if(Remote::parseSetMode(data, mode)){
+        channels->modes.post({mode, ++seq});
     }
 }
 
-/** WebSocket (AsyncTCP task) -> control loop */
-void updateManualPose(AbstractDataPacket* p){
-    ManualPosePacket* packet = (ManualPosePacket*)p;
-    if(packet->isComplete()){
-        Manual::Pose pose;
-        packet->copyTo(pose);
-        pose.receivedMs = millis();
+/** manualPose -> control loop */
+void onManualPose(JsonObjectConst data){
+    Manual::Pose pose;
+    if(Remote::parseManualPose(data, millis(), pose)){
         channels->manualPoses.post(pose);
     }
 }
+
+const Websocket::CommandHandler COMMANDS[] = {
+    {Remote::CONTROL_UPDATE, onControlUpdate},
+    {Remote::SET_MODE, onSetMode},
+    {Remote::MANUAL_POSE, onManualPose},
+};
 
 void webTaskCode(void * pvParameters){
     Serial.printf("WEB -> thread running on core %d\n", xPortGetCoreID());
@@ -126,11 +125,7 @@ void webSetup(){
     }
 
     // the remote protocol also without Wi-Fi: the serial client uses the same packets and gets robotState
-    Websocket::addPacketHandler(ControllUpdatePacket::ID, updateControls);
-    Websocket::addPacket(new ModeRequestPacket());
-    Websocket::addPacketHandler(ModeRequestPacket::ID, requestMode);
-    Websocket::addPacket(new ManualPosePacket());
-    Websocket::addPacketHandler(ManualPosePacket::ID, updateManualPose);
+    Websocket::setCommandHandlers(COMMANDS, sizeof(COMMANDS) / sizeof(COMMANDS[0]));
     AsyncWebSocket* ws = Websocket::init();
     if(success){
         server.addHandler(ws);

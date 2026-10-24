@@ -1,17 +1,15 @@
 #include "websocket.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
-#include <functional>
 
 #include "dataPacketTypes/TokenInfoPacket.h"
 #include "controlToken.h"
-#include "dataPacketTypes/ControllUpdatePacket.h"
 #include "../blackbox/blackbox.h"
 #include "serialLink.h"
 
 AsyncWebSocket* Websocket::wsServer = nullptr;
-std::vector<AbstractDataPacket*> Websocket::packetPool;
-std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
+const Websocket::CommandHandler* Websocket::commandHandlers = nullptr;
+int Websocket::commandHandlerCount = 0;
 uint32_t Websocket::telemetryClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
 std::atomic<bool> Websocket::telemetryStarted(false);
 std::atomic<bool> Websocket::tokenFreed(false);
@@ -114,14 +112,9 @@ AsyncWebSocket* Websocket::getServer(){
     return Websocket::wsServer;
 }
 
-/* PACKET CODE */
-AbstractDataPacket* Websocket::getPacketById(String packetId){
-    for(int i = 0; i < Websocket::packetPool.size(); i++){
-        if(Websocket::packetPool[i]->getID().equals(packetId)){
-            return Websocket::packetPool[i];
-        }
-    }
-    return nullptr;
+void Websocket::setCommandHandlers(const CommandHandler* handlers, int count){
+    commandHandlers = handlers;
+    commandHandlerCount = count;
 }
 void Websocket::send(AsyncWebSocketClient *client, AbstractDataPacket* packet){
     client->text(packet->createJson());
@@ -182,25 +175,10 @@ void Websocket::sendTokenInfoToAll(){
         Websocket::sendTo(SERIAL_CLIENT, &tokenPacket);
     }
 }
-void Websocket::addPacket(AbstractDataPacket* packet){
-    Websocket::packetPool.push_back(packet);
-}
-void Websocket::addPacketHandler(String packetType, void(*_handler)(AbstractDataPacket*) ){
-    Websocket::packetHandlers[packetType] = _handler;
-}
-void Websocket::executePacketHandler(String packetType, AbstractDataPacket* packet){
-    auto it = Websocket::packetHandlers.find(packetType);
-    if(it != Websocket::packetHandlers.end()){
-        it->second(packet);
-    }
-}
 
 AsyncWebSocket* Websocket::init(){
     Websocket::wsServer = new AsyncWebSocket("/ws");
     Websocket::wsServer->onEvent(Websocket::handleEvent);
-
-    Websocket::packetPool.push_back(new ControllUpdatePacket());
-    
     return Websocket::wsServer;
 }
 
@@ -242,7 +220,7 @@ void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, 
 }
 
 void Websocket::handleMessage(uint32_t clientId, const char* who, char* data){
-    // the AsyncTCP task (WebSocket) and the web task (serial) share the packets (their parse buffers). Lock order:
+    // the AsyncTCP task (WebSocket) and the web task (serial): one message at a time (the token check + its handler). Lock order:
     // this mutex, then the library's locks - never taken in onConnect / onDisconnect, which run under the library's
     // client list lock (the token is lock-free for them)
     static SemaphoreHandle_t lock = xSemaphoreCreateMutex();
@@ -305,10 +283,15 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         return;
     }
 
-    String requestType((const char*)doc["type"]);
-    AbstractDataPacket* packet = Websocket::getPacketById(requestType);
-    if(packet == nullptr){
-        Serial.printf("No parser found for request type: %s\n", requestType.c_str());
+    const char* type = doc["type"] | "";
+    const CommandHandler* handler = nullptr;
+    for(int i = 0; i < commandHandlerCount && handler == nullptr; i++){
+        if(strcmp(commandHandlers[i].type, type) == 0){
+            handler = &commandHandlers[i];
+        }
+    }
+    if(handler == nullptr){
+        Serial.printf("No parser found for request type: %s\n", type);
         return;
     }
     // a command: takes the token if nobody holds it, ignored if another client does
@@ -320,8 +303,6 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         Serial.printf("WEB -> control token granted to %s\n", who);
     }
     if(doc.containsKey("data")){
-        JsonVariant variant = doc["data"];
-        packet->deserialize(variant);
-        Websocket::executePacketHandler(requestType, packet);
+        handler->handle(doc["data"].as<JsonObjectConst>());
     }
 }

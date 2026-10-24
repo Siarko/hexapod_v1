@@ -1,10 +1,7 @@
 #ifndef WEBSOCKET_H2S_H
 #define WEBSOCKET_H2S_H
 
-#include <vector>
 #include <atomic>
-#include <map>
-#include <functional>
 
 #include <ESPAsyncWebServer.h>
 #include "AbstractDataPacket.h"
@@ -15,8 +12,6 @@ class Websocket{
     static AsyncWebSocket* init();
     static AsyncWebSocket* getServer();
     static void handleEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len);
-
-    static AbstractDataPacket* getPacketById(String packetId);
 
     /** The serial port as a client (web/serialLink.h) - AsyncWebSocket counts its clients from 1 up */
     static const uint32_t SERIAL_CLIENT = 0x80000000u;
@@ -62,15 +57,18 @@ class Websocket{
      * Only while allowed (the control loop allows it in the menu: no servo is driven then).
      */
     static void setTestResetAllowed(bool allowed){ testResetAllowed = allowed; }
-    /** A packet type the remotes may send (besides the built-in ones) - before the server starts */
-    static void addPacket(AbstractDataPacket* packet);
-    static void addPacketHandler(String packetType, void (*_handler)(AbstractDataPacket*));
-    static void executePacketHandler(String packetType, AbstractDataPacket* packet);
+    /** A command type the remotes may send (the control token guards it) and what handles its `data` object */
+    struct CommandHandler{
+        const char* type;
+        void (*handle)(JsonObjectConst data);
+    };
+    /** The commands (web/network.cpp; web/remoteCommands.h parses them) - before any client can send */
+    static void setCommandHandlers(const CommandHandler* handlers, int count);
 
     private:
-    static std::vector<AbstractDataPacket*> packetPool;
     static AsyncWebSocket* wsServer;
-    static std::map<String, void(*)(AbstractDataPacket*)> packetHandlers;
+    static const CommandHandler* commandHandlers;
+    static int commandHandlerCount;
 
     static volatile bool testResetAllowed;
     static const int MAX_TELEMETRY_CLIENTS = 4;
