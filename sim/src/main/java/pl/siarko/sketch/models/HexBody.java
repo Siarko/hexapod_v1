@@ -2,9 +2,7 @@ package pl.siarko.sketch.models;
 
 import processing.core.PApplet;
 import processing.core.PVector;
-import pl.siarko.sketch.models.modelLoader.ModelLoader;
 import pl.siarko.sketch.models.set.ModelSet;
-import pl.siarko.sketch.models.set.PositionedModel;
 
 import java.awt.*;
 
@@ -26,77 +24,30 @@ public class HexBody extends DrawableModel{
         modelSet = new ModelSet(sketch);
     }
 
+    /** The body's printed parts (coxa plane at z = 0 after BODY_Z); the four corner thigh plates turned by 45 deg */
+    private static final StlPart[] PARTS = {
+            StlPart.at("body_center", 0, 9, 21.5f, 0, 0, 90),
+            StlPart.at("body_bottom", 0, 0, 0),
+            StlPart.at("body_top", 0, -.5f, 29.5f, 0, 0, 180),
+            StlPart.at("body_side_wall", -20, 0, 13, 90, 90, 0),
+            StlPart.at("body_side_wall", 20, 0, 13, 90, 270, 0),
+            StlPart.at("body_back_wall", 0, 55, 13, 90, 0, 0),
+            StlPart.at("thigh_top", -43.5f, -0.5f, 27.5f),
+            StlPart.at("thigh_top", 43.5f, -0.5f, 27.5f, 0, 0, 180),
+            StlPart.at("thigh_bottom", 43.8f, 0, 7),
+            StlPart.at("thigh_bottom", -43.8f, 0, 7, 0, 0, 180),
+            StlPart.at("thigh_top", -32f, -65.5f, 27.5f, 0, 0, 45),
+            StlPart.at("thigh_top", 32f, -65.5f, 27.5f, 0, 0, 45 + 90),
+            StlPart.at("thigh_top", 32f, 65f, 27.5f, 0, 0, 45 + 180),
+            StlPart.at("thigh_top", -32f, 65f, 27.5f, 0, 0, 45 + 270),
+            StlPart.at("thigh_bottom", -32f, -65.5f, 7, 0, 0, 45 + 180),
+            StlPart.at("thigh_bottom", 32f, -65.5f, 7, 0, 0, 45 + 270),
+            StlPart.at("thigh_bottom", 32f, 65f, 7, 0, 0, 45),
+            StlPart.at("thigh_bottom", -32f, 65f, 7, 0, 0, 45 + 90),
+    };
+
     public void loadModels(){
-        modelSet.addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "body_center"))
-                        .translate(new PVector(0, 9, 21.5f))
-                        .rotate(new PVector(0,0,PApplet.radians(90)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "body_bottom"))
-                        .translate(new PVector(0, 0, 0))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "body_top"))
-                        .translate(new PVector(0, -.5f, 29.5f))
-                        .rotate(new PVector(0, 0, PApplet.radians(180)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "body_side_wall"))
-                        .translate(new PVector(-20,0,13))
-                        .rotate(new PVector(PApplet.radians(90), PApplet.radians(90), 0))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "body_side_wall"))
-                        .translate(new PVector(20,0,13))
-                        .rotate(new PVector(PApplet.radians(90), PApplet.radians(270), 0))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "body_back_wall"))
-                        .translate(new PVector(0,55,13))
-                        .rotate(new PVector(PApplet.radians(90), 0, 0))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_top"))
-                        .translate(new PVector(-43.5f, -0.5f, 27.5f))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_top"))
-                        .translate(new PVector(43.5f, -0.5f, 27.5f))
-                        .rotate(new PVector(0,0,PApplet.radians(180)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_bottom"))
-                        .translate(new PVector(43.8f, 0, 7))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_bottom"))
-                        .translate(new PVector(-43.8f, 0, 7))
-                        .rotate(new PVector(0,0,PApplet.radians(180)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_top"))
-                        .translate(new PVector(-32f, -65.5f, 27.5f))
-                        .rotate(new PVector(0,0,PApplet.radians(45)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_top"))
-                        .translate(new PVector(32f, -65.5f, 27.5f))
-                        .rotate(new PVector(0,0,PApplet.radians(45+90)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_top"))
-                        .translate(new PVector(32f, 65f, 27.5f))
-                        .rotate(new PVector(0,0,PApplet.radians(45+180)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_top"))
-                        .translate(new PVector(-32f, 65f, 27.5f))
-                        .rotate(new PVector(0,0,PApplet.radians(45+270)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_bottom"))
-                        .translate(new PVector(-32f, -65.5f, 7))
-                        .rotate(new PVector(0,0,PApplet.radians(45+180)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_bottom"))
-                        .translate(new PVector(32f, -65.5f, 7))
-                        .rotate(new PVector(0,0,PApplet.radians(45+270)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_bottom"))
-                        .translate(new PVector(32f, 65f, 7))
-                        .rotate(new PVector(0,0,PApplet.radians(45)))
-        ).addModel(
-                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "thigh_bottom"))
-                        .translate(new PVector(-32f, 65f, 7))
-                        .rotate(new PVector(0,0,PApplet.radians(45+90)))
-        );
+        modelSet = StlPart.load(sketch, PARTS);
     }
 
     public void setPosition(PVector position){

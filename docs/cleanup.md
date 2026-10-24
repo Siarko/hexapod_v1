@@ -508,6 +508,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Part done 2026-10-24 (865fc3f): Hex.draw and GaitControls.configure split into named steps (getBorderByVector went with
   D1). Open: HexBody / HexLeg.loadModels (STL offsets -> data), ConnectionControls.configure / update, FreeGait.renderWorld,
   SimControl.start, HexModel.drawTargetVector, MovementControls.initializeGamepad.
+  HexBody / HexLeg.loadModels -> `StlPart` tables done 2026-10-24 (renders before / after byte-identical, 3 views).
 - [x] **S-CONST**: leg count 6 in `RobotLink`, `ReplayGait`, `BlackboxFile` (use `RobotGeometry.LEG_COUNT`); 0.02 s tick in
   FreeGait `TICK`, `ReplayGait`, `RobotGait`; governor display threshold 0.97 twice; status refresh counters 15 / 5
   frames; dead zones 0.1 / 0.08 / 5; gamepad buttons `_3/_4/_5`; mutable public statics `Environment.size / spacing /

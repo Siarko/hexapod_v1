@@ -9,9 +9,6 @@ import pl.siarko.robot.LegMount;
 import pl.siarko.robot.RobotGeometry;
 import processing.core.PApplet;
 import processing.core.PVector;
-import pl.siarko.sketch.models.modelLoader.ModelLoader;
-import pl.siarko.sketch.models.set.ModelSet;
-import pl.siarko.sketch.models.set.PositionedModel;
 
 import java.awt.*;
 
@@ -48,70 +45,28 @@ public class HexLeg extends DrawableModel {
         tibia.setRotationAxis(new PVector(0, 1, 0)).setRotationOffset(RobotGeometry.TIBIA_ANGLE_OFFSET);
     }
 
+    /** The printed parts of each segment, in the segment's frame (its joint at the origin, along +x) */
+    private static final StlPart[] COXA_PARTS = {
+            StlPart.at("joint_top", 3, 0, 17f, 180, 0, 180),
+            StlPart.at("joint_bottom", 5.5f, 0, -17f, 0, 0, 180),
+            StlPart.at("joint_cross", 14f, 0, 0, 0, 90, 0),
+            StlPart.at("joint_top", 25, 17, 0, 90, 0, 0),
+            StlPart.at("joint_bottom", 22.5f, -17, 0, 270, 0, 0),
+    };
+    private static final StlPart[] FEMUR_PARTS = {
+            StlPart.at("leg_top", 21.5f, 11, 0, 270, 0, 0),
+            StlPart.at("leg_bottom", 21.5f, -6.5f, 0, 270, 0, 0),
+    };
+    private static final StlPart[] TIBIA_PARTS = {
+            StlPart.at("foot_top", 23, 18, 0, 90, 0, 0),
+            StlPart.at("foot_ground", 54.4f, 0, 0),
+            StlPart.at("foot_bottom", 26f, -18, 0, 90, 0, 0),
+    };
+
     public void loadModels() {
-        coxa.setModel(
-                new LegPartModel(sketch).setModelSet(
-                        new ModelSet(sketch)
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "joint_top"))
-                                                .translate(new PVector(3, 0, 17f))
-                                                .rotate(new PVector(PApplet.radians(180), 0, PApplet.radians(180)))
-                                )
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "joint_bottom"))
-                                                .translate(new PVector(5.5f, 0, -17f))
-                                                .rotate(new PVector(0, 0, PApplet.radians(180)))
-                                )
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "joint_cross"))
-                                                .translate(new PVector(14f, 0, 0))
-                                                .rotate(new PVector(0, PApplet.radians(90), 0))
-                                )
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "joint_top"))
-                                                .translate(new PVector(25, 17, 0))
-                                                .rotate(new PVector(PApplet.radians(90), 0, 0))
-                                )
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "joint_bottom"))
-                                                .translate(new PVector(22.5f, -17, 0))
-                                                .rotate(new PVector(PApplet.radians(270), 0, 0))
-                                )
-                )
-        );
-        femur.setModel(
-                new LegPartModel(sketch).setModelSet(
-                        new ModelSet(sketch)
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "leg_top"))
-                                                .translate(new PVector(21.5f, 11, 0))
-                                                .rotate(new PVector(PApplet.radians(270), 0, 0))
-                                ).addModel(
-                                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "leg_bottom"))
-                                        .translate(new PVector(21.5f, -6.5f, 0))
-                                        .rotate(new PVector(PApplet.radians(270), 0, 0))
-                        )
-                )
-        );
-        tibia.setModel(
-                new LegPartModel(sketch).setModelSet(
-                        new ModelSet(sketch)
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "foot_top"))
-                                                .translate(new PVector(23, 18, 0))
-                                                .rotate(new PVector(PApplet.radians(90), 0, 0))
-                                )
-                                .addModel(
-                                        new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "foot_ground"))
-                                                .translate(new PVector(54.4f, 0, 0))
-                                                .rotate(new PVector())
-                                ).addModel(
-                                new PositionedModel(sketch, ModelLoader.loadSTL(sketch, "foot_bottom"))
-                                        .translate(new PVector(26f, -18, 0))
-                                        .rotate(new PVector(PApplet.radians(90), 0, 0))
-                        )
-                )
-        );
+        coxa.setModel(new LegPartModel(sketch).setModelSet(StlPart.load(sketch, COXA_PARTS)));
+        femur.setModel(new LegPartModel(sketch).setModelSet(StlPart.load(sketch, FEMUR_PARTS)));
+        tibia.setModel(new LegPartModel(sketch).setModelSet(StlPart.load(sketch, TIBIA_PARTS)));
     }
 
     /**
