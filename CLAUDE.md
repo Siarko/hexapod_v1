@@ -165,9 +165,13 @@ Open (2026-10-19, in the proposed order):
    serial, whichever link is up) and download them, then open one in Blackbox mode - no `robot.py` / `blackbox.py`
    needed. Building blocks exist in the CLI: `pl.siarko.cli.files` (`RobotFiles` over `HttpFiles` / `SerialFiles`,
    `Recordings` - the pull rules: known by the header id, never overwrites, `00001-1.hbb`), `/api/blackbox` and the
-   serial `blackboxList` give start time, length, size and which one is being recorded. To plan: where in the GUI
-   (the Blackbox mode's file picker?), progress over serial (~60 KB/s - a 2 MB file takes ~35 s; the link stays usable
-   meanwhile?), the file being recorded (partial; pull it again later).
+   serial `blackboxList` give start time, length, size and which one is being recorded. Decided (user, 2026-10-24): in
+   the Blackbox mode's file picker (a "on the robot" section); while downloading the link only downloads - no
+   telemetry / robotState streaming meanwhile (a progress bar), then streaming again; only complete recordings (the
+   one being recorded is not offered).
+20. A label at the top edge of the simulator's window: what the 3D view shows - the local simulation (Free / Manual), the
+   robot's stream (Robot, with the link: Wi-Fi / serial) or a recording (Blackbox, its file) - today it has to be
+   guessed (user, 2026-10-24).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
