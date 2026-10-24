@@ -36,7 +36,12 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. B23-B26 (user, 2026-10-24) done (B25, B26 to check on the robot). F-INO done 2026-10-24, B27 done (both to flash and test); B28 recorded (later). S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+Status 2026-10-24 evening: B-* done except B28 (four legs walking + turning jams - needs a design, user). P-SPLIT, S-*
+done except the rest of S-BIG (SimControl.start, HexModel.drawTargetVector, MovementControls.initializeGamepad). F-*
+done except F-WEBAPP. X-ENUMS done; X-BLACKBOX / X-CONST parts done, open: the v4 record (tilt mode) and the limits in
+robotState - format / protocol decisions for the user. Later: P-HIDDEN, P-FLAGS, P-STRUCTDIFF, P-OTHER, T-APP, T-FW.
+The firmware on the robot: 8bf12e2 (everything above), checked on the board with the servos unpowered from the
+simulator's Control robot; the user's final tests on the powered robot are pending.
 
 Newest first.
 
@@ -46,6 +51,11 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-BIG (part): STL tables, ConnectionControls, FreeGait.renderWorld | beb488f, 2d71b8b, 7955941 | renders byte-identical before / after (3 views) |
+| 2026-10-24 | X-ENUMS, X-BLACKBOX / X-CONST (parts) | e0d071a, 086fb69, 8bf12e2 | EnumParityTest (C++ / Java / Python); the stale sample found and refreshed |
+| 2026-10-24 | F-PACKETS, F-DRIVERS, F-MAGIC, F-BOARD | dff9fb8, 81e6440, b271545, c64d4b1, 7eb7b22 | host tests; F-BOARD: every value dumped before / after identical; board checks |
+| 2026-10-24 | Test tools (simulator) | edcd6a2, 7386316, 07cb781, cd2291b, b7c8eae, 3c2ad16 | camera, legs dump, pause / step / reset, gaitrun, render, schematic |
+| 2026-10-24 | B27, lost controller's token | 1e282b7, ee883ad | user decided B27; token found on the board |
 | 2026-10-24 | F-INO + review fixes | 068d066, d4719b4, 64ff67a, e0a1f1d, bcce0ee, this commit | RobotController, buildTick, stateSnapshot, walkScreens, network.cpp + Channels; review: stale comments / docs, `isPicked`, `manualPose.h`, Channels begun by Network::start; tests 126; to flash and test |
 | 2026-10-24 | B23-B26 (user's issues) + serial damaged lines | aa8ae64, 8e73d2b, 402f030, 3692676, 902c968, 9b4a0c3 | body height, stutter, telemetry lag, lost controller; B25 / B26 tested by the user ("everything works") |
 | 2026-10-24 | S-BIG (part) | 865fc3f | Hex.draw, GaitControls.configure split; live check |
