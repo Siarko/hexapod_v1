@@ -196,7 +196,20 @@ public class FreeGait implements IGait {
         sketch.push();
         // slightly above the floor so it is not hidden by the grid
         sketch.translate(0, 0, 0.5f);
+        renderSupport(sketch);
+        BodyPose pose = planner.getPose();
+        renderCrawlTriangle(sketch, pose);
+        renderCentreOfMass(sketch);
+        renderFeet(sketch, pose);
+        sketch.pop();
+        if (showServoModel) {
+            servos.renderTrails(sketch);
+            servos.renderPlannedLegs(sketch);
+        }
+    }
 
+    /** The support polygon, coloured by the stability margin */
+    private void renderSupport(PApplet sketch) {
         float margin = planner.getStabilityMargin();
         if (margin >= planner.getMinStabilityMargin()) {
             sketch.stroke(60, 220, 60);
@@ -213,16 +226,20 @@ public class FreeGait implements IGait {
             sketch.vertex(polygon.getHullX(i), polygon.getHullY(i), 0);
         }
         sketch.endShape(PApplet.CLOSE);
+    }
 
-        BodyPose pose = planner.getPose();
-        renderCrawlTriangle(sketch, pose);
+    /** The body's centre (the centre of mass) on the floor */
+    private void renderCentreOfMass(PApplet sketch) {
         sketch.noStroke();
         sketch.fill(255, 255, 255);
         sketch.push();
         sketch.translate(drawnPose.x, drawnPose.y, 0.2f);
         sketch.ellipse(0, 0, 8, 8);
         sketch.pop();
+    }
 
+    /** Stance feet as dots, the landing points of the legs in the air as rings, in the legs' colours */
+    private void renderFeet(PApplet sketch, BodyPose pose) {
         for (int i = 0; i < planner.getLegCount(); i++) {
             Color c = Config.colors[i];
             if (planner.getPhase(i) == GaitPlanner.Phase.STANCE) {
@@ -244,11 +261,6 @@ public class FreeGait implements IGait {
                 sketch.ellipse(0, 0, 12, 12);
                 sketch.pop();
             }
-        }
-        sketch.pop();
-        if (showServoModel) {
-            servos.renderTrails(sketch);
-            servos.renderPlannedLegs(sketch);
         }
     }
 
