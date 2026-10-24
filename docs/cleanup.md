@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. Next: the planner leftovers (P-SPECIALS, P-DUP, P-STRUCTDIFF, P-LIMITS, P-OTHER, P-FLAGS / P-STEPS rest), then S-*; the robot still runs the F-SDSPI firmware (planner steps 2-12 not flashed).
+P-SPLIT steps 1-12 done 2026-10-24. Next: the planner leftovers (P-SPECIALS, P-DUP, P-STRUCTDIFF, P-LIMITS, P-OTHER, P-FLAGS / P-STEPS rest), then S-*; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | Robot test of the split planner | - | firmware at 684a65d flashed (robot in the menu, battery off); user drove it from the simulator: works |
 | 2026-10-24 | P-SPECIALS + P-STEPS numbers | d2f2f5b, 4ff9c6a | urgency(i) helper, named constants; C++ INFINITY -> FLT_MAX parity; trace unchanged |
 | 2026-10-24 | P-STEPS enum + review fixes; B18-B22 recorded | f804aed, abe54e6 | Step enum (Java) / enum class (C++); quad doc, one clamp, stage defaults, dead constants, docs (gait.md settleTolerance, layout); review findings with motion changes -> B18-B22 for the user; trace unchanged |
 | 2026-10-24 | P-SPLIT step 12: PostureMachine (+ P-STEPS names, P-FLAGS in one place) | 88432c0, 09ad106 | PostureMachine (Java + C++ gait/postureMachine.{h,cpp}), named steps, gaitTypes.h; trace unchanged, 115 / 108 tests |
