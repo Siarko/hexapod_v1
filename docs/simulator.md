@@ -171,6 +171,7 @@ command answers `ok: false` and the drawing goes on.
 cd sim
 tools/simctl.py launch                       # mvn compile exec:java -Dsim.control=7777, waits for an answer
 tools/simctl.py state                        # mode, gait, pose (+ drawnPose), free gait (posture, phases...), robot link
+tools/simctl.py legs                         # legs + body as JSON (GaitDump): commanded / servo model angles and feet, Free: planner phases / neutral points / swing targets, Robot: robotState, link lag
 tools/simctl.py camera yaw=90 pitch=0 dist=450 # the view (deg; dist towards the robot, start 300): level, from above (pitch=89)...
 tools/simctl.py ui [ID]                      # elements with an id: type, shown, value / options / text, bounds
 tools/simctl.py select modeSelect MANUAL     # also: click ID, check ID on|off, slider ID V, input ID TEXT

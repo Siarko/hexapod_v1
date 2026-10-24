@@ -37,6 +37,8 @@ public class ServoMonitor {
     /** Scratch for the planner's angles */
     private final float[] planned;
     private boolean started = false;
+    /** Bit i = leg i was in the air in the last tick */
+    private int lastSwinging = 0;
     /** The body pose of the last tick */
     private final BodyPose pose = new BodyPose();
 
@@ -121,6 +123,7 @@ public class ServoMonitor {
     public void afterTick(float[] joints, BodyPose tickPose, int swinging, float dt) {
         System.arraycopy(joints, 0, commanded, 0, commanded.length);
         pose.set(tickPose);
+        lastSwinging = swinging;
         if (!started) {
             model.reset(commanded);
             started = true;
@@ -215,6 +218,30 @@ public class ServoMonitor {
     /** The body pose of the last tick */
     public BodyPose getPose() {
         return pose;
+    }
+
+    /** A tick came (commanded angles exist) */
+    public boolean isStarted() {
+        return started;
+    }
+
+    /** Bit i = leg i in the air in the last tick */
+    public int getSwinging() {
+        return lastSwinging;
+    }
+
+    /** The last tick's commanded joint angles of leg i */
+    public JointAngles getCommanded(int i, JointAngles out) {
+        return out.set(commanded[i * 3], commanded[i * 3 + 1], commanded[i * 3 + 2]);
+    }
+
+    /** Foot of leg i, world frame at the last tick's body pose: as commanded / as the servo model has it now */
+    public void getCommandedFoot(int i, float[] out) {
+        footWorld(i, commanded, out);
+    }
+
+    public void getModelFoot(int i, float[] out) {
+        modelFootWorld(i, pose, out);
     }
 
     /** Modelled joint angles of leg i now */

@@ -6,6 +6,7 @@ import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.sketch.kinematics.gait.FreeGait;
 import pl.siarko.sketch.kinematics.gait.GaitController;
+import pl.siarko.sketch.kinematics.gait.GaitDump;
 import pl.siarko.sketch.kinematics.gait.IGait;
 import pl.siarko.sketch.uiLib.container.Container;
 import pl.siarko.sketch.uiLib.element.*;
@@ -44,7 +45,8 @@ import java.util.concurrent.TimeUnit;
  * Commands ({"cmd": ..., ...}): ping; state; ui [id]; click id; check id on; select id value; slider id value;
  * input id text; key key [mods] (key: a character or ctrl / alt / shift / enter / backspace; mods: "ctrl,alt");
  * keydown / keyup (same, one half); mouse action x y [mods] [button] (press, release, click, drag, move, wheel);
- * sticks lx ly rx ry (-100..100, held until changed; "off" = let go); frames n; screenshot path.
+ * sticks lx ly rx ry (-100..100, held until changed; "off" = let go); frames n; screenshot path; legs (GaitDump);
+ * camera [yaw pitch fov dist x y].
  */
 final class SimControl {
 
@@ -182,6 +184,8 @@ final class SimControl {
                     result.complete(ok());
                 }
                 case "frames" -> afterFrames(Math.max(1, c.getInt("n", 1)), result, () -> result.complete(ok().setInt("frame", frame)));
+                case "legs" -> result.complete(ok().setJSONObject("dump",
+                        GaitDump.dump(hex.gaitController.getActiveGait(), hex.robotLink)));
                 case "camera" -> {
                     camera(c);
                     afterFrames(1, result, () -> result.complete(cameraState()));

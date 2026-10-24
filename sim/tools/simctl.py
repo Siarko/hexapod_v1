@@ -16,6 +16,9 @@
   simctl.py sticks LX LY RX RY       on-screen joysticks held at -100..100 (left x turn, y forward;
                                      right x sideways, y height / tilt);  simctl.py sticks off
   simctl.py frames N                 wait N drawn frames
+  simctl.py legs                     legs and body of the gait shown (JSON): commanded / servo model angles and
+                                     feet; Free: the planner (phases, neutral points, swing targets); Robot:
+                                     robotState, link lag
   simctl.py camera [yaw=D] [pitch=D] [dist=N] [fov=D] [x=N] [y=N]
                                      set the view (degrees; dist: towards the robot, start 300; x / y pan),
                                      no arguments: print it. Start view: yaw=45 pitch=30 dist=300 fov=60;
