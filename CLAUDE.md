@@ -33,6 +33,7 @@ cd firmware && pio test -e native               # host unit tests (no board, 138
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)
+cd firmware && tools/trace_gate.py --sweep      # planner changes: the six legs traces + sweep must not change
 cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmware/blackbox (Wi-Fi or USB serial)
 # serial: 921600 Bd since 2026-10-20 - the remote protocol works over it too (docs/firmware.md Serial link)
 ```
@@ -155,7 +156,7 @@ Open (2026-10-19, in the proposed order):
    ("dances great"). Later: use the raised legs (waving,
    reaching onto an obstacle), the real centre of mass with the legs up (two scales), 2-leg gaits (IMU?).
 16. Faster standing up and lying down (user, 2026-10-22): done 2026-10-22 - 20 -> 50 mm 6.3 -> 3.7 s, -> 80 mm
-   8.8 -> 4.9 s (`docs/gait.md` Postures) - to try on the robot.
+   8.8 -> 4.9 s (`docs/gait.md` Postures) - tested on the robot 2026-10-24 (user: everything looks right).
 17. Code cleanup (user, 2026-10-22): `GaitPlanner` is >3000 lines - "not good code"; split it into readable,
    logically sensible pieces (Java and C++ alike, traces stay bit-identical). Whole-code review done 2026-10-22:
    **`docs/cleanup.md`** is the working list (findings with ids, rules, plan, progress log) - read it first and update

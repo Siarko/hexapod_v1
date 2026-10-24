@@ -45,8 +45,7 @@ P-OTHER, X-BLACKBOX v4 + system data, X-CONST limits, F-WEBAPP, S-BIG, T-APP, T-
 Status 2026-10-24 night: **the cleanup list is done** - every item closed except B28 (four legs walking + turning
 jams), which moves to the four legs plan (`quadruped-plan.md`). The firmware on the robot: the black box format 4 +
 system record, the limits message, BlockPacker (f22e062); the web app on the card (0a9816b). Checked on the board with
-the servos unpowered; the user's tests on the powered robot pending (the web app on the phone: sliders from the
-robot's limits, the TILT note; a walk recording decoded with its system records).
+the servos unpowered; the user's tests on the powered robot done 2026-10-24: "everything looks right".
 
 Newest first.
 

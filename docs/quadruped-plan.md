@@ -61,3 +61,4 @@ Agreed with the user 2026-10-24. Working list, updated with every step (like `cl
 | Date | Step | Commit | Note |
 |---|---|---|---|
 | 2026-10-24 | 0 | | B28 diagnosed from the robot's black box 00038 (`cleanup.md` B28) |
+| 2026-10-24 | 1 | this commit | `firmware/tools/trace_gate.py [--sweep]`: the trace scenarios split at the planner resets, the six legs ones (and the rows before a scenario's first Q,1) must be identical; the six legs sweep against `test/test_gait/sweep_six.txt` (0 stuck of 6400). Plus `mvn test` / `pio test -e native`. The sweep tool was broken since F-BOARD (hardware.h) - fixed |

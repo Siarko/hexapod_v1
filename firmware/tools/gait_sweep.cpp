@@ -1,4 +1,4 @@
-// Stall sweep of the gait planner with the robot's calibration (hardware.h) - the table in docs/gait.md.
+// Stall sweep of the gait planner with the robot's calibration (hardware/boardConfig.h) - the table in docs/gait.md.
 // Constant command for 10 s after 2 s warm-up: 16 directions x body heights x both turn directions;
 // "stuck" = in some 1 s the body got less than 10 % of the commanded distance further. The second number:
 // the mean distance per second / the commanded speed; the third: braking - the share of ticks the planner
@@ -20,22 +20,17 @@
 #include <stdlib.h>
 #include "gait/servoLimits.h"
 #include "gait/gaitPlanner.h"
-#include "hardware/hardware.h"
+#include "hardware/boardConfig.h"
 
 using namespace Gait;
 
 static const float DEG = (float)(M_PI / 180);
-// firmware leg 1..6 (clockwise from the right front)
-static const LegMath::Calibration CALIBRATION[6] = {
-    {OFFSET_COXA_1 * DEG, OFFSET_FEMUR_1 * DEG, OFFSET_TIBIA_1 * DEG, INVERT_COXA_1, INVERT_FEMUR_1, INVERT_TIBIA_1},
-    {OFFSET_COXA_2 * DEG, OFFSET_FEMUR_2 * DEG, OFFSET_TIBIA_2 * DEG, INVERT_COXA_2, INVERT_FEMUR_2, INVERT_TIBIA_2},
-    {OFFSET_COXA_3 * DEG, OFFSET_FEMUR_3 * DEG, OFFSET_TIBIA_3 * DEG, INVERT_COXA_3, INVERT_FEMUR_3, INVERT_TIBIA_3},
-    {OFFSET_COXA_4 * DEG, OFFSET_FEMUR_4 * DEG, OFFSET_TIBIA_4 * DEG, INVERT_COXA_4, INVERT_FEMUR_4, INVERT_TIBIA_4},
-    {OFFSET_COXA_5 * DEG, OFFSET_FEMUR_5 * DEG, OFFSET_TIBIA_5 * DEG, INVERT_COXA_5, INVERT_FEMUR_5, INVERT_TIBIA_5},
-    {OFFSET_COXA_6 * DEG, OFFSET_FEMUR_6 * DEG, OFFSET_TIBIA_6 * DEG, INVERT_COXA_6, INVERT_FEMUR_6, INVERT_TIBIA_6},
-};
-// planner leg (LF, LM, LB, RB, RM, RF) -> firmware leg index
-static const int PLANNER_TO_FIRMWARE[6] = {5, 4, 3, 2, 1, 0};
+// firmware leg 1..6 (clockwise from the right front): Board::LEGS' defaults (the NVS calibration is not read here)
+static LegMath::Calibration calibrationOf(int leg){
+    const Board::LegHardware& h = Board::LEGS[leg];
+    return {(float)(h.offsetDeg[0] * DEG), (float)(h.offsetDeg[1] * DEG), (float)(h.offsetDeg[2] * DEG),
+            h.inverted[0], h.inverted[1], h.inverted[2]};
+}
 
 static float option(const char* name, float fallback){
     const char* value = getenv(name);
@@ -58,7 +53,7 @@ int main(){
     JointLimits limits[6];
     for(int i = 0; i < 6; i++){
         limits[i] = sim ? simulatorLimits(RobotGeometry::LEGS[i])
-                        : limitsFromCalibration(CALIBRATION[PLANNER_TO_FIRMWARE[i]], RobotGeometry::LEGS[i]);
+                        : limitsFromCalibration(calibrationOf(Board::LEG_AT[i] - 1), RobotGeometry::LEGS[i]);
     }
     printf("%s limits, heights 20..%.0f mm: stuck cases / all, mean speed / commanded\n", sim ? "simulator" : "robot", hmax);
     printf("speed     | yaw 0              | 0.15 rad/s         | 0.3 rad/s          | 0.6 rad/s\n");
