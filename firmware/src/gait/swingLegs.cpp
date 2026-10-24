@@ -73,7 +73,7 @@ namespace Gait {
             return;
         }
         swings[i].down = false;
-        GaitMath::copy3(planner.footBody[i], swings[i].start);
+        startHere(i);
         GaitMath::copy3(nextSwing, swings[i].target);
         swings[i].progress = 0;
         swings[i].time = timeFor(i, swings[i].minTime);
@@ -88,7 +88,7 @@ namespace Gait {
         if(!planner.reach.inBody(i, planner.footBody[i][0], planner.footBody[i][1], -planner.pose.z, planner.poseTilt)){
             return;
         }
-        GaitMath::copy3(planner.footBody[i], swings[i].start);
+        startHere(i);
         swings[i].target[0] = planner.footBody[i][0];
         swings[i].target[1] = planner.footBody[i][1];
         swings[i].target[2] = -planner.pose.z;
@@ -194,18 +194,27 @@ namespace Gait {
     }
 
     void SwingLegs::rememberLiftOffset(int i){
+        swings[i].liftBehind = behindNeutral(i);
+    }
+
+    float SwingLegs::behindNeutral(int i){
         planner.neutralPoint(i, point2);
         float ux = planner.footVelocityX(point2[0], point2[1]);
         float uy = planner.footVelocityY(point2[0], point2[1]);
         float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
-        swings[i].liftBehind = speed < GaitPlanner::EPSILON ? 0
+        return speed < GaitPlanner::EPSILON ? 0
                 : ((planner.footBody[i][0] - point2[0]) * ux + (planner.footBody[i][1] - point2[1]) * uy) / speed;
+    }
+
+    /** Swing i starts where its foot is now */
+    void SwingLegs::startHere(int i){
+        GaitMath::copy3(planner.footBody[i], swings[i].start);
     }
 
     /** Leg i into the air towards swings[i].target */
     void SwingLegs::start(int i, float duration, float height){
         swings[i].down = false;
-        GaitMath::copy3(planner.footBody[i], swings[i].start);
+        startHere(i);
         swings[i].progress = 0;
         swings[i].lift = height;
         swings[i].minTime = duration;

@@ -102,7 +102,7 @@ namespace Gait {
         const LegMount& mount = legs[i];
         float z = -bodyHeight;
         float heading = wanted.blend * mount.coxaCenter;
-        if(wanted.quad && (raiseMask & (1 << i)) == 0){
+        if(wanted.quad && staysDown(i)){
             // towards the front: clockwise on the left, seen from above
             heading += (mount.x < 0 ? -1 : 1) * (mount.y < 0 ? config.quadRearTurn : config.quadMiddleTurn);
         }
@@ -150,7 +150,7 @@ namespace Gait {
         float cx = 0, cy = 0;
         int n = 0;
         for(int k = 0; k < legCount; k++){
-            if((raiseMask & (1 << k)) == 0){
+            if(staysDown(k)){
                 cx += computed[k][0];
                 cy += computed[k][1];
                 n++;
@@ -172,7 +172,7 @@ namespace Gait {
             }
         }
         for(int k = 0; k < legCount; k++){
-            if((raiseMask & (1 << k)) == 0){
+            if(staysDown(k)){
                 computed[k][0] -= cx * lo;
                 computed[k][1] -= cy * lo;
             }
@@ -181,7 +181,7 @@ namespace Gait {
 
     bool NeutralPoints::isQuadrupedShiftReachable(float bodyHeight, float (*computed)[3], float dx, float dy, const Tilt& tilt){
         for(int k = 0; k < legCount; k++){
-            if((raiseMask & (1 << k)) == 0
+            if(staysDown(k)
                     && !planner.reach.isStanceFoot(k, computed[k][0] - dx, computed[k][1] - dy, -bodyHeight, tilt)){
                 return false;
             }

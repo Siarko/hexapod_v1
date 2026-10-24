@@ -59,7 +59,6 @@ namespace Gait {
         void swap(int a, int b);
         static int indexIn(const int* order, int leg);
         bool isAgainstMotion(float dx, float dy) const;
-        float behindNeutral(int i);
     };
 }
 

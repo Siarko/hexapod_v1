@@ -115,7 +115,7 @@ namespace Gait {
         int last = indexIn(order, crawlLast);
         if(last < 0){
             // start with the hind leg further behind its neutral point
-            return behindNeutral(order[0]) >= behindNeutral(order[2]) ? order[0] : order[2];
+            return planner.swingLegs.behindNeutral(order[0]) >= planner.swingLegs.behindNeutral(order[2]) ? order[0] : order[2];
         }
         return order[(last + 1) % LEGS];
     }
@@ -147,15 +147,6 @@ namespace Gait {
         float c, s;
         planner.pose.toWorldTrig(c, s);
         return dx * (planner.commandVx * c - planner.commandVy * s) + dy * (planner.commandVx * s + planner.commandVy * c) < 0;
-    }
-
-    /** How far behind its neutral point the foot of stance leg i is along the foot's motion, mm */
-    float Crawl::behindNeutral(int i){
-        planner.neutralPoint(i, point);
-        float ux = planner.footVelocityX(point[0], point[1]);
-        float uy = planner.footVelocityY(point[0], point[1]);
-        float speed = (float)GaitMath::sqrt(ux * ux + uy * uy);
-        return speed < GaitPlanner::EPSILON ? 0 : ((planner.footBody[i][0] - point[0]) * ux + (planner.footBody[i][1] - point[1]) * uy) / speed;
     }
 
     /**

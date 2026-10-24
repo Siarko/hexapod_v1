@@ -47,8 +47,10 @@ namespace Gait {
         void advance(float dt);
         /** Swing foot position of leg i in the level body frame (see SwingLegs.java) */
         void position(int i, float* out);
-        /** swings[i].liftBehind: how far behind its neutral point the foot of leg i is, along the foot's motion */
+        /** swings[i].liftBehind: how far behind its neutral point the foot of leg i is now */
         void rememberLiftOffset(int i);
+        /** How far behind its neutral point the foot of stance leg i is along the foot's motion, mm */
+        float behindNeutral(int i);
         /** Leg i into the air towards swings[i].target */
         void start(int i, float duration, float height);
         /** How long the swing of leg i must take so that no joint turns faster than maxJointSpeed, at least minTime */
@@ -80,6 +82,7 @@ namespace Gait {
         JointAngles fromAngles;
         JointAngles toAngles;
 
+        void startHere(int i);
         void replan(int i);
         void putDown(int i);
         bool wouldGetCloser(int i, const float* next);

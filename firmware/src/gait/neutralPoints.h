@@ -84,6 +84,8 @@ namespace Gait {
         float cachedRoll = NAN, cachedPitch = NAN;
         bool error = false;
 
+        /** Leg i is not one the quadruped mode raises */
+        bool staysDown(int i) const { return (raiseMask & (1 << i)) == 0; }
         void updateStandUp();
         bool isStale(float height, float roll, float pitch) const;
         /** All points for that body height, the body level or at its tilt - none is changed unless all are found */

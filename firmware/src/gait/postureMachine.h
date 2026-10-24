@@ -97,6 +97,7 @@ namespace Gait {
         float stageHeight() const;
         void applyStage();
         void restartStageHere();
+        bool advanceStages();
         bool nextStage();
         float quadEntryHeight() const;
         bool isStill() const;

@@ -160,6 +160,23 @@ namespace Gait {
         setStep(Step::STAGE_STEP);
     }
 
+    /**
+     * STAGE_STEP / STAGE_MOVE of LYING_DOWN and STANDING_UP: the feet settled -> the body moves; at the stage height ->
+     * the next stage; a leg's reach stops the body -> the stage from where it is. True when the last stage is done.
+     */
+    bool PostureMachine::advanceStages(){
+        if(step == Step::STAGE_STEP){
+            if(areFeetSettled() || isSteppingStuck()){
+                setStep(Step::STAGE_MOVE);
+            }
+        }else if(isAtHeight(stageHeight())){
+            return nextStage();
+        }else if(planner.heightLimited){
+            restartStageHere();
+        }
+        return false;
+    }
+
     /** STAGE_MOVE done (at the stage height): next stage, or true if it was the last one */
     bool PostureMachine::nextStage(){
         if(stage >= stageCount){
@@ -194,15 +211,9 @@ namespace Gait {
                 if(step == Step::PLAN && !planner.isMovingCommanded() && planner.heightSpeed == 0 && planner.pose.isLevel()){
                     startStages(planner.pose.z, config.restHeight);
                     setStep(Step::STAGE_STEP);
-                }else if(step == Step::STAGE_STEP && (areFeetSettled() || isSteppingStuck())){
-                    setStep(Step::STAGE_MOVE);
-                }else if(step == Step::STAGE_MOVE){
-                    if(isAtHeight(stageHeight())){
-                        if(nextStage()){
-                            setStep(Step::LOWER_ONTO_BELLY);
-                        }
-                    }else if(planner.heightLimited){
-                        restartStageHere();
+                }else if(step == Step::STAGE_STEP || step == Step::STAGE_MOVE){
+                    if(advanceStages()){
+                        setStep(Step::LOWER_ONTO_BELLY);
                     }
                 }else if(step == Step::LOWER_ONTO_BELLY && isAtHeight(config.restHeight - config.restFootLift)){
                     setRestNeutral();
@@ -215,16 +226,10 @@ namespace Gait {
                 if(step == Step::PLAN && planner.heightSpeed == 0 && planner.pose.isLevel()){
                     startStages(GaitMath::maxf(planner.pose.z, config.restHeight), standHeight);
                     setStep(Step::STAGE_STEP);
-                }else if(step == Step::STAGE_STEP && (areFeetSettled() || isSteppingStuck())){
-                    setStep(Step::STAGE_MOVE);
-                }else if(step == Step::STAGE_MOVE){
-                    if(isAtHeight(stageHeight())){
-                        if(nextStage()){
-                            setWalkingNeutral();
-                            setStep(Step::FEET_TO_WALKING);
-                        }
-                    }else if(planner.heightLimited){
-                        restartStageHere();
+                }else if(step == Step::STAGE_STEP || step == Step::STAGE_MOVE){
+                    if(advanceStages()){
+                        setWalkingNeutral();
+                        setStep(Step::FEET_TO_WALKING);
                     }
                 }else if(step == Step::FEET_TO_WALKING && (areFeetSettled() || isSteppingStuck())){
                     posture = GaitPlanner::STANDING;
