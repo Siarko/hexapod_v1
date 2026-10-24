@@ -331,8 +331,16 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   160 mm/s, step 40): partsUs gait 9-15.6 ms + servos 2.6 + the OLED draw 5-6 on its tick. **Not a cleanup regression**:
   the firmware from before the cleanup (1688d9a) is worse in the same run (gait 15-22 ms, overruns faster). The cost:
   `LiftScheduler.liftLegs` -> `timeToLimit` -> `isLegFeasibleAt` ~2/3 of the planner (each an IK + both neighbours'
-  segment ends), up to ~70 a tick (native profile). Fix without changing results (traces bit-identical): e.g. cache the
-  neighbours' segment ends per predicted pose within a tick, fewer IK calls in the urgency search.
+  segment ends), up to ~70 a tick (native profile).
+  Measured further (2026-10-24, native, IK calls counted per planner section; the ESP32 ~45 us per IK with its math):
+  the worst ticks ~330 IK - the urgency pass 110-140, moveBody's bisection 70-100, the rest 100-170 (footholds:
+  reachAlongRay / isFootholdClear, the swings' paths and wouldGetCloser, updateFeet); maxStepHeight 30 every 10th tick.
+  Caching the neighbours' segment ends across the urgency pass (bit-identical) gained only ~4 % - not kept. The tick
+  also carries the OLED: draw 5-6 ms on the frame tick + 2.7 ms I2C send every tick (worst tick = planner 15 + servos
+  2.6 + draw 6 + send 2.7). Options (the user's choice): (1) draw the OLED frame in a task on core 0 (only the I2C send
+  stays in the loop, it shares the bus with the PCA9685) - ~5 ms off the worst tick, no motion change; (2) fewer
+  feasibility checks in the planner (an algorithm change, traces change - six legs!); (3) a speed / height limit high
+  up (behaviour). Until then: high (> ~90 mm) and fast walking overruns now and then (as before the cleanup).
 
 ## T - tests / parity harness
 
