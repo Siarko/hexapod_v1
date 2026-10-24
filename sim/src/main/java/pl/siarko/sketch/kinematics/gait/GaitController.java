@@ -2,7 +2,6 @@ package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.di.AutoDependency;
 import pl.siarko.di.ObjectManager;
-import processing.core.PVector;
 
 import java.util.ArrayDeque;
 

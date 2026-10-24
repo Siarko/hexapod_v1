@@ -4,9 +4,6 @@ import processing.data.JSONArray;
 import processing.data.JSONObject;
 
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 /**
  * The robot over the WebSocket (firmware protocol: docs/firmware.md). Always an observer: asks for the
@@ -18,38 +15,22 @@ import java.util.concurrent.TimeUnit;
  * Manual (the simulator's Manual gait): the robot in its manual mode, sent the leg angles (manualPose)
  * instead of the sticks - only once the robot holds its legs and the simulator took its pose over
  * (setManualReady), never angles the simulator made up.
- * Messages arrive on the WebSocket thread, the sketch reads on its own.
+ * Messages arrive on the WebSocket thread, the sketch reads on its own. The messages themselves: RobotProtocol; the
+ * sending every 50 ms: ControlSender (its thread starts with the first control).
  */
 public class RobotLink {
 
-    public static final int LEG_COUNT = 6;
-    /** controlUpdate period, ms (the web app's) */
-    private static final long CONTROL_PERIOD_MS = 50;
     /** No robotState for this long: the robot is gone (it sends every 200 ms), ms */
     private static final long STATE_TIMEOUT_MS = 1000;
     /** Telemetry samples kept until played: 10 s at the robot's 50 Hz */
     static final int MAX_QUEUED_SAMPLES = 500;
-
-    /** One control tick of the robot (telemetry) */
-    public static final class Sample {
-        /** Robot millis() */
-        public long ms;
-        /** Bit i = planner leg i in the air / commanded this tick */
-        public int swinging, driven;
-        /** Body pose in the world, mm and rad */
-        public float x, y, z, yaw;
-        /** Body tilt, rad (firmware since 2026-10-19 - 0 from older ones) */
-        public float roll, pitch;
-        /** Planned geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
-        public final float[] joints = new float[LEG_COUNT * 3];
-    }
 
     private final ConnectionManager connection;
     /**
      * Telemetry not played yet - at most MAX_QUEUED_SAMPLES (the oldest dropped): nothing plays them while the robot
      * is not shown (Blackbox mode), they piled up and the model lagged by that time afterwards
      */
-    private final LinkedBlockingQueue<Sample> samples = new LinkedBlockingQueue<>(MAX_QUEUED_SAMPLES);
+    private final LinkedBlockingQueue<RobotProtocol.Sample> samples = new LinkedBlockingQueue<>(MAX_QUEUED_SAMPLES);
     private volatile JSONObject state;
     /** The robot's servo travel (servoLimits) - see getServoLimits */
     private volatile float[][] servoLimits;
@@ -60,39 +41,23 @@ public class RobotLink {
     private volatile boolean controlling = false;
     /** tokenInfo: 1 = we hold the control token, 0 = another remote, -1 = nobody */
     private volatile int token = -1;
-    private volatile boolean active = false;
-    private volatile int leftX, leftY, rightX, rightY;
-    private volatile int maxSpeed = 80, stepHeight = 15;
-    /** Stick mode TILT: the right stick tilts the body (the firmware maps it) */
-    private volatile boolean tilt = false;
-    /** 4 LEGS: the front legs up, walking on four (firmware since 2026-10-22) */
-    private volatile boolean quadruped = false;
-    /** DANCE on four legs and its tempo, beats per minute (firmware since 2026-10-22) */
-    private volatile boolean dance = false;
-    private volatile int tempo = 120;
     /** The simulator's Manual gait is selected: the robot should be in its manual mode */
     private volatile boolean manual = false;
     /** The robot follows the simulator's mode (walk / manual) - not while the simulator shows recordings */
     private volatile boolean followMode = true;
     /** The manual angles started from the robot's own - they may be sent */
     private volatile boolean manualReady = false;
-    private final float[] manualJoints = new float[LEG_COUNT * 3];
-    /** Sends controlUpdate / manualPose every CONTROL_PERIOD_MS */
-    private final ScheduledExecutorService timer;
+    /** Sends controlUpdate / manualPose every 50 ms while controlling (sticks, buttons, manual angles) */
+    private final ControlSender sender;
 
     public RobotLink(ConnectionManager connection) {
         this.connection = connection;
-        timer = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "robot-control");
-            thread.setDaemon(true);
-            return thread;
-        });
-        timer.scheduleAtFixedRate(this::sendControl, CONTROL_PERIOD_MS, CONTROL_PERIOD_MS, TimeUnit.MILLISECONDS);
+        this.sender = new ControlSender(this, connection);
     }
 
     /** Stops the control timer (the GUI's link lives as long as the app; a CLI session ends) */
     public void close() {
-        timer.shutdownNow();
+        sender.close();
     }
 
     /** Just connected: ask for the telemetry */
@@ -101,11 +66,11 @@ public class RobotLink {
         token = -1;
         samples.clear();
         // first: over Wi-Fi the simulator's control priority (serial link > simulator > other remotes)
-        connection.sendText("{\"type\":\"hello\",\"data\":{\"client\":\"simulator\"}}");
-        connection.sendText("{\"type\":\"telemetry\",\"data\":{\"on\":true}}");
+        connection.sendText(RobotProtocol.hello());
+        connection.sendText(RobotProtocol.telemetry(true));
         manualReady = false;
         if (controlling) {
-            connection.sendText("{\"type\":\"takeControl\"}");
+            connection.sendText(RobotProtocol.takeControl());
             if (followMode) {
                 sendMode();   // after takeControl: only the token holder may switch it
             }
@@ -129,19 +94,19 @@ public class RobotLink {
         if (!(raw instanceof JSONObject data)) {
             return;
         }
-        if (type.equals("tokenInfo")) {
+        if (type.equals(RobotProtocol.TOKEN_INFO)) {
             token = data.getInt("token", -1);
-        } else if (type.equals("robotState")) {
+        } else if (type.equals(RobotProtocol.ROBOT_STATE)) {
             // time first: a reader seeing the new state (volatile) sees its time too
             stateReceivedMs = System.currentTimeMillis();
             state = data;
-        } else if (type.equals("servoLimits")) {
-            servoLimits = parseServoLimits(data.getJSONArray("legs"));
-        } else if (type.equals("telemetry")) {
+        } else if (type.equals(RobotProtocol.SERVO_LIMITS)) {
+            servoLimits = RobotProtocol.servoLimits(data.getJSONArray("legs"));
+        } else if (type.equals(RobotProtocol.TELEMETRY)) {
             dropped = data.getLong("dropped", 0);
             JSONArray list = data.getJSONArray("samples");
             for (int k = 0; k < list.size(); k++) {
-                Sample sample = parseSample(list.getJSONArray(k));
+                RobotProtocol.Sample sample = RobotProtocol.sample(list.getJSONArray(k));
                 while (!samples.offer(sample)) {
                     samples.poll();
                 }
@@ -150,44 +115,13 @@ public class RobotLink {
         }
     }
 
-    /** servoLimits: [leg][centre x3, half x3] in 0.1 deg -> rad */
-    static float[][] parseServoLimits(JSONArray legs) {
-        float[][] out = new float[legs.size()][6];
-        for (int i = 0; i < legs.size(); i++) {
-            JSONArray v = legs.getJSONArray(i);
-            for (int k = 0; k < 6; k++) {
-                out[i][k] = (float) Math.toRadians(v.getInt(k) / 10.0);
-            }
-        }
-        return out;
-    }
-
     /** The robot's servo travel (servoLimits, planner legs: centre x3, half x3, rad), null if unknown / disconnected */
     public float[][] getServoLimits() {
         return servoLimits;
     }
 
-    static Sample parseSample(JSONArray a) {
-        Sample s = new Sample();
-        s.ms = a.getLong(0);
-        s.swinging = a.getInt(1);
-        s.driven = a.getInt(2);
-        s.x = a.getInt(3) / 10f;
-        s.y = a.getInt(4) / 10f;
-        s.z = a.getInt(5) / 10f;
-        s.yaw = a.getInt(6) / 1000f;
-        for (int j = 0; j < s.joints.length; j++) {
-            s.joints[j] = (float) Math.toRadians(a.getInt(7 + j) / 10.0);
-        }
-        if (a.size() >= 7 + s.joints.length + 2) {
-            s.roll = a.getInt(7 + s.joints.length) / 1000f;
-            s.pitch = a.getInt(8 + s.joints.length) / 1000f;
-        }
-        return s;
-    }
-
     /** The next telemetry sample in order, null if none */
-    public Sample pollSample() {
+    public RobotProtocol.Sample pollSample() {
         return samples.poll();
     }
 
@@ -220,33 +154,32 @@ public class RobotLink {
         return isConnected() && s != null && s.getBoolean("accepts", false);
     }
 
-    private boolean isUp(JSONObject s) {
-        String posture = s.getString("posture", "");
-        return posture.equals("standing") || posture.equals("standingUp") || posture.equals("raisingLegs")
-                || posture.equals("loweringLegs");
-    }
-
     /**
      * Become the controller (or not). Starts with the robot's posture as it is - taking over a standing
      * robot must not make it lie down.
      */
     public void setControlling(boolean on) {
         JSONObject s = state;
-        active = s != null && isUp(s);
-        quadruped = s != null && s.getBoolean("quadruped", false);
+        sender.update(c -> {
+            c.active = s != null && RobotProtocol.isUp(s.getString("posture", ""));
+            c.quadruped = s != null && s.getBoolean("quadruped", false);
+        });
         controlling = on;
+        if (on) {
+            sender.start();
+        }
         if (!isConnected()) {
             return;
         }
         if (on) {
-            connection.sendText("{\"type\":\"takeControl\"}");
+            connection.sendText(RobotProtocol.takeControl());
             // the robot goes into the simulator's mode, also from its menu (walk / manual start after 1 s,
             // like picked on the board; user 2026-10-19: ticking Control robot left it in the menu before)
             if (followMode) {
                 sendMode();
             }
         } else if (token == 1) {
-            connection.sendText("{\"type\":\"tokenFree\"}");
+            connection.sendText(RobotProtocol.tokenFree());
         }
     }
 
@@ -272,7 +205,7 @@ public class RobotLink {
     }
 
     private void sendMode() {
-        connection.sendText("{\"type\":\"setMode\",\"data\":{\"mode\":\"" + (manual ? "manual" : "walk") + "\"}}");
+        connection.sendText(RobotProtocol.setMode(manual ? "manual" : "walk"));
     }
 
     /** The robot's mode (robotState), "" if unknown */
@@ -298,15 +231,11 @@ public class RobotLink {
 
     /** The simulator's manual angles (planner legs, coxa / femur / tibia, rad) - sent every 50 ms */
     public void setManualPose(float[] joints) {
-        synchronized (manualJoints) {
-            System.arraycopy(joints, 0, manualJoints, 0, manualJoints.length);
-        }
+        sender.setManualPose(joints);
     }
 
     public void copyManualPose(float[] out) {
-        synchronized (manualJoints) {
-            System.arraycopy(manualJoints, 0, out, 0, manualJoints.length);
-        }
+        sender.copyManualPose(out);
     }
 
     /** "Mark in log": an event in the robot's black box (anyone may) */
@@ -316,25 +245,23 @@ public class RobotLink {
 
     public void markInLog(String text) {
         if (isConnected()) {
-            JSONObject data = new JSONObject().setString("text", text);
-            connection.sendText(new JSONObject().setString("type", "mark").setJSONObject("data", data).format(-1));
+            connection.sendText(RobotProtocol.mark(text));
         }
     }
 
     /** Take the control token (refused if a client of a higher priority holds it - the answer is a tokenInfo) */
     public void takeControl() {
-        connection.sendText("{\"type\":\"takeControl\"}");
+        connection.sendText(RobotProtocol.takeControl());
     }
 
     /** Give the control token up (only the holder can) */
     public void freeControl() {
-        connection.sendText("{\"type\":\"tokenFree\"}");
+        connection.sendText(RobotProtocol.tokenFree());
     }
 
     /** Switch the robot: "walk", "manual" or "menu" (the token holder only) */
     public void requestMode(String mode) {
-        JSONObject data = new JSONObject().setString("mode", mode);
-        connection.sendText(new JSONObject().setString("type", "setMode").setJSONObject("data", data).format(-1));
+        connection.sendText(RobotProtocol.setMode(mode));
     }
 
     /** The last robotState if it arrived recently, else null */
@@ -372,80 +299,54 @@ public class RobotLink {
 
     /** STAND UP / LIE DOWN */
     public void toggleActive() {
-        active = !active;
+        sender.update(c -> c.active = !c.active);
     }
 
     public boolean isActive() {
-        return active;
+        return sender.read(c -> c.active);
     }
 
     /** Sticks -100..100 like the web app: left x = turn, left y = forward, right x = sideways, right y = height */
     public void setSticks(float leftX, float leftY, float rightX, float rightY) {
-        this.leftX = Math.round(leftX);
-        this.leftY = Math.round(leftY);
-        this.rightX = Math.round(rightX);
-        this.rightY = Math.round(rightY);
+        sender.update(c -> {
+            c.leftX = Math.round(leftX);
+            c.leftY = Math.round(leftY);
+            c.rightX = Math.round(rightX);
+            c.rightY = Math.round(rightY);
+        });
     }
 
+    /** Stick mode TILT: the right stick tilts the body (the firmware maps it) */
     public void setTilt(boolean tilt) {
-        this.tilt = tilt;
+        sender.update(c -> c.tilt = tilt);
     }
 
+    /** DANCE on four legs (firmware since 2026-10-22) */
     public void setDance(boolean dance) {
-        this.dance = dance;
+        sender.update(c -> c.dance = dance);
     }
 
+    /** @param tempo the dance's beats per minute */
     public void setTempo(float tempo) {
-        this.tempo = Math.round(tempo);
+        sender.update(c -> c.tempo = Math.round(tempo));
     }
 
+    /** 4 LEGS: the front legs up, walking on four (firmware since 2026-10-22) */
     public void setQuadruped(boolean quadruped) {
-        this.quadruped = quadruped;
+        sender.update(c -> c.quadruped = quadruped);
     }
 
     /** What is sent: 4 LEGS on (taken over from the robot when control starts) */
     public boolean isQuadruped() {
-        return quadruped;
+        return sender.read(c -> c.quadruped);
     }
 
     public void setMaxSpeed(float maxSpeed) {
-        this.maxSpeed = Math.round(maxSpeed);
+        sender.update(c -> c.maxSpeed = Math.round(maxSpeed));
     }
 
     public void setStepHeight(float stepHeight) {
-        this.stepHeight = Math.round(stepHeight);
-    }
-
-    private void sendControl() {
-        try {
-            if (!controlling || !isConnected() || !isStateFresh()) {
-                return;
-            }
-            if (manual) {
-                if (manualReady && isRobotHolding()) {
-                    StringBuilder sb = new StringBuilder("{\"type\":\"manualPose\",\"data\":{\"joints\":[");
-                    synchronized (manualJoints) {
-                        for (int j = 0; j < manualJoints.length; j++) {
-                            sb.append(j > 0 ? "," : "").append(Math.round(Math.toDegrees(manualJoints[j]) * 10));
-                        }
-                    }
-                    connection.sendText(sb.append("]}}").toString());
-                }
-                return;
-            }
-            // nothing while the robot can't take it - no stale stand up / lie down when it gets there
-            if (!accepts()) {
-                return;
-            }
-            connection.sendText(String.format(
-                    "{\"type\":\"controlUpdate\",\"data\":{\"joyLeft\":{\"x\":%d,\"y\":%d},\"joyRight\":{\"x\":%d,\"y\":%d},"
-                            + "\"maxSpeed\":%d,\"stepHeight\":%d,\"active\":%b,\"tilt\":%b,\"quadruped\":%b,\"dance\":%b,\"tempo\":%d,\"time\":%d}}",
-                    leftX, leftY, rightX, rightY, maxSpeed, stepHeight, active, tilt, quadruped, dance, tempo,
-                    System.currentTimeMillis()));
-        } catch (RuntimeException e) {
-            // the timer thread must survive a failed send
-            System.err.println("controlUpdate not sent: " + e);
-        }
+        sender.update(c -> c.stepHeight = Math.round(stepHeight));
     }
 
     /** One line about the robot for the panel */

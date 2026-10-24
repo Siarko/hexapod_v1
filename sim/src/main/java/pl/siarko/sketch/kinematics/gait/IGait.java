@@ -3,7 +3,6 @@ package pl.siarko.sketch.kinematics.gait;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointLoad;
 import processing.core.PApplet;
-import processing.core.PVector;
 
 public interface IGait {
 

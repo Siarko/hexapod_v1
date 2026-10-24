@@ -5,7 +5,6 @@ import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.JointLoad;
 import pl.siarko.sketch.io.BlackboxFile;
 import processing.core.PApplet;
-import processing.core.PVector;
 
 /**
  * A black box recording played back (firmware/src/blackbox): the recorded joint angles through the servo

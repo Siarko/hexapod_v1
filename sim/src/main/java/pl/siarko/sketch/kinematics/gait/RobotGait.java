@@ -3,9 +3,10 @@ package pl.siarko.sketch.kinematics.gait;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.JointLoad;
+import pl.siarko.robot.RobotGeometry;
 import pl.siarko.sketch.io.RobotLink;
+import pl.siarko.sketch.io.RobotProtocol;
 import processing.core.PApplet;
-import processing.core.PVector;
 
 import java.awt.Color;
 
@@ -22,18 +23,18 @@ public class RobotGait implements IGait {
     private static final long RESYNC_MS = 500;
 
     private final RobotLink link;
-    private final ServoMonitor servos = new ServoMonitor(RobotLink.LEG_COUNT);
-    private final float[] commanded = new float[RobotLink.LEG_COUNT * 3];
+    private final ServoMonitor servos = new ServoMonitor(RobotGeometry.LEG_COUNT);
+    private final float[] commanded = new float[RobotGeometry.LEG_COUNT * 3];
     private final BodyPose pose = new BodyPose();
     private final JointAngles angles = new JointAngles();
     /** Local time (ms) = robot time + offset; Long.MIN_VALUE = not synchronised */
     private long offset = Long.MIN_VALUE;
-    private RobotLink.Sample pending;
+    private RobotProtocol.Sample pending;
     /** Local time the servo model has reached, ms */
     private double modelMs;
     private long lastSampleMs;
     private int lastDriven;
-    private final float[] target = new float[RobotLink.LEG_COUNT * 3];
+    private final float[] target = new float[RobotGeometry.LEG_COUNT * 3];
     private boolean any = false;
 
     public RobotGait(RobotLink link) {
@@ -75,18 +76,18 @@ public class RobotGait implements IGait {
         if (!any) {
             return;
         }
-        for (int i = 0; i < RobotLink.LEG_COUNT; i++) {
+        for (int i = 0; i < RobotGeometry.LEG_COUNT; i++) {
             movementController.getLeg(i).setAngles(servos.getModelAngles(i, angles));
         }
     }
 
-    private void play(RobotLink.Sample sample, double at) {
+    private void play(RobotProtocol.Sample sample, double at) {
         if (at > modelMs) {
             servos.advance((float) ((at - modelMs) / 1000));
             modelMs = at;
         }
         // legs not commanded this tick (the start poses them one by one) keep their last command
-        for (int i = 0; i < RobotLink.LEG_COUNT; i++) {
+        for (int i = 0; i < RobotGeometry.LEG_COUNT; i++) {
             if ((sample.driven & (1 << i)) != 0) {
                 System.arraycopy(sample.joints, i * 3, commanded, i * 3, 3);
             }

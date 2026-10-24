@@ -16,7 +16,7 @@ class RobotLinkTest {
     void telemetrySamplesAreParsedInOrder() {
         RobotLink link = new RobotLink(new ConnectionManager());
         link.handle(JSONObject.parse(TELEMETRY));
-        RobotLink.Sample first = link.pollSample();
+        RobotProtocol.Sample first = link.pollSample();
         assertEquals(1000, first.ms);
         assertEquals(5, first.swinging);
         assertEquals(63, first.driven);
@@ -97,5 +97,6 @@ class RobotLinkTest {
         // taking control of a standing robot keeps it standing
         link.setControlling(true);
         assertTrue(link.isActive());
+        link.close();
     }
 }
