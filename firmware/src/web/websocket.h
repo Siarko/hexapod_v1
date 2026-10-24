@@ -32,6 +32,8 @@ class Websocket{
     static void sendTo(uint32_t clientId, AbstractDataPacket* packet);
     /** To every client, the serial one too (once it has spoken) */
     static void send(AbstractDataPacket* packet);
+    /** Live data (robotState): like send, but a WebSocket client whose link falls behind misses it (keepsUp) */
+    static void sendLive(AbstractDataPacket* packet);
     /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
     static void sendTokenInfoToAll();
 
@@ -42,7 +44,7 @@ class Websocket{
 
     /** Some client asked for the telemetry ({"type":"telemetry","data":{"on":true}}) */
     static bool hasTelemetryClients();
-    /** The text to every client that asked for the telemetry, unless its send queue is full. @return how many got it */
+    /** The text to every client that asked for the telemetry, if its link keeps up (keepsUp). @return how many got it */
     static int sendTelemetry(const char* text, size_t length);
     /** A client asked for the telemetry since the last call (it needs the servo limits once) - clears the request */
     static bool takeTelemetryStart(){ return telemetryStarted.exchange(false); }
@@ -64,6 +66,14 @@ class Websocket{
 
     static volatile bool testResetAllowed;
     static const int MAX_TELEMETRY_CLIENTS = 4;
+    /**
+     * Live data waits at most this much in a client's TCP send buffer (not acknowledged yet), bytes: ~300 ms of
+     * telemetry. The library queues up to 32 messages per client - after a Wi-Fi slowdown the queue stayed full and
+     * the simulator showed the robot seconds late for good (cleanup B25).
+     */
+    static const size_t LIVE_MAX_WAITING = 2048;
+    /** A live message of length bytes may go to the client now: nothing in its queue, little in its TCP buffer */
+    static bool keepsUp(AsyncWebSocketClient* client, size_t length);
     /** Client ids, 0 = free; written by the AsyncTCP task, read by the web task - under telemetryLock */
     static uint32_t telemetryClients[MAX_TELEMETRY_CLIENTS];
     static portMUX_TYPE telemetryLock;

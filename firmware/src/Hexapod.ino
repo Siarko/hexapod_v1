@@ -769,7 +769,7 @@ void webLoop(){
   if((ws->count() > 0 || SerialLink::isActive()) && stateMailbox.read(state)){
     statePacket.set(state);
     statePacket.setController(Websocket::controllerName());
-    Websocket::send(&statePacket);
+    Websocket::sendLive(&statePacket);
   }
 }
 

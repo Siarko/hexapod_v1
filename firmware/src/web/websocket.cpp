@@ -101,8 +101,8 @@ int Websocket::sendTelemetry(const char* text, size_t length){
             continue;
         }
         AsyncWebSocketClient* client = ids[i] ? Websocket::getServer()->client(ids[i]) : nullptr;
-        // a slow client misses messages instead of filling the memory
-        if(client != nullptr && client->canSend() && client->text(text, length)){
+        // a slow client misses messages instead of getting them late
+        if(client != nullptr && keepsUp(client, length) && client->text(text, length)){
             sent++;
         }
     }
@@ -139,6 +139,28 @@ void Websocket::sendTo(uint32_t clientId, AbstractDataPacket* packet){
 void Websocket::send(AbstractDataPacket* packet){
     String json = packet->createJson();
     Websocket::getServer()->textAll(json);
+    SerialLink::sendJson(json.c_str(), json.length());
+}
+bool Websocket::keepsUp(AsyncWebSocketClient* client, size_t length){
+    if(client->status() != WS_CONNECTED || client->queueLen() > 0){
+        return false;
+    }
+    AsyncClient* tcp = client->client();
+    if(tcp == nullptr){
+        return false;
+    }
+    // the buffer's free space read from this task: a stale value only delays / skips one message
+    size_t space = tcp->space();
+    size_t waiting = space < CONFIG_LWIP_TCP_SND_BUF_DEFAULT ? CONFIG_LWIP_TCP_SND_BUF_DEFAULT - space : 0;
+    return space >= length && (waiting == 0 || waiting + length <= LIVE_MAX_WAITING);
+}
+void Websocket::sendLive(AbstractDataPacket* packet){
+    String json = packet->createJson();
+    for(AsyncWebSocketClient& client : Websocket::getServer()->getClients()){
+        if(keepsUp(&client, json.length())){
+            client.text(json);
+        }
+    }
     SerialLink::sendJson(json.c_str(), json.length());
 }
 void Websocket::sendTokenInfoToAll(){

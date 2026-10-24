@@ -104,7 +104,10 @@ because the new library has ambiguous overloads (still derived from the file ext
   RB, RM, RF; coxa, femur, tibia; 0.1 deg) - before the calibration, so the client needs none. The control
   loop only copies a struct into a queue (`control/fifo.h`, 32 ticks, a full queue drops and counts:
   `dropped` since boot); the web task formats (`control/telemetry.h`, host tested) and sends to each
-  subscribed client whose send queue is not full. At most 4 clients.
+  subscribed client whose link keeps up. At most 4 clients. Live data (telemetry, robotState; 2026-10-24, cleanup
+  B25) goes to a WebSocket client only with nothing in its library queue and <= 2 KB not yet acknowledged in its TCP
+  send buffer (`Websocket::keepsUp`), else that message is skipped - before, a Wi-Fi slowdown filled the library's
+  32-message queue and the client stayed seconds behind for good. Skipped telemetry shows as a gap in `ms`.
 - `servoLimits` (2026-10-24, robot -> the telemetry clients): `{legs:[[c0,c1,c2,h0,h1,h2], x6]}` - the servo travel
   of the planner legs (LF, LM, LB, RB, RM, RF; coxa, femur, tibia: centre and half width, geometric angles as in the
   telemetry, 0.1 deg) from the calibration, i.e. what the gait plans with (`limitsFromCalibration`). Sent to a client
