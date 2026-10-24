@@ -133,20 +133,28 @@ public class GaitConfig {
     public float raisedCoxaTurn = (float) Math.toRadians(20);
     public float raisedFemur = (float) Math.toRadians(45);
     public float raisedTibia = (float) Math.toRadians(40);
-    /**
-     * Quadruped mode: the body shifts this fast before a leg can be lifted (mm/s), and the speed governor wants a
-     * stance of at least this many swings (governorK on six legs) - each leg waits for three others' swings and
-     * shifts
-     */
+    /** Quadruped mode: the body shifts at least this fast (Crawl, the way into / out of it: shiftBody), mm/s */
     public float quadShiftSpeed = 40f;
-    public float quadGovernorK = 8f;
     /**
-     * Body height range on four legs, mm (the way in moves the body into it). Sweep every 45 deg, 40 mm/s:
-     * 40-100 every way (20-37 mm/s); 110 only sideways, 30 and 120 can't raise the legs.
+     * The four legs crawl (Crawl): each step the body shifts for quadShiftTime (all four feet down) and a leg swings
+     * for swingDuration; every foot stays within quadStride of its neutral point (the command is scaled down to it).
+     * The harness (sim/tools/quadsweep.py, 2026-10-24): 45 mm jammed (the shift for a leg took it out of reach), 30 a
+     * little, 25 none from 40 to 80 mm high; straight 18-19 mm/s every way, turning in place 0.13 rad/s.
      */
-    public float quadMinHeight = 40f, quadMaxHeight = 100f;
-    /** liftAheadTime on four legs: a leg may first wait for the body to shift, s */
-    public float quadLiftAheadTime = 1.5f;
+    public float quadShiftTime = 0.3f;
+    public float quadStride = 25f;
+    /**
+     * The crawl shifts the body this much further into the triangle than the stability margin needs, mm: 3 (as the
+     * reactive crawl's look-ahead) swayed the body further for nothing - more jams, slower turning
+     */
+    public float quadSwayExtra = 0f;
+    /**
+     * Body height range on four legs, mm (the way in moves the body into it): the crawl jams from 90 mm up (the
+     * harness), 85 now and then, 80 tilted 5 deg; 30 and 120 can't raise the legs.
+     */
+    public float quadMinHeight = 40f, quadMaxHeight = 75f;
+    /** The body tilt (roll and pitch together) on four legs while walking, rad: more jams the crawl (the harness) */
+    public float quadWalkTilt = (float) Math.toRadians(5);
     /** Dance: how fast a raised leg's joints follow setRaisedOffset (rad/s) and the body setHeightBob (mm/s) */
     public float raisedOffsetSpeed = 4f;
     public float heightBobSpeed = 100f;

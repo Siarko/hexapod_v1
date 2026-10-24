@@ -100,6 +100,7 @@ namespace GaitBench {
                 case 'Q': planner.setQuadruped(atoi(fields[1]) != 0); continue;
                 case 'C': tune(fields[1], strtof(fields[2], nullptr)); continue;
                 case 'H': continue;   // maxStepHeight: the native test checks it
+                case 'L': continue;   // other servo travel: not applied here (timing only; the native test checks them)
                 case 'N':
                     dance.tick(planner, RobotGeometry::LEGS, DT, strtof(fields[1], nullptr),
                                planner.getPose().roll / planner.getConfig().maxTilt);

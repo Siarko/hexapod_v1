@@ -267,10 +267,15 @@ namespace Gait {
         bool moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);
         bool isFeasible(const BodyPose& candidatePose, const SupportPolygon& support);
+        /**
+         * isFeasible, except that stance leg `lifted` (about to be lifted: the crawl's shift for its step) may go
+         * beyond its comfort radius - its reach still counts
+         */
+        bool isFeasibleLifting(const BodyPose& candidatePose, const SupportPolygon& support, int lifted);
         /** isFeasible with the reason: FEASIBLE, the stance leg that makes it infeasible (out of its reach...) or INFEASIBLE (something else - clearance, stability) */
-        int feasibility(const BodyPose& candidatePose, const SupportPolygon& support);
+        int feasibility(const BodyPose& candidatePose, const SupportPolygon& support, int lifted);
         /** feasibility, candidateTilt set */
-        int feasibilityTilted(const BodyPose& candidatePose, const SupportPolygon& support);
+        int feasibilityTilted(const BodyPose& candidatePose, const SupportPolygon& support, int lifted);
         bool isFootAllowed(int i, float x, float y, float z);
         bool isClearOf(int i, float x, float y, float z, int j, const float* footJ);
         /** The neighbours of leg i: the next legs either way that are not RAISED (i + 1, i - 1 on six legs) */
@@ -296,6 +301,7 @@ namespace Gait {
         float reachAlongRay(int i, float x, float y, float z, float dx, float dy, bool neighbours);
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         void tilt(float dt, float roll, float pitch);
+        float walkingTilt(float angle);
         bool isTiltFeasible(float roll, float pitch, const SupportPolygon& support);
         /** feasibility of the body tilted to (roll, pitch) */
         int tiltFeasibility(float roll, float pitch, const SupportPolygon& support);

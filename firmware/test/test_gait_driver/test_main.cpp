@@ -313,7 +313,7 @@ void test_four_legs_with_the_real_calibration(void){
     }
     // DANCE with the right stick leaning right: valid commands every tick (the claws within this calibration's
     // travel), the body bobs, no foot steps
-    drive(driver, now, 3, Control::fromPacket(0, 0, 0, 0, 0, 40, true, 0, false, true));   // the feet settle
+    drive(driver, now, 5, Control::fromPacket(0, 0, 0, 0, 0, 40, true, 0, false, true));   // the feet settle (one at a time, a shift before each)
     float low = 1e9f, high = -1e9f;
     for(int k = 0; k < 300; k++){
         drive(driver, now, DT, Control::fromPacket(0, 0, 60, 0, 0, 40, true, 0, false, true, true, 140));
@@ -324,7 +324,9 @@ void test_four_legs_with_the_real_calibration(void){
         low = fminf(low, planner.getPose().z);
         high = fmaxf(high, planner.getPose().z);
     }
-    TEST_ASSERT_TRUE(high - low > 6);
+    // the body bobs - down as far as the feet reach at this height: 6 of Dance::BOB's 8 mm (the same before the
+    // periodic crawl; > 6 passed only by where the 300 ticks fell in the beat)
+    TEST_ASSERT_TRUE(high - low > 5);
     TEST_ASSERT_TRUE(planner.getPose().roll > 0.1f);
     // DANCE off: back to the plain pose
     drive(driver, now, 2, Control::fromPacket(0, 0, 0, 0, 0, 40, true, 0, false, true));

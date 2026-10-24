@@ -160,6 +160,7 @@ public final class RobotProtocol {
         compare(diff, "height max", at(limits, "height", 1), config.maxBodyHeight);
         compare(diff, "quadHeight min", at(limits, "quadHeight", 0), config.quadMinHeight);
         compare(diff, "quadHeight max", at(limits, "quadHeight", 1), config.quadMaxHeight);
+        compare(diff, "quadTilt", limits.getFloat("quadTilt", Float.NaN), Math.round(Math.toDegrees(config.quadWalkTilt)));
         return diff.toString();
     }
 

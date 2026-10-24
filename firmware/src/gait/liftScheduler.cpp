@@ -65,7 +65,7 @@ namespace Gait {
     }
 
     float LiftScheduler::liftAheadFor(int i) const {
-        return (planner.hasRaisedLegs() ? config.quadLiftAheadTime : config.liftAheadTime) * GaitMath::maxf(1, planner.swings[i].lastWalkTime / config.swingDuration);
+        return config.liftAheadTime * GaitMath::maxf(1, planner.swings[i].lastWalkTime / config.swingDuration);
     }
 
     bool LiftScheduler::hasSwingingNeighbour(int i) const {

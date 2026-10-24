@@ -37,10 +37,11 @@ namespace Remote {
     /**
      * limits, once per remote (on connecting / its hello) - the ranges the robot applies, so the remotes don't hard-code
      * them (cleanup X-CONST): {"type":"limits","data":{"axis":100,"deadzone":5,"speed":[20,160],"stepHeight":[10,40],
-     * "tempo":[60,160,120],"yawRate":0.6,"heightRate":20,"tilt":20,"height":[20,120],"quadHeight":[40,100]}}
+     * "tempo":[60,160,120],"yawRate":0.6,"heightRate":20,"tilt":20,"height":[20,120],"quadHeight":[40,75],"quadTilt":5}}
      * speed: the remote's maxSpeed range, mm/s (at full stick); stepHeight: its foot lift range, mm; tempo: DANCE bpm
      * range and the default; yawRate: rad/s at full left x; heightRate: mm/s at full right y; tilt: degrees at full stick
-     * in the stick mode TILT; height: the body's range standing (rest .. max), quadHeight: on four legs, mm.
+     * in the stick mode TILT; height: the body's range standing (rest .. max), quadHeight: on four legs, mm; quadTilt: the
+     * tilt on four legs while walking, degrees (more is scaled down to it)
      */
     inline size_t limits(char* out, size_t size){
         typedef Gait::StickCommand Stick;
@@ -69,6 +70,7 @@ namespace Remote {
         JsonArray quad = data.createNestedArray("quadHeight");
         quad.add(config.quadMinHeight);
         quad.add(config.quadMaxHeight);
+        data["quadTilt"] = lroundf(config.quadWalkTilt * (float)(180 / M_PI));
         return write(doc, out, size);
     }
 

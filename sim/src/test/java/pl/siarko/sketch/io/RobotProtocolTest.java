@@ -55,7 +55,7 @@ class RobotProtocolTest {
     @Test
     void limitsAgainstTheSimulators() {
         String robot = "{\"axis\":100,\"deadzone\":5,\"speed\":[20,160],\"stepHeight\":[10,40],\"tempo\":[60,160,120],"
-                + "\"yawRate\":0.6,\"heightRate\":20,\"tilt\":20,\"height\":[20,120],\"quadHeight\":[40,100]}";
+                + "\"yawRate\":0.6,\"heightRate\":20,\"tilt\":20,\"height\":[20,120],\"quadHeight\":[40,75],\"quadTilt\":5}";
         assertEquals("", RobotProtocol.limitsDiffer(JSONObject.parse(robot)));
         String faster = robot.replace("[20,160]", "[20,200]");
         assertEquals("speed max 200.0 (simulator 160.0)", RobotProtocol.limitsDiffer(JSONObject.parse(faster)));

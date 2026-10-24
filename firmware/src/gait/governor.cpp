@@ -75,6 +75,6 @@ namespace Gait {
         from[0] = x + tx * behind;
         from[1] = y + ty * behind;
         float swing = planner.swingLegs.stepTimeFor(i, from, to, config.stepHeight, config.swingDuration);
-        return (ahead + behind) / ((planner.hasRaisedLegs() ? config.quadGovernorK : config.governorK) * swing * speed);
+        return (ahead + behind) / (config.governorK * swing * speed);
     }
 }

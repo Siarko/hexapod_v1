@@ -231,7 +231,7 @@ public class GaitPlanner {
         this.raised = new RaisedLegs(this, config, kinematics, legs, limits, raiseMask);
         this.settler = new Settler(this, config, legCount);
         this.lifts = new LiftScheduler(this, config, legCount);
-        this.crawl = new Crawl(this, legCount);
+        this.crawl = new Crawl(this, config, legCount);
         this.stability = new Stability(this, config, legCount);
         this.clearance = new LegClearance(kinematics);
         this.reach = new Reach(kinematics, legs, limits, config, clearance);
@@ -342,8 +342,9 @@ public class GaitPlanner {
         boolean standing = postures.posture == Posture.STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
-        tilt(dt, standing ? tiltRoll : 0, standing ? tiltPitch : 0);
-        if (standing) {
+        tilt(dt, standing ? walkingTilt(tiltRoll) : 0, standing ? walkingTilt(tiltPitch) : 0);
+        boolean crawling = crawl.isActive();
+        if (standing && !crawling) {
             governorScale = governor.scale(vx, vy, yawRate);
             vx *= governorScale;
             vy *= governorScale;
@@ -359,21 +360,28 @@ public class GaitPlanner {
         if (heightBob != 0 || heightBobWanted != 0) {
             heightLimited |= moveHeightBob(dt);
         }
-        moveBody(dt);
+        // on four legs the crawl moves the body (shifts between its steps) and the legs, standing still too
+        if (crawling) {
+            crawl.moveBody(dt);
+        } else {
+            crawl.inactive();
+            moveBody(dt);
+        }
         swingLegs.advance(dt);
         raised.advance(dt);
         if (isMovingCommanded()) {
             idleTime = 0;
             bodyShiftX = bodyShiftY = 0;
-            if (hasRaisedLegs()) {
-                crawl.liftLegs(dt);
-            } else {
+            if (crawling) {
+                crawl.step();
+            } else if (!hasRaisedLegs()) {
                 lifts.liftLegs(dt);
             }
         } else {
             idleTime += dt;
-            crawl.idle();
-            if (postures.shouldSettle()) {
+            if (crawling) {
+                crawl.step();
+            } else if (postures.shouldSettle()) {
                 settler.settle();
             }
         }
@@ -460,7 +468,7 @@ public class GaitPlanner {
         candidate.set(pose);
         candidate.roll = roll;
         candidate.pitch = pitch;
-        return feasibility(candidate, support);
+        return feasibility(candidate, support, -1);
     }
 
     /** Body velocity towards the command, changing by at most the acceleration limits */
@@ -476,6 +484,18 @@ public class GaitPlanner {
             commandVy += dy * limit / change;
         }
         commandYawRate = approach(commandYawRate, yawRate, config.maxYawAcceleration * dt);
+    }
+
+    /**
+     * The wanted tilt's roll or pitch, scaled down on four legs while walking so that the tilt as a whole is at most
+     * quadWalkTilt (the crawl jams tilted more - the harness); standing (dancing) the full tilt
+     */
+    private float walkingTilt(float angle) {
+        if (!crawl.isActive() || !isMovingCommanded()) {
+            return angle;
+        }
+        float whole = (float) Math.sqrt(tiltRoll * tiltRoll + tiltPitch * tiltPitch);
+        return whole > config.quadWalkTilt ? angle * config.quadWalkTilt / whole : angle;
     }
 
     /** value moved towards target by at most step */
@@ -495,11 +515,6 @@ public class GaitPlanner {
     private void moveBody(float dt) {
         if (!isMovingCommanded()) {
             speedScale = 1;
-            crawl.release();
-            return;
-        }
-        if (crawl.isHolding()) {
-            speedScale = 0;
             return;
         }
         SupportPolygon support = stability.support();
@@ -588,18 +603,29 @@ public class GaitPlanner {
      * only a height change moves their landing point) and neighbouring legs must keep their clearance - or at least not get any closer if they already
      * are too close.
      */
-    private boolean isFeasible(BodyPose candidatePose, SupportPolygon support) {
-        return feasibility(candidatePose, support) == FEASIBLE;
+    boolean isFeasible(BodyPose candidatePose, SupportPolygon support) {
+        return feasibility(candidatePose, support, -1) == FEASIBLE;
     }
 
-    /** isFeasible with the reason: FEASIBLE, the stance leg that makes it infeasible (out of its reach...) or INFEASIBLE (something else - clearance, stability) */
-    private int feasibility(BodyPose candidatePose, SupportPolygon support) {
+    /**
+     * isFeasible, except that stance leg `lifted` (about to be lifted: the crawl's shift for its step) may go beyond
+     * its comfort radius - its reach still counts
+     */
+    boolean isFeasibleLifting(BodyPose candidatePose, SupportPolygon support, int lifted) {
+        return feasibility(candidatePose, support, lifted) == FEASIBLE;
+    }
+
+    /**
+     * isFeasible with the reason: FEASIBLE, the stance leg that makes it infeasible (out of its reach...) or INFEASIBLE
+     * (something else - clearance, stability); `lifted`: see isFeasibleLifting (-1 = none)
+     */
+    private int feasibility(BodyPose candidatePose, SupportPolygon support, int lifted) {
         candidateTilt.set(candidatePose.roll, candidatePose.pitch);
-        return feasibilityTilted(candidatePose, support);
+        return feasibilityTilted(candidatePose, support, lifted);
     }
 
     /** feasibility, candidateTilt set */
-    private int feasibilityTilted(BodyPose candidatePose, SupportPolygon support) {
+    private int feasibilityTilted(BodyPose candidatePose, SupportPolygon support, int lifted) {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.RAISED) {
                 continue;   // its joints don't follow the body
@@ -650,6 +676,9 @@ public class GaitPlanner {
             }
             // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
             // the body waits for a leg that can't step instead of dragging it to the edge of its reach
+            if (i == lifted) {
+                continue;
+            }
             neutralPoint(i, point2);
             float ax = candidateFoot[i][0] - point2[0], ay = candidateFoot[i][1] - point2[1];
             float after = ax * ax + ay * ay;
@@ -826,7 +855,7 @@ public class GaitPlanner {
      * three feet (a leg in the air: where it lands). For the simulator's floor overlay.
      */
     public int getCrawlNext() {
-        return hasRaisedLegs() ? crawl.nextLeg() : -1;
+        return crawl.isActive() ? crawl.nextLeg() : -1;
     }
 
     /**
