@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. Next (user 2026-10-24): B20, B22, B18, B21, B19, then P-LIMITS (+ P-STRUCTDIFF), then S-*; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22 done 2026-10-24. Next: P-LIMITS (+ P-STRUCTDIFF), then S-*; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | B18-B22 (review findings) | 963d2d8, 7b0e115, 33b38e8, 855b060, 6305d51, 72ef9a2, 5f6fdb5, d9d99da | user decisions; new tests (Java 117, C++ 110) + 2 trace scenarios (B19, B21) |
 | 2026-10-24 | P-DUP | ca2ff27, 42a652f | advanceStages, behindNeutral, startHere, staysDown; the rest kept on purpose (different rounding - see the item); trace unchanged |
 | 2026-10-24 | Robot test of the split planner | - | firmware at 684a65d flashed (robot in the menu, battery off); user drove it from the simulator: works |
 | 2026-10-24 | P-SPECIALS + P-STEPS numbers | d2f2f5b, 4ff9c6a | urgency(i) helper, named constants; C++ INFINITY -> FLT_MAX parity; trace unchanged |
@@ -175,29 +176,34 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   + SDSPI at 20 MHz (reads 3x faster). 26 single 5 MB downloads fine (queue <= 62-115, heap >= 12 KB); three at
   once: without the brake the Wi-Fi died in 4 s, with it the Wi-Fi stayed up (2 of 6 timed out - one big download at
   a time is the supported case).
-- [ ] **B18 Planner: `standUp(h)` caps h only from above** (code review 2026-10-24, older than the split): `standUp(0)`
+- [x] **B18 Planner: `standUp(h)` caps h only from above** (code review 2026-10-24, older than the split): `standUp(0)`
   stays in STANDING_UP for good (body at MIN_BODY_HEIGHT), `standUp(5)` stands 13 mm below the belly's rest height (the
   legs would push the body into the floor); NaN: Java hangs, C++ (`minf`) stands up to 120. The apps never send such
   values, gait-bench reads them from a file. Fix: clamp to [restHeight, maxBodyHeight], NaN -> ignore. **Changes motion
   - user's decision.**
   User 2026-10-24: only the 0 / NaN softlock matters (on the robot a too low target just leaves the feet short of the
   floor) - fix that.
-- [ ] **B19 Planner: STANDING_UP PLAN does not wait for the body to stop** (review 2026-10-24): LYING_DOWN's PLAN checks
+  Done 2026-10-24 (33b38e8, 855b060: clamped to restHeight..maxBodyHeight, NaN ignored; tests in both languages).
+- [x] **B19 Planner: STANDING_UP PLAN does not wait for the body to stop** (review 2026-10-24): LYING_DOWN's PLAN checks
   `!isMovingCommanded()`, STANDING_UP's not - walking fast, lieDown then standUp at once plans the stages while the
   body still coasts (walking steps during the transition). **Motion - user's decision.**
   User 2026-10-24: optional - do it if lying down / standing up stay as they are.
-- [ ] **B20 Planner (C++): `reset()` changes state before it can fail** (review 2026-10-24): the doc says "state
+  Done 2026-10-24 (5f6fdb5, d9d99da: PLAN waits like lying down; trace scenario (17 ticks differ from before: which pair steps first, <= 3 mm)).
+- [x] **B20 Planner (C++): `reset()` changes state before it can fail** (review 2026-10-24): the doc says "state
   unchanged" on false, but posture / quad flags / raised legs are reset before `neutral.prepare` - a failed reset leaves
   RAISED phases with the flags cleared. Fix: prepare first (or document); no trace change expected.
   User 2026-10-24: do it (matters when the firmware moves to another robot).
-- [ ] **B21 Planner: RAISING_LEGS TO_QUAD_HEIGHT can hang** (review 2026-10-24): no fallback when a leg's reach stops
+  Done 2026-10-24 (963d2d8: NeutralPoints::prepareWalking first, restores its spec on failure; test_failed_reset_changes_nothing).
+- [x] **B21 Planner: RAISING_LEGS TO_QUAD_HEIGHT can hang** (review 2026-10-24): no fallback when a leg's reach stops
   the height change (STAGE_MOVE has `heightLimited` -> restart, stepping steps have STEP_TIMEOUT); the target is the
   clamped current height, so the approach overshoots the range by ~0.4 mm. **Motion - user's decision.**
   User 2026-10-24: do it.
-- [ ] **B22 Firmware: `GaitDriver` dances while the legs go down** (review 2026-10-24): `dance = command.dance &&
+  Done 2026-10-24 (6305d51, 72ef9a2: quadEntry fixed at the start, from the current height if a leg's reach stops the body; test + trace scenario from 30 mm).
+- [x] **B22 Firmware: `GaitDriver` dances while the legs go down** (review 2026-10-24): `dance = command.dance &&
   isQuadruped()` - `quad` stays true through LOWERING_LEGS; harmless today (the planner acts on the dance only while
   STANDING). Fix with B21 / P-FLAGS (`isQuadruped() && posture == STANDING` or a "dancing allowed" query).
   User 2026-10-24: do it.
+  Done 2026-10-24 (7b0e115: GaitPlanner.canDance() (Java + C++), used by GaitDriver, FreeGait, RaisedLegs).
 
 ## T - tests / parity harness
 
