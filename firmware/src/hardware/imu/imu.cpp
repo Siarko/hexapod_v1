@@ -2,6 +2,10 @@
 
 volatile bool Imu::mpuInterrupt = false;
 
+/** The MPU6050's offsets (x, y, z) before the boot calibration, raw units */
+static const int16_t START_GYRO_OFFSET[3] = {28, -5, -4};
+static const int16_t START_ACCEL_OFFSET[3] = {-2562, -2210, 624};
+
 bool Imu::begin(bool callibrate)
 {
     Wire.begin();
@@ -12,12 +16,13 @@ bool Imu::begin(bool callibrate)
         pinMode(INTERRUPT_PIN, INPUT);
         this->dmpState = mpu.dmpInitialize();
 
-        mpu.setXGyroOffset(28);
-        mpu.setYGyroOffset(-5);
-        mpu.setZGyroOffset(-4);
-        mpu.setXAccelOffset(-2562);
-        mpu.setYAccelOffset(-2210);
-        mpu.setZAccelOffset(624);
+        // a starting point measured once on this board; CalibrateAccel / CalibrateGyro below find the real ones
+        mpu.setXGyroOffset(START_GYRO_OFFSET[0]);
+        mpu.setYGyroOffset(START_GYRO_OFFSET[1]);
+        mpu.setZGyroOffset(START_GYRO_OFFSET[2]);
+        mpu.setXAccelOffset(START_ACCEL_OFFSET[0]);
+        mpu.setYAccelOffset(START_ACCEL_OFFSET[1]);
+        mpu.setZAccelOffset(START_ACCEL_OFFSET[2]);
 
         if(this->dmpState == 0){
             mpu.CalibrateAccel(6);

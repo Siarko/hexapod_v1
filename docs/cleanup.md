@@ -571,9 +571,12 @@ gaitDriver, manualDriver, record, retention, tail, boardMode, calibrationLogic, 
 - [x] **F-DRIVERS**: `gaitDriver.h` / `manualDriver.h` duplicate the servo emission loop and the pose copy in
   `fillTelemetry` -> `emitLeg(...)`, `fillPose(...)`.
   Done 2026-10-24: `GaitDriver::appendCommands` / `fillJointsAndPose`, used by both drivers.
-- [ ] **F-MAGIC**: `vTaskDelay(11)` (ticks, not ms), web task stack 10000 / priority 6, `% 50` (once a second), IMU offsets
+- [x] **F-MAGIC**: `vTaskDelay(11)` (ticks, not ms), web task stack 10000 / priority 6, `% 50` (once a second), IMU offsets
   hard-coded in `imu.cpp`; black box records straddling the 4096 B block boundary (correct but hard to read - 4080 B
   blocks = 51 records would remove the split).
+  Done 2026-10-24: web task WEB_POLL_MS / stack / priority / core named (pdMS_TO_TICKS, the same 11 ms), the black box's
+  1 Hz in ticks from ControlLoop::PERIOD_MS, the IMU's start offsets named. Not done: 4080 B blocks - a file format
+  change (both decoders, old recordings) for readability only. Checked on the board (menu ticks 1000 ms apart).
 - [x] **F-SDSPI (user 2026-10-23)**: the ESP-IDF SDSPI driver (`esp_vfs_fat_sdspi_mount`, already in the
   framework) instead of the Arduino `SD` library: SPI by DMA, the task sleeps during a transfer instead of polling ->
   core 0 free during downloads (the B15 1 ms sleep could go), the black box writer cheaper, maybe a faster SPI clock

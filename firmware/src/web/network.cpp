@@ -24,6 +24,14 @@ AsyncWebServer server(80);
 Config* config = nullptr;
 Control::Channels* channels = nullptr;
 
+/** The web task: how often it polls (the serial link, robotState / telemetry timers), ms - 11 ticks until 2026-10-24
+ * (the tick is 1 ms: the same) */
+const uint32_t WEB_POLL_MS = 11;
+/** Its stack, bytes; its priority - below the control loop (12) and AsyncTCP (10); core 0 with the network */
+const uint32_t WEB_TASK_STACK = 10000;
+const UBaseType_t WEB_TASK_PRIORITY = 6;
+const BaseType_t WEB_TASK_CORE = 0;
+
 /** Client mode gives up and starts the hotspot after this */
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
 /** For now the robot always starts its own access point, the client mode config on the SD card is ignored */
@@ -69,7 +77,7 @@ void webTaskCode(void * pvParameters){
     webSetup();
     for(;;){
         webLoop();
-        vTaskDelay(11);
+        vTaskDelay(pdMS_TO_TICKS(WEB_POLL_MS));
     }
 }
 
@@ -100,7 +108,7 @@ bool connectToWifi(){
             Serial.printf("WEB -> WiFi => %d\n", WiFi.status());
         }
         lastStatus = WiFi.status();
-        vTaskDelay(11);
+        vTaskDelay(pdMS_TO_TICKS(WEB_POLL_MS));
     }
     Serial.print("WEB -> WiFi => Timeout\n");
     return false;
@@ -249,6 +257,6 @@ namespace Network {
         config = &robotConfig;
         channels = &controlChannels;
         controlChannels.begin();   // before the web task can post
-        xTaskCreatePinnedToCore(webTaskCode, "WebThread", 10000, NULL, 6, nullptr, 0);
+        xTaskCreatePinnedToCore(webTaskCode, "WebThread", WEB_TASK_STACK, NULL, WEB_TASK_PRIORITY, nullptr, WEB_TASK_CORE);
     }
 }

@@ -178,7 +178,7 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   if(driving){
     startBlackbox();
   }
-  if(!Blackbox::isStarted() || (!driving && controlLoop.getTicks() % 50 != 0)){
+  if(!Blackbox::isStarted() || (!driving && controlLoop.getTicks() % (1000 / ControlLoop::PERIOD_MS) != 0)){
     return;
   }
   Blackbox::TickSource source;
