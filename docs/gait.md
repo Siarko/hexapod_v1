@@ -6,6 +6,14 @@ from Java (see `docs/firmware.md`, "Gait planner port"); change both together an
 `sketch/kinematics/gait/FreeGait.java` is the thin simulator adapter (joystick -> velocities, real-time
 `dt`, rendering of the floor overlay).
 
+Code layout (cleanup P-SPLIT, 2026-10-24; the same classes in `firmware/src/gait/`): `GaitPlanner` is the facade -
+the public API, the `tick()` order, the body motion (acceleration, moving the body / its height, the tilt), the
+feasibility checks and the output. Its parts: `GaitConfig` (tuning), `Reach` + `Tilt` (where a foot can go),
+`NeutralPoints`, `Stability` (support polygon, margins), `SwingLegs` (footholds, swing paths, step timing),
+`LiftScheduler` (six legs) / `Crawl` (four legs), `Settler`, `RaisedLegs`, `Governor` (speed governor),
+`PostureMachine` (postures, transitions, the four legs mode flags). The parts use the planner's state directly
+(package access in Java, `friend` in C++).
+
 Units: mm, mm/s, radians, rad/s, seconds.
 
 ## Idea

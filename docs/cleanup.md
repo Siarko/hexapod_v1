@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. Next: the planner leftovers (P-SPECIALS, P-DUP, P-STRUCTDIFF, P-LIMITS, P-OTHER, P-FLAGS / P-STEPS rest), then S-*; the robot still runs the F-SDSPI firmware (planner steps 2-6 not flashed).
+P-SPLIT steps 1-12 done 2026-10-24. Next: the planner leftovers (P-SPECIALS, P-DUP, P-STRUCTDIFF, P-LIMITS, P-OTHER, P-FLAGS / P-STEPS rest), then S-*; the robot still runs the F-SDSPI firmware (planner steps 2-12 not flashed).
 
 Newest first.
 
