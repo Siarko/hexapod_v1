@@ -11,8 +11,10 @@ the public API, the `tick()` order, the body motion (acceleration, moving the bo
 feasibility checks and the output. Its parts: `GaitConfig` (tuning), `Reach` + `Tilt` (where a foot can go),
 `NeutralPoints`, `Stability` (support polygon, margins), `SwingLegs` (footholds, swing paths, step timing),
 `LiftScheduler` (six legs) / `Crawl` (four legs), `Settler`, `RaisedLegs`, `Governor` (speed governor),
-`PostureMachine` (postures, transitions, the four legs mode flags). The parts use the planner's state directly
-(package access in Java, `friend` in C++).
+`PostureMachine` (postures, transitions, the four legs mode flags). The parts with a planner reference use its state
+directly (package access in Java, `friend` in C++); `Reach`, `Tilt`, `GaitConfig`, `LegClearance` don't need one.
+C++ only: `gaitTypes.h` - `Phase` / `Posture` in a base class of `GaitPlanner`, so the parts can name them
+(`GaitPlanner::STANDING` as before).
 
 Units: mm, mm/s, radians, rad/s, seconds.
 
@@ -39,7 +41,7 @@ to put it down.
 4. **Lift-off** (`liftLegs`, only while a motion is commanded): stance legs sorted by urgency
    (time until they run out of room); the most urgent are lifted first if allowed.
    **Settling** (`Settler.settle`, after `settleDelay` = 1 s without a motion command; height changes
-   don't count as motion): feet further than `settleTolerance` (3 mm) from their neutral points step back
+   don't count as motion): feet further than `settleTolerance` (6 mm) from their neutral points step back
    there, furthest first, with the same rules (no neighbour in the air, stable without the leg, foothold
    clear). Slower, lower steps (0.5 s, 10 mm). The body stays where it is.
 5. **Output**: foot positions in each leg's frame (`getFootInLegFrame`) -> IK.

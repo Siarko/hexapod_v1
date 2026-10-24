@@ -3,9 +3,10 @@ package pl.siarko.robot.gait;
 /**
  * The postures and the transitions between them (GaitPlanner.Posture): lying down and standing up in stages, into and
  * out of the quadruped mode - each a sequence of steps (the body moves, or the feet step). Holds the mode flags:
- * quadWanted (asked for), quad (in it: the front legs held up, STANDING), lieDownPending (lying down asked for in the
- * quadruped mode - after the legs are down); the legs actually RAISED are in the phases (GaitPlanner.hasRaisedLegs:
- * also during RAISING_LEGS / LOWERING_LEGS), the quadruped neutral points in NeutralPoints.
+ * quadWanted (asked for), quad (in it: true from the end of RAISING_LEGS until LOWERING_LEGS has put the legs down -
+ * not only while STANDING), lieDownPending (lying down asked for in the quadruped mode - after the legs are down); the
+ * legs actually RAISED are in the phases (GaitPlanner.hasRaisedLegs: also during RAISING_LEGS / LOWERING_LEGS), the
+ * quadruped neutral points in NeutralPoints.
  *
  * Part of GaitPlanner (its pose, phases, feet, neutral points, raised legs); C++: gait/postureMachine.h.
  */
@@ -23,46 +24,48 @@ final class PostureMachine {
     /** A posture stepping step that makes no progress for this long goes on anyway, s */
     private static final float STEP_TIMEOUT = 3;
 
-    // --- the steps of a transition (step) ---
-    /** LYING_DOWN / STANDING_UP: wait until the body has stopped, plan the stages */
-    private static final int PLAN = 0;
-    /** LYING_DOWN / STANDING_UP: every foot steps to the stage's neutral point */
-    private static final int STAGE_STEP = 1;
-    /** LYING_DOWN / STANDING_UP: the body to the stage height on the planted feet; the next stage -> STAGE_STEP */
-    private static final int STAGE_MOVE = 2;
-    /** LYING_DOWN: lower restFootLift more (the belly takes the weight) */
-    private static final int LOWER_ONTO_BELLY = 3;
-    /** LYING_DOWN: the unloaded feet step out to the rest points -> RESTING */
-    private static final int FEET_TO_REST = 4;
-    /** STANDING_UP: at standHeight the feet step to the walking neutral points -> STANDING */
-    private static final int FEET_TO_WALKING = 3;
-    /** RAISING_LEGS: into the four legs height range, on six legs */
-    private static final int TO_QUAD_HEIGHT = 0;
-    /** RAISING_LEGS: the four legs step to their quadruped neutral points */
-    private static final int FEET_TO_QUAD = 1;
-    /** RAISING_LEGS: the front legs up one after the other -> STANDING on four */
-    private static final int RAISE_LEGS = 2;
-    /** LOWERING_LEGS: wait until the body is still */
-    private static final int WAIT_STILL = 0;
-    /** LOWERING_LEGS: the raised legs down one after the other */
-    private static final int LOWER_LEGS = 1;
-    /** LOWERING_LEGS: every foot to the six legs neutral points -> STANDING */
-    private static final int FEET_TO_SIX = 2;
+    /** The steps of a transition (step) - each posture has its own, see update */
+    private enum Step {
+        /** LYING_DOWN / STANDING_UP: wait until the body has stopped, plan the stages */
+        PLAN,
+        /** LYING_DOWN / STANDING_UP: every foot steps to the stage's neutral point */
+        STAGE_STEP,
+        /** LYING_DOWN / STANDING_UP: the body to the stage height on the planted feet; the next stage -> STAGE_STEP */
+        STAGE_MOVE,
+        /** LYING_DOWN: lower restFootLift more (the belly takes the weight) */
+        LOWER_ONTO_BELLY,
+        /** LYING_DOWN: the unloaded feet step out to the rest points -> RESTING */
+        FEET_TO_REST,
+        /** STANDING_UP: at standHeight the feet step to the walking neutral points -> STANDING */
+        FEET_TO_WALKING,
+        /** RAISING_LEGS: into the four legs height range, on six legs */
+        TO_QUAD_HEIGHT,
+        /** RAISING_LEGS: the four legs step to their quadruped neutral points */
+        FEET_TO_QUAD,
+        /** RAISING_LEGS: the front legs up one after the other -> STANDING on four */
+        RAISE_LEGS,
+        /** LOWERING_LEGS: wait until the body is still */
+        WAIT_STILL,
+        /** LOWERING_LEGS: the raised legs down one after the other */
+        LOWER_LEGS,
+        /** LOWERING_LEGS: every foot to the six legs neutral points -> STANDING */
+        FEET_TO_SIX
+    }
 
     private final GaitPlanner planner;
     private final GaitConfig config;
 
     GaitPlanner.Posture posture = GaitPlanner.Posture.STANDING;
     /** Step within a posture transition, see update */
-    private int step = 0;
+    private Step step = Step.PLAN;
     /** Time spent in the current step, s */
     private float stepTime = 0;
     /** The body height standing up goes to, mm */
     float standHeight;
     /** Transition stages: from start to end height in stageCount equal steps */
-    private int stage, stageCount;
+    private int stage = 0, stageCount = 1;
     private float stageStartHeight, stageEndHeight;
-    /** Quadruped mode wanted (setQuadruped) / in it (the front legs held up, STANDING) */
+    /** Quadruped mode wanted (setQuadruped) / in it (see the class doc) */
     boolean quadWanted = false, quad = false;
     /** lieDown() in the quadruped mode: lie down once the legs are down */
     private boolean lieDownPending = false;
@@ -90,7 +93,7 @@ final class PostureMachine {
         standHeight = Math.min(bodyHeight, config.maxBodyHeight);
         if (posture == GaitPlanner.Posture.RESTING || posture == GaitPlanner.Posture.LYING_DOWN) {
             posture = GaitPlanner.Posture.STANDING_UP;
-            setStep(PLAN);
+            setStep(Step.PLAN);
         }
     }
 
@@ -106,7 +109,7 @@ final class PostureMachine {
         }
         if (posture == GaitPlanner.Posture.STANDING || posture == GaitPlanner.Posture.STANDING_UP) {
             posture = GaitPlanner.Posture.LYING_DOWN;
-            setStep(PLAN);
+            setStep(Step.PLAN);
         }
     }
 
@@ -144,11 +147,11 @@ final class PostureMachine {
     private float targetHeight() {
         switch (posture) {
             case LYING_DOWN:
-                return step == STAGE_MOVE ? stageHeight() : step == LOWER_ONTO_BELLY ? config.restHeight - config.restFootLift : Float.NaN;
+                return step == Step.STAGE_MOVE ? stageHeight() : step == Step.LOWER_ONTO_BELLY ? config.restHeight - config.restFootLift : Float.NaN;
             case STANDING_UP:
-                return step == STAGE_MOVE ? stageHeight() : Float.NaN;
+                return step == Step.STAGE_MOVE ? stageHeight() : Float.NaN;
             case RAISING_LEGS:
-                return step == TO_QUAD_HEIGHT ? quadEntryHeight() : Float.NaN;
+                return step == Step.TO_QUAD_HEIGHT ? quadEntryHeight() : Float.NaN;
             default:
                 return Float.NaN;
         }
@@ -165,19 +168,19 @@ final class PostureMachine {
                 // shuffle (standing tilted they stay put)
                 return planner.idleTime > config.settleDelay && planner.tiltRoll == 0 && planner.tiltPitch == 0;
             case LYING_DOWN:
-                return step == STAGE_STEP || step == FEET_TO_REST;
+                return step == Step.STAGE_STEP || step == Step.FEET_TO_REST;
             case STANDING_UP:
-                return step == STAGE_STEP || step == FEET_TO_WALKING;
+                return step == Step.STAGE_STEP || step == Step.FEET_TO_WALKING;
             case RAISING_LEGS:
-                return step == FEET_TO_QUAD;
+                return step == Step.FEET_TO_QUAD;
             case LOWERING_LEGS:
-                return step == FEET_TO_SIX;
+                return step == Step.FEET_TO_SIX;
             default:
                 return false;
         }
     }
 
-    private void setStep(int next) {
+    private void setStep(Step next) {
         step = next;
         stepTime = 0;
     }
@@ -234,17 +237,17 @@ final class PostureMachine {
     /** A leg's reach stopped the body inside a stage: footholds for where the body is */
     private void restartStageHere() {
         planner.neutral.stageAt(planner.getPose().z);
-        setStep(STAGE_STEP);
+        setStep(Step.STAGE_STEP);
     }
 
-    /** Stage step 2 done (at the stage height): next stage, or true if it was the last one */
+    /** STAGE_MOVE done (at the stage height): next stage, or true if it was the last one */
     private boolean nextStage() {
         if (stage >= stageCount) {
             return true;
         }
         stage++;
         applyStage();
-        setStep(STAGE_STEP);
+        setStep(Step.STAGE_STEP);
         return false;
     }
 
@@ -262,49 +265,49 @@ final class PostureMachine {
      * RAISING_LEGS / LOWERING_LEGS: see their step constants.
      * A stepping step stuck for STEP_TIMEOUT goes on anyway (isSteppingStuck).
      * If a leg's reach stops the body in STAGE_MOVE, the feet step to the neutral points of where the body is
-     * (STAGE_STEP again) and it continues from there. Lying down ends with blend 0 (sideways) only in step 4,
+     * (STAGE_STEP again) and it continues from there. Lying down ends with blend 0 (sideways) only in FEET_TO_REST,
      * standing up switches to the walking direction in its first (unloaded) step.
      */
     void update() {
         stepTime += planner.lastDt;
         switch (posture) {
             case LYING_DOWN:
-                if (step == PLAN && !planner.isMovingCommanded() && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
+                if (step == Step.PLAN && !planner.isMovingCommanded() && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
                     startStages(planner.getPose().z, config.restHeight);
-                    setStep(STAGE_STEP);
-                } else if (step == STAGE_STEP && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(STAGE_MOVE);
-                } else if (step == STAGE_MOVE) {
+                    setStep(Step.STAGE_STEP);
+                } else if (step == Step.STAGE_STEP && (areFeetSettled() || isSteppingStuck())) {
+                    setStep(Step.STAGE_MOVE);
+                } else if (step == Step.STAGE_MOVE) {
                     if (isAtHeight(stageHeight())) {
                         if (nextStage()) {
-                            setStep(LOWER_ONTO_BELLY);
+                            setStep(Step.LOWER_ONTO_BELLY);
                         }
                     } else if (planner.heightLimited) {
                         restartStageHere();
                     }
-                } else if (step == LOWER_ONTO_BELLY && isAtHeight(config.restHeight - config.restFootLift)) {
+                } else if (step == Step.LOWER_ONTO_BELLY && isAtHeight(config.restHeight - config.restFootLift)) {
                     setRestNeutral();
-                    setStep(FEET_TO_REST);
-                } else if (step == FEET_TO_REST && (areFeetSettled() || isSteppingStuck())) {
+                    setStep(Step.FEET_TO_REST);
+                } else if (step == Step.FEET_TO_REST && (areFeetSettled() || isSteppingStuck())) {
                     posture = GaitPlanner.Posture.RESTING;
                 }
                 break;
             case STANDING_UP:
-                if (step == PLAN && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
+                if (step == Step.PLAN && planner.heightSpeed == 0 && planner.getPose().isLevel()) {
                     startStages(Math.max(planner.getPose().z, config.restHeight), standHeight);
-                    setStep(STAGE_STEP);
-                } else if (step == STAGE_STEP && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(STAGE_MOVE);
-                } else if (step == STAGE_MOVE) {
+                    setStep(Step.STAGE_STEP);
+                } else if (step == Step.STAGE_STEP && (areFeetSettled() || isSteppingStuck())) {
+                    setStep(Step.STAGE_MOVE);
+                } else if (step == Step.STAGE_MOVE) {
                     if (isAtHeight(stageHeight())) {
                         if (nextStage()) {
                             setWalkingNeutral();
-                            setStep(FEET_TO_WALKING);
+                            setStep(Step.FEET_TO_WALKING);
                         }
                     } else if (planner.heightLimited) {
                         restartStageHere();
                     }
-                } else if (step == FEET_TO_WALKING && (areFeetSettled() || isSteppingStuck())) {
+                } else if (step == Step.FEET_TO_WALKING && (areFeetSettled() || isSteppingStuck())) {
                     posture = GaitPlanner.Posture.STANDING;
                     planner.idleTime = 0;
                 }
@@ -312,7 +315,7 @@ final class PostureMachine {
             case STANDING:
                 if (quadWanted != quad) {
                     posture = quadWanted ? GaitPlanner.Posture.RAISING_LEGS : GaitPlanner.Posture.LOWERING_LEGS;
-                    setStep(PLAN);
+                    setStep(quadWanted ? Step.TO_QUAD_HEIGHT : Step.WAIT_STILL);
                 } else if (lieDownPending) {
                     lieDownPending = false;
                     lieDown();
@@ -320,12 +323,12 @@ final class PostureMachine {
                 break;
             case RAISING_LEGS:
                 // (0) into the four legs height range on six legs first
-                if (step == TO_QUAD_HEIGHT && isAtHeight(quadEntryHeight()) && isStill()) {
+                if (step == Step.TO_QUAD_HEIGHT && isAtHeight(quadEntryHeight()) && isStill()) {
                     planner.neutral.setQuad(true);
-                    setStep(FEET_TO_QUAD);
-                } else if (step == FEET_TO_QUAD && (areFeetSettled() || isSteppingStuck())) {
-                    setStep(RAISE_LEGS);
-                } else if (step == RAISE_LEGS && planner.raised.raiseNext()) {
+                    setStep(Step.FEET_TO_QUAD);
+                } else if (step == Step.FEET_TO_QUAD && (areFeetSettled() || isSteppingStuck())) {
+                    setStep(Step.RAISE_LEGS);
+                } else if (step == Step.RAISE_LEGS && planner.raised.raiseNext()) {
                     quad = true;
                     planner.governor.forgetLimit();
                     posture = GaitPlanner.Posture.STANDING;
@@ -333,14 +336,14 @@ final class PostureMachine {
                 }
                 break;
             case LOWERING_LEGS:
-                if (step == WAIT_STILL && isStill()) {
-                    setStep(LOWER_LEGS);
-                } else if (step == LOWER_LEGS && planner.raised.lowerNext()) {
+                if (step == Step.WAIT_STILL && isStill()) {
+                    setStep(Step.LOWER_LEGS);
+                } else if (step == Step.LOWER_LEGS && planner.raised.lowerNext()) {
                     quad = false;
                     planner.governor.forgetLimit();
                     planner.neutral.setQuad(false);
-                    setStep(FEET_TO_SIX);
-                } else if (step == FEET_TO_SIX && (areFeetSettled() || isSteppingStuck())) {
+                    setStep(Step.FEET_TO_SIX);
+                } else if (step == Step.FEET_TO_SIX && (areFeetSettled() || isSteppingStuck())) {
                     posture = GaitPlanner.Posture.STANDING;
                     planner.idleTime = 0;
                 }

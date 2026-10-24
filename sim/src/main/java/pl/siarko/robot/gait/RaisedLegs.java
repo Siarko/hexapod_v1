@@ -216,13 +216,9 @@ final class RaisedLegs {
         float side = mount.x < 0 ? -1 : 1;   // turning towards the front: clockwise on the left, seen from above
         float half = RobotGeometry.SERVO_RANGE / 2 - Reach.SERVO_MARGIN;
         float[] offset = raises[i].offset;
-        out.set(clamp(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
-                clamp(-config.raisedFemur + offset[1], -half, half),
-                clamp(config.raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
-    }
-
-    private static float clamp(float value, float min, float max) {
-        return Math.max(min, Math.min(max, value));
+        out.set(GaitPlanner.clamp(mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], mount.coxaCenter - half, mount.coxaCenter + half),
+                GaitPlanner.clamp(-config.raisedFemur + offset[1], -half, half),
+                GaitPlanner.clamp(config.raisedTibia + offset[2], RobotGeometry.TIBIA_ANGLE_OFFSET - half, RobotGeometry.TIBIA_ANGLE_OFFSET + half));
     }
 
     /** RAISED leg i: its foot in its real frame (footLeg) and in the level body frame (footBody) */

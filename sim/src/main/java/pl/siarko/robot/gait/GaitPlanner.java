@@ -42,12 +42,12 @@ public class GaitPlanner {
     /**
      * RESTING: lying on the floor, legs pointing straight out sideways (parallel to each other), feet just
      * above the floor - the body rests on its belly. STANDING: walking. Motion commands are ignored outside
-     * STANDING. The transitions go in stages of ~STAGE_HEIGHT: every foot steps to the neutral point of the
+     * STANDING. The transitions go in stages of ~20 mm (PostureMachine.STAGE_HEIGHT): every foot steps to the neutral point of the
      * next stage height (and coxa direction, blended between sideways and the coxa centre), then the body
      * moves to that height on the planted feet. The feet never slide - the legs never carry the body far
      * from a comfortable pose (one big height change on splayed legs bent the servos and dragged the feet
      * on the real robot). A stage's foothold is reachable over the whole stage (at its start and end
-     * height) and no further out than TRANSITION_RADIUS (less torque when the body is low). Loaded legs
+     * height) and no further out than 115 mm (NeutralPoints.TRANSITION_RADIUS - less torque when the body is low). Loaded legs
      * keep the walking coxa direction (most room between the legs); the far, sideways rest points are
      * reached only in the air while the belly carries the body: standing up first pulls the hovering feet
      * in, lying down spreads them out only after the belly is down.
