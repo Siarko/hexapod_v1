@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-CONST | ce10410 | GaitPlanner.TICK, LEG_COUNT, GOVERNOR_SHOWN_BELOW, StickCommand.DEADZONE in Manual, Environment / MODEL_DEBUG final |
 | 2026-10-24 | S-PROTOCOL + S-ROBOTLINK | 34abfef | RobotProtocol (JSON messages, parsers, layout constants, postures), ControlSender (lazy thread); live take / free |
 | 2026-10-24 | S-VIEWSTATE | 6e41268 | ViewState: selected / shown gait, replay, manual, follow mode, posture button - one place; live check |
 | 2026-10-24 | S-STICKS + B10 | 42f6657, 7eef5aa | portable StickCommand (Java + C++), FreeGait / GaitDriver use it; live: forward + raise 70 mm/s (was <= 57) |
@@ -426,10 +427,13 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   offsets -> data), `Hex.draw` 61, `ConnectionControls.configure` 58, `FreeGait.renderWorld` 58,
   `GaitControls.configureFreeGait` 49, `MovementControls.initializeGamepad` 47. Biggest files: uiLib `Element` 469,
   `HexLeg` 359, `Camera` 337, `ServoMonitor` 327, `GaitControls` 309, `FreeGait` 279, `BlackboxFile` 262.
-- [ ] **S-CONST**: leg count 6 in `RobotLink`, `ReplayGait`, `BlackboxFile` (use `RobotGeometry.LEG_COUNT`); 0.02 s tick in
+- [x] **S-CONST**: leg count 6 in `RobotLink`, `ReplayGait`, `BlackboxFile` (use `RobotGeometry.LEG_COUNT`); 0.02 s tick in
   FreeGait `TICK`, `ReplayGait`, `RobotGait`; governor display threshold 0.97 twice; status refresh counters 15 / 5
   frames; dead zones 0.1 / 0.08 / 5; gamepad buttons `_3/_4/_5`; mutable public statics `Environment.size / spacing /
   translationZ`, `Config.MODEL_DEBUG`; camera start values.
+  Done 2026-10-24 (ce10410): tick, leg count, governor threshold, manual dead zone, the mutable statics. Left as they are
+  (local, used once): the status refresh counters, the gamepad button ids, the camera start values, the gamepad dead
+  zone 0.1 (a stick axis -1..1, not the protocol's 5 of 100).
 - [ ] **S-IK**: `sketch/kinematics/IK` + `FK` + `AbstractKinematicModel` duplicate `robot/LegKinematics` (IK is a thin wrapper
   with offsets; `HexLeg.move` / `isInRangeOfMotion` use it, `setAngles` uses LegKinematics; FK only `IKTest`) -> unify on
   LegKinematics (from D2).
