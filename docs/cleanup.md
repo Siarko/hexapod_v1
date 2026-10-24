@@ -57,6 +57,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-HIDDEN | this commit | infeasible leg / height cut short as return values; traces identical |
 | 2026-10-24 | S-BIG (part): STL tables, ConnectionControls, FreeGait.renderWorld | beb488f, 2d71b8b, 7955941 | renders byte-identical before / after (3 views) |
 | 2026-10-24 | X-ENUMS, X-BLACKBOX / X-CONST (parts) | e0d071a, 086fb69, 8bf12e2 | EnumParityTest (C++ / Java / Python); the stale sample found and refreshed |
 | 2026-10-24 | F-PACKETS, F-DRIVERS, F-MAGIC, F-BOARD | dff9fb8, 81e6440, b271545, c64d4b1, 7eb7b22 | host tests; F-BOARD: every value dumped before / after identical; board checks |
@@ -385,7 +386,7 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   Done 2026-10-23 (098708a Java, 502596d C++): 17 arrays -> `Swing swings[]` (start, target, progress, lift, time,
   minTime, down, heldTicks, lastWalkTime, liftBehind) and `Raise raises[]` (progress, direction, ground, lifted, from,
   offsetWanted, offset).
-- [ ] **P-HIDDEN (high)**: hidden channels - `reachTilt` swapped and restored in 3 places; `angles` an implicit IK output
+- [x] **P-HIDDEN (high)**: hidden channels - `reachTilt` swapped and restored in 3 places; `angles` an implicit IK output
   read later (comment warns); `infeasibleLeg` side output read only by `tilt()`; `heightLimited` set in `moveHeight`,
   read in `updatePosture`; `swayHold` set in `liftLegsOnFour`, read by `moveBody` next tick; `point2` overwritten by
   `neutralPoint`; the polygon built by `currentStabilityMargin()` before `isFeasible` uses it. Make them explicit
@@ -394,6 +395,10 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   own polygon; swayNeed's direction is an out parameter.
   `reachTilt` done 2026-10-24 (481cc87, 8f9d1c8): every Reach query takes its Tilt; `angles` stays Reach's IK output
   (documented, the planner reads the knee right after a check).
+  The rest done 2026-10-24 (this commit): `infeasibleLeg` -> `feasibility()` returns FEASIBLE / INFEASIBLE / the
+  blocking leg (`tilt()` takes it from its first check); `moveHeight` / `moveHeightBob` return "cut short", `tick()`
+  sets `heightLimited` from them in one place; `swayHold` is `Crawl.isHolding()` since P-SPLIT; `point2` is a local
+  scratch filled by `neutralPoint(i, out)` - nothing hidden. Traces identical.
 - [ ] **P-FLAGS (high)**: mode flags overlap - `quad`, `quadWanted`, `quadNeutral`, `neutralCachedQuad`,
   `hasRaisedLegs()` (from phases, 9 uses; true during RAISING step 2 while `quad` is false), RAISING / LOWERING
   postures, `raiseMask`; `lieDown()` re-enters itself via `lieDownPending` from `updatePosture`. One clear model

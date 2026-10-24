@@ -144,7 +144,7 @@ public class GaitPlanner {
     float commandVx, commandVy, commandYawRate;
     /** Body height speed, mm/s, limited in acceleration */
     float heightSpeed = 0;
-    /** The last height change was cut short by a leg's reach */
+    /** This tick's height change was cut short by a leg's reach (moveHeight) - for the PostureMachine (update) */
     boolean heightLimited = false;
     /** How long no motion has been commanded, s */
     float idleTime = 0;
@@ -165,8 +165,8 @@ public class GaitPlanner {
     int tiltBlockingLeg = -1;
     /** At least this many feet stay on the ground (a lift leaves the rest a support polygon) */
     static final int MIN_STANCE_LEGS = 3;
-    /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
-    private int infeasibleLeg = -1;
+    /** feasibility: no reason against the pose / one that is not a single stance leg (clearance, stability) */
+    private static final int FEASIBLE = -1, INFEASIBLE = -2;
     /** The speed governor's share of the command in the last tick */
     private float governorScale = 1;
     private float stabilityMargin = 0;
@@ -355,12 +355,9 @@ public class GaitPlanner {
         heightSpeed = approach(heightSpeed, standing ? vz : postures.speed(),
                 (standing ? config.maxHeightAcceleration : config.postureHeightAcceleration) * dt);
 
-        heightLimited = false;
-        if (heightSpeed != 0) {
-            moveHeight(dt * heightSpeed);
-        }
+        heightLimited = heightSpeed != 0 && moveHeight(dt * heightSpeed);
         if (heightBob != 0 || heightBobWanted != 0) {
-            moveHeightBob(dt);
+            heightLimited |= moveHeightBob(dt);
         }
         moveBody(dt);
         swingLegs.advance(dt);
@@ -405,9 +402,10 @@ public class GaitPlanner {
         }
         SupportPolygon support = stability.support();
         tiltBlockingLeg = -1;
-        if (!isTiltFeasible(nextRoll, nextPitch, support)) {
-            if (roll == 0 && pitch == 0 && infeasibleLeg >= 0 && neutralOffset(infeasibleLeg) > SETTLE_MIN_OFFSET) {
-                tiltBlockingLeg = infeasibleLeg;
+        int verdict = tiltFeasibility(nextRoll, nextPitch, support);
+        if (verdict != FEASIBLE) {
+            if (roll == 0 && pitch == 0 && verdict >= 0 && neutralOffset(verdict) > SETTLE_MIN_OFFSET) {
+                tiltBlockingLeg = verdict;
             }
             // beyond the reach: towards the furthest feasible tilt on the way from level to the candidate - the
             // body slides along the edge of its reach towards the target (a step towards a target beyond it would
@@ -454,10 +452,15 @@ public class GaitPlanner {
     }
 
     private boolean isTiltFeasible(float roll, float pitch, SupportPolygon support) {
+        return tiltFeasibility(roll, pitch, support) == FEASIBLE;
+    }
+
+    /** feasibility of the body tilted to (roll, pitch) */
+    private int tiltFeasibility(float roll, float pitch, SupportPolygon support) {
         candidate.set(pose);
         candidate.roll = roll;
         candidate.pitch = pitch;
-        return isFeasible(candidate, support);
+        return feasibility(candidate, support);
     }
 
     /** Body velocity towards the command, changing by at most the acceleration limits */
@@ -520,7 +523,8 @@ public class GaitPlanner {
         }
     }
 
-    private void moveHeight(float dz) {
+    /** @return the change was cut short: the full one is not feasible (a leg's reach) */
+    private boolean moveHeight(float dz) {
         float top = postures.quad ? Math.min(config.maxBodyHeight, config.quadMaxHeight) : config.maxBodyHeight;
         if (dz > 0 && pose.z + dz > top) {
             dz = Math.max(0, top - pose.z);
@@ -532,8 +536,8 @@ public class GaitPlanner {
         float lo = 0, hi = 1;
         candidate.set(pose);
         candidate.z = Math.max(MIN_BODY_HEIGHT, pose.z + dz);
-        if (!isFeasible(candidate, support)) {
-            heightLimited = true;
+        boolean limited = !isFeasible(candidate, support);
+        if (limited) {
             for (int i = 0; i < SEARCH_ITERATIONS; i++) {
                 float mid = (lo + hi) / 2;
                 candidate.set(pose);
@@ -548,6 +552,7 @@ public class GaitPlanner {
             candidate.z = Math.max(MIN_BODY_HEIGHT, pose.z + dz * lo);
         }
         pose.z = candidate.z;
+        return limited;
     }
 
     /**
@@ -584,13 +589,17 @@ public class GaitPlanner {
      * are too close.
      */
     private boolean isFeasible(BodyPose candidatePose, SupportPolygon support) {
-        candidateTilt.set(candidatePose.roll, candidatePose.pitch);
-        return isFeasibleTilted(candidatePose, support);
+        return feasibility(candidatePose, support) == FEASIBLE;
     }
 
-    /** isFeasible, candidateTilt set */
-    private boolean isFeasibleTilted(BodyPose candidatePose, SupportPolygon support) {
-        infeasibleLeg = -1;
+    /** isFeasible with the reason: FEASIBLE, the stance leg that makes it infeasible (out of its reach...) or INFEASIBLE (something else - clearance, stability) */
+    private int feasibility(BodyPose candidatePose, SupportPolygon support) {
+        candidateTilt.set(candidatePose.roll, candidatePose.pitch);
+        return feasibilityTilted(candidatePose, support);
+    }
+
+    /** feasibility, candidateTilt set */
+    private int feasibilityTilted(BodyPose candidatePose, SupportPolygon support) {
         for (int i = 0; i < legCount; i++) {
             if (phase[i] == Phase.RAISED) {
                 continue;   // its joints don't follow the body
@@ -602,14 +611,14 @@ public class GaitPlanner {
                 // The landing point is on the floor - a height change moves it in the body frame
                 Frames.bodyToLeg(legs[i], swings[i].target[0], swings[i].target[1], -candidatePose.z, point);
                 if (!reach.inLeg(i, point[0], point[1], point[2], candidateTilt)) {
-                    return false;
+                    return INFEASIBLE;
                 }
                 // a tilt turns the body under the swing foot (it stays put in the level frame): the foot and the
                 // swing's start (its joint space fallback, see SwingLegs.position) must stay reachable
                 if (candidateTilt.roll != poseTilt.roll || candidateTilt.pitch != poseTilt.pitch) {
                     if (!reach.inBody(i, footBody[i][0], footBody[i][1], footBody[i][2], candidateTilt)
                             || !reach.inBody(i, swings[i].start[0], swings[i].start[1], swings[i].start[2], candidateTilt)) {
-                        return false;
+                        return INFEASIBLE;
                     }
                 }
                 continue;
@@ -625,19 +634,19 @@ public class GaitPlanner {
             }
             Frames.bodyToLeg(legs[i], bodyFoot[0], bodyFoot[1], bodyFoot[2], point);
             if (!reach.inRealLeg(i, point[0], point[1], point[2])) {
-                return infeasibleAt(i);
+                return i;
             }
             // the joints of a stance leg follow the body - no faster than the servos can (angles: from the IK above)
             if (config.maxJointSpeed > 0 && lastDt > 0) {
                 float step = config.maxJointSpeed * lastDt;
                 if (Math.abs(angles.coxa - jointNow[i][0]) > step || Math.abs(angles.femur - jointNow[i][1]) > step
                         || Math.abs(angles.tibia - jointNow[i][2]) > step) {
-                    return infeasibleAt(i);
+                    return i;
                 }
             }
             // the knee no straighter than minStanceKnee (angles: still from the IK above)
             if (angles.tibia < config.minStanceKnee && angles.tibia < jointNow[i][2]) {
-                return infeasibleAt(i);
+                return i;
             }
             // (after the joint checks: neutralPoint may recompute and overwrite `angles`)
             // the body waits for a leg that can't step instead of dragging it to the edge of its reach
@@ -648,7 +657,7 @@ public class GaitPlanner {
             if (after > stanceLimit * stanceLimit) {
                 float bx = footBody[i][0] - point2[0], by = footBody[i][1] - point2[1];
                 if (after > bx * bx + by * by) {
-                    return infeasibleAt(i);
+                    return i;
                 }
             }
         }
@@ -659,7 +668,7 @@ public class GaitPlanner {
             int j = nextLeg(i);
             float after = reach.legDistance(i, candidateFoot[i], j, candidateFoot[j], candidateTilt);
             if (after < config.legClearance && after < reach.legDistance(i, footBody[i], j, footBody[j], poseTilt) - EPSILON) {
-                return false;
+                return INFEASIBLE;
             }
         }
         // Lift-off decisions predict where the body goes; if the command changes mid-swing the
@@ -667,12 +676,7 @@ public class GaitPlanner {
         float floor = stability.required() / 2;
         float before = support.margin(pose.x, pose.y);
         float after = support.margin(candidatePose.x, candidatePose.y);
-        return after >= floor || after >= before - EPSILON;
-    }
-
-    private boolean infeasibleAt(int i) {
-        infeasibleLeg = i;
-        return false;
+        return after >= floor || after >= before - EPSILON ? FEASIBLE : INFEASIBLE;
     }
 
     /**
@@ -730,15 +734,17 @@ public class GaitPlanner {
      * Dance: the body height moves towards its base + heightBobWanted at heightBobSpeed, as far as feasible - only
      * standing still (otherwise back to the base). The neutral points stay those of the base height (no stepping).
      */
-    private void moveHeightBob(float dt) {
+    /** @return moveHeight's: cut short */
+    private boolean moveHeightBob(float dt) {
         float wanted = postures.posture == Posture.STANDING && !isMovingCommanded() ? heightBobWanted : 0;
         float step = approach(heightBob, wanted, config.heightBobSpeed * dt) - heightBob;
         float before = pose.z;
-        moveHeight(step);
+        boolean limited = moveHeight(step);
         heightBob += pose.z - before;
         if (Math.abs(heightBob) < EPSILON && wanted == 0) {
             heightBob = 0;
         }
+        return limited;
     }
 
     /**
@@ -806,7 +812,7 @@ public class GaitPlanner {
     /**
      * Move the body by (dx, dy) (world frame) at BODY_SHIFT_SPEED (on four legs quadShiftSpeed), as far as feasible
      *
-     * @return false if it could not move at all (infeasibleLeg: the leg in the way, if any)
+     * @return false if it could not move at all
      */
     boolean shiftBody(float dx, float dy, float dt) {
         float distance = (float) Math.sqrt(dx * dx + dy * dy);

@@ -210,7 +210,7 @@ namespace Gait {
         float lastDt = 0;
         /** Body height speed, mm/s, limited in acceleration */
         float heightSpeed = 0;
-        /** The last height change was cut short by a leg's reach */
+        /** This tick's height change was cut short by a leg's reach (moveHeight) - for the PostureMachine (update) */
         bool heightLimited = false;
         float speedScale = 1;
         /** The speed governor's share of the command in the last tick */
@@ -225,8 +225,8 @@ namespace Gait {
          * and this one would leave its reach - it steps to its neutral point (walking: as the most urgent leg)
          */
         int tiltBlockingLeg = -1;
-        /** The stance leg that made the last isFeasible false (-1: something else - clearance, stability) */
-        int infeasibleLeg = -1;
+        /** feasibility: no reason against the pose / one that is not a single stance leg (clearance, stability) */
+        static const int FEASIBLE = -1, INFEASIBLE = -2;
         float stabilityMargin = 0;
 
         // --- scratch ---
@@ -257,18 +257,22 @@ namespace Gait {
         static float approach(float value, float target, float step);
 
         void moveBody(float dt);
-        void moveHeight(float dz);
+        /** @return the change was cut short: the full one is not feasible (a leg's reach) */
+        bool moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);
         bool isFeasible(const BodyPose& candidatePose, const SupportPolygon& support);
-        bool isFeasibleTilted(const BodyPose& candidatePose, const SupportPolygon& support);
-        bool infeasibleAt(int i);
+        /** isFeasible with the reason: FEASIBLE, the stance leg that makes it infeasible (out of its reach...) or INFEASIBLE (something else - clearance, stability) */
+        int feasibility(const BodyPose& candidatePose, const SupportPolygon& support);
+        /** feasibility, candidateTilt set */
+        int feasibilityTilted(const BodyPose& candidatePose, const SupportPolygon& support);
         bool isFootAllowed(int i, float x, float y, float z);
         bool isClearOf(int i, float x, float y, float z, int j, const float* footJ);
         /** The neighbours of leg i: the next legs either way that are not RAISED (i + 1, i - 1 on six legs) */
         int nextLeg(int i) const;
         int previousLeg(int i) const;
         int neighbour(int i, int k) const { return k > 0 ? nextLeg(i) : previousLeg(i); }
-        void moveHeightBob(float dt);
+        /** @return moveHeight's: cut short */
+        bool moveHeightBob(float dt);
         bool hasRaisedLegs() const;
         void shiftBodyTowardsSupportWithout(int lifted, float dt);
         static int frontLegs(const LegMount* legs, int legCount);
@@ -287,6 +291,8 @@ namespace Gait {
         bool isFootAllowedBy(int i, float x, float y, float z, bool neighbours);
         void tilt(float dt, float roll, float pitch);
         bool isTiltFeasible(float roll, float pitch, const SupportPolygon& support);
+        /** feasibility of the body tilted to (roll, pitch) */
+        int tiltFeasibility(float roll, float pitch, const SupportPolygon& support);
         void neutralPoint(int i, float* out);
         void updateFeet();
     };

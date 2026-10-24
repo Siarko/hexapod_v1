@@ -184,7 +184,7 @@ arithmetic.
 - Beyond the reach the body slides along its edge: the furthest feasible tilt on the ray from level to the
   candidate (6 bisection steps), at most a step from the current tilt and only as far as feasible on the way.
 - **Levelling is checked** too (stage 1 trusted it - nothing could have moved): the feet may have stepped
-  while tilted. A stance leg that blocks it (`tiltBlockingLeg`, from `isFeasible`'s `infeasibleLeg`) steps
+  while tilted. A stance leg that blocks it (`tiltBlockingLeg`, the leg `feasibility` names) steps
   to its neutral point - a settling step standing still, the most urgent leg walking. Without that the robot
   could stay 2 deg tilted forever before lying down (random test).
 - A tilt step turns the body under a swing foot (it stays put in the level frame): the foot and its swing
