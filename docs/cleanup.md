@@ -264,6 +264,17 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   tick in 8 of 12 recordings. Fix: `begin(now)` (`RobotController::Input::startMs` = `nowMs`), or a signed age in the
   driver. **Motion - user's decision** (the legs would really move one by one, as the stagger was meant to).
 
+- [ ] **B28 Planner: on four legs, walking and turning at once jams the crawl** (user 2026-10-24, robot at 80 mm,
+  speed 157, stick forward + left: 1-3 mm/s for 10+ s; black box 00032). Not a cleanup regression - the same since
+  the quadruped mode (d89043c, 2026-10-22), every height 50-100 mm, also slowly (40 mm/s + 0.15 rad/s); straight lines
+  and turning in place work (in place it drifts 20-170 mm in 20 s). Cause: `Crawl.nextInOrder` orders the legs by
+  the translation only; turning, the outer legs fall behind faster than their turn comes - one (RM) reaches its limit
+  (urgency <= 0, the body holds), the next in the order (LB) is already ahead and its shift can't happen, nothing
+  moves. Tried (not kept): the out-of-room leg first - better at 50 mm, worse turning in place. Needs a design: the
+  order from each foot's real velocity (translation + yaw x r), or the most behind leg first when one is out of room,
+  checked by a quadruped sweep (forward / sideways / turn combinations x heights) before Java + C++ + traces.
+  **Motion - user's decision.**
+
 
 ## T - tests / parity harness
 
