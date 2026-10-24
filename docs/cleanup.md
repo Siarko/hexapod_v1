@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. Next: S-* (S-STICKS, S-VIEWSTATE, S-PROTOCOL, S-ROBOTLINK done; P-STRUCTDIFF / P-OTHER rest later); the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. S-* done 2026-10-24 except the rest of S-BIG. Next: F-* (firmware), then X-*; P-STRUCTDIFF / P-OTHER rest later; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | S-BIG (part) | 865fc3f | Hex.draw, GaitControls.configure split; live check |
 | 2026-10-24 | S-DI | 61d49b7 | DI by type, create() unregistered, service locators out; tests + live check |
 | 2026-10-24 | S-IK | 5941d9d | the IK / FK wrappers gone, HexLeg on LegKinematics, tests moved; live check |
 | 2026-10-24 | S-LAYERS | 20082cc | IGait.getServos, ServoMonitor.Stats, the show-all-limits flag out of GaitControls; live check |
@@ -434,6 +435,9 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   offsets -> data), `Hex.draw` 61, `ConnectionControls.configure` 58, `FreeGait.renderWorld` 58,
   `GaitControls.configureFreeGait` 49, `MovementControls.initializeGamepad` 47. Biggest files: uiLib `Element` 469,
   `HexLeg` 359, `Camera` 337, `ServoMonitor` 327, `GaitControls` 309, `FreeGait` 279, `BlackboxFile` 262.
+  Part done 2026-10-24 (865fc3f): Hex.draw and GaitControls.configure split into named steps (getBorderByVector went with
+  D1). Open: HexBody / HexLeg.loadModels (STL offsets -> data), ConnectionControls.configure / update, FreeGait.renderWorld,
+  SimControl.start, HexModel.drawTargetVector, MovementControls.initializeGamepad.
 - [x] **S-CONST**: leg count 6 in `RobotLink`, `ReplayGait`, `BlackboxFile` (use `RobotGeometry.LEG_COUNT`); 0.02 s tick in
   FreeGait `TICK`, `ReplayGait`, `RobotGait`; governor display threshold 0.97 twice; status refresh counters 15 / 5
   frames; dead zones 0.1 / 0.08 / 5; gamepad buttons `_3/_4/_5`; mutable public statics `Environment.size / spacing /
