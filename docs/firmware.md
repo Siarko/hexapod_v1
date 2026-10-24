@@ -77,7 +77,8 @@ because the new library has ambiguous overloads (still derived from the file ext
   something came from the controller in this session, nothing fresh (a command; in manual a pose) for 10 s -> the
   robot lies down (from manual the legs step back to the gait first; four legs mode left), then goes to the menu
   (standing, the servos would keep working). Latched: a controller back while it lies down does not stand it up -
-  pick Walk again. Lying down not done in 20 s -> the menu anyway (servos hold). OLED "controller lost: down",
+  pick Walk again. Lying down not done in 20 s -> the menu anyway (servos hold). The lost controller's token is freed
+  too (2026-10-24 - a serial client never disconnects, its token locked the phone out). OLED "controller lost: down",
   black box event `controllerLost`. A robot nobody took over in this session stays as it is. The phone's screen off =
   lost too (the web app stops sending).
 - `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `RobotStatePacket.h`):

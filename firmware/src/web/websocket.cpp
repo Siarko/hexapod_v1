@@ -14,6 +14,7 @@ std::vector<AbstractDataPacket*> Websocket::packetPool;
 std::map<String, void(*)(AbstractDataPacket*)> Websocket::packetHandlers;
 uint32_t Websocket::telemetryClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
 std::atomic<bool> Websocket::telemetryStarted(false);
+std::atomic<bool> Websocket::tokenFreed(false);
 uint32_t Websocket::simulatorClients[Websocket::MAX_TELEMETRY_CLIENTS] = {};
 volatile bool Websocket::testResetAllowed = false;
 portMUX_TYPE Websocket::telemetryLock = portMUX_INITIALIZER_UNLOCKED;
@@ -140,6 +141,12 @@ void Websocket::send(AbstractDataPacket* packet){
     String json = packet->createJson();
     Websocket::getServer()->textAll(json);
     SerialLink::sendJson(json.c_str(), json.length());
+}
+void Websocket::freeTokenOfLostController(){
+    uint32_t holder = token.holder();
+    if(token.release(holder)){
+        tokenFreed = true;
+    }
 }
 bool Websocket::keepsUp(AsyncWebSocketClient* client, size_t length){
     if(client->status() != WS_CONNECTED || client->queueLen() > 0){

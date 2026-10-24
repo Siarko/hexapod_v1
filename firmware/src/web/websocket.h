@@ -48,6 +48,14 @@ class Websocket{
     static int sendTelemetry(const char* text, size_t length);
     /** A client asked for the telemetry since the last call (it needs the servo limits once) - clears the request */
     static bool takeTelemetryStart(){ return telemetryStarted.exchange(false); }
+    /**
+     * The controller is lost (Control::ControllerWatchdog): whoever holds the control token loses it - a serial client
+     * never disconnects, its token stayed and locked the other remotes out. Any task (the control loop): the token is
+     * atomic, the clients hear of it from the web task (takeTokenFreed)
+     */
+    static void freeTokenOfLostController();
+    /** The token was freed by freeTokenOfLostController since the last call - tell the clients (web task) */
+    static bool takeTokenFreed(){ return tokenFreed.exchange(false); }
 
     /**
      * {type:"testReset"} restarts the board (esp_restart) - to test the black box's tail after a reset.
@@ -79,6 +87,7 @@ class Websocket{
     static portMUX_TYPE telemetryLock;
     static void setTelemetry(uint32_t clientId, bool on);
     static std::atomic<bool> telemetryStarted;
+    static std::atomic<bool> tokenFreed;
     /** WebSocket clients that said {type:"hello",data:{client:"simulator"}} - control priority 2; under telemetryLock */
     static uint32_t simulatorClients[MAX_TELEMETRY_CLIENTS];
     static void setSimulator(uint32_t clientId, bool on);

@@ -50,6 +50,8 @@ namespace Control {
             BoardMode::Mode request = BoardMode::MENU;
             /** Manual: the simulator's pose was fresh */
             bool poseFresh = false;
+            /** The controller got lost this tick: free its control token (a serial client never disconnects) */
+            bool freeToken = false;
             /** Servo channel / angle pairs to send (walk / manual only) */
             int count = 0;
             int ids[GaitDriver::MAX_COMMANDS];
@@ -81,6 +83,7 @@ namespace Control {
             out.mode = in.mode;
             out.request = in.mode;
             out.poseFresh = false;
+            out.freeToken = false;
             out.count = 0;
             out.eventCount = 0;
             if(!isDriving(in.mode)){
@@ -240,6 +243,7 @@ namespace Control {
          */
         void watchController(bool heard, uint32_t nowMs, Output& out){
             if(watchdog.update(heard, nowMs)){
+                out.freeToken = true;
                 log(out, "WALK -> the controller is lost: lying down, then the menu\n", Blackbox::EV_CONTROLLER_LOST, nowMs, 1);
             }
             if(!watchdog.isLost()){

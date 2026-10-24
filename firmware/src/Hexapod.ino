@@ -310,6 +310,9 @@ void loop() {
       Blackbox::logEvent(e.blackbox, e.ms, e.a);
     }
   }
+  if(out.freeToken){
+    Websocket::freeTokenOfLostController();
+  }
   if(out.request != mode){
     boardUi.requestMode(out.request, now);
   }

@@ -163,7 +163,12 @@ void test_a_lost_controller_lies_the_robot_down_then_the_menu(){
     bool lostLogged = false;
     while(r.out.request == BoardMode::WALK && ticks < 2000){
         r.tick(BoardMode::WALK, nullptr);
-        lostLogged |= r.logged(Blackbox::EV_CONTROLLER_LOST, 1);
+        if(r.logged(Blackbox::EV_CONTROLLER_LOST, 1)){
+            lostLogged = true;
+            TEST_ASSERT_TRUE(r.out.freeToken);   // once, with the lost event
+        }else{
+            TEST_ASSERT_FALSE(r.out.freeToken);
+        }
         ticks++;
     }
     TEST_ASSERT_TRUE(lostLogged);

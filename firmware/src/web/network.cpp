@@ -224,6 +224,9 @@ void webLoop(){
     uint32_t now = millis();
     AsyncWebSocket* ws = Websocket::getServer();
     SerialLink::poll();   // the serial remote: its messages, a file going out
+    if(Websocket::takeTokenFreed()){
+        Websocket::sendTokenInfoToAll();   // the lost controller's token (the control loop freed it)
+    }
     bool started = Websocket::takeTelemetryStart();
     if(started || now - lastLimitsMs >= 1000){
         lastLimitsMs = now;

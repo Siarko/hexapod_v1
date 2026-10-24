@@ -257,6 +257,9 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   working); the phone's screen off = lost. Done 2026-10-24 (`Control::ControllerWatchdog`, armed by the first command
   of the session, latched; from manual the legs step back first; lying down > 20 s -> the menu anyway; black box
   event 10 in both decoders; host tests) - to check on the robot.
+  Checked 2026-10-24 on the board (servos unpowered, the simulator in Control robot over serial): closed the simulator
+  standing -> lost after 10 s, lying down 6.4 s, the menu (black box 00033). Found: the token stayed with the serial
+  client (it never disconnects) -> now freed when the controller is lost (`Websocket::freeTokenOfLostController`).
 - [x] **B27 Firmware: the staggered start drives all six legs on its first tick** (found 2026-10-24 by F-INO):
   `startGait` calls `gaitDriver.begin(millis())` after the black box file is created, a few ms after the tick's `now`;
   `posedLegs = (now - startMs) / START_STAGGER_MS + 1` underflows (unsigned) -> all 6 legs commanded to the rest pose
