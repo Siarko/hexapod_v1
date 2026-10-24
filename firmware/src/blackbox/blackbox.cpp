@@ -1,4 +1,5 @@
 #include "blackbox.h"
+#include "blockPacker.h"
 #include "retention.h"
 #include "tail.h"
 #include <Arduino.h>
@@ -49,7 +50,7 @@ namespace Blackbox {
     static std::atomic<uint32_t> errors(0);
     static std::atomic<uint32_t> queueMax(0);
 
-    static uint8_t block[BLOCK];
+    static BlockPacker<BLOCK> packer;
 
     /** The last records, kept over a reset (tail.h); written by log() from any task - under tailLock */
     RTC_NOINIT_ATTR static Tail rtcTail;
@@ -217,7 +218,6 @@ namespace Blackbox {
     static void writerTask(void*){
         File file;
         uint8_t record[RECORD_SIZE];
-        int used = 0;
         uint32_t lastFlush = millis();
         if(recovered != nullptr){
             appendTail(*recovered);
@@ -229,7 +229,7 @@ namespace Blackbox {
                 remount();
             }
             if(state == IDLE && started){
-                used = 0;
+                packer.clear();
                 slowestWriteMs = slowestFlushMs = 0;
                 if(openFile(file)){
                     state = RECORDING;
@@ -238,8 +238,7 @@ namespace Blackbox {
                         char text[64];
                         snprintf(text, sizeof(text), "continues %05u.hbb after a write error", (unsigned)failedSession);
                         Event e = event(EV_TEXT, millis(), (int32_t)failedSession, (int32_t)errors.load(), text);
-                        memcpy(block, &e, sizeof(e));
-                        used = sizeof(e);
+                        packer.add(&e, sizeof(e));
                     }
                 }else{
                     fail(file, "no file");
@@ -249,24 +248,17 @@ namespace Blackbox {
             if(state != RECORDING){
                 continue;   // not started yet (nothing is queued then) or failed: dropped (none queued since)
             }
-            if(got){
-                int first = BLOCK - used < RECORD_SIZE ? BLOCK - used : RECORD_SIZE;
-                memcpy(block + used, record, first);
-                used += first;
-                if(used == BLOCK){
-                    uint32_t began = millis();
-                    size_t written = file.write(block, BLOCK);
-                    slowestWriteMs = max(slowestWriteMs, (uint32_t)(millis() - began));
-                    if(written != BLOCK){
-                        fail(file, "write error (card full or removed?)");
-                        continue;
-                    }
-                    bytes += BLOCK;
-                    used = 0;
-                    // the rest of a record split at the block end
-                    memcpy(block, record + first, RECORD_SIZE - first);
-                    used = RECORD_SIZE - first;
+            if(got && packer.add(record, RECORD_SIZE)){
+                uint32_t began = millis();
+                size_t written = file.write(packer.data(), BLOCK);
+                slowestWriteMs = max(slowestWriteMs, (uint32_t)(millis() - began));
+                if(written != BLOCK){
+                    packer.clear();
+                    fail(file, "write error (card full or removed?)");
+                    continue;
                 }
+                bytes += BLOCK;
+                packer.carry();   // the rest of a record split at the block end
             }
             if(millis() - lastFlush >= FLUSH_MS){
                 lastFlush = millis();
@@ -280,13 +272,15 @@ namespace Blackbox {
                     file.write((const uint8_t*)&startUnix, sizeof(startUnix));
                     file.seek(position);
                 }
+                int used = packer.used();
                 if(used > 0){
-                    if(file.write(block, used) != (size_t)used){
+                    if(file.write(packer.data(), used) != (size_t)used){
+                        packer.clear();
                         fail(file, "write error (card full or removed?)");
                         continue;
                     }
                     bytes += used;
-                    used = 0;
+                    packer.clear();
                 }
                 uint32_t began = millis();
                 file.flush();

@@ -5,6 +5,7 @@
 #include "../../src/blackbox/record.h"
 #include "../../src/blackbox/retention.h"
 #include "../../src/blackbox/tail.h"
+#include "../../src/blackbox/blockPacker.h"
 #include "../../src/blackbox/tickBuilder.h"
 #include "../../src/diagnostics/systemStats.h"
 
@@ -274,6 +275,37 @@ void test_tick_built_from_the_planner_and_the_sources(){
     TEST_ASSERT_EQUAL(0, empty.batteryMv);
 }
 
+/** Records -> 4 KB blocks and the flushed rest: the bytes on the card are the records in order, split ones whole */
+void test_blocks_keep_the_records_in_order(){
+    static BlockPacker<4096> packer;
+    static uint8_t card[20000], expected[20000];
+    int written = 0, blocks = 0, total = 0;
+    uint8_t record[RECORD_SIZE];
+    for(int k = 0; k < 150; k++){
+        for(int b = 0; b < RECORD_SIZE; b++){
+            record[b] = (uint8_t)(k * 7 + b);
+        }
+        memcpy(expected + total, record, RECORD_SIZE);
+        total += RECORD_SIZE;
+        if(packer.add(record, RECORD_SIZE)){
+            memcpy(card + written, packer.data(), 4096);
+            written += 4096;
+            blocks++;
+            packer.carry();
+        }
+        if(k == 100){   // a flush in between: the part done goes out
+            memcpy(card + written, packer.data(), packer.used());
+            written += packer.used();
+            packer.clear();
+        }
+    }
+    memcpy(card + written, packer.data(), packer.used());
+    written += packer.used();
+    TEST_ASSERT_EQUAL(150 * RECORD_SIZE, written);
+    TEST_ASSERT_EQUAL(3, blocks);   // 4096 / 96 = 42.7 records a block: the 43rd split
+    TEST_ASSERT_EQUAL_MEMORY(expected, card, total);
+}
+
 void test_system_values(){
     TEST_ASSERT_EQUAL(500, SystemStats::idlePermille(120000000, 240000000ull));
     TEST_ASSERT_EQUAL(1000, SystemStats::idlePermille(250000000, 240000000ull));
@@ -295,5 +327,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_writes_a_sample_for_the_decoder);
     RUN_TEST(test_tick_built_from_the_planner_and_the_sources);
     RUN_TEST(test_system_values);
+    RUN_TEST(test_blocks_keep_the_records_in_order);
     return UNITY_END();
 }
