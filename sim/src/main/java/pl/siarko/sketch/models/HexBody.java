@@ -10,6 +10,12 @@ import java.awt.*;
 
 public class HexBody extends DrawableModel{
 
+    /**
+     * The parts below are placed from the bottom plate up; the leg mounts (the coxa plane, z = 0) are where the coxa
+     * servo sits between the thigh plates - the body is drawn this much lower (cleanup B23; set by eye, not measured)
+     */
+    private static final float BODY_Z = -14.5f;
+
     private ModelSet modelSet;
 
     private PVector position = new PVector();
@@ -99,6 +105,9 @@ public class HexBody extends DrawableModel{
 
     @Override
     public void draw() {
+        sketch.pushMatrix();
+        sketch.translate(0, 0, BODY_Z);
         modelSet.draw();
+        sketch.popMatrix();
     }
 }

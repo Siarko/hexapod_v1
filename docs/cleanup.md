@@ -214,7 +214,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   STANDING). Fix with B21 / P-FLAGS (`isQuadruped() && posture == STANDING` or a "dancing allowed" query).
   User 2026-10-24: do it.
   Done 2026-10-24 (7b0e115: GaitPlanner.canDance() (Java + C++), used by GaitDriver, FreeGait, RaisedLegs).
-- [ ] **B23 Simulator: the body model is drawn too high** (user 2026-10-24; horizontally right). Not a lost offset:
+- [x] **B23 Simulator: the body model is drawn too high** (user 2026-10-24; horizontally right). Not a lost offset:
   the baseline (6895937) had it too - leg mounts at z = 0 (the coxa plane, `RobotGeometry.LEGS`, before that
   `Config.legDrawingTranslations`), the body STL parts placed from z = 0 up (`HexBody.loadModels`, each part centred
   on its translate point: body_bottom -4.5..4.5, thigh_bottom -1..15, thigh_top 25..30, body_top 27.5..31.5), while
@@ -222,6 +222,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   above the bracket that wraps their servo. Fix: one body z offset in `HexBody` (about -14.5 mm = the thigh plates
   centred on the coxa plane; the exact value from a measurement / photo of the robot), checked on a screenshot.
   Drawing only - no planner / firmware change.
+  User 2026-10-24: -14.5 (only looks; they adjust it by eye if needed). Done 2026-10-24 (`HexBody.BODY_Z`).
 - [ ] **B24 Simulator: the robot micro-stutters while walking** (user 2026-10-24; the grid moves smoothly). Cause: the
   planner ticks at a fixed 50 Hz (`FreeGait.advance`, like the robot), the frames come at ~60 fps, so every 6th
   frame gets no tick - the drawn body pose (`getBodyPose()` = the last tick's) stands still for a frame, then jumps
