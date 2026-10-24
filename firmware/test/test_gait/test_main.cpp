@@ -248,10 +248,25 @@ void test_stand_up_outside_the_range_still_ends(void){
     }
 }
 
+/** minf / maxf as Java's Math.min / max: NaN wins, -0 below +0 (a different zero can change an atan2 later) */
+void test_min_max_as_java(void){
+    TEST_ASSERT_TRUE(signbit(GaitMath::minf(0.0f, -0.0f)));
+    TEST_ASSERT_TRUE(signbit(GaitMath::minf(-0.0f, 0.0f)));
+    TEST_ASSERT_FALSE(signbit(GaitMath::maxf(0.0f, -0.0f)));
+    TEST_ASSERT_FALSE(signbit(GaitMath::maxf(-0.0f, 0.0f)));
+    TEST_ASSERT_TRUE(isnan(GaitMath::minf(NAN, 1)));
+    TEST_ASSERT_TRUE(isnan(GaitMath::minf(1, NAN)));
+    TEST_ASSERT_TRUE(isnan(GaitMath::maxf(NAN, 1)));
+    TEST_ASSERT_TRUE(isnan(GaitMath::maxf(1, NAN)));
+    TEST_ASSERT_EQUAL_FLOAT(1, GaitMath::minf(1, 2));
+    TEST_ASSERT_EQUAL_FLOAT(2, GaitMath::maxf(1, 2));
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_planner_matches_the_java_traces);
     RUN_TEST(test_failed_reset_changes_nothing);
     RUN_TEST(test_stand_up_outside_the_range_still_ends);
+    RUN_TEST(test_min_max_as_java);
     return UNITY_END();
 }

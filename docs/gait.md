@@ -17,6 +17,11 @@ feasibility checks and the output. Its parts: `GaitConfig` (tuning), `Reach` + `
 directly (package access in Java, `friend` in C++); `Reach`, `Tilt`, `GaitConfig`, `LegClearance` don't need one.
 C++ only: `gaitTypes.h` - `Phase` / `Posture` in a base class of `GaitPlanner`, so the parts can name them
 (`GaitPlanner::STANDING` as before).
+Deliberate Java / C++ differences (cleanup P-STRUCTDIFF; the traces prove the results bit-identical): C++ caches the
+trig of `BodyPose` / `LegMount` (`toWorldTrig`) and reuses the IK of the reach check for the clearance segment ends
+(`candidateEnd`, `LegClearance::segmentEndAt`) - speed on the ESP32; Java only has the simulator's views
+(`describe*`, `getSwingTarget`, `getNeighbourDistance`, `getSupportPolygon`, `getLegClearance`) and a 4-argument
+`tick`. `GaitMath::minf` / `maxf` are Java's `Math.min` / `max` exactly (NaN, -0).
 
 Units: mm, mm/s, radians, rad/s, seconds.
 

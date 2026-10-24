@@ -35,8 +35,25 @@ namespace GaitMath {
     inline GaitReal hypot(GaitReal x, GaitReal y){ return hypotf(x, y); }
 #endif
 
-    inline float minf(float a, float b){ return a <= b ? a : b; }
-    inline float maxf(float a, float b){ return a >= b ? a : b; }
+    // Java's Math.min / max exactly (the traces compare bit for bit): NaN wins, -0 is below +0
+    inline float minf(float a, float b){
+        if(a != a){
+            return a;
+        }
+        if(a == 0 && b == 0){
+            return signbit(a) ? a : b;
+        }
+        return a <= b ? a : b;
+    }
+    inline float maxf(float a, float b){
+        if(a != a){
+            return a;
+        }
+        if(a == 0 && b == 0){
+            return signbit(a) ? b : a;
+        }
+        return a >= b ? a : b;
+    }
     inline float clampf(float value, float min, float max){ return maxf(min, minf(max, value)); }
     inline void copy3(const float* from, float* to){
         to[0] = from[0];

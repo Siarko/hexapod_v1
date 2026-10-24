@@ -57,6 +57,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-STRUCTDIFF | this commit | minf / maxf = Math.min / max; deliberate differences in gait.md |
 | 2026-10-24 | P-HIDDEN | this commit | infeasible leg / height cut short as return values; traces identical |
 | 2026-10-24 | S-BIG (part): STL tables, ConnectionControls, FreeGait.renderWorld | beb488f, 2d71b8b, 7955941 | renders byte-identical before / after (3 views) |
 | 2026-10-24 | X-ENUMS, X-BLACKBOX / X-CONST (parts) | e0d071a, 086fb69, 8bf12e2 | EnumParityTest (C++ / Java / Python); the stale sample found and refreshed |
@@ -450,12 +451,15 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   name), `c` / `s` locals; C++ `setBodyTilt` returns `*this`. Kept on purpose: `footVelocityX/Y(x, y)` and
   `stepTimeFor`'s `to` are functions of a point (documented); `reachRange` out-array vs references = the languages'
   idioms; `centreQuadrupedNeutral(points)` goes with the NeutralPoints step (P-NEUTRALCACHE / P-STRUCTDIFF).
-- [ ] **P-STRUCTDIFF (parity, medium)**: C++ only - `updateNeutralPoints` / `neutralError` (keeps old points where Java
+- [x] **P-STRUCTDIFF (parity, medium)**: C++ only - `updateNeutralPoints` / `neutralError` (keeps old points where Java
   throws); the `candidateEnd` / `segmentEndAt` IK reuse; trig caches in `BodyPose` / `LegMount`; per-leg `JointLimits`
   (Java has only the symmetric model -> calibrated limits tested only by `test_gait_driver`, no parity check); `minf` /
   `maxf` vs `Math.min/max` on NaN and +-0; `!(a == b)` vs `Float.compare` for `neutralCachedFrom` (safe only because
   `from` is never NaN during a transition). Java only - `describe*`, `getSwingTarget`, `getNeighbourDistance`,
   `getSupportPolygon`, `getLegClearance`, 4-arg `tick`. Direction: Java `JointLimits` mirroring C++ (P-LIMITS).
+  Done 2026-10-24 (this commit): per-leg limits came with P-LIMITS; `neutralError` / `updateNeutralPoints` and the
+  `neutralCachedFrom` compare are gone since P-NEUTRALCACHE; `minf` / `maxf` now Java's exactly (NaN wins, -0 below
+  +0; test `test_min_max_as_java`); the rest kept on purpose and listed in `docs/gait.md` (code layout).
 - [x] **P-LIMITS**: `LegKinematics.withinServoLimits(mount, ...)` static symmetric model + overloads without margin ->
   Java `JointLimits` like C++, so Java tests can run the robot's calibration.
   User 2026-10-24: do it - Java planner / manual mode / the simulator moving servos within the same per-servo ranges
