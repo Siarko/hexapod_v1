@@ -36,7 +36,7 @@ Status: `[ ]` open, `[~]` in progress, `[x]` done (commit), `[-]` dropped (why).
 
 ## Progress log
 
-P-SPLIT steps 1-12 done 2026-10-24. B18-B22 done 2026-10-24. Next: P-LIMITS (+ P-STRUCTDIFF), then S-*; the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
+P-SPLIT steps 1-12 done 2026-10-24. B18-B22, P-LIMITS done 2026-10-24. Next: S-* (P-STRUCTDIFF / P-OTHER rest later); the split firmware (684a65d) flashed 2026-10-24 and tested by the user from the simulator: "everything works so far".
 
 Newest first.
 
@@ -46,6 +46,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-24 | P-LIMITS | 981079c, 2bbdf53, 2fb8498 | Java JointLimits like C++, trace L rows (calibrated limits under the parity check), firmware servoLimits, simulator ServoTravel (Free planner, Manual clamp, sliders); tested live over serial |
 | 2026-10-24 | B18-B22 (review findings) | 963d2d8, 7b0e115, 33b38e8, 855b060, 6305d51, 72ef9a2, 5f6fdb5, d9d99da | user decisions; new tests (Java 117, C++ 110) + 2 trace scenarios (B19, B21) |
 | 2026-10-24 | P-DUP | ca2ff27, 42a652f | advanceStages, behindNeutral, startHere, staysDown; the rest kept on purpose (different rounding - see the item); trace unchanged |
 | 2026-10-24 | Robot test of the split planner | - | firmware at 684a65d flashed (robot in the menu, battery off); user drove it from the simulator: works |
@@ -341,10 +342,14 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
   `maxf` vs `Math.min/max` on NaN and +-0; `!(a == b)` vs `Float.compare` for `neutralCachedFrom` (safe only because
   `from` is never NaN during a transition). Java only - `describe*`, `getSwingTarget`, `getNeighbourDistance`,
   `getSupportPolygon`, `getLegClearance`, 4-arg `tick`. Direction: Java `JointLimits` mirroring C++ (P-LIMITS).
-- [ ] **P-LIMITS**: `LegKinematics.withinServoLimits(mount, ...)` static symmetric model + overloads without margin ->
+- [x] **P-LIMITS**: `LegKinematics.withinServoLimits(mount, ...)` static symmetric model + overloads without margin ->
   Java `JointLimits` like C++, so Java tests can run the robot's calibration.
   User 2026-10-24: do it - Java planner / manual mode / the simulator moving servos within the same per-servo ranges
   as the robot, and the base for a later servo end point calibration (CLAUDE.md item 12).
+  Done 2026-10-24: (1) 981079c Java JointLimits + the planner per leg, trace L rows + a scenario with the robot's
+  calibration defaults (C++ bit-identical; the calibrated limits are in the parity check now); (2) 2bbdf53 firmware
+  `servoLimits` message; (3) 2fb8498 simulator ServoTravel: the Free planner, Manual (clamp) and the joint sliders use
+  the robot's travel while connected. Left: the drawn limit arcs (LegLimitsRenderer, HexLeg) show the model.
 - [ ] **P-OTHER**: `JointLoad` (simulator only) mixes double / float, flattens joints `leg*3+joint` where the rest uses
   `[leg][3]`, re-derives forward kinematics instead of `LegKinematics`, one global stall torque - mark as outside the
   port. `ServoModel`: a latency above the 16-slot queue applies commands early silently. `Frames.java` recomputes trig
