@@ -242,6 +242,15 @@ The planner without a window, as fast as the CPU goes: a start (`--height`, `--r
 still, the lowest stability margin, the mean speed scale, the posture / height at the end; `--csv FILE` every tick.
 `gaitrun.py --quad vy=110,yaw=0.4,t=20` shows B28 in a second. `simjava.py` runs both it and `robot.py`.
 
+## Four legs harness (2026-10-24, `pl.siarko.cli.QuadSweep`, `sim/tools/quadsweep.py`)
+The planner without a window on four legs, driven every way (`docs/quadruped-plan.md` step 2). Jam = motion commanded
+and < 5 mm and < 2 deg in 2 s; unsettled = after the idle (6 s, `--idle`) a foot > 10 mm from its neutral point.
+Parts: `--grid` (heights 40-100 x 40 / 80 / 160 mm/s x 16 directions x turn 0, +-0.15, +-0.3, +-0.6 rad/s + turning in
+place, 10 s each: a table height x turn rate), `--random N` (60 s stick sequences like a person drives, seeds 1..N),
+`--replay F.hbb` (a recording's four legs parts: its sticks through StickCommand). No part named: the grid, 20 random
+sequences, the replays of `firmware/blackbox/00032.hbb` / `00038.hbb`. `--list`: every failing case. Parallel,
+deterministic, ~2 s for everything.
+
 ## Tests
 `mvn test` - 127 tests: kinematics, frames, geometry, DI, STL validation, gait scenarios and a randomized
 driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % blocked time.
