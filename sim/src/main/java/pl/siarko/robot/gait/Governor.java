@@ -121,7 +121,7 @@ final class Governor {
         to[1] = y - ty * ahead;
         from[0] = x + tx * behind;
         from[1] = y + ty * behind;
-        float swing = planner.stepTimeFor(i, from, to, config.stepHeight, config.swingDuration);
+        float swing = planner.swingLegs.stepTimeFor(i, from, to, config.stepHeight, config.swingDuration);
         return (ahead + behind) / ((planner.hasRaisedLegs() ? config.quadGovernorK : config.governorK) * swing * speed);
     }
 }

@@ -27,7 +27,7 @@ to put it down.
 1. **Height** (`moveHeight`): change body height by `vz*dt`, bisection-limited by feasibility.
 2. **Body motion** (`moveBody`): move by the command; if infeasible, bisection finds the largest
    feasible fraction (`speedScale`, 0..1). The body slows down instead of breaking a constraint.
-3. **Swings** (`advanceSwings`): legs in the air progress; land at progress 1.
+3. **Swings** (`SwingLegs.advance`): legs in the air progress; land at progress 1.
 4. **Lift-off** (`liftLegs`, only while a motion is commanded): stance legs sorted by urgency
    (time until they run out of room); the most urgent are lifted first if allowed.
    **Settling** (`settleLegs`, after `settleDelay` = 1 s without a motion command; height changes
@@ -78,7 +78,7 @@ the edge of their reach (knee 1-3 deg). Now +48/-48 mm, the rear knees stay >= 8
 switched off (`maxCenteredStepOffset = 0`, `minStanceKnee = 0` - bit-identical to before, checked with
 the old traces).
 
-### Swing path (`swingPosition`)
+### Swing path (`SwingLegs.position`)
 Interpolated in the leg's **polar coordinates** (coxa angle + distance), smoothstep in time, lift of
 `stepHeight` (15 mm, set from the remote) shaped t(1-t)(2-t) (`LIFT_SHAPE`): smooth like the old parabola but
 up ~30 % faster after lift-off, highest at 42 % of the swing, a gentler landing - the feet caught on a soft
@@ -97,7 +97,7 @@ The servos (Power HD 1810MG: 0.13 s / 60 deg at 6 V without load = 460 deg/s, 3.
 plans: with the fixed 0.3 s swing the joints had to turn at 450 deg/s (default 15 mm steps, 80 mm/s) up to
 700-1000 deg/s (30-40 mm steps, 160 mm/s) - the servos lagged and the steps came out lower than planned.
 `maxJointSpeed` (300 deg/s, ~65 % of the no-load speed) now limits:
-- **swings**: each takes as long as its joint moves need (`swingTimeFor`, 3 IK calls: the joint change of
+- **swings**: each takes as long as its joint moves need (`SwingLegs.timeFor`, 3 IK calls: the joint change of
   the whole move x 1.5 - peak of smoothstep - and of the lift alone x 5.2 - peak of the lift shape right
   after lift-off), at least `swingDuration` / `settleSwingDuration`;
 - **the body**: a stance joint may not turn further than the limit x dt in one tick (`isFeasible`, so the
@@ -176,7 +176,7 @@ arithmetic.
   to its neutral point - a settling step standing still, the most urgent leg walking. Without that the robot
   could stay 2 deg tilted forever before lying down (random test).
 - A tilt step turns the body under a swing foot (it stays put in the level frame): the foot and its swing
-  start (the joint space fallback of `swingPosition`) must stay reachable.
+  start (the joint space fallback of `SwingLegs.position`) must stay reachable.
 - The neutral points (the middle of the reach on the floor - further out on the low side) and the governor's
   limit follow the tilt, recomputed per degree; a ray with no reachable floor while tilted falls back to the
   level point. Standing with the stick tilting the body the feet don't settle (they'd shuffle).
