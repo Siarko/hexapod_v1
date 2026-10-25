@@ -416,41 +416,6 @@ public class RobotLink {
         connection.sendText(RobotProtocol.imuLevel());
     }
 
-    /**
-     * The IMU for the GUI: "IMU tilt 1.2 (r 0.3 p -1.1) levelled" / "IMU measuring..." / "IMU level failed: moving",
-     * "" without a reading or a state
-     */
-    public String describeImu() {
-        JSONObject s = freshState();
-        if (s == null) {
-            return "";
-        }
-        JSONObject cal = s.hasKey("imuCalibration") ? s.getJSONObject("imuCalibration") : null;
-        String which = cal != null && cal.getBoolean("auto", false) ? " (auto)" : "";
-        if (cal != null && cal.getString("state", "").equals("measuring")) {
-            return "IMU: levelling" + which + ", keep still...";
-        }
-        if (cal != null && cal.getString("state", "").equals("failed")) {
-            return "IMU level failed" + which + ": " + cal.getString("reason", "?");
-        }
-        JSONObject imu = s.hasKey("imu") && !s.isNull("imu") ? s.getJSONObject("imu") : null;
-        if (imu == null) {
-            return "IMU: no reading";
-        }
-        float[] up = imuUp(imu);
-        String levelling = "";
-        JSONObject level = s.hasKey("levelling") ? s.getJSONObject("levelling") : null;
-        if (level != null) {   // LEVEL on: the correction (the slope's opposite), limited = beyond range
-            levelling = String.format(java.util.Locale.ROOT, " | LEVEL r%+.1f p%+.1f", level.getFloat("roll", 0),
-                    level.getFloat("pitch", 0)) + (level.getBoolean("limited", false) ? " SLOPE BEYOND RANGE" : "")
-                    + (level.getBoolean("frozen", false) ? " (no IMU)" : "")
-                    + (level.hasKey("slopeRoll") ? String.format(java.util.Locale.ROOT, " | floor r%+.1f p%+.1f",
-                    level.getFloat("slopeRoll", 0), level.getFloat("slopePitch", 0)) : "");
-        }
-        return "IMU " + ImuUp.describe(up) + (!imu.getBoolean("level", false) ? " NOT levelled"
-                : imu.getBoolean("levelAuto", false) ? " levelled (auto)" : " levelled") + levelling;
-    }
-
     /** robotState imu.up (firmware since 2026-10-25 afternoon; that morning: roll / pitch only) */
     private static float[] imuUp(JSONObject imu) {
         float[] up = {0, 0, 1};
@@ -473,20 +438,6 @@ public class RobotLink {
     /** tokenInfo: 1 = we hold the control token, 0 = another client, -1 = nobody */
     public int getToken() {
         return token;
-    }
-
-    /** The black box: "REC 42 #3" (recording file 42, 3 marks), "" if not recording */
-    public String describeBlackbox() {
-        JSONObject s = freshState();
-        if (s == null || !s.hasKey("blackbox")) {
-            return "";
-        }
-        JSONObject b = s.getJSONObject("blackbox");
-        if (!b.getString("state", "").equals("recording")) {
-            return "";
-        }
-        int marks = b.getInt("marks", 0);
-        return " REC" + (marks > 0 ? " #" + marks : "");
     }
 
     /** The robot listens to our commands (we hold the control token) */

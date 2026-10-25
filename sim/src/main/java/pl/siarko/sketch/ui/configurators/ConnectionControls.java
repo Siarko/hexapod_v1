@@ -34,7 +34,6 @@ public class ConnectionControls extends AbstractUiConfigurator{
     private Button markButton;
     /** Calibrate IMU (controlling only) and the IMU's line (connected) */
     private Button imuLevelButton;
-    private Label imuStatus;
     private boolean imuButtonShown = true;
     /** Back to walk / manual after the robot left it by itself (the tip guard, PRESS held) - controlling only */
     private Button resumeButton;
@@ -76,7 +75,6 @@ public class ConnectionControls extends AbstractUiConfigurator{
             robotRowsShown = connected;
             robotControlRow.setActive(connected);
             markButton.setActive(connected);
-            imuStatus.setActive(connected);
         }
         boolean resume = connected && robotLink.canResume() && gaitControls.getView().robotFollowsMode();
         if (resume != resumeButtonShown) {
@@ -91,8 +89,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
             imuButtonShown = imuButton;
             imuLevelButton.setActive(imuButton);
         }
-        // the status line: connected, or the last connection error (shown while disconnected)
-        boolean statusShown = connected || error != null;
+        // the last connection error, while disconnected (connected: the stats panel - StatsControls)
+        boolean statusShown = !connected && error != null;
         if (statusShown != robotStatusShown) {
             robotStatusShown = statusShown;
             robotStatus.setActive(statusShown);
@@ -115,18 +113,6 @@ public class ConnectionControls extends AbstractUiConfigurator{
             postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
             return;
         }
-        imuStatus.set(robotLink.describeImu());
-        String line = robotLink.describe() + robotLink.describeBlackbox();
-        if (robotLink.isControlling() && robotLink.isConnected()) {
-            if (!robotLink.hasControl()) {
-                line += " | NO CONTROL";       // another remote holds the token
-            } else if (!robotLink.accepts()) {
-                line += " | not walking";      // menu, calibration, gait not started
-            } else {
-                line += robotLink.isActive() ? " | UP" : " | DOWN";
-            }
-        }
-        robotStatus.set(line);
         postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
     }
 
@@ -222,7 +208,6 @@ public class ConnectionControls extends AbstractUiConfigurator{
         resumeButton.setOnClick(event -> robotLink.resume());
         imuLevelButton = gui.getById(Button.class, "imuLevelBtn");
         imuLevelButton.setOnClick(event -> robotLink.calibrateImu());   // the robot checks it lies still (robotState)
-        imuStatus = gui.getById(Label.class, "imuStatus");
         postureButton = gui.getById(Button.class, "postureBtn");
         postureButton.setOnClick(event -> togglePosture());
         Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");

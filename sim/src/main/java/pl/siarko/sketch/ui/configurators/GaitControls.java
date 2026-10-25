@@ -31,11 +31,9 @@ public class GaitControls extends AbstractUiConfigurator{
     @AutoDependency
     private RobotLink robotLink;
 
-    private Label servoLag, servoStep, servoLanding, servoLoad;
     private Checkbox quadruped;
     @AutoDependency
     private RobotGait robotGait;
-    private int framesToStats = 0;
     /** The joint sliders (coxa, femur, tibia) and the ServoTravel version their ranges show */
     private Slider[] jointSliders;
     private int travelVersion = -1;
@@ -229,10 +227,6 @@ public class GaitControls extends AbstractUiConfigurator{
         });
         robotLink.setStepHeight(step.getValue());
 
-        servoLag = gui.getById(Label.class, "servoLag");
-        servoStep = gui.getById(Label.class, "servoStep");
-        servoLanding = gui.getById(Label.class, "servoLanding");
-        servoLoad = gui.getById(Label.class, "servoLoad");
     }
 
     /** Every frame: the servo model statistics (refreshed a few times a second - readable) */
@@ -257,23 +251,6 @@ public class GaitControls extends AbstractUiConfigurator{
         if (quadruped != null && robotLink.isControlling() && quadruped.isChecked() != robotLink.isQuadruped()) {
             quadruped.setChecked(robotLink.isQuadruped());
         }
-        if (--framesToStats > 0 || servoLag == null) {
-            return;
-        }
-        framesToStats = 15;
-        IGait active = gaitController.getActiveGait();
-        // the gait's servos (Manual has none: the free gait's, as before)
-        ServoMonitor servos = active.getServos() != null ? active.getServos() : freeGait().getServos();
-        ServoMonitor.Stats stats = servos.stats();
-        // the planner's speed governor (local free gait; the robot's is in the status line)
-        float governor = active instanceof FreeGait free ? free.getPlanner().getGovernorScale() : 1;
-        servoLag.set(String.format("Lag %.0f deg (%s)", Math.toDegrees(stats.lag()), ServoMonitor.Stats.jointName(stats.lagJoint()))
-                + (governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" | gov %.0f%%", governor * 100) : ""));
-        servoStep.set(Float.isNaN(stats.stepPlanned()) ? "Step: -"
-                : String.format("Step %.0f -> %.0f mm (min %.0f)", stats.stepPlanned(), stats.stepReached(), stats.stepLowest()));
-        servoLanding.set(Float.isNaN(stats.landingMs()) ? "Landing: -"
-                : String.format("Landing +%.0f ms (max %.0f)", stats.landingMs(), stats.landingMaxMs()));
-        servoLoad.set(String.format("Load %.0f %% of stall (%s)", stats.load() * 100, ServoMonitor.Stats.jointName(stats.loadJoint())));
     }
 
     private void resetPlaneSelection(){

@@ -111,12 +111,6 @@
                     </child>
                     <child size="20">
                         <element type="Label">
-                            <id>imuStatus</id>
-                            <text>-</text>
-                        </element>
-                    </child>
-                    <child size="20">
-                        <element type="Label">
                             <id>robotStatus</id>
                             <text>Robot: not connected</text>
                         </element>
@@ -182,7 +176,7 @@
                             </children>
                         </container>
                     </child>
-                    <child size="230">
+                    <child size="150">
                         <container type="FlatContainer">
                             <id>freeGaitControls</id>
                             <direction>vertical</direction>
@@ -292,30 +286,6 @@
                                         </children>
                                     </container>
                                 </child>
-                                <child size="20">
-                                    <element type="Label">
-                                        <id>servoLag</id>
-                                        <text>-</text>
-                                    </element>
-                                </child>
-                                <child size="20">
-                                    <element type="Label">
-                                        <id>servoStep</id>
-                                        <text>-</text>
-                                    </element>
-                                </child>
-                                <child size="20">
-                                    <element type="Label">
-                                        <id>servoLanding</id>
-                                        <text>-</text>
-                                    </element>
-                                </child>
-                                <child size="20">
-                                    <element type="Label">
-                                        <id>servoLoad</id>
-                                        <text>-</text>
-                                    </element>
-                                </child>
                             </children>
                         </container>
                     </child>
@@ -388,6 +358,201 @@
                                         </children>
                                     </container>
                                 </child>
+                            </children>
+                        </container>
+                    </child>
+                    <child>
+                        <container type="FlatContainer">
+                            <id>statsPanel</id>
+                            <direction>vertical</direction>
+                            <styles>
+                                <TextSize size="13"/>
+                            </styles>
+                            <children>
+                        <child size="34">
+                            <element type="Label"><id>statWarnings</id><text>-</text><styles use="statsWarning"/></element>
+                        </child>
+                        <child size="16">
+                            <element type="Label"><id>statHeaderBoard</id><text>ROBOT</text><styles use="statsHeader"/></element>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowBattery</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconBattery</id><name>battery</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statBattery</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowTick</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconTick</id><name>clock</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statTick</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowLink</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconLink</id><name>antenna</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statLink</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowRecord</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconRecord</id><name>record</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statRecord</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="16">
+                            <element type="Label"><id>statHeaderMotion</id><text>MOTION</text><styles use="statsHeader"/></element>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowBody</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconBody</id><name>body</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statBody</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowSpeed</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconSpeed</id><name>speed</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statSpeed</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowMargin</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconMargin</id><name>margin</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statMargin</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="16">
+                            <element type="Label"><id>statHeaderImu</id><text>IMU</text><styles use="statsHeader"/></element>
+                        </child>
+                        <child size="32">
+                            <container type="FlatContainer">
+                                <id>statRowImu</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconImu</id><name>level</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statImu</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="32">
+                            <container type="FlatContainer">
+                                <id>statRowLevelling</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconLevelling</id><name>target</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statLevelling</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="16">
+                            <element type="Label"><id>statHeaderServos</id><text>SERVOS</text><styles use="statsHeader"/></element>
+                        </child>
+                        <child size="18">
+                            <container type="FlatContainer">
+                                <id>statRowLoad</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconLoad</id><name>servo</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statLoad</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="32">
+                            <container type="FlatContainer">
+                                <id>statRowServoMotion</id>
+                                <direction>horizontal</direction>
+                                <children>
+                                    <child size="20">
+                                        <element type="Icon"><id>statIconServoMotion</id><name>step</name></element>
+                                    </child>
+                                    <child>
+                                        <element type="Label"><id>statServoMotion</id><text>-</text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="16">
+                            <element type="Label"><id>statHeaderCharts</id><text>LAST 10 s</text><styles use="statsHeader"/></element>
+                        </child>
+                        <child size="72">
+                            <element type="Chart"><id>chartTick</id><title>tick ms</title><window>10000</window><min>0</min><minSpan>20</minSpan></element>
+                        </child>
+                        <child size="72">
+                            <element type="Chart"><id>chartCpu</id><title>CPU %</title><window>10000</window><min>0</min><max>100</max></element>
+                        </child>
+                        <child size="72">
+                            <element type="Chart"><id>chartMemory</id><title>heap KB</title><window>10000</window><min>0</min><minSpan>10</minSpan></element>
+                        </child>
+                        <child size="72">
+                            <element type="Chart"><id>chartBattery</id><title>battery V</title><window>10000</window><minSpan>0.5</minSpan></element>
+                        </child>
                             </children>
                         </container>
                     </child>
@@ -619,6 +784,17 @@
         <class name="red">
             <color.Background>100, 10, 0</color.Background>
             <color.Background:hover>120, 10, 0</color.Background:hover>
+        </class>
+        <class name="statsHeader">
+            <color.Background>45,45,45</color.Background>
+            <color.Background:hover>45,45,45</color.Background:hover>
+            <color.Text>150,150,150</color.Text>
+            <TextSize size="11"/>
+        </class>
+        <class name="statsWarning">
+            <color.Background>110,20,10</color.Background>
+            <color.Background:hover>110,20,10</color.Background:hover>
+            <color.Text>255,230,220</color.Text>
         </class>
         <class name="green">
             <color.Background>10, 200, 0</color.Background>

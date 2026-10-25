@@ -166,6 +166,32 @@ follows the robot's `imu` messages (no telemetry in the menu; robotState's 5 a s
 played back 150 ms late like the telemetry (`RobotLink.liveImuUp`), robotState's when they stop, and **Back to WALK / MANUAL** (controlling only) sends the
 mode again - never automatically: the servos would come on unasked; the robot refuses it while it lies tipped over.
 
+## Stats panel (2026-10-25, `ui/configurators/StatsControls`, `ui/stats/`)
+
+The bottom of the left panel (user: the status lines under "Mark in log" and under the sliders wrapped and could not
+be read). What the 3D view shows - the robot live, a recording at the playhead, the local simulation - one
+`StatsSnapshot` filled by `StatsSources` (tested in `StatsSourcesTest`), drawn as rows with icons (uiLib `Icon`, the
+shapes in `StatsIcons`); a row without a value is hidden, a section without rows too:
+- the warnings on top (red): no state, NO CONTROL, SERVOS OFF, tipped / upside down, the protocol mismatch;
+- ROBOT: battery (now, the minimum; green / yellow under 3.7 V a cell / red under the firmware's low 3.5), the
+  longest tick lately and the overruns (yellow over 16 ms, red over 20), who controls / the link late / samples lost,
+  the black box recording;
+- MOTION: mode, posture, height; the speed over the floor / commanded and the governor; the stability margin against
+  the required (red below, yellow below twice) - live it is derived from the telemetry in `RobotGait` (the stance
+  feet's polygon from the commanded joints; a level floor), a recording has the planner's own, the local planner too;
+- IMU: tilt, roll / pitch, levelled (auto) / the calibration; LEVEL's correction, the floor's slope, "slope beyond
+  range";
+- SERVOS (the servo model): the largest load and its joint, the largest lag, the step height planned / reached, the
+  landing delay;
+- LAST 10 s (the board only - not in the local simulation): charts (uiLib `Chart`) of the tick (a line at 20 ms), CPU
+  per core, the free heap and its largest block, the battery (a line at the low limit). Live: a point per robotState
+  (5 Hz; robotState `cpu` / `heapLargestKb` since 2026-10-25); a recording: refilled from the ticks / system records
+  of the 10 s up to the playhead (seeking works).
+
+Fixed row heights (uiLib has no size from the content - `docs/uilib.md` U2): the IMU, LEVEL and servo rows have two
+lines. The panel is 20 % of the window wide (~200 px); the replay line under the time line keeps only the time and the
+last event.
+
 ## Joint load (2026-10-20, `sketch/kinematics/JointLoad`)
 The static torque each joint holds against the robot's weight (715 g, weighed by the user), as a share of
 the HD-1810MG stall torque (3.9 kg cm at 6 V). The weight is shared by the feet on the floor: the minimum norm
