@@ -310,6 +310,23 @@ function showBattery(element, state) {
     }
 }
 
+/**
+ * The IMU's note (robotState imu / imuCalibration, firmware since 2026-10-25): its level calibration in progress - STAND
+ * UP waits for it after power on, so the robot does not seem to ignore the button - or the robot tipped over / upside down
+ */
+function imuNote(state) {
+    if (state.imuCalibration && state.imuCalibration.state === 'measuring') {
+        return " · levelling the IMU, keep still";
+    }
+    if (state.imu && state.imu.state === 'tipped') {
+        return " · TIPPED OVER";
+    }
+    if (state.imu && state.imu.state === 'upsideDown') {
+        return " · UPSIDE DOWN";
+    }
+    return "";
+}
+
 /** The robot's state under the buttons and on the lock overlay (text only - nothing from the robot as HTML) */
 function showStatus() {
     let state = link.state;
@@ -328,10 +345,10 @@ function showStatus() {
         let legs = state.dancing ? " dancing" : state.quadruped && state.posture === 'standing' ? " on four" : "";
         let recording = state.blackbox && state.blackbox.state === 'recording' ? " · REC" : "";
         el.status.append((POSTURES[state.posture] || state.posture) + legs + " · " + state.height.toFixed(0) + " mm"
-            + tilt + recording, document.createElement("br"));
+            + tilt + imuNote(state) + recording, document.createElement("br"));
     }
     showBattery(el.status, state);
-    el.lockStatus.append("robot: " + state.mode + " · ");
+    el.lockStatus.append("robot: " + state.mode + imuNote(state) + " · ");
     showBattery(el.lockStatus, state);
 }
 

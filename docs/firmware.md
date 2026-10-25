@@ -249,7 +249,9 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   for it** (user, 2026-10-25 - standing up would spoil the measurement): lying in walk mode the remote's STAND UP is
   held (the gait gets "lie", which changes nothing lying) until it is done; a spoilt one is tried again after 0.2 s
   while STAND UP waits (the legs' first pose shakes the body); at most 4 s, then the robot stands with the reference it
-  has. `ImuLevel::AutoLevel` (host tested); black box `EV_TEXT` "STAND UP waits...".
+  has. `ImuLevel::AutoLevel` (host tested); black box `EV_TEXT` "STAND UP waits...". The web app's status line says
+  "levelling the IMU, keep still" meanwhile (and "TIPPED OVER" / "UPSIDE DOWN" from `imu.state`) - the robot does not
+  seem to ignore STAND UP; checked by `tools/webapp_test.js`.
   `robotState.imuCalibration` {state measuring / done / failed, reason notLying / moving / notFlat / noImu /
   notSaved}; black box `EV_IMU_LEVEL`. The NVS write is one long tick (lying, rare).
 - **Where it goes**: `robotState.imu` {up, tilt, state, roll / pitch (only while usable), yawRate, level} (null without

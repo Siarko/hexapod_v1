@@ -130,6 +130,13 @@ function scenario(source) {
     p.receive("robotState", {...STATE, posture: "resting"});
     p.advance(120);
     step("walk, lying");
+    p.receive("robotState", {...STATE, posture: "resting", imuCalibration: {state: "measuring", auto: true}});
+    p.advance(60);
+    step("levelling the IMU");
+    p.receive("robotState", {...STATE, posture: "resting", imu: {state: "upsideDown"}});
+    p.advance(60);
+    step("upside down");
+    p.receive("robotState", {...STATE, posture: "resting"});
     p.click("enableButton");
     p.sticks.left = [-30, 50];
     p.advance(120);
@@ -188,6 +195,9 @@ check("walk: unlocked", !lying.shown.locked);
 check("lying: STAND UP offered", lying.shown.enableButton === "STAND UP");
 check("lying: commands every 50 ms, inactive", lying.sent.length >= 2 && lying.sent.every(m => m.type === "controlUpdate" && !m.data.active));
 check("status", lying.shown.status === "Lying · 80 mm · REC\n7.61 V (min 7.58)", lying.shown.status);
+check("levelling shown", at("levelling the IMU").shown.status.startsWith("Lying · 80 mm · levelling the IMU, keep still"),
+    at("levelling the IMU").shown.status);
+check("upside down shown", at("upside down").shown.status.includes("UPSIDE DOWN"), at("upside down").shown.status);
 const walking = at("STAND UP, walking");
 check("STAND UP: active with the sticks", walking.sent.length > 0 && walking.sent.every(m => m.data.active
     && m.data.joyLeft.x === -30 && m.data.joyLeft.y === 50 && m.data.maxSpeed === 120 && m.data.tilt === true));
