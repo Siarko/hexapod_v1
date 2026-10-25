@@ -2,8 +2,13 @@
 
 volatile bool Imu::mpuInterrupt = false;
 
-/** The sensor samples at 1 kHz / (1 + this), the DMP sends every 2nd: 9 = 50 Hz, one packet per control tick (measured: 3 = 125 Hz) */
-static const uint8_t DMP_RATE_DIVISOR = 9;
+/**
+ * The sensor samples at 1 kHz / (1 + this), the DMP sends every 2nd packet. Its image integrates the gyro for 200 Hz
+ * sampling (the library: "pre configured into the image, can't be modified"): 4. With 9 (50 Hz, 2026-10-25) every angle
+ * came out halved - a turn of ~90 deg by hand read 46 deg while the raw gyro integrated to 89, a commanded tilt read 0.5
+ * of itself. 100 packets a second: two a control tick, the older one skipped.
+ */
+static const uint8_t DMP_RATE_DIVISOR = 4;
 /** The FIFO holds 1024 bytes - this full, it has overflowed (garbled): reset */
 static const uint16_t FIFO_OVERFLOW = 1024 - 64;
 
@@ -88,10 +93,19 @@ bool Imu::read(Sample& out)
     if(count < packetSize){
         return false;
     }
-    for(uint16_t older = count / packetSize - 1; older > 0; older--){
-        mpu.getFIFOBytes(fifoBuffer, packetSize);
+    // the whole packets in as few reads as fit the buffer (one for the usual two), the newest last
+    uint16_t whole = count / packetSize * packetSize;
+    uint16_t perRead = sizeof(fifoBuffer) / packetSize * packetSize;
+    uint16_t last = 0;
+    while(whole > 0){
+        uint16_t n = whole < perRead ? whole : perRead;
+        mpu.getFIFOBytes(fifoBuffer, (uint8_t)n);
+        whole -= n;
+        last = n - packetSize;
     }
-    mpu.getFIFOBytes(fifoBuffer, packetSize);
+    if(last > 0){
+        memmove(fifoBuffer, fifoBuffer + last, packetSize);
+    }
     // the library's conversions (dmpGetQuaternion / Gravity / YawPitchRoll) in float: its atan2 / sqrt are double -
     // software on the ESP32, ~1.8 ms a packet
     const uint8_t* p = fifoBuffer;

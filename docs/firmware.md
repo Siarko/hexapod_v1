@@ -210,10 +210,14 @@ in its 128 B FIFO (the driver's 120 lost 16 characters now and then at 921600 Bd
 
 ## IMU (2026-10-25, `hardware/imu/`, item 8)
 MPU6050 on the shared I2C bus (400 kHz, with the PCA9685 and the OLED), its DMP fuses the orientation. Read every
-control tick (`Imu::read`, `PART_IMU`, ~1.2-1.4 ms): the DMP at 50 Hz (`DMP_RATE_DIVISOR` 9 - the sensor samples at
-1 kHz / (1 + div), the DMP sends every 2nd packet; at 3 it sent 125 Hz and the surplus cost 0.8-1.7 ms a tick), a FIFO
-read that never waits (the library's `GetCurrentFIFOPacket` polls while a packet is being written - 3-5 ms), the
-conversion in float from the whole 32 bit quaternion (the library's is double - software on the ESP32).
+control tick (`Imu::read`, `PART_IMU`, ~2.1 ms): the sensor samples at 1 kHz / (1 + `DMP_RATE_DIVISOR`), the DMP sends
+every 2nd sample - its image integrates the gyro for 200 Hz sampling, so the divisor must be **4** (100 packets a
+second, two a tick, read at once, the newer one used). **Lesson (2026-10-25)**: 9 (to get 50 Hz, one packet a tick)
+halved every angle - the user's commanded tilt read 0.50-0.54 of itself (perfectly linear; the feet's plane from the
+commanded joints matched the command, so not the planner), a ~90 deg turn by hand read 46 deg while the raw gyro
+integrated to 89. Fixed: a turn read 90.6 deg, the gyro 90.0. `imu-probe` prints both ("turned: DMP .., gyro ..") as a
+check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls while a packet is being written -
+3-5 ms), the conversion in float from the whole 32 bit quaternion (the library's is double - software on the ESP32).
 - **Measured at rest**: roll / pitch noise ~0.01-0.02 deg, rotation ~0.2 deg/s, settled ~2 s after boot. Yaw drifts
   ~4 deg/min (6 axes, no compass): only rates and short changes are usable. The DMP packet's acceleration is clipped
   (the int16 limit at rest) - not used; the raw registers if ever needed.
@@ -227,6 +231,8 @@ conversion in float from the whole 32 bit quaternion (the library's is double - 
   gait uses it yet.
 - The boot still runs the library's `CalibrateAccel` / `CalibrateGyro` (6 loops): the orientation at power on becomes
   "level" - fine lying on a flat floor, wrong on a slope (to decide: a stored level reference like the servo zeros).
+- Putting the robot down after a hand lift read -4.5 deg for a moment, back to 0 in ~3 s: the DMP takes linear
+  acceleration (the bump) for tilt for a while - mind it for fast corrections.
 - `env imu-probe`: the reading on the serial port, 5 lines a second.
 
 ## Planner profile (2026-10-25, B29)

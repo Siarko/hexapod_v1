@@ -247,8 +247,20 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
 #ifdef IMU_PROBE
 /** env imu-probe: the IMU's reading (the loop's, in the planner's terms) on the serial port, 5 lines a second */
 void imuProbe(){
-  static uint32_t lastMs = 0;
+  static uint32_t lastMs = 0, lastImuMs = 0;
   static float rollMin = 1e9, rollMax = -1e9, pitchMin = 1e9, pitchMax = -1e9;
+  // the DMP's timing checked: its yaw against the raw gyro's integral (a turn by hand - they must agree)
+  static float gyroYaw = 0, dmpYaw0 = 0;
+  static bool started = false;
+  if(imuBody.valid && imuBody.ms != lastImuMs){
+    if(!started){
+      started = true;
+      dmpYaw0 = imuSample.yaw;
+    }else{
+      gyroYaw += imuBody.yawRate * (imuBody.ms - lastImuMs) / 1000.0f;
+    }
+    lastImuMs = imuBody.ms;
+  }
   if(imuBody.valid){
     rollMin = fminf(rollMin, imuBody.roll); rollMax = fmaxf(rollMax, imuBody.roll);
     pitchMin = fminf(pitchMin, imuBody.pitch); pitchMax = fmaxf(pitchMax, imuBody.pitch);
@@ -258,11 +270,12 @@ void imuProbe(){
   }
   lastMs = millis();
   Serial.printf("IMU %s roll %.2f..%.2f pitch %.2f..%.2f deg | rates roll %.1f pitch %.1f yaw %.1f deg/s | sensor "
-                "yaw %.2f deg, up %.3f %.3f %.3f | read max %u us\n", imuBody.valid ? "ok" : "--",
+                "yaw %.2f deg, up %.3f %.3f %.3f | read max %u us | turned: DMP %.1f, gyro %.1f deg\n",
+                imuBody.valid ? "ok" : "--",
                 rollMin * RAD_TO_DEG, rollMax * RAD_TO_DEG, pitchMin * RAD_TO_DEG, pitchMax * RAD_TO_DEG,
                 imuBody.rollRate * RAD_TO_DEG, imuBody.pitchRate * RAD_TO_DEG, imuBody.yawRate * RAD_TO_DEG,
                 imuSample.yaw * RAD_TO_DEG, imuSample.gravity[0], imuSample.gravity[1], imuSample.gravity[2],
-                (unsigned)partUs[Control::PART_IMU]);
+                (unsigned)partUs[Control::PART_IMU], -(imuSample.yaw - dmpYaw0) * RAD_TO_DEG, gyroYaw * RAD_TO_DEG);
   partUs[Control::PART_IMU] = 0;
   rollMin = pitchMin = 1e9; rollMax = pitchMax = -1e9;
 }
