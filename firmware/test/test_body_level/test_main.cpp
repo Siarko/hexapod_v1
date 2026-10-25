@@ -11,17 +11,19 @@ static const float DT = 0.02f;
 /**
  * The robot as the levelling sees it: the planner follows the command at 45 deg/s (and at most `reach`, its legs'
  * limit), the body follows the planner with the servos' lag (0.1 s), stands on a slope and sags under load; the IMU
- * measures the body relative to gravity two ticks late
+ * measures the body relative to gravity two ticks late. `slow()`: the lag the robot showed in 00066 (the IMU's peaks
+ * ~0.2 s after the command's) - the servos 0.15 s, the IMU 5 ticks
  */
 struct Robot{
     float slopeRoll = 0, slopePitch = 0;
     float sagRoll = 0, sagPitch = 0;
     float reach = 1;   // rad: no limit
-    /** The floor turns back by this share of the body's tilt (1: a board held in hands, the body stays put - 00061) */
-    float floorTurns = 0;
     float poseRoll = 0, posePitch = 0;
     float bodyRoll = 0, bodyPitch = 0;
-    float seenRoll[3] = {}, seenPitch[3] = {};
+    static const int MAX_DELAY = 8;
+    float servoLag = 0.1f;
+    int imuDelay = 2;
+    float seenRoll[MAX_DELAY + 1] = {}, seenPitch[MAX_DELAY + 1] = {};
     Control::BodyLevel level;
     Control::BodyLevel::Input in;
 
@@ -29,6 +31,12 @@ struct Robot{
         in.on = true;
         in.standing = true;
         in.imuUsable = true;
+    }
+
+    Robot& slow(){
+        servoLag = 0.15f;
+        imuDelay = 5;
+        return *this;
     }
 
     static float toward(float now, float target, float step){
@@ -44,17 +52,15 @@ struct Robot{
         level.update(in, roll, pitch);
         poseRoll = fmaxf(-reach, fminf(reach, toward(poseRoll, roll, 45 * DEG * DT)));
         posePitch = fmaxf(-reach, fminf(reach, toward(posePitch, pitch, 45 * DEG * DT)));
-        float moveRoll = (poseRoll - bodyRoll) * DT / 0.1f, movePitch = (posePitch - bodyPitch) * DT / 0.1f;
+        float moveRoll = (poseRoll - bodyRoll) * DT / servoLag, movePitch = (posePitch - bodyPitch) * DT / servoLag;
         bodyRoll += moveRoll;
         bodyPitch += movePitch;
-        slopeRoll -= floorTurns * moveRoll;
-        slopePitch -= floorTurns * movePitch;
-        for(int k = 0; k < 2; k++){
+        for(int k = 0; k < imuDelay; k++){
             seenRoll[k] = seenRoll[k + 1];
             seenPitch[k] = seenPitch[k + 1];
         }
-        seenRoll[2] = bodyRoll + slopeRoll + sagRoll;
-        seenPitch[2] = bodyPitch + slopePitch + sagPitch;
+        seenRoll[imuDelay] = bodyRoll + slopeRoll + sagRoll;
+        seenPitch[imuDelay] = bodyPitch + slopePitch + sagPitch;
     }
 
     float worldRoll() const { return bodyRoll + slopeRoll + sagRoll; }
@@ -189,46 +195,51 @@ void test_frozen_and_reset(){
 }
 
 /**
- * The floor turns with the body (00061: a board held in hands - the pose went 0 -> 5 deg pitch, the measured pitch stayed
- * at -0.88): the correction does not creep - the unanswered move is taken back, reported; the floor tilting by itself
- * starts it again
+ * Big and small slopes with the test's lag and the robot's (00066: a response check, removed, stopped big corrections
+ * and took them back - the body jumped back and forth): levelled, the command never steps back
  */
-void test_no_creep_when_the_body_does_not_answer(){
-    Robot r;
-    r.floorTurns = 1;
-    r.sagPitch = -0.88f * DEG;
-    r.seenPitch[0] = r.seenPitch[1] = r.seenPitch[2] = r.sagPitch;
-    float worst = 0, roll, pitch;
-    for(int k = 0; k < 30 / DT; k++){
-        r.tick(roll, pitch);
-        worst = fmaxf(worst, fabsf(r.level.correctionPitch));
+void test_levels_with_the_robots_lag(){
+    const float slopes[] = {1.2f, 3, 15, -18};
+    for(int lag = 0; lag < 2; lag++){
+        for(float s : slopes){
+            Robot r;
+            if(lag){
+                r.slow();
+            }
+            r.slopeRoll = s * DEG;
+            r.slopePitch = -s * 0.5f * DEG;
+            float roll, pitch, lastRoll = 0, worstBack = 0;
+            for(int k = 0; k < 6 / DT; k++){
+                r.tick(roll, pitch);
+                // the command moves one way here (towards -slope): a step back = a jump
+                worstBack = fmaxf(worstBack, (roll - lastRoll) * (s > 0 ? 1 : -1));
+                lastRoll = roll;
+            }
+            TEST_ASSERT_TRUE_MESSAGE(worstBack < 0.5f * DEG, "jumped back");
+            TEST_ASSERT_TRUE(fabsf(r.worldRoll()) < 0.6f * DEG && fabsf(r.worldPitch()) < 0.6f * DEG);
+        }
     }
-    TEST_ASSERT_TRUE_MESSAGE(worst < 3.5f * DEG, "at most one response window");
-    TEST_ASSERT_TRUE(fabsf(r.level.correctionPitch) < 0.5f * DEG);
-    TEST_ASSERT_TRUE(r.level.noResponse);
-    TEST_ASSERT_FALSE(r.level.limited);
-    // now a real slope (the board put down tilted): it levels again
-    r.floorTurns = 0;
-    r.slopePitch = 8 * DEG;
-    TEST_ASSERT_TRUE(r.run(8, 5) < 0.6f * DEG);
-    TEST_ASSERT_FALSE(r.level.noResponse);
 }
 
-/** The response check must not stop a real correction: big and small steps, the servos' and the IMU's lag */
-void test_response_check_lets_real_slopes_through(){
-    const float slopes[] = {1.2f, 3, 15, -18};
-    for(float s : slopes){
-        Robot r;
-        r.slopeRoll = s * DEG;
-        r.slopePitch = -s * 0.5f * DEG;
-        bool stopped = false;
-        float roll, pitch;
-        for(int k = 0; k < 6 / DT; k++){
+/**
+ * 00066: a board tilted by hand (-15 deg, held, +12, held, level) with the robot's lag - the body levels within a few
+ * seconds of each hold, the command never jumps back
+ */
+void test_board_tilted_by_hand(){
+    Robot r;
+    r.slow();
+    const float steps[][2] = {{-15, 3}, {12, 3}, {0, 3}};   // the board's pitch (deg) reached in 0.5 s, then held (s)
+    float roll, pitch, lastPitch = 0;
+    for(const auto& s : steps){
+        float from = r.slopePitch, to = s[0] * DEG;
+        for(int k = 0; k < (0.5f + s[1]) / DT; k++){
+            r.slopePitch = from + (to - from) * fminf(1.0f, k * DT / 0.5f);
             r.tick(roll, pitch);
-            stopped |= r.level.noResponse;
+            // the board's step needs the command one way: a step back over 1 deg = a jump
+            TEST_ASSERT_TRUE_MESSAGE((pitch - lastPitch) * (to > from ? 1 : -1) < 1 * DEG, "jumped back");
+            lastPitch = pitch;
         }
-        TEST_ASSERT_FALSE_MESSAGE(stopped, "stopped");
-        TEST_ASSERT_TRUE(fabsf(r.worldRoll()) < 0.6f * DEG && fabsf(r.worldPitch()) < 0.6f * DEG);
+        TEST_ASSERT_TRUE_MESSAGE(fabsf(r.worldPitch()) < 1 * DEG, "levelled in the hold");
     }
 }
 
@@ -261,8 +272,8 @@ int main(int, char**){
     RUN_TEST(test_slope_beyond_range);
     RUN_TEST(test_no_wind_up_where_the_planner_cannot_follow);
     RUN_TEST(test_frozen_and_reset);
-    RUN_TEST(test_no_creep_when_the_body_does_not_answer);
-    RUN_TEST(test_response_check_lets_real_slopes_through);
+    RUN_TEST(test_levels_with_the_robots_lag);
+    RUN_TEST(test_board_tilted_by_hand);
     RUN_TEST(test_slope_estimate);
     return UNITY_END();
 }

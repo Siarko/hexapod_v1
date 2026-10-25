@@ -334,9 +334,6 @@ function imuNote(state) {
     if (state.levelling && state.levelling.frozen) {
         return " · level: no IMU";
     }
-    if (state.levelling && state.levelling.noResponse) {   // the floor turns with the body (a board held in hands)
-        return " · level: body not answering";
-    }
     if (state.imuCalibration && state.imuCalibration.state === 'measuring') {
         return " · levelling the IMU, keep still";
     }

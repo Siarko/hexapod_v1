@@ -77,11 +77,10 @@ namespace Control {
         /** The servos were cut (Control::TipGuard::Reason, 0 = no) - until walk / manual is picked again; the angle, rad */
         uint8_t servosOff = 0;
         float servosOffAngle = 0;
-        /** The levelling (Control::BodyLevel): on, its correction (rad), at the limit, held (no usable IMU), stopped (the
-         * body does not answer) */
+        /** The levelling (Control::BodyLevel): on, its correction (rad), at the limit, held (no usable IMU) */
         bool levelOn = false;
         float levelRoll = 0, levelPitch = 0;
-        bool levelLimited = false, levelFrozen = false, levelNoResponse = false;
+        bool levelLimited = false, levelFrozen = false;
         /** The floor's slope it measures (BodyLevel::slopeRoll / Pitch - the planner's setFloorSlope), rad */
         float levelSlopeRoll = 0, levelSlopePitch = 0;
     };

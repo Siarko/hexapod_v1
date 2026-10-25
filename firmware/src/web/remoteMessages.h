@@ -109,7 +109,7 @@ namespace Remote {
      * only up to 60 deg of tilt), yawRate (deg/s, > 0 = to the left), level: a level reference is in use,
      * levelAuto: it is this power on's automatic one (not stored)}; imuCalibration.auto: the automatic one;
      * levelling {roll, pitch: the correction (deg - the slope's and the sag's opposite), limited: the slope beyond
-     * range, frozen: no usable IMU, noResponse: the body does not answer the correction - the floor turns with it,
+     * range, frozen: no usable IMU,
      * slopeRoll / slopePitch: the floor's slope it measures, deg - the gait's stability checks use it}
      * while LEVEL is on;
      * servosOff {reason: tipped / tiltNotHeld, angle: deg}: the servos were cut (Control::TipGuard) - until walk /
@@ -204,7 +204,6 @@ namespace Remote {
             level["pitch"] = number(text.levelPitch, state.levelPitch * degrees, 1);
             level["limited"] = state.levelLimited;
             level["frozen"] = state.levelFrozen;
-            level["noResponse"] = state.levelNoResponse;
             level["slopeRoll"] = number(text.slopeRoll, state.levelSlopeRoll * degrees, 1);
             level["slopePitch"] = number(text.slopePitch, state.levelSlopePitch * degrees, 1);
         }

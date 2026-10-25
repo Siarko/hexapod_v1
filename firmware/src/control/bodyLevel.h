@@ -24,17 +24,6 @@ namespace Control {
         /** The planner is behind the command by more than this: it can't follow - no further that way, rad (1 deg) */
         static constexpr float FOLLOW_TOLERANCE = 0.017453293f;
         /**
-         * The response check: once the planner's pose has moved RESPONSE_SPAN towards the correction (and at least
-         * RESPONSE_TIME passed - the servos and the IMU lag), the measured tilt must have moved at least MIN_RESPONSE of
-         * it. Else the body does not answer - the floor turns with it (a board held in hands: 00061, the measured
-         * pitch stayed at -0.88 deg while the pose went 0 -> 5 deg) or the IMU does not see the body: that move is
-         * taken back and the axis stops until the measurement moves RESUME by itself (the floor tilted)
-         */
-        static constexpr float RESPONSE_SPAN = 0.05235988f;   // 3 deg
-        static constexpr float RESPONSE_TIME = 0.5f;
-        static constexpr float MIN_RESPONSE = 0.3f;
-        static constexpr float RESUME = 0.017453293f;          // 1 deg
-        /**
          * The floor's slope estimate's time constant, s: the measured tilt less the planner's, smoothed (the body rocks
          * while walking; the servos and the IMU lag the pose)
          */
@@ -64,8 +53,6 @@ namespace Control {
         bool limited = false;
         /** The correction is held (no usable IMU reading) */
         bool frozen = false;
-        /** An axis stopped by the response check: the body does not answer the correction */
-        bool noResponse = false;
         /**
          * The floor's slope relative to gravity (the planner's setFloorSlope - the stability checks take the centre of
          * mass downhill of the body), rad as BodyPose; 0 while LEVEL is off, held while not standing / no IMU
@@ -76,11 +63,8 @@ namespace Control {
             correctionRoll = correctionPitch = 0;
             limited = false;
             frozen = false;
-            noResponse = false;
             slopeRoll = slopePitch = 0;
             commandRoll = commandPitch = 0;
-            rollAxis = Axis();
-            pitchAxis = Axis();
         }
 
         /** One control tick: the tilt to give the planner (setBodyTilt), into outRoll / outPitch */
@@ -99,12 +83,8 @@ namespace Control {
                 float k = fminf(1.0f, in.dt / SLOPE_TIME);
                 slopeRoll += (in.measuredRoll - in.poseRoll - slopeRoll) * k;
                 slopePitch += (in.measuredPitch - in.posePitch - slopePitch) * k;
-                bool unanswered = false;
-                step(rollAxis, correctionRoll, in.wantRoll, in.measuredRoll, commandRoll, in.poseRoll, in.dt, blocked,
-                        unanswered);
-                step(pitchAxis, correctionPitch, in.wantPitch, in.measuredPitch, commandPitch, in.posePitch, in.dt, blocked,
-                        unanswered);
-                noResponse = unanswered;
+                correctionRoll += step(in.wantRoll - in.measuredRoll, commandRoll - in.poseRoll, in.dt, blocked);
+                correctionPitch += step(in.wantPitch - in.measuredPitch, commandPitch - in.posePitch, in.dt, blocked);
             }
             outRoll = in.wantRoll + correctionRoll;
             outPitch = in.wantPitch + correctionPitch;
@@ -122,73 +102,26 @@ namespace Control {
         }
 
     private:
-        /** One axis' response check: the window since the pose / measurement / correction at its start */
-        struct Axis{
-            bool watching = false;
-            float sign = 0;
-            float elapsed = 0;
-            float pose0 = 0, measured0 = 0, correction0 = 0;
-            bool stopped = false;
-            float stoppedAt = 0;
-        };
-
-        Axis rollAxis, pitchAxis;
         /** The last command (to see whether the planner follows it) */
         float commandRoll = 0, commandPitch = 0;
 
         /**
-         * One axis: the integrator's step on the error (wanted - measured) beyond the dead band - none where the planner
-         * lags the command (command - pose) the same way: it can't follow, pushing further only winds up (`blocked`);
-         * none where the body does not answer (the response check above, `unanswered`)
+         * One axis: the integrator's step for the error (wanted - measured) beyond the dead band - none where the planner
+         * lags the command (`lag` = command - pose) the same way: it can't follow, pushing further only winds up.
+         * No check whether the body answers (2026-10-25, removed after 00066): the IMU alone can't tell a floor turning
+         * with the body (00061, a board held in hands) from one tilted meanwhile - it stopped real corrections
          */
-        static void step(Axis& a, float& correction, float want, float measured, float command, float pose, float dt,
-                bool& blocked, bool& unanswered){
-            float error = want - measured;
+        static float step(float error, float lag, float dt, bool& blocked){
             float beyond = fabsf(error) - DEAD_BAND;
             if(beyond <= 0){
-                a.watching = false;
-                a.stopped = false;
-                return;
+                return 0;
             }
-            float sign = error > 0 ? 1.0f : -1.0f;
-            if(a.stopped){
-                if(fabsf(measured - a.stoppedAt) < RESUME){
-                    unanswered = true;
-                    return;
-                }
-                a.stopped = false;   // the floor moved: try again
-                a.watching = false;
-            }
-            float lag = command - pose;
-            if(fabsf(lag) > FOLLOW_TOLERANCE && (lag > 0) == (sign > 0)){
+            float e = error > 0 ? beyond : -beyond;
+            if(fabsf(lag) > FOLLOW_TOLERANCE && (lag > 0) == (e > 0)){
                 blocked = true;
-                return;
+                return 0;
             }
-            if(!a.watching || a.sign != sign){
-                a.watching = true;
-                a.sign = sign;
-                a.elapsed = 0;
-                a.pose0 = pose;
-                a.measured0 = measured;
-                a.correction0 = correction;
-            }
-            a.elapsed += dt;
-            float moved = (pose - a.pose0) * sign;
-            if(moved > RESPONSE_SPAN && a.elapsed >= RESPONSE_TIME){
-                if((measured - a.measured0) * sign < MIN_RESPONSE * moved){
-                    correction = a.correction0;   // it did nothing: take it back
-                    a.stopped = true;
-                    a.stoppedAt = measured;
-                    a.watching = false;
-                    unanswered = true;
-                    return;
-                }
-                a.elapsed = 0;   // it answers: the next window
-                a.pose0 = pose;
-                a.measured0 = measured;
-                a.correction0 = correction;
-            }
-            correction += RATE * sign * beyond * dt;
+            return RATE * e * dt;
         }
     };
 }

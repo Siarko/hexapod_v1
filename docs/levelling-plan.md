@@ -29,10 +29,10 @@ Agreed with the user 2026-10-25 (CLAUDE.md items 8 and 14). Working list, update
   ~0.02 deg, the body's own rocking while walking is larger - not to be chased step by step).
 - **Anti-windup**: the integrator does not push further where the planner cannot follow (its pose's tilt behind the
   command by more than ~1 deg - reach, `tiltBlockingLeg`, the planner's own rate limit) and clamps at the limits above.
-- **Response check** (added after the user's test, 00061): the integrator also stops where the body does not answer -
-  the planner's pose moved >= 3 deg towards the correction (and >= 0.5 s passed) but the measured tilt < 30 % of it (the
-  floor turns with the body: a board held in hands; or the IMU does not see the body). That unanswered move is taken
-  back; the axis waits until the measurement moves 1 deg by itself; robotState `levelling.noResponse`.
+- **No response check** (one was tried 2026-10-25 after 00061 and removed after 00066): stopping the integrator where the
+  measured tilt did not follow the pose cannot tell a floor turning with the body (a board held in hands, 00061) from a
+  floor tilted meanwhile - on a board tilted by hand it stopped real corrections and took them back, the body jumped
+  back and forth (~0.6 s period). The measurement trails the command by ~0.2 s on the robot (00066).
 - **Freeze** (keep the correction, don't integrate): no IMU reading, the IMU not usable (tipped), a leg in the air on
   four legs if it rocks (to measure), the posture not STANDING. **Reset** to 0 when the robot lies down (the floor under
   it may differ the next time it stands).
@@ -81,3 +81,4 @@ margins assumed a level floor.
 | 2026-10-25 | 5 (part) | - | the user on a glass board held in hands: the body follows the tilt ("a bit slow but OK"). 00061: at 52-63 s the pose crept 0 -> 5 deg pitch while the measured pitch stayed at -0.88 deg (the board turned back with the body - LEVEL off at 63.6 s moved the pose 5 deg in 0.15 s, the IMU 0.05) |
 | 2026-10-25 | 1b | this commit | the response check in `BodyLevel` (above): no creep when the body does not answer, the move taken back, `noResponse` in robotState / the web app ("level: body not answering") / the simulator's IMU line; tests: the floor turning with the body (correction <= 3.5 deg, back to ~0), real slopes 1.2-18 deg never stopped |
 | 2026-10-25 | stage 2 | d54fa65 + this commit | the planner's `setFloorSlope` (above); `BodyLevel` slope estimate -> `GaitDriver` -> the planner; robotState `levelling.slopeRoll / slopePitch`; tests: the estimate levelled or not (test_body_level), the driver passes it on (the margin back up with LEVEL off) |
+| 2026-10-25 | 1c | this commit | 00066 (the user, a board tilted by hand): "it tries to adjust and comes back, as if it jumps" - the response check (1b) fired every ~0.6 s and took the correction back (the replay of the recorded IMU through BodyLevel shows it). Removed with `noResponse`; the test model gets the robot's lag (servos 0.15 s, the IMU 5 ticks - its peaks ~0.2 s after the command's) and a hand-tilted board (-15 / +12 / 0 deg, held): levelled in each hold, the command never steps back (the old regulator: "jumped back") |

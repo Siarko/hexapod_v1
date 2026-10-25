@@ -444,7 +444,6 @@ public class RobotLink {
             levelling = String.format(java.util.Locale.ROOT, " | LEVEL r%+.1f p%+.1f", level.getFloat("roll", 0),
                     level.getFloat("pitch", 0)) + (level.getBoolean("limited", false) ? " SLOPE BEYOND RANGE" : "")
                     + (level.getBoolean("frozen", false) ? " (no IMU)" : "")
-                    + (level.getBoolean("noResponse", false) ? " (body not answering)" : "")
                     + (level.hasKey("slopeRoll") ? String.format(java.util.Locale.ROOT, " | floor r%+.1f p%+.1f",
                     level.getFloat("slopeRoll", 0), level.getFloat("slopePitch", 0)) : "");
         }
