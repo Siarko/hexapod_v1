@@ -32,7 +32,8 @@ public final class RobotProtocol {
      * pitch in 0.001 rad, joints in 0.1 deg (firmware control/telemetry.h)
      */
     static final int SAMPLE_JOINTS = 7, SAMPLE_JOINT_COUNT = RobotGeometry.LEG_COUNT * 3,
-            SAMPLE_ROLL = SAMPLE_JOINTS + SAMPLE_JOINT_COUNT, SAMPLE_PITCH = SAMPLE_ROLL + 1;
+            SAMPLE_ROLL = SAMPLE_JOINTS + SAMPLE_JOINT_COUNT, SAMPLE_PITCH = SAMPLE_ROLL + 1,
+            SAMPLE_IMU_ROLL = SAMPLE_PITCH + 1, SAMPLE_IMU_PITCH = SAMPLE_IMU_ROLL + 1;
 
     /** The robot's posture counts as up (on its legs or getting there) - taking control over must not lay it down */
     public static boolean isUp(String posture) {
@@ -117,6 +118,9 @@ public final class RobotProtocol {
         public float x, y, z, yaw;
         /** Body tilt, rad (firmware since 2026-10-19 - 0 from older ones) */
         public float roll, pitch;
+        /** The IMU's measured body tilt, rad (as roll / pitch; firmware since 2026-10-25, when it has a reading) */
+        public float imuRoll, imuPitch;
+        public boolean hasImu;
         /** Planned geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
         public final float[] joints = new float[SAMPLE_JOINT_COUNT];
     }
@@ -136,6 +140,11 @@ public final class RobotProtocol {
         if (a.size() > SAMPLE_PITCH) {
             s.roll = a.getInt(SAMPLE_ROLL) / 1000f;
             s.pitch = a.getInt(SAMPLE_PITCH) / 1000f;
+        }
+        if (a.size() > SAMPLE_IMU_PITCH) {
+            s.hasImu = true;
+            s.imuRoll = a.getInt(SAMPLE_IMU_ROLL) / 1000f;
+            s.imuPitch = a.getInt(SAMPLE_IMU_PITCH) / 1000f;
         }
         return s;
     }

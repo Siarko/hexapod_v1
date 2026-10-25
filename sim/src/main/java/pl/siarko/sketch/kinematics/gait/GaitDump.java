@@ -32,6 +32,10 @@ public final class GaitDump {
         if (drawn != null) {
             out.setJSONObject("drawnPose", pose(drawn));
         }
+        float[] measured = gait.getMeasuredTilt();
+        if (measured != null) {   // the IMU's tilt (the robot's telemetry, a recording), degrees
+            out.setJSONObject("measuredTilt", new JSONObject().setFloat("roll", deg(measured[0])).setFloat("pitch", deg(measured[1])));
+        }
         ServoMonitor servos = gait.getServos();
         JSONArray legs = new JSONArray();
         if (servos != null && servos.isStarted()) {

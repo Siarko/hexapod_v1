@@ -405,6 +405,11 @@ public class RobotLink {
             sb.append(String.format(" %.2fV", s.getFloat("battery", 0)));
         }
         sb.append(String.format(" %.0fms", s.getFloat("loopMs", 0)));
+        // the IMU's measured tilt (firmware since 2026-10-25): roll > 0 = the right side down, pitch > 0 = the front up
+        JSONObject imu = s.hasKey("imu") && !s.isNull("imu") ? s.getJSONObject("imu") : null;
+        if (imu != null) {
+            sb.append(String.format(java.util.Locale.ROOT, " imu r%.1f p%.1f", imu.getFloat("roll", 0), imu.getFloat("pitch", 0)));
+        }
         if (s.hasKey("governor") && s.getFloat("governor", 1) < Config.GOVERNOR_SHOWN_BELOW) {
             sb.append(String.format(" gov %.0f%%", s.getFloat("governor", 1) * 100));
         }

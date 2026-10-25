@@ -19,6 +19,11 @@ public interface IGait {
     /**
      * @return body position in the world if this gait moves the body, null otherwise
      */
+    /** The IMU's measured body tilt {roll, pitch} rad (as BodyPose) where the gait shows the robot; null: none */
+    default float[] getMeasuredTilt() {
+        return null;
+    }
+
     default BodyPose getBodyPose() {
         return null;
     }

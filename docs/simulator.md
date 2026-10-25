@@ -150,6 +150,13 @@ behind the plan (the most right after lift-off), but the steps lose only 0-2 mm 
 2-3 mm) and the feet land 20-40 ms late - why the robot walks well although the plans ask for 450-1000
 deg/s: the peaks are short and the servo catches up before landing.
 
+## Measured tilt (2026-10-25, the IMU)
+The robot's IMU tilt (telemetry fields 27-28; the black box's `imuRoll` / `imuPitch`) next to the commanded one: in the
+Robot and Blackbox modes two outlines of the body through the coxa joints (1.6 x, the body model would hide them),
+**white = commanded, cyan = measured**, a line to the front (`HexModel.drawMeasuredTilt`, `IGait.getMeasuredTilt`).
+Text: the robot's status line `imu r.. p..` (robotState), the replay's `imu r.. p.. (cmd r.. p..)`, `simctl legs`
+`measuredTilt` (degrees).
+
 ## Joint load (2026-10-20, `sketch/kinematics/JointLoad`)
 The static torque each joint holds against the robot's weight (715 g, weighed by the user), as a share of
 the HD-1810MG stall torque (3.9 kg cm at 6 V). The weight is shared by the feet on the floor: the minimum norm

@@ -27,6 +27,9 @@ public class RobotGait implements IGait {
     private final ServoMonitor servos = new ServoMonitor(RobotGeometry.LEG_COUNT);
     private final float[] commanded = new float[RobotGeometry.LEG_COUNT * 3];
     private final BodyPose pose = new BodyPose();
+    /** The IMU's tilt of the pose shown {roll, pitch}, valid while hasMeasuredTilt */
+    private final float[] measuredTilt = new float[2];
+    private boolean hasMeasuredTilt;
     /** The pose of the sample before the last one and the one drawn (getDrawnPose) */
     private final BodyPose previousPose = new BodyPose(), drawnPose = new BodyPose();
     /** Local time the last sample was played at, ms, and its time since the one before, s */
@@ -112,6 +115,9 @@ public class RobotGait implements IGait {
         float dt = any ? Math.max(0, (sample.ms - lastSampleMs) / 1000f) : GaitPlanner.TICK;
         previousPose.set(pose);
         pose.set(sample.x, sample.y, sample.z, sample.yaw, sample.roll, sample.pitch);
+        hasMeasuredTilt = sample.hasImu;
+        measuredTilt[0] = sample.imuRoll;
+        measuredTilt[1] = sample.imuPitch;
         if (!any) {
             previousPose.set(pose);
         }
@@ -131,6 +137,12 @@ public class RobotGait implements IGait {
         offset = Long.MIN_VALUE;
         pending = null;
         any = false;
+        hasMeasuredTilt = false;
+    }
+
+    @Override
+    public float[] getMeasuredTilt() {
+        return hasMeasuredTilt ? measuredTilt : null;
     }
 
     @Override

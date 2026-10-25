@@ -208,6 +208,27 @@ robotState); the speed is the same (~66 KB/s), a cancel stops it within ~30 ms. 
 be written or removed. ~14 KB/s (1 MB in 75 s, byte-identical back, 0 resends). The UART interrupt fires at 64 bytes
 in its 128 B FIFO (the driver's 120 lost 16 characters now and then at 921600 Bd), RX buffer 2 KB.
 
+## IMU (2026-10-25, `hardware/imu/`, item 8)
+MPU6050 on the shared I2C bus (400 kHz, with the PCA9685 and the OLED), its DMP fuses the orientation. Read every
+control tick (`Imu::read`, `PART_IMU`, ~1.2-1.4 ms): the DMP at 50 Hz (`DMP_RATE_DIVISOR` 9 - the sensor samples at
+1 kHz / (1 + div), the DMP sends every 2nd packet; at 3 it sent 125 Hz and the surplus cost 0.8-1.7 ms a tick), a FIFO
+read that never waits (the library's `GetCurrentFIFOPacket` polls while a packet is being written - 3-5 ms), the
+conversion in float from the whole 32 bit quaternion (the library's is double - software on the ESP32).
+- **Measured at rest**: roll / pitch noise ~0.01-0.02 deg, rotation ~0.2 deg/s, settled ~2 s after boot. Yaw drifts
+  ~4 deg/min (6 axes, no compass): only rates and short changes are usable. The DMP packet's acceleration is clipped
+  (the int16 limit at rest) - not used; the raw registers if ever needed.
+- **Mounting** (hand test 2026-10-25: front up, right side up, a left turn): the board is turned 90 deg about Z - its x
+  backwards, its y to the right. `Board::IMU_TO_BODY` (body = M * sensor); `imuFrame.h` (host tested, `test_imu_frame`)
+  turns the DMP's up vector and the gyro into the planner's terms: roll > 0 = the right side down, pitch > 0 = the front
+  up (as `BodyPose`), rates rad/s, yaw rate > 0 = to the left.
+- **Where it goes**: `robotState.imu` {roll, pitch deg, yawRate deg/s} (null without a reading); the telemetry sample's
+  fields 27-28 (roll, pitch 0.001 rad, only with a reading); the black box tick's former 6 reserved bytes (`imuRoll`,
+  `imuPitch` 0.0001 rad, `imuYawRate` mrad/s, `FLAG2_IMU`). A reading older than 200 ms counts as none. Nothing in the
+  gait uses it yet.
+- The boot still runs the library's `CalibrateAccel` / `CalibrateGyro` (6 loops): the orientation at power on becomes
+  "level" - fine lying on a flat floor, wrong on a slope (to decide: a stored level reference like the servo zeros).
+- `env imu-probe`: the reading on the serial port, 5 lines a second.
+
 ## Planner profile (2026-10-25, B29)
 `gait/gaitProfile.h`: `GAIT_PROFILE_SCOPE(SECTION)` at the start of the planner's main functions - nothing without
 `-D GAIT_PROFILE`. Per section: calls, inclusive and self time per tick, over all ticks / the slow ones (> 10 ms) / the

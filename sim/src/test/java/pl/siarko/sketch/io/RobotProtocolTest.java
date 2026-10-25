@@ -1,6 +1,7 @@
 package pl.siarko.sketch.io;
 
 import org.junit.jupiter.api.Test;
+import processing.data.JSONArray;
 import processing.data.JSONObject;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,6 +61,22 @@ class RobotProtocolTest {
         String faster = robot.replace("[20,160]", "[20,200]");
         assertEquals("speed max 200.0 (simulator 160.0)", RobotProtocol.limitsDiffer(JSONObject.parse(faster)));
         assertTrue(RobotProtocol.limitsDiffer(new JSONObject()).contains("axis NaN"));
+    }
+
+    /** The firmware's own text (test_control test_telemetry_format): roll / pitch, then the IMU's when it has a reading */
+    @Test
+    void telemetrySamplesWithAndWithoutTheImu() {
+        JSONArray samples = JSONObject.parse("{\"samples\":["
+                + "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57,100,-50],"
+                + "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,12,-200]]}").getJSONArray("samples");
+        RobotProtocol.Sample planned = RobotProtocol.sample(samples.getJSONArray(0));
+        assertEquals(0.1f, planned.roll, 1e-6);
+        assertEquals(-0.05f, planned.pitch, 1e-6);
+        assertFalse(planned.hasImu);
+        RobotProtocol.Sample measured = RobotProtocol.sample(samples.getJSONArray(1));
+        assertTrue(measured.hasImu);
+        assertEquals(0.012f, measured.imuRoll, 1e-6);
+        assertEquals(-0.2f, measured.imuPitch, 1e-6);
     }
 
     @Test

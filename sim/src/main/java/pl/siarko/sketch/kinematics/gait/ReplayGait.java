@@ -24,6 +24,9 @@ public class ReplayGait implements IGait {
     private ServoMonitor servos = new ServoMonitor(LEG_COUNT);
     private final float[] commanded = new float[LEG_COUNT * 3];
     private final BodyPose pose = new BodyPose();
+    /** The IMU's tilt of the pose shown {roll, pitch}, valid while hasMeasuredTilt */
+    private final float[] measuredTilt = new float[2];
+    private boolean hasMeasuredTilt;
     /** The pose of the tick before the last one and the one drawn (getDrawnPose) */
     private final BodyPose previousPose = new BodyPose(), drawnPose = new BodyPose();
     /** Recording time of the last played tick, ms, and its time since the one before, ms */
@@ -61,6 +64,7 @@ public class ReplayGait implements IGait {
         ms = Math.max(file.getStartMs(), Math.min(file.getEndMs(), ms));
         servos = new ServoMonitor(LEG_COUNT);
         any = false;
+        hasMeasuredTilt = false;
         next = file.tickIndexAt(ms - PREROLL_MS);
         timeMs = file.getTicks().get(next).ms;
         playTo(ms);
@@ -82,6 +86,9 @@ public class ReplayGait implements IGait {
             }
             previousPose.set(pose);
             pose.set(t.pose[0], t.pose[1], t.pose[2], t.pose[3], t.roll, t.pitch);
+            hasMeasuredTilt = t.hasImu;
+            measuredTilt[0] = t.imuRoll;
+            measuredTilt[1] = t.imuPitch;
             if (!any) {
                 previousPose.set(pose);
             }
@@ -127,6 +134,11 @@ public class ReplayGait implements IGait {
         }
         drawnPose.interpolate(previousPose, pose, (float) Math.min(1, (timeMs - tickMs) / tickDtMs));
         return true;
+    }
+
+    @Override
+    public float[] getMeasuredTilt() {
+        return hasMeasuredTilt ? measuredTilt : null;
     }
 
     @Override
