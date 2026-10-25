@@ -261,6 +261,15 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   changes. A reading older than 200 ms counts as none. The robotState document grew past its 48 entries - ArduinoJson
   dropped the last fields silently; now 80 and `write` refuses an overflowed document. Nothing in the gait uses the
   IMU yet; what the robot does when tipped / picked up is to be decided with the user.
+- **Servos off when tipped over** (user, 2026-10-25: "so the motors don't try to burn themselves";
+  `control/tipGuard.h`, host tested `test_tip_guard`): driving (walk / manual), the IMU's tilt over 45 deg, or walking
+  more than 30 deg from the commanded tilt, for 0.3 s (a bump is shorter) -> `Servo::release()` (no pulse to any
+  servo: the PCA9685's ALL_LED_OFF full-off bit, the ESP32's PWMs at 0 - loose, as after power on; the next
+  `setAngles` drives a channel again), the menu, black box `EV_SERVOS_OFF`, `robotState.servosOff` {reason tipped /
+  tiltNotHeld, angle} until walk / manual is picked again (the simulator's status line, the web app's "SERVOS OFF").
+  A remote's walk / manual request is refused while the IMU says tipped / upside down (a remote reconnecting after a
+  cut would switch the servos on again). Lying in walk mode counts too (picked up and turned over: the servos go
+  loose). Being lifted: nothing yet (user: not needed now).
 - Putting the robot down after a hand lift read -4.5 deg for a moment, back to 0 in ~3 s: the DMP takes linear
   acceleration (the bump) for tilt for a while - mind it for fast corrections.
 - `env imu-probe`: the reading on the serial port, 5 lines a second.

@@ -315,6 +315,9 @@ function showBattery(element, state) {
  * UP waits for it after power on, so the robot does not seem to ignore the button - or the robot tipped over / upside down
  */
 function imuNote(state) {
+    if (state.servosOff) {   // the robot cut its servos: tipped over (pick walk mode again once it stands)
+        return " · SERVOS OFF: " + (state.servosOff.reason === 'tipped' ? "tipped over" : "tilt not held");
+    }
     if (state.imuCalibration && state.imuCalibration.state === 'measuring') {
         return " · levelling the IMU, keep still";
     }

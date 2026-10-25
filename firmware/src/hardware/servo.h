@@ -36,6 +36,12 @@ private:
      * ~7 ms of the 20 ms control tick.
      */
     static void setAngles(const int* ids, const float* angles, int count);
+    /**
+     * No servo gets a pulse any more - as after power on (the PCA9685's reset state: every channel fully off; the
+     * ESP32's own PWMs at 0): the servos go loose. The next setAngles drives a channel again (its OFF register's
+     * full-off bit cleared by the ticks)
+     */
+    static void release();
 
 };
 

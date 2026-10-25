@@ -7,6 +7,7 @@
 #include "../control/robotState.h"
 #include "../hardware/imu/imuFrame.h"
 #include "../hardware/imu/imuLevel.h"
+#include "../control/tipGuard.h"
 #include "../blackbox/state.h"
 #include "../control/gaitDriver.h"
 #include "../gait/dance.h"
@@ -107,6 +108,8 @@ namespace Remote {
      * vertical 0..180 deg, state: upright / tipped (> 45 deg) / upsideDown (> 90), roll, pitch (deg, as roll / pitch -
      * only up to 60 deg of tilt), yawRate (deg/s, > 0 = to the left), level: a level reference is in use,
      * levelAuto: it is this power on's automatic one (not stored)}; imuCalibration.auto: the automatic one;
+     * servosOff {reason: tipped / tiltNotHeld, angle: deg}: the servos were cut (Control::TipGuard) - until walk /
+     * manual is picked again;
      * imuCalibration {state: measuring / done / failed, reason: notLying / moving / notFlat / noImu / notSaved} after
      * an imuLevel request; partsUs since 2026-10-25 also the IMU read.
      */
@@ -190,6 +193,11 @@ namespace Remote {
             }
         }else{
             data["imu"] = nullptr;
+        }
+        if(state.servosOff != 0){
+            JsonObject off = data.createNestedObject("servosOff");
+            off["reason"] = Control::TipGuard::reasonName((Control::TipGuard::Reason)state.servosOff);
+            off["angle"] = lroundf(state.servosOffAngle * degrees);
         }
         if(state.imuCalState != ImuLevel::IDLE){
             JsonObject cal = data.createNestedObject("imuCalibration");

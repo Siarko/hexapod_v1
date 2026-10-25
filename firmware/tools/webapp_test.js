@@ -136,6 +136,9 @@ function scenario(source) {
     p.receive("robotState", {...STATE, posture: "resting", imu: {state: "upsideDown"}});
     p.advance(60);
     step("upside down");
+    p.receive("robotState", {...STATE, mode: "menu", servosOff: {reason: "tipped", angle: 110}});
+    p.advance(60);
+    step("servos off");
     p.receive("robotState", {...STATE, posture: "resting"});
     p.click("enableButton");
     p.sticks.left = [-30, 50];
@@ -198,6 +201,7 @@ check("status", lying.shown.status === "Lying · 80 mm · REC\n7.61 V (min 7.58)
 check("levelling shown", at("levelling the IMU").shown.status.startsWith("Lying · 80 mm · levelling the IMU, keep still"),
     at("levelling the IMU").shown.status);
 check("upside down shown", at("upside down").shown.status.includes("UPSIDE DOWN"), at("upside down").shown.status);
+check("servos off shown", at("servos off").shown.lockStatus.includes("SERVOS OFF: tipped over"), at("servos off").shown.lockStatus);
 const walking = at("STAND UP, walking");
 check("STAND UP: active with the sticks", walking.sent.length > 0 && walking.sent.every(m => m.data.active
     && m.data.joyLeft.x === -30 && m.data.joyLeft.y === 50 && m.data.maxSpeed === 120 && m.data.tilt === true));

@@ -53,6 +53,7 @@ FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "bat
 FLAGS2 = {1: "tilt", 2: "imuRollPitch", 4: "imu", 8: "imuDown"}
 EVENT_IMU_STATES = ["upright", "tipped", "upsideDown"]
 IMU_LEVEL_REASONS = ["", "notLying", "moving", "notFlat", "noImu", "notSaved"]
+SERVOS_OFF = ["", "tipped over", "tilt not held"]
 USABLE_TILT = 60   # deg: roll / pitch (Euler angles) only up to this tilt (firmware imuFrame.h)
 
 
@@ -67,7 +68,8 @@ def imu_from_up(up, yaw_rate):
 CONTROLLERS = ["none", "serial", "simulator", "app"]
 TASKS = ["loop", "web", "blackbox", "asyncTcp"]
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
-          7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost", 11: "imuState", 12: "imuLevel"}
+          7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost", 11: "imuState", 12: "imuLevel",
+          13: "servosOff"}
 CONTROLLER_LOST = {1: "nothing from the controller for 10 s: lying down", 2: "lying: the menu",
                    3: "lying down timed out: the menu"}
 RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
@@ -248,7 +250,8 @@ def summary(path):
                              " came from RTC memory after the next boot",
                   10: lambda: CONTROLLER_LOST.get(e["a"], str(e["a"])),
                   11: lambda: f"{name(EVENT_IMU_STATES, e['a'])}, tilt {e['b'] / 10:.1f} deg",
-                  12: lambda: ("done" if e["a"] else "FAILED " + name(IMU_LEVEL_REASONS, e["b"])) + f" ({e['text']})"
+                  12: lambda: ("done" if e["a"] else "FAILED " + name(IMU_LEVEL_REASONS, e["b"])) + f" ({e['text']})",
+                  13: lambda: f"SERVOS OFF: {name(SERVOS_OFF, e['a'])} ({e['b'] / 10:.0f} deg)"
                   }.get(e["code"], lambda: e["text"])()
         print(f"  {at(e['ms'], start, clock)}  * {name(EVENTS, e['code'])}: {detail}")
 

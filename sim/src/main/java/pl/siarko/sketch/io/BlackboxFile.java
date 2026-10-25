@@ -41,7 +41,7 @@ public class BlackboxFile {
     /** Event codes (record.h EventCode) */
     public static final int EV_SESSION = 1, EV_MODE_REQUEST = 2, EV_GAIT_START = 3, EV_MANUAL_RETURN = 4,
             EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9, EV_CONTROLLER_LOST = 10,
-            EV_IMU_STATE = 11, EV_IMU_LEVEL = 12;
+            EV_IMU_STATE = 11, EV_IMU_LEVEL = 12, EV_SERVOS_OFF = 13;
     /** EV_IMU_STATE's a (firmware ImuFrame::State), EV_IMU_LEVEL's b (ImuLevel::Reason) */
     public static final String[] IMU_STATES = {"upright", "tipped", "upside down"};
     public static final String[] IMU_LEVEL_REASONS = {"", "not lying", "moving", "not flat", "no IMU", "not saved"};
@@ -141,6 +141,8 @@ public class BlackboxFile {
                         : "controller lost: lying down timed out, the menu";
                 case EV_IMU_STATE -> "IMU " + name(IMU_STATES, a) + String.format(java.util.Locale.ROOT, " (tilt %.1f)", b / 10.0);
                 case EV_IMU_LEVEL -> a != 0 ? "IMU levelled (" + text + ")" : "IMU level FAILED: " + name(IMU_LEVEL_REASONS, b);
+                case EV_SERVOS_OFF -> "SERVOS OFF: " + (a == 1 ? "tipped over" : "tilt not held")
+                        + String.format(java.util.Locale.ROOT, " (%.0f deg)", b / 10.0);
                 default -> text;
             };
         }

@@ -33,6 +33,22 @@ void Servo::addInternalPwm(uint8_t id, uint8_t pin){
 }
 
 
+void Servo::release(){
+    // ALL_LED_OFF_H: bit 4 = full off, written to every channel's LEDn_OFF_H at once
+    const uint8_t ALL_LED_OFF_H = 0xFD;
+    const uint8_t FULL_OFF = 0x10;
+    Wire.beginTransmission(pcaAddress);
+    Wire.write(ALL_LED_OFF_H);
+    Wire.write(FULL_OFF);
+    Wire.endTransmission();
+    for(int id = 0; id < MAX_SERVO_ID; id++){
+        if(ledcChannel[id] >= 0){
+            ledcWrite(ledcChannel[id], 0);
+        }
+    }
+    pcaPending = 0;
+}
+
 void Servo::setAngles(const int* ids, const float* angles, int count){
     for(int i = 0; i < count; i++){
         int id = ids[i];

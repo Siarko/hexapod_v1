@@ -455,6 +455,11 @@ public class RobotLink {
             return "Robot: no state";
         }
         StringBuilder sb = new StringBuilder(protocolMismatch.isEmpty() ? "" : protocolMismatch + " | ");
+        JSONObject off = s.hasKey("servosOff") ? s.getJSONObject("servosOff") : null;
+        if (off != null) {   // cut by the robot's tip guard: until walk / manual is picked again
+            sb.append("SERVOS OFF: ").append(off.getString("reason", "?").equals("tipped") ? "tipped over" : "tilt not held")
+                    .append(" (").append(off.getInt("angle", 0)).append(" deg) | ");
+        }
         sb.append(s.getString("mode", "?"));
         if (s.hasKey("posture")) {
             sb.append(' ').append(s.getString("posture")).append(" h").append(Math.round(s.getFloat("height", 0)));

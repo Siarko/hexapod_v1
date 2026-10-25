@@ -207,6 +207,13 @@ void test_robot_state_imu_upside_down(){
     TEST_ASSERT_EQUAL_STRING("notLying", back["data"]["imuCalibration"]["reason"]);
     TEST_ASSERT_TRUE(back["data"]["imuCalibration"]["auto"]);
     TEST_ASSERT_TRUE(imu["levelAuto"]);
+    TEST_ASSERT_FALSE(back["data"].containsKey("servosOff"));
+    s.servosOff = Control::TipGuard::TIPPED;
+    s.servosOffAngle = (float)(110 * M_PI / 180);
+    TEST_ASSERT_TRUE(Remote::robotState(s, "simulator", text, sizeof(text)) > 0);
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    TEST_ASSERT_EQUAL_STRING("tipped", back["data"]["servosOff"]["reason"]);
+    TEST_ASSERT_EQUAL(110, back["data"]["servosOff"]["angle"].as<int>());
 }
 
 void test_robot_state_menu_without_battery(){

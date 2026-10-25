@@ -65,6 +65,8 @@ namespace Blackbox {
                                 // b = the tilt, 0.1 deg
         EV_IMU_LEVEL = 12,      // the level calibration ended: a = 1 done / 0 failed, b = ImuLevel::Reason; text = the
                                 // measured up vector
+        EV_SERVOS_OFF = 13,     // the servos cut (Control::TipGuard): a = its Reason (1 tipped, 2 tilt not held),
+                                // b = the tilt / deviation, 0.1 deg
     };
 
     /** Every control tick in walk / manual (1 Hz in the other modes) */

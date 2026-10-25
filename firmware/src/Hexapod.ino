@@ -13,6 +13,7 @@
 #include "hardware/imu/imuFrame.h"
 #include "hardware/imu/imuLevel.h"
 #include "hardware/imu/imuLevelStore.h"
+#include "control/tipGuard.h"
 #include "web/websocket.h"
 #include "web/serialLink.h"
 #include "web/network.h"
@@ -50,6 +51,10 @@ ImuFrame::Level imuLevel;
 ImuLevel::Calibration imuCalibration;
 /** The reference in use came from this power on's automatic calibration (not stored) */
 bool imuLevelAuto = false;
+/** The servos cut when the robot tips over (control/tipGuard.h); why / the angle - robotState until walk / manual again */
+Control::TipGuard tipGuard;
+uint8_t servosOff = 0;
+float servosOffAngle = 0;
 const uint32_t IMU_STALE_MS = 200;
 Config configManager;
 
@@ -254,6 +259,8 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.imuLevel = imuLevel.valid;
   state.imuLevelAuto = imuLevel.valid && imuLevelAuto;
   state.imuCalAuto = imuCalibration.automatic;
+  state.servosOff = servosOff;
+  state.servosOffAngle = servosOffAngle;
   state.imuCalState = imuCalibration.state;
   state.imuCalReason = imuCalibration.reason;
   channels.states.post(state);
@@ -331,6 +338,17 @@ void gaitProfileReport(){
   Gait::Profile::clear();
 }
 #endif
+
+/** The robot tipped over: no servo gets a pulse (loose, as after power on), the menu, the black box */
+void cutServos(uint32_t now){
+  Servo::release();
+  boardUi.requestMode(BoardMode::MENU, now);
+  servosOff = tipGuard.reason;
+  servosOffAngle = tipGuard.angle;
+  Blackbox::logEvent(Blackbox::EV_SERVOS_OFF, now, tipGuard.reason, lroundf(tipGuard.angle * RAD_TO_DEG * 10));
+  Serial.printf("SAFETY -> servos off: %s (%.0f deg) - pick walk / manual again when it stands\n",
+                Control::TipGuard::reasonName(tipGuard.reason), tipGuard.angle * RAD_TO_DEG);
+}
 
 /** The automatic level calibration and STAND UP's wait for it (hardware/imu/imuLevel.h, host tested) */
 ImuLevel::AutoLevel autoLevel;
@@ -433,8 +451,12 @@ void loop() {
   if(channels.modes.read(request) && request.seq != lastModeSeq){
     lastModeSeq = request.seq;
     BoardMode::Mode wanted = request.target;
-    bool accepted = boardUi.requestMode(wanted, now);
-    if(!accepted){
+    // not the servos on while the robot lies tipped over / upside down (a remote reconnecting after a cut)
+    bool tipped = wanted != BoardMode::MENU && imuBody.valid && imuBody.state != ImuFrame::UPRIGHT;
+    bool accepted = !tipped && boardUi.requestMode(wanted, now);
+    if(tipped){
+      Serial.print("REMOTE -> mode change refused: the robot is tipped over (IMU)\n");
+    }else if(!accepted){
       Serial.print("REMOTE -> mode change refused (calibration or servo test running)\n");
     }else if(wanted != BoardMode::MENU){
       startBlackbox();
@@ -472,10 +494,20 @@ void loop() {
   robotController.tick(input, out);
   mode = out.mode;
   bool poseFresh = out.poseFresh;
-  if(Control::RobotController::isDriving(mode)){
+  // tipped over: the servos cut before this tick's commands go out (walking: also a tilt the gait does not hold)
+  bool walking = mode == BoardMode::WALK;
+  const Gait::BodyPose& commanded = gaitDriver.getPlanner().getPose();
+  bool cut = tipGuard.update(Control::RobotController::isDriving(mode), walking, imuBody.valid ? imuBody.up : nullptr,
+                             walking ? commanded.roll : 0, walking ? commanded.pitch : 0, now);
+  if(cut){
+    cutServos(now);
+  }else if(Control::RobotController::isDriving(mode)){
     lap(Control::PART_GAIT, since);
     Servo::setAngles(out.ids, out.angles, out.count);
     lap(Control::PART_SERVOS, since);
+  }
+  if(!cut && Control::RobotController::isPicked(mode)){
+    servosOff = 0;   // walk / manual picked again
   }
   // what the servos were told this tick - the telemetry and the black box
   Control::TelemetrySample tickSample;

@@ -74,6 +74,9 @@ namespace Control {
         bool imuLevelAuto = false;          // the reference is this power on's automatic one (not stored)
         uint8_t imuCalState = 0, imuCalReason = 0;
         bool imuCalAuto = false;            // the calibration in progress / last is the automatic one
+        /** The servos were cut (Control::TipGuard::Reason, 0 = no) - until walk / manual is picked again; the angle, rad */
+        uint8_t servosOff = 0;
+        float servosOffAngle = 0;
     };
 
     /** Short names for the JSON protocol */
