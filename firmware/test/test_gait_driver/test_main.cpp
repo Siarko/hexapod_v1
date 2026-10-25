@@ -529,6 +529,9 @@ void test_level_on_a_slope(void){
     TEST_ASSERT_FLOAT_WITHIN(0.6f, -5, p.roll / DEG);   // the body relative to the floor: the slope's opposite
     TEST_ASSERT_FLOAT_WITHIN(0.6f, 3, p.pitch / DEG);
     TEST_ASSERT_FALSE(driver.getLevel().limited);
+    // stage 2: the floor's slope measured for the planner's stability checks
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, 5, driver.getLevel().slopeRoll / DEG);
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, -3, driver.getLevel().slopePitch / DEG);
     // 10 / -6 deg: beyond the legs' reach at 50 mm (the planner gets to ~8.6 / 5.6) - as far as it goes, reported
     slopeRoll = 10 * DEG;
     slopePitch = -6 * DEG;
@@ -536,6 +539,7 @@ void test_level_on_a_slope(void){
     TEST_ASSERT_TRUE(driver.getLevel().limited);
     TEST_ASSERT_TRUE(p.roll / DEG < -8);
     TEST_ASSERT_TRUE(driver.getLevel().correctionRoll / DEG > -11.5f);   // not wound up past the reach
+    float marginOnSlope = driver.getPlanner().getStabilityMargin();
     // a short gap (stale commands: neutral, LEVEL false) keeps the levelling
     float before = p.roll;
     tick(Control::Command(), false, 25);
@@ -546,6 +550,9 @@ void test_level_on_a_slope(void){
     tick(c, true, 50 * 2);
     TEST_ASSERT_FALSE(driver.isLevelOn());
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, driver.getPlanner().getPose().roll / DEG);
+    // ... and no slope for the planner: the centre of mass back under the body centre (50 mm on 10 / -6 deg: 10 mm
+    // downhill; the closest edge of the wide stance is not across that - 144.0 -> 148.7 mm)
+    TEST_ASSERT_TRUE(driver.getPlanner().getStabilityMargin() > marginOnSlope + 3);
     // on again, then lying down: the correction reset
     c.level = true;
     tick(c, true, 50 * 3);

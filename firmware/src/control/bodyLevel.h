@@ -34,6 +34,11 @@ namespace Control {
         static constexpr float RESPONSE_TIME = 0.5f;
         static constexpr float MIN_RESPONSE = 0.3f;
         static constexpr float RESUME = 0.017453293f;          // 1 deg
+        /**
+         * The floor's slope estimate's time constant, s: the measured tilt less the planner's, smoothed (the body rocks
+         * while walking; the servos and the IMU lag the pose)
+         */
+        static constexpr float SLOPE_TIME = 0.5f;
 
         struct Input{
             /** LEVEL on (the remote's toggle) */
@@ -61,12 +66,18 @@ namespace Control {
         bool frozen = false;
         /** An axis stopped by the response check: the body does not answer the correction */
         bool noResponse = false;
+        /**
+         * The floor's slope relative to gravity (the planner's setFloorSlope - the stability checks take the centre of
+         * mass downhill of the body), rad as BodyPose; 0 while LEVEL is off, held while not standing / no IMU
+         */
+        float slopeRoll = 0, slopePitch = 0;
 
         void reset(){
             correctionRoll = correctionPitch = 0;
             limited = false;
             frozen = false;
             noResponse = false;
+            slopeRoll = slopePitch = 0;
             commandRoll = commandPitch = 0;
             rollAxis = Axis();
             pitchAxis = Axis();
@@ -83,6 +94,11 @@ namespace Control {
             frozen = !in.imuUsable;
             bool blocked = false;
             if(in.standing && in.imuUsable){
+                // the floor relative to gravity = the body relative to gravity less the body relative to the floor
+                // (per axis: the tilts are small)
+                float k = fminf(1.0f, in.dt / SLOPE_TIME);
+                slopeRoll += (in.measuredRoll - in.poseRoll - slopeRoll) * k;
+                slopePitch += (in.measuredPitch - in.posePitch - slopePitch) * k;
                 bool unanswered = false;
                 step(rollAxis, correctionRoll, in.wantRoll, in.measuredRoll, commandRoll, in.poseRoll, in.dt, blocked,
                         unanswered);

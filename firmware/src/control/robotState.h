@@ -82,6 +82,8 @@ namespace Control {
         bool levelOn = false;
         float levelRoll = 0, levelPitch = 0;
         bool levelLimited = false, levelFrozen = false, levelNoResponse = false;
+        /** The floor's slope it measures (BodyLevel::slopeRoll / Pitch - the planner's setFloorSlope), rad */
+        float levelSlopeRoll = 0, levelSlopePitch = 0;
     };
 
     /** Short names for the JSON protocol */

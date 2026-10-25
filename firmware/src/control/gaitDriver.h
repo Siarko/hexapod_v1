@@ -170,6 +170,8 @@ namespace GaitDriver {
                 float tiltRoll, tiltPitch;
                 level.update(in, tiltRoll, tiltPitch);
                 planner.setBodyTilt(tiltRoll, tiltPitch);
+                // stage 2: the stability checks take the centre of mass where gravity puts it on that floor
+                planner.setFloorSlope(level.slopeRoll, level.slopePitch);
                 if(dance){
                     danceMoves.tick(planner, Gait::RobotGeometry::LEGS, dt,
                                     command.tempo > 0 ? (float)command.tempo : DEFAULT_TEMPO,

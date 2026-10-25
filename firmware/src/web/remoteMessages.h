@@ -109,7 +109,8 @@ namespace Remote {
      * only up to 60 deg of tilt), yawRate (deg/s, > 0 = to the left), level: a level reference is in use,
      * levelAuto: it is this power on's automatic one (not stored)}; imuCalibration.auto: the automatic one;
      * levelling {roll, pitch: the correction (deg - the slope's and the sag's opposite), limited: the slope beyond
-     * range, frozen: no usable IMU, noResponse: the body does not answer the correction - the floor turns with it}
+     * range, frozen: no usable IMU, noResponse: the body does not answer the correction - the floor turns with it,
+     * slopeRoll / slopePitch: the floor's slope it measures, deg - the gait's stability checks use it}
      * while LEVEL is on;
      * servosOff {reason: tipped / tiltNotHeld, angle: deg}: the servos were cut (Control::TipGuard) - until walk /
      * manual is picked again;
@@ -122,7 +123,7 @@ namespace Remote {
         struct Text{
             char height[12], speedScale[12], governor[12], roll[12], pitch[12], stepHeight[12], maxStepHeight[12],
                 battery[12], batteryMin[12], loopMs[12], imuRoll[12], imuPitch[12], imuYawRate[12], imuTilt[12],
-                imuUp[3][12], levelRoll[12], levelPitch[12];
+                imuUp[3][12], levelRoll[12], levelPitch[12], slopeRoll[12], slopePitch[12];
         } text;
         auto number = [](char* buffer, float value, int decimals){
             snprintf(buffer, 12, "%.*f", decimals, value);
@@ -204,6 +205,8 @@ namespace Remote {
             level["limited"] = state.levelLimited;
             level["frozen"] = state.levelFrozen;
             level["noResponse"] = state.levelNoResponse;
+            level["slopeRoll"] = number(text.slopeRoll, state.levelSlopeRoll * degrees, 1);
+            level["slopePitch"] = number(text.slopePitch, state.levelSlopePitch * degrees, 1);
         }
         if(state.servosOff != 0){
             JsonObject off = data.createNestedObject("servosOff");

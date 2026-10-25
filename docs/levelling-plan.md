@@ -58,9 +58,17 @@ Agreed with the user 2026-10-25 (CLAUDE.md items 8 and 14). Working list, update
    across and along the slope; four legs; the black box of each - the gain and the dead band tuned from them.
 6. **Docs**: `docs/gait.md` / `firmware.md`, CLAUDE.md items 8 and 14, this file's progress.
 
-Later (stage 2, after the tests): gravity in the planner's stability - on a slope the centre of mass projects off
-the feet by height x sin(slope), the planner's margins assume a level floor; the measured gravity direction into the
-stability check (Java + C++, traces). The simulator could simulate a slope to try levelling without the robot.
+Stage 2 (started 2026-10-25, user: "you can start stage 2"): gravity in the planner's stability - on a slope the centre
+of mass projects downhill of the body centre by height x tan(slope) along the floor (levelled or not), the planner's
+margins assumed a level floor.
+- **Planner** (Java + C++, d54fa65): `setFloorSlope(roll, pitch)`; every stability check takes `centreOfMass` (the
+  margin, lifting a leg now and at its landing, `isFeasible`'s floor, the four legs' sway, the crawl's triangle);
+  `docs/gait.md` Body tilt. 0 = bit-identical to before.
+- **Firmware**: `BodyLevel` estimates the floor's slope - the measured tilt less the planner's, smoothed (0.5 s) - while
+  standing with a usable IMU; held otherwise; 0 with LEVEL off (LEVEL off = exactly as before). `GaitDriver` passes it
+  to `setFloorSlope`; robotState `levelling.slopeRoll / slopePitch` (deg), the simulator's IMU line `floor r.. p..`.
+- Not done yet: shifting the body uphill to win the margin back (six legs: the margin shrinks, the planner limits
+  lifts / speed instead); the simulator simulating a slope to try it without the robot.
 
 ## Progress
 
@@ -72,3 +80,4 @@ stability check (Java + C++, traces). The simulator could simulate a slope to tr
 | 2026-10-25 | 3 | this commit | the web app's LEVEL: ON / OFF (remembered; controlUpdate `level`; notes "slope beyond range", "level: no IMU"; `webapp_test`); the simulator's "Level (robot IMU)" checkbox (sent while controlling; the local simulation has no IMU) and the IMU line's `LEVEL r.. p..` correction / SLOPE BEYOND RANGE |
 | 2026-10-25 | 5 (part) | - | the user on a glass board held in hands: the body follows the tilt ("a bit slow but OK"). 00061: at 52-63 s the pose crept 0 -> 5 deg pitch while the measured pitch stayed at -0.88 deg (the board turned back with the body - LEVEL off at 63.6 s moved the pose 5 deg in 0.15 s, the IMU 0.05) |
 | 2026-10-25 | 1b | this commit | the response check in `BodyLevel` (above): no creep when the body does not answer, the move taken back, `noResponse` in robotState / the web app ("level: body not answering") / the simulator's IMU line; tests: the floor turning with the body (correction <= 3.5 deg, back to ~0), real slopes 1.2-18 deg never stopped |
+| 2026-10-25 | stage 2 | d54fa65 + this commit | the planner's `setFloorSlope` (above); `BodyLevel` slope estimate -> `GaitDriver` -> the planner; robotState `levelling.slopeRoll / slopePitch`; tests: the estimate levelled or not (test_body_level), the driver passes it on (the margin back up with LEVEL off) |

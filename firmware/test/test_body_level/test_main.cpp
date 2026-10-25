@@ -232,6 +232,25 @@ void test_response_check_lets_real_slopes_through(){
     }
 }
 
+/** The floor's slope for the planner's stability checks: the measured tilt less the planner's - levelled or not */
+void test_slope_estimate(){
+    Robot r;
+    r.slopeRoll = 10 * DEG;
+    r.slopePitch = -6 * DEG;
+    r.run(5);
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, 10, r.level.slopeRoll / DEG);
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, -6, r.level.slopePitch / DEG);
+    // the stick tilting the body on the same floor: still the floor's slope
+    r.in.wantRoll = -8 * DEG;
+    r.run(5);
+    TEST_ASSERT_FLOAT_WITHIN(0.3f, 10, r.level.slopeRoll / DEG);
+    // LEVEL off: none (the planner as before)
+    r.in.on = false;
+    r.run(0.1f);
+    TEST_ASSERT_EQUAL_FLOAT(0, r.level.slopeRoll);
+    TEST_ASSERT_EQUAL_FLOAT(0, r.level.slopePitch);
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_off_passes_the_stick);
@@ -244,5 +263,6 @@ int main(int, char**){
     RUN_TEST(test_frozen_and_reset);
     RUN_TEST(test_no_creep_when_the_body_does_not_answer);
     RUN_TEST(test_response_check_lets_real_slopes_through);
+    RUN_TEST(test_slope_estimate);
     return UNITY_END();
 }
