@@ -261,7 +261,9 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   changes. A reading older than 200 ms counts as none. The robotState document grew past its 48 entries - ArduinoJson
   dropped the last fields silently; now 80 and `write` refuses an overflowed document. Nothing in the gait uses the
   IMU yet; what the robot does when tipped / picked up is to be decided with the user.
-- **Servos off when tipped over** (user, 2026-10-25: "so the motors don't try to burn themselves";
+- **Servos off when tipped over** - **switched off** (`Board::TIP_CUT_ENABLED` false, user 2026-10-25): the user measured
+  the servos' signal at 0 V after a cut and the servos stiff - they hold without a signal; on again with a servo power
+  switch. The code stays (user: "disable, don't delete"). As it was (user, 2026-10-25: "so the motors don't try to burn themselves";
   `control/tipGuard.h`, host tested `test_tip_guard`): driving (walk / manual), the IMU's tilt over 45 deg, or walking
   more than 30 deg from the commanded tilt, for 0.3 s (a bump is shorter) -> `Servo::release()` (no pulse to any
   servo: the PCA9685's ALL_LED_OFF full-off bit, the ESP32's PWMs at 0 - loose, as after power on; the next

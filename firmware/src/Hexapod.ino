@@ -452,7 +452,7 @@ void loop() {
     lastModeSeq = request.seq;
     BoardMode::Mode wanted = request.target;
     // not the servos on while the robot lies tipped over / upside down (a remote reconnecting after a cut)
-    bool tipped = wanted != BoardMode::MENU && imuBody.valid && imuBody.state != ImuFrame::UPRIGHT;
+    bool tipped = Board::TIP_CUT_ENABLED && wanted != BoardMode::MENU && imuBody.valid && imuBody.state != ImuFrame::UPRIGHT;
     bool accepted = !tipped && boardUi.requestMode(wanted, now);
     if(tipped){
       Serial.print("REMOTE -> mode change refused: the robot is tipped over (IMU)\n");
@@ -497,8 +497,9 @@ void loop() {
   // tipped over: the servos cut before this tick's commands go out (walking: also a tilt the gait does not hold)
   bool walking = mode == BoardMode::WALK;
   const Gait::BodyPose& commanded = gaitDriver.getPlanner().getPose();
-  bool cut = tipGuard.update(Control::RobotController::isDriving(mode), walking, imuBody.valid ? imuBody.up : nullptr,
-                             walking ? commanded.roll : 0, walking ? commanded.pitch : 0, now);
+  bool cut = Board::TIP_CUT_ENABLED
+      && tipGuard.update(Control::RobotController::isDriving(mode), walking, imuBody.valid ? imuBody.up : nullptr,
+                         walking ? commanded.roll : 0, walking ? commanded.pitch : 0, now);
   if(cut){
     cutServos(now);
   }else if(Control::RobotController::isDriving(mode)){

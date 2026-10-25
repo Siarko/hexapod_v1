@@ -72,6 +72,14 @@ namespace Board {
     const float BATTERY_OFFSET_V = 6.301f;
     const float BATTERY_SCALE = 4.929f;
 
+    /**
+     * Cut the servos when the robot tips over (control/tipGuard.h): off - this board can only stop the servos' signal,
+     * and the HD-1810MG hold their position without one (measured 2026-10-25: the PCA9685's outputs at 0 V, the servos
+     * stiff). On again once the servos' power can be switched (the UBEC's EN from a GPIO); off, nothing of it acts: no
+     * cut, no menu, walk / manual not refused while tipped (the IMU's state still goes to robotState / the black box)
+     */
+    const bool TIP_CUT_ENABLED = false;
+
     // --- IMU (MPU6050) ---
     const uint8_t IMU_INTERRUPT_PIN = 27;
     /**
