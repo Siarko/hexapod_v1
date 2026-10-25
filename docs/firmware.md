@@ -544,6 +544,12 @@ On the board (servos unpowered, the simulator controlling over Wi-Fi, 158 mm/s, 
 195 s): slowest tick 21.0 ms, 5 overruns (00065: 31 ms, 327). In the menu the display send now sometimes waits for the
 IMU's read (2.5 -> 4.5 ms) - nothing else runs then.
 
+The dropped link in 00063 (two Wi-Fi stations): at 8 s the free heap fell 31 -> 13 KB within a second (the minimum
+3 KB, the largest block 1.5 KB), the app's WebSocket ended at the same moment and the heap never came back; the ticks
+were fine then (5 overruns). The recording could not say why - since 2026-10-25 the black box logs `EV_LINK` (14):
+a WebSocket connected / disconnected / error (client id, IP) and a Wi-Fi station joined / left (MAC), each with the
+free heap - the next one shows who connected or went away and what it cost.
+
 ### Walking (`GaitDriver`)
 - Joysticks (user, 2026-10-19 - before: left = walk x/y, right x = turn): left y = forward / back, left
   x = turn (right = clockwise, 0.6 rad/s); right x = sideways (crab), right y = body height (20 mm/s).

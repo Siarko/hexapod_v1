@@ -41,9 +41,12 @@ public class BlackboxFile {
     /** Event codes (record.h EventCode) */
     public static final int EV_SESSION = 1, EV_MODE_REQUEST = 2, EV_GAIT_START = 3, EV_MANUAL_RETURN = 4,
             EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9, EV_CONTROLLER_LOST = 10,
-            EV_IMU_STATE = 11, EV_IMU_LEVEL = 12, EV_SERVOS_OFF = 13;
+            EV_IMU_STATE = 11, EV_IMU_LEVEL = 12, EV_SERVOS_OFF = 13, EV_LINK = 14;
     /** EV_IMU_STATE's a (firmware ImuFrame::State), EV_IMU_LEVEL's b (ImuLevel::Reason) */
     public static final String[] IMU_STATES = {"upright", "tipped", "upside down"};
+    /** EV_LINK's a (firmware Blackbox::LinkEvent) */
+    public static final String[] LINK_EVENTS = {"", "WebSocket connected", "WebSocket disconnected", "WebSocket error",
+            "Wi-Fi station joined", "Wi-Fi station left"};
     public static final String[] IMU_LEVEL_REASONS = {"", "not lying", "moving", "not flat", "no IMU", "not saved"};
     /** Tick flags (record.h TickFlag) */
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
@@ -143,6 +146,8 @@ public class BlackboxFile {
                 case EV_IMU_LEVEL -> a != 0 ? "IMU levelled (" + text + ")" : "IMU level FAILED: " + name(IMU_LEVEL_REASONS, b);
                 case EV_SERVOS_OFF -> "SERVOS OFF: " + (a == 1 ? "tipped over" : "tilt not held")
                         + String.format(java.util.Locale.ROOT, " (%.0f deg)", b / 10.0);
+                case EV_LINK -> (a >= 1 && a < LINK_EVENTS.length ? LINK_EVENTS[a] : "link " + a) + " " + text
+                        + String.format(java.util.Locale.ROOT, ", heap %.0f KB", b / 1024.0);
                 default -> text;
             };
         }

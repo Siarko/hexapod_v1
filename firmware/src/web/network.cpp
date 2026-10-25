@@ -88,8 +88,24 @@ void webTaskCode(void * pvParameters){
     }
 }
 
+/** A station joined / left the access point: into the black box with the free heap (the dropped links) */
+static void onStation(arduino_event_id_t event, arduino_event_info_t info){
+    bool joined = event == ARDUINO_EVENT_WIFI_AP_STACONNECTED;
+    const uint8_t* mac = joined ? info.wifi_ap_staconnected.mac : info.wifi_ap_stadisconnected.mac;
+    char text[20];
+    snprintf(text, sizeof(text), "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    Blackbox::logEvent(Blackbox::EV_LINK, millis(), joined ? Blackbox::LINK_STATION_JOINED : Blackbox::LINK_STATION_LEFT,
+                       (int32_t)ESP.getFreeHeap(), text);
+}
+
 /** Access point with the hotspot config. @return true if it started */
 bool startHotspot(){
+    static bool hooked = false;
+    if(!hooked){
+        hooked = true;
+        WiFi.onEvent(onStation, ARDUINO_EVENT_WIFI_AP_STACONNECTED);
+        WiFi.onEvent(onStation, ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
+    }
     if(WiFi.softAP(config->hotspotSSID.c_str(), config->hotspotPassword.c_str())){
         Serial.printf("WEB -> AccessPoint => active, ip: %s\n", WiFi.softAPIP().toString().c_str());
         return true;

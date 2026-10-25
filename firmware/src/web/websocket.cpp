@@ -204,8 +204,16 @@ void Websocket::handleEvent(AsyncWebSocket *server, AsyncWebSocketClient *client
     }
 }
 
+/** A link event into the black box: the client and the free heap (a dropped link - 00063: the heap 31 -> 3 KB) */
+static void logLink(Blackbox::LinkEvent what, AsyncWebSocketClient* client){
+    char text[32];
+    snprintf(text, sizeof(text), "#%u %s", (unsigned)client->id(), client->remoteIP().toString().c_str());
+    Blackbox::logEvent(Blackbox::EV_LINK, millis(), what, (int32_t)ESP.getFreeHeap(), text);
+}
+
 void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u connected from %s\n", client->id(), client->remoteIP().toString().c_str());
+    logLink(Blackbox::LINK_WS_CONNECTED, client);
     // its view only - connecting takes no token (until 2026-10-23 the first WebSocket client got it, even from
     // the serial client, and an observing simulator connected first kept the phone's commands out)
     sendTokenInfo(client);
@@ -218,13 +226,16 @@ void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
 
 void Websocket::onDisconnect(AsyncWebSocket *server, AsyncWebSocketClient *client){
     Serial.printf("WEB -> WebSocket client #%u disconnected\n", client->id());
+    logLink(Blackbox::LINK_WS_DISCONNECTED, client);
     Websocket::setTelemetry(client->id(), false);
     Websocket::setSimulator(client->id(), false);
     if(token.release(client->id())){
         Websocket::sendTokenInfoToAll();
     }
 }
-void Websocket::onError(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){}
+void Websocket::onError(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){
+    logLink(Blackbox::LINK_WS_ERROR, client);
+}
 void Websocket::onMessage(AsyncWebSocket *server, AsyncWebSocketClient *client, uint8_t *data){
     Websocket::handleMessage(client->id(), client->remoteIP().toString().c_str(), (char*)data);
 }

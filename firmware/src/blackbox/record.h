@@ -68,7 +68,13 @@ namespace Blackbox {
                                 // measured up vector
         EV_SERVOS_OFF = 13,     // the servos cut (Control::TipGuard): a = its Reason (1 tipped, 2 tilt not held),
                                 // b = the tilt / deviation, 0.1 deg
+        EV_LINK = 14,           // a remote's link (2026-10-25, the dropped links): a = LinkEvent, b = the free heap
+                                // then (bytes); text = the WebSocket client "#id ip" / the station's MAC
     };
+
+    /** EV_LINK's a */
+    enum LinkEvent : uint8_t { LINK_WS_CONNECTED = 1, LINK_WS_DISCONNECTED = 2, LINK_WS_ERROR = 3, LINK_STATION_JOINED = 4,
+                               LINK_STATION_LEFT = 5 };
 
     /** Every control tick in walk / manual (1 Hz in the other modes) */
     struct __attribute__((packed)) Tick{
