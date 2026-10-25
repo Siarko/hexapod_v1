@@ -114,6 +114,10 @@ namespace GaitBench {
             }
             bool fresh;
             Control::Command command = Blackbox::replayCommand(t, fresh);
+            bool imuUsable;
+            float imuRoll, imuPitch;
+            Blackbox::replayImu(t, imuUsable, imuRoll, imuPitch);
+            driver.setImu(imuUsable, imuRoll, imuPitch);
             uint32_t start = micros();
             driver.tick(command, fresh, DT, t.ms, ids, angles);
             uint32_t us = micros() - start;

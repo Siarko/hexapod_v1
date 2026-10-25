@@ -4,6 +4,7 @@
 #include "record.h"
 #include "../control/command.h"
 #include "../leg/legMath.h"
+#include "../hardware/imu/imuFrame.h"
 
 /*
  * A recording's walk ticks back into GaitDriver input (the gait bench, tools/blackbox_replay.cpp): the planner is
@@ -24,9 +25,32 @@ namespace Blackbox {
         command.quadruped = (t.flags & FLAG_QUADRUPED) != 0;
         command.dance = (t.flags & FLAG_DANCE) != 0;
         command.tilt = (t.flags2 & FLAG2_TILT) != 0;
+        command.level = (t.flags2 & FLAG2_LEVEL) != 0;
         command.receivedMs = t.ms;
         fresh = (t.flags & FLAG_COMMAND_FRESH) != 0;
         return command;
+    }
+
+    /**
+     * The IMU's reading of a tick as the control loop gave it to GaitDriver::setImu (the up vector, x 30000: its last
+     * digit off, LEVEL's replay is close, not exact)
+     */
+    inline void replayImu(const Tick& t, bool& usable, float& roll, float& pitch){
+        ImuFrame::Body b;
+        if((t.flags2 & FLAG2_IMU_UP) == 0){
+            usable = false;
+            roll = pitch = 0;
+            return;
+        }
+        float x = t.imuUpX / 30000.0f, y = t.imuUpY / 30000.0f;
+        float z = sqrtf(fmaxf(0.0f, 1 - x * x - y * y));
+        b.up[0] = x;
+        b.up[1] = y;
+        b.up[2] = (t.flags2 & FLAG2_IMU_DOWN) != 0 ? -z : z;
+        ImuFrame::describe(b);
+        usable = b.usable;
+        roll = b.roll;
+        pitch = b.pitch;
     }
 
     /** The calibration in the header: calibration[] per firmware leg, firmwareLeg[] per planner leg */

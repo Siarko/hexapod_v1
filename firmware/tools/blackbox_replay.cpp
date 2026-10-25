@@ -164,6 +164,10 @@ int main(int argc, char** argv){
 #ifdef GAIT_IK_STATS
         newTick();
 #endif
+        bool imuUsable;
+        float imuRoll, imuPitch;
+        Blackbox::replayImu(t, imuUsable, imuRoll, imuPitch);
+        driver.setImu(imuUsable, imuRoll, imuPitch);
         auto start = std::chrono::steady_clock::now();
         driver.tick(command, fresh, 0.02f, t.ms, ids, angles);
         double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
