@@ -502,6 +502,60 @@ void test_the_governor_keeps_full_speed_smooth_and_moving(void){
     }
 }
 
+/**
+ * LEVEL on a slope (the IMU = the planner's tilt + the slope): the body levelled - the planner tilted the other way; a
+ * slope the legs can't take at this height (50 mm): levelled as far as they reach, reported, no wind-up; a stale
+ * command keeps it; LEVEL off: back parallel to the floor; lying down: the correction gone
+ */
+void test_level_on_a_slope(void){
+    static Driver driver(IDS, CAL, IDENTITY, REST, STAND);
+    TEST_ASSERT_TRUE(driver.begin());
+    float slopeRoll = 5 * DEG, slopePitch = -3 * DEG;
+    Control::Command c = command(0, 0, 0, 0);
+    c.level = true;
+    uint32_t ms = 1000;
+    auto tick = [&](const Control::Command& cmd, bool fresh, int ticks){
+        for(int k = 0; k < ticks; k++){
+            const Gait::BodyPose& p = driver.getPlanner().getPose();
+            driver.setImu(true, p.roll + slopeRoll, p.pitch + slopePitch);
+            driver.tick(cmd, fresh, DT, ms += 20, ids, angles);
+        }
+    };
+    tick(c, true, 50 * 8);   // stands up (8 s), then levels
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::STANDING, driver.getPlanner().getPosture());
+    tick(c, true, 50 * 4);
+    TEST_ASSERT_TRUE(driver.isLevelOn());
+    const Gait::BodyPose& p = driver.getPlanner().getPose();
+    TEST_ASSERT_FLOAT_WITHIN(0.6f, -5, p.roll / DEG);   // the body relative to the floor: the slope's opposite
+    TEST_ASSERT_FLOAT_WITHIN(0.6f, 3, p.pitch / DEG);
+    TEST_ASSERT_FALSE(driver.getLevel().limited);
+    // 10 / -6 deg: beyond the legs' reach at 50 mm (the planner gets to ~8.6 / 5.6) - as far as it goes, reported
+    slopeRoll = 10 * DEG;
+    slopePitch = -6 * DEG;
+    tick(c, true, 50 * 6);
+    TEST_ASSERT_TRUE(driver.getLevel().limited);
+    TEST_ASSERT_TRUE(p.roll / DEG < -8);
+    TEST_ASSERT_TRUE(driver.getLevel().correctionRoll / DEG > -11.5f);   // not wound up past the reach
+    // a short gap (stale commands: neutral, LEVEL false) keeps the levelling
+    float before = p.roll;
+    tick(Control::Command(), false, 25);
+    TEST_ASSERT_TRUE(driver.isLevelOn());
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, before / DEG, driver.getPlanner().getPose().roll / DEG);
+    // LEVEL off: the stick straight through - parallel to the floor again
+    c.level = false;
+    tick(c, true, 50 * 2);
+    TEST_ASSERT_FALSE(driver.isLevelOn());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, driver.getPlanner().getPose().roll / DEG);
+    // on again, then lying down: the correction reset
+    c.level = true;
+    tick(c, true, 50 * 3);
+    TEST_ASSERT_TRUE(fabsf(driver.getLevel().correctionRoll) > 7 * DEG);
+    c.active = false;
+    tick(c, true, 50 * 10);
+    TEST_ASSERT_EQUAL(Gait::GaitPlanner::RESTING, driver.getPlanner().getPosture());
+    TEST_ASSERT_EQUAL_FLOAT(0, driver.getLevel().correctionRoll);
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_stick_command_cases);
@@ -521,5 +575,6 @@ int main(int argc, char** argv){
     RUN_TEST(test_step_height_reaches_the_planner_and_its_maximum_follows_the_height);
     RUN_TEST(test_full_speed_straight_at_every_height_never_stalls);
     RUN_TEST(test_the_governor_keeps_full_speed_smooth_and_moving);
+    RUN_TEST(test_level_on_a_slope);
     return UNITY_END();
 }

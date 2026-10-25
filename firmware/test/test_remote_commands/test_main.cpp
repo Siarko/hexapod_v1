@@ -28,6 +28,7 @@ void test_control_update_full(){
     TEST_ASSERT_EQUAL(120, c.maxSpeed);
     TEST_ASSERT_EQUAL(25, c.stepHeight);
     TEST_ASSERT_TRUE(c.active);
+    TEST_ASSERT_FALSE(c.level);   // not sent: off (older remotes)
     TEST_ASSERT_TRUE(c.tilt);
     TEST_ASSERT_TRUE(c.quadruped);
     TEST_ASSERT_TRUE(c.dance);
@@ -216,6 +217,28 @@ void test_robot_state_imu_upside_down(){
     TEST_ASSERT_EQUAL(110, back["data"]["servosOff"]["angle"].as<int>());
 }
 
+/** controlUpdate's level; robotState's levelling while LEVEL is on */
+void test_level(){
+    int64_t time = 0;
+    TEST_ASSERT_TRUE(Remote::parseControlUpdate(data("{\"active\":true,\"level\":true}"), 1, time).level);
+    Control::RobotState s;
+    char text[1536];
+    StaticJsonDocument<2048> back;
+    TEST_ASSERT_TRUE(Remote::robotState(s, "none", text, sizeof(text)) > 0);
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    TEST_ASSERT_FALSE(back["data"].containsKey("levelling"));
+    s.levelOn = true;
+    s.levelRoll = (float)(-10.04 * M_PI / 180);
+    s.levelPitch = (float)(6 * M_PI / 180);
+    s.levelLimited = true;
+    TEST_ASSERT_TRUE(Remote::robotState(s, "none", text, sizeof(text)) > 0);
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    TEST_ASSERT_EQUAL_FLOAT(-10.0f, back["data"]["levelling"]["roll"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(6.0f, back["data"]["levelling"]["pitch"].as<float>());
+    TEST_ASSERT_TRUE(back["data"]["levelling"]["limited"]);
+    TEST_ASSERT_FALSE(back["data"]["levelling"]["frozen"]);
+}
+
 void test_robot_state_menu_without_battery(){
     Control::RobotState s;   // the menu
     char text[1536];
@@ -241,6 +264,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_limits);
     RUN_TEST(test_robot_state_walking);
     RUN_TEST(test_robot_state_imu_upside_down);
+    RUN_TEST(test_level);
     RUN_TEST(test_robot_state_menu_without_battery);
     return UNITY_END();
 }

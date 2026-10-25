@@ -45,6 +45,7 @@ namespace Blackbox {
         FLAG2_IMU = 2,              // (2026-10-25 only, firmware 1c0b070 and older) imuUpX / imuUpY held roll / pitch, 0.0001 rad
         FLAG2_IMU_UP = 4,           // imuUpX / imuUpY / imuYawRate hold a reading: the up vector (see Tick)
         FLAG2_IMU_DOWN = 8,         // with FLAG2_IMU_UP: the up vector's z is negative (upside down)
+        FLAG2_LEVEL = 16,           // the remote's LEVEL: the IMU levels the body (the planner's tilt = its command)
     };
 
     /** EVENT codes - a and b depend on the code */

@@ -269,6 +269,10 @@ void test_tick_built_from_the_planner_and_the_sources(){
         planner.tick(0.02f, 0, 100, 5, 0.2f);
     }
     s.command = Control::fromPacket(0, 50, 0, 0, 0, 0, true, 0, true, false);
+    s.command.level = true;
+    Blackbox::buildTick(planner, s, t);
+    TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT | Blackbox::FLAG2_LEVEL, t.flags2);
+    s.command.level = false;
     Blackbox::buildTick(planner, s, t);
     TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT, t.flags2);
     TEST_ASSERT_TRUE(t.velocity[1] > 0);

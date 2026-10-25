@@ -50,7 +50,7 @@ POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "lo
 GAIT_MODES = (MODES.index("walk"), MODES.index("manual"))   # the gait's posture means something
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",
          64: "quadruped", 128: "dance"}
-FLAGS2 = {1: "tilt", 2: "imuRollPitch", 4: "imu", 8: "imuDown"}
+FLAGS2 = {1: "tilt", 2: "imuRollPitch", 4: "imu", 8: "imuDown", 16: "level"}
 EVENT_IMU_STATES = ["upright", "tipped", "upsideDown"]
 IMU_LEVEL_REASONS = ["", "notLying", "moving", "notFlat", "noImu", "notSaved"]
 SERVOS_OFF = ["", "tipped over", "tilt not held"]

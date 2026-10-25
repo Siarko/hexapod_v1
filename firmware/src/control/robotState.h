@@ -77,6 +77,10 @@ namespace Control {
         /** The servos were cut (Control::TipGuard::Reason, 0 = no) - until walk / manual is picked again; the angle, rad */
         uint8_t servosOff = 0;
         float servosOffAngle = 0;
+        /** The levelling (Control::BodyLevel): on, its correction (rad), at the limit, held (no usable IMU) */
+        bool levelOn = false;
+        float levelRoll = 0, levelPitch = 0;
+        bool levelLimited = false, levelFrozen = false;
     };
 
     /** Short names for the JSON protocol */

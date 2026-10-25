@@ -25,15 +25,19 @@ namespace Remote {
     const char* const IMU_LEVEL = "imuLevel";
 
     /**
-     * controlUpdate {joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, stepHeight, active, tilt, quadruped, dance, tempo, time}:
+     * controlUpdate {joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, stepHeight, active, tilt, quadruped, dance, tempo, time,
+     * level}:
      * missing = 0 / false (older remotes); axes clamped (Control::fromPacket)
      * @param remoteTimeMs out: the remote's Unix time, ms (0 = not sent) - the black box's clock
      */
     inline Control::Command parseControlUpdate(JsonObjectConst data, uint32_t nowMs, int64_t& remoteTimeMs){
         remoteTimeMs = data["time"].as<long long>();
-        return Control::fromPacket(data["joyLeft"]["x"], data["joyLeft"]["y"], data["joyRight"]["x"], data["joyRight"]["y"],
-                                   nowMs, data["maxSpeed"] | 0, data["active"] | false, data["stepHeight"] | 0,
-                                   data["tilt"] | false, data["quadruped"] | false, data["dance"] | false, data["tempo"] | 0);
+        Control::Command command = Control::fromPacket(
+            data["joyLeft"]["x"], data["joyLeft"]["y"], data["joyRight"]["x"], data["joyRight"]["y"], nowMs,
+            data["maxSpeed"] | 0, data["active"] | false, data["stepHeight"] | 0, data["tilt"] | false,
+            data["quadruped"] | false, data["dance"] | false, data["tempo"] | 0);
+        command.level = data["level"] | false;
+        return command;
     }
 
     /** setMode {mode: walk | manual | menu}. @return false: an unknown mode (ignored) */

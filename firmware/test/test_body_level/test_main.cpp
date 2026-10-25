@@ -156,7 +156,7 @@ void test_no_wind_up_where_the_planner_cannot_follow(){
     r.slopeRoll = 15 * DEG;
     r.run(10);
     TEST_ASSERT_TRUE(fabsf(r.level.correctionRoll) < 9.5f * DEG);
-    TEST_ASSERT_FALSE(r.level.limited);
+    TEST_ASSERT_TRUE(r.level.limited);   // reported: the slope beyond range at this height
 }
 
 /** No usable IMU reading: the correction held; lying down: reset */

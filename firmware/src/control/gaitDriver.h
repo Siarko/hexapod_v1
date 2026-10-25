@@ -8,6 +8,7 @@
 #include "../gait/servoLimits.h"
 #include "../gait/dance.h"
 #include "../gait/stickCommand.h"
+#include "bodyLevel.h"
 #include "../leg/legMath.h"
 
 /*
@@ -147,7 +148,28 @@ namespace GaitDriver {
                 bool dance = command.dance && planner.canDance();
                 const Gait::StickCommand& v = sticks.set(command.leftX, command.leftY, command.rightX, command.rightY,
                                                          command.maxSpeed, command.tilt, dance);
-                planner.setBodyTilt(v.roll, v.pitch);
+                // LEVEL (only a fresh command changes it - a short gap keeps the body as it is): the tilt relative to
+                // gravity, the IMU closes the loop (docs/levelling-plan.md); not while dancing
+                if(fresh){
+                    levelOn = command.level;
+                }
+                Control::BodyLevel::Input in;
+                in.on = levelOn && !dance;
+                Gait::GaitPlanner::Posture posture = planner.getPosture();
+                in.standing = posture == Gait::GaitPlanner::STANDING;
+                in.lying = posture == Gait::GaitPlanner::RESTING || posture == Gait::GaitPlanner::LYING_DOWN;
+                in.wantRoll = v.roll;
+                in.wantPitch = v.pitch;
+                in.imuUsable = imuUsable;
+                in.measuredRoll = imuRoll;
+                in.measuredPitch = imuPitch;
+                in.poseRoll = planner.getPose().roll;
+                in.posePitch = planner.getPose().pitch;
+                in.maxTilt = planner.getConfig().maxTilt;
+                in.dt = dt;
+                float tiltRoll, tiltPitch;
+                level.update(in, tiltRoll, tiltPitch);
+                planner.setBodyTilt(tiltRoll, tiltPitch);
                 if(dance){
                     danceMoves.tick(planner, Gait::RobotGeometry::LEGS, dt,
                                     command.tempo > 0 ? (float)command.tempo : DEFAULT_TEMPO,
@@ -194,6 +216,20 @@ namespace GaitDriver {
             }
             return jointsToServos(joint, i, calibrations, firmwareLeg, out);
         }
+
+        /**
+         * The IMU's body tilt relative to gravity for the levelling (rad, as BodyPose), before each tick;
+         * usable = a reading upright enough for roll / pitch
+         */
+        void setImu(bool usable, float roll, float pitch){
+            imuUsable = usable;
+            imuRoll = roll;
+            imuPitch = pitch;
+        }
+
+        /** LEVEL is on (the last fresh command's) and the levelling's state */
+        bool isLevelOn() const { return levelOn; }
+        const Control::BodyLevel& getLevel() const { return level; }
 
         const Gait::GaitPlanner& getPlanner() const { return planner; }
         /** Dancing on four legs (the remote's DANCE) */
@@ -242,6 +278,11 @@ namespace GaitDriver {
         Gait::Dance danceMoves;
         Gait::StickCommand sticks;
         bool dancing = false;
+        /** The levelling (docs/levelling-plan.md): on / off from the last fresh command; the IMU's last reading */
+        Control::BodyLevel level;
+        bool levelOn = false;
+        bool imuUsable = false;
+        float imuRoll = 0, imuPitch = 0;
         bool started = false;
         /** The first tick after begin() commanded the start pose */
         bool posed = false;

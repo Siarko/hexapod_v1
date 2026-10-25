@@ -49,7 +49,7 @@ public class BlackboxFile {
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
             FLAG_BATTERY_LOW = 16, FLAG_GAIT_STARTED = 32, FLAG_QUADRUPED = 64, FLAG_DANCE = 128;
     /** Tick flags2 (record.h TickFlag2, version 4) */
-    public static final int FLAG2_TILT = 1, FLAG2_IMU = 2, FLAG2_IMU_UP = 4, FLAG2_IMU_DOWN = 8;
+    public static final int FLAG2_TILT = 1, FLAG2_IMU = 2, FLAG2_IMU_UP = 4, FLAG2_IMU_DOWN = 8, FLAG2_LEVEL = 16;
     /** SystemRecord.controller (record.h System) */
     public static final String[] CONTROLLERS = {"none", "serial", "simulator", "app"};
 

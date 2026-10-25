@@ -33,6 +33,8 @@ namespace Control {
         /** The remote's DANCE (four legs): claws and body to the beat, the right stick tilts; tempo in bpm (0 = not given) */
         bool dance = false;
         int tempo = 0;
+        /** The remote's LEVEL: the IMU keeps the body level (Control::BodyLevel); the TILT stick relative to gravity */
+        bool level = false;
         /** millis() when it arrived */
         uint32_t receivedMs = 0;
     };

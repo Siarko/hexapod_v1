@@ -44,7 +44,7 @@ namespace Control {
 
         /** The correction added to the wanted tilt (the slope's and the sag's opposite), rad */
         float correctionRoll = 0, correctionPitch = 0;
-        /** The command reached the limit (a slope beyond range) */
+        /** A slope beyond range: the command at the limit, or the planner can't follow it (its legs' reach) */
         bool limited = false;
         /** The correction is held (no usable IMU reading) */
         bool frozen = false;
@@ -65,16 +65,17 @@ namespace Control {
                 return;
             }
             frozen = !in.imuUsable;
+            bool blocked = false;
             if(in.standing && in.imuUsable){
-                correctionRoll += step(in.wantRoll - in.measuredRoll, commandRoll - in.poseRoll, in.dt);
-                correctionPitch += step(in.wantPitch - in.measuredPitch, commandPitch - in.posePitch, in.dt);
+                correctionRoll += step(in.wantRoll - in.measuredRoll, commandRoll - in.poseRoll, in.dt, blocked);
+                correctionPitch += step(in.wantPitch - in.measuredPitch, commandPitch - in.posePitch, in.dt, blocked);
             }
             roll = in.wantRoll + correctionRoll;
             pitch = in.wantPitch + correctionPitch;
             // the planner's limit: the command's length; the correction kept within it (no winding up past it)
             float length = sqrtf(roll * roll + pitch * pitch);
-            limited = length > in.maxTilt;
-            if(limited){
+            limited = blocked || length > in.maxTilt;
+            if(length > in.maxTilt){
                 roll *= in.maxTilt / length;
                 pitch *= in.maxTilt / length;
                 correctionRoll = roll - in.wantRoll;
@@ -92,13 +93,14 @@ namespace Control {
          * One axis: the integrator's step for the error (wanted - measured) beyond the dead band - none where the planner
          * lags the command (`lag` = command - pose) the same way: it can't follow, pushing further only winds up
          */
-        static float step(float error, float lag, float dt){
+        static float step(float error, float lag, float dt, bool& blocked){
             float beyond = fabsf(error) - DEAD_BAND;
             if(beyond <= 0){
                 return 0;
             }
             float e = error > 0 ? beyond : -beyond;
             if(fabsf(lag) > FOLLOW_TOLERANCE && (lag > 0) == (e > 0)){
+                blocked = true;
                 return 0;
             }
             return RATE * e * dt;

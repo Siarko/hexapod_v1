@@ -261,6 +261,12 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.imuCalAuto = imuCalibration.automatic;
   state.servosOff = servosOff;
   state.servosOffAngle = servosOffAngle;
+  const Control::BodyLevel& level = gaitDriver.getLevel();
+  state.levelOn = gaitDriver.isLevelOn();
+  state.levelRoll = level.correctionRoll;
+  state.levelPitch = level.correctionPitch;
+  state.levelLimited = level.limited;
+  state.levelFrozen = level.frozen;
   state.imuCalState = imuCalibration.state;
   state.imuCalReason = imuCalibration.reason;
   channels.states.post(state);
@@ -490,6 +496,7 @@ void loop() {
   input.nowMs = now;
   input.legMapValid = LegConfig::isLegMapValid();
   static Control::RobotController::Output out;
+  gaitDriver.setImu(imuBody.valid && imuBody.usable, imuBody.roll, imuBody.pitch);   // the levelling's measurement
   since = micros();
   robotController.tick(input, out);
   mode = out.mode;

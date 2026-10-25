@@ -70,7 +70,7 @@ namespace Blackbox {
         t.workUs = saturate16(s.workUs);
         t.dropped = saturate8(s.dropped);
         t.governor = (uint8_t)lroundf(clampTo(planner.getGovernorScale(), 0, 1.27f) * 200);
-        t.flags2 = command.tilt ? FLAG2_TILT : 0;
+        t.flags2 = (command.tilt ? FLAG2_TILT : 0) | (command.level ? FLAG2_LEVEL : 0);
         t.crawlNext = (int8_t)planner.getCrawlNext();
         t.velocity[0] = (int16_t)lroundf(clampTo(planner.getCommandVx() * 10, -32767, 32767));
         t.velocity[1] = (int16_t)lroundf(clampTo(planner.getCommandVy() * 10, -32767, 32767));
