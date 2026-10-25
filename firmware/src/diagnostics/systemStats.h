@@ -36,6 +36,10 @@ namespace SystemStats {
     void begin();
     /** The control loop, at the end of every tick: its work, us, and the overruns since boot */
     void noteTick(uint32_t workUs, uint32_t overruns);
+    /** The last second's idle share of a core, 1/1000 (robotState cpu; 1000 until the first second) */
+    uint16_t idleNow(int core);
+    /** The largest free heap block at the last second, bytes (robotState heapLargestKb) */
+    uint32_t heapLargestNow();
 }
 
 #endif

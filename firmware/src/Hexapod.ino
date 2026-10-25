@@ -262,6 +262,9 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxMarks = blackbox.marks;
   state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
+  state.heapLargest = SystemStats::heapLargestNow();
+  state.idle[0] = SystemStats::idleNow(0);
+  state.idle[1] = SystemStats::idleNow(1);
   state.imuValid = imuBody.valid;
   memcpy(state.imuUp, imuBody.up, sizeof(state.imuUp));
   state.imuTilt = imuBody.tilt;

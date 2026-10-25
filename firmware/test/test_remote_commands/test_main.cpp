@@ -135,6 +135,9 @@ void test_robot_state_walking(){
     s.blackboxSession = 33;
     s.blackboxBytes = 4096;
     s.freeHeap = 90 * 1024;
+    s.heapLargest = 40 * 1024 + 500;
+    s.idle[0] = 750;
+    s.idle[1] = 384;
     s.imuValid = true;
     s.imuUp[0] = 0.2694f;
     s.imuUp[1] = 0.3297f;
@@ -169,6 +172,9 @@ void test_robot_state_walking(){
     TEST_ASSERT_EQUAL_STRING("recording", d["blackbox"]["state"]);
     TEST_ASSERT_EQUAL(4, d["blackbox"]["kb"].as<int>());
     TEST_ASSERT_EQUAL(90, d["heapKb"].as<int>());
+    TEST_ASSERT_EQUAL(40, d["heapLargestKb"].as<int>());
+    TEST_ASSERT_EQUAL(25, d["cpu"][0].as<int>());   // idle 750 / 1000
+    TEST_ASSERT_EQUAL(62, d["cpu"][1].as<int>());   // idle 384: 100 - 38
     TEST_ASSERT_EQUAL_FLOAT(-16.5f, d["imu"]["roll"].as<float>());
     TEST_ASSERT_EQUAL_FLOAT(19.25f, d["imu"]["pitch"].as<float>());
     TEST_ASSERT_EQUAL_FLOAT(-7.0f, d["imu"]["yawRate"].as<float>());

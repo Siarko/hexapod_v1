@@ -22,6 +22,9 @@ namespace SystemStats {
     static std::atomic<uint32_t> idleCycles[2];
     static std::atomic<uint32_t> loopMaxUs(0);
     static std::atomic<uint32_t> overruns(0);
+    /** The last record's idle shares and largest block, for robotState (read from the control loop) */
+    static std::atomic<uint16_t> lastIdle[2] = {{1000}, {1000}};
+    static std::atomic<uint32_t> lastLargest(0);
 
     /** On its own core only (the cycle counter is per core); false: the idle task loops instead of sleeping */
     static bool idleHook(int core){
@@ -62,6 +65,9 @@ namespace SystemStats {
             s.ms = millis();
             s.idle[0] = idlePermille(idleCycles[0].exchange(0), periodCycles);
             s.idle[1] = idlePermille(idleCycles[1].exchange(0), periodCycles);
+            lastIdle[0] = s.idle[0];
+            lastIdle[1] = s.idle[1];
+            lastLargest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
             s.loopMaxUs = (uint16_t)min(loopMaxUs.exchange(0), (uint32_t)65535);
             if(!Blackbox::isStarted()){
                 continue;   // measured anyway: the first record covers one second
@@ -98,5 +104,13 @@ namespace SystemStats {
         esp_register_freertos_idle_hook_for_cpu(idle0, 0);
         esp_register_freertos_idle_hook_for_cpu(idle1, 1);
         xTaskCreatePinnedToCore(task, "SystemStats", STACK, nullptr, PRIORITY, nullptr, 0);
+    }
+
+    uint16_t idleNow(int core){
+        return lastIdle[core & 1];
+    }
+
+    uint32_t heapLargestNow(){
+        return lastLargest;
     }
 }

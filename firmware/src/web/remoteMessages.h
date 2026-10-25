@@ -103,7 +103,8 @@ namespace Remote {
      * degrees (walk mode; roll > 0 = the right side down, pitch > 0 = the front up); battery: volts or null if
      * unknown; partsUs: longest battery read, board UI, gait planner, servo writes, display drawing, display send
      * (I2C) over the last display frame (17 ticks), microseconds; blackbox: {state: noCard / idle / recording /
-     * failed, file, kb, dropped, marks, errors}; heapKb: free heap; controller: "serial" / "simulator" / "app" / "none";
+     * failed, file, kb, dropped, marks, errors}; heapKb: free heap; heapLargestKb: its largest block (once a second); cpu: [core 0, core 1] load over the last second, %
+     * (since 2026-10-25, the simulator's stats panel); controller: "serial" / "simulator" / "app" / "none";
      * imu (since 2026-10-25, null without a reading): {up: the up vector in the body frame (any orientation), tilt: from
      * vertical 0..180 deg, state: upright / tipped (> 45 deg) / upsideDown (> 90), roll, pitch (deg, as roll / pitch -
      * only up to 60 deg of tilt), yawRate (deg/s, > 0 = to the left), level: a level reference is in use,
@@ -178,6 +179,10 @@ namespace Remote {
         blackbox["marks"] = state.blackboxMarks;
         blackbox["errors"] = state.blackboxErrors;
         data["heapKb"] = state.freeHeap / 1024;
+        data["heapLargestKb"] = state.heapLargest / 1024;
+        JsonArray cpu = data.createNestedArray("cpu");   // each core's load over the last second, %
+        cpu.add(100 - state.idle[0] / 10);
+        cpu.add(100 - state.idle[1] / 10);
         if(state.imuValid){
             JsonObject imu = data.createNestedObject("imu");
             JsonArray up = imu.createNestedArray("up");

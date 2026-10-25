@@ -62,6 +62,9 @@ namespace Control {
         uint32_t blackboxErrors = 0;
         /** ESP.getFreeHeap(), bytes */
         uint32_t freeHeap = 0;
+        /** The largest free heap block, bytes; each core's idle share over the last second, 1/1000 (SystemStats) */
+        uint32_t heapLargest = 0;
+        uint16_t idle[2] = {1000, 1000};
         /** The IMU (hardware/imu/imuFrame.h, imuLevel.h): the up vector, tilt (rad), state, roll / pitch (rad, while
          * imuUsable), yaw rate (rad/s); imuValid false: no IMU / no reading. The level reference, the calibration */
         bool imuValid = false;
