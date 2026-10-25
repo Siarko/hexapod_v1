@@ -196,7 +196,8 @@ void test_frozen_and_reset(){
 
 /**
  * Big and small slopes with the test's lag and the robot's (00066: a response check, removed, stopped big corrections
- * and took them back - the body jumped back and forth): levelled, the command never steps back
+ * and took them back - the body jumped back and forth): levelled, the command moves one way - its steps back summed
+ * (a slow swing too, not only a jump) under 0.5 deg
  */
 void test_levels_with_the_robots_lag(){
     const float slopes[] = {1.2f, 3, 15, -18};
@@ -208,14 +209,14 @@ void test_levels_with_the_robots_lag(){
             }
             r.slopeRoll = s * DEG;
             r.slopePitch = -s * 0.5f * DEG;
-            float roll, pitch, lastRoll = 0, worstBack = 0;
+            float roll, pitch, lastRoll = 0, back = 0;
             for(int k = 0; k < 6 / DT; k++){
                 r.tick(roll, pitch);
-                // the command moves one way here (towards -slope): a step back = a jump
-                worstBack = fmaxf(worstBack, (roll - lastRoll) * (s > 0 ? 1 : -1));
+                // the command moves one way here (towards -slope): every step the other way counts
+                back += fmaxf(0, (roll - lastRoll) * (s > 0 ? 1 : -1));
                 lastRoll = roll;
             }
-            TEST_ASSERT_TRUE_MESSAGE(worstBack < 0.5f * DEG, "jumped back");
+            TEST_ASSERT_TRUE_MESSAGE(back < 0.5f * DEG, "stepped back");
             TEST_ASSERT_TRUE(fabsf(r.worldRoll()) < 0.6f * DEG && fabsf(r.worldPitch()) < 0.6f * DEG);
         }
     }
@@ -223,7 +224,7 @@ void test_levels_with_the_robots_lag(){
 
 /**
  * 00066: a board tilted by hand (-15 deg, held, +12, held, level) with the robot's lag - the body levels within a few
- * seconds of each hold, the command never jumps back
+ * seconds of each hold, the command moves one way (its steps back summed under 1 deg per board move)
  */
 void test_board_tilted_by_hand(){
     Robot r;
@@ -231,14 +232,15 @@ void test_board_tilted_by_hand(){
     const float steps[][2] = {{-15, 3}, {12, 3}, {0, 3}};   // the board's pitch (deg) reached in 0.5 s, then held (s)
     float roll, pitch, lastPitch = 0;
     for(const auto& s : steps){
-        float from = r.slopePitch, to = s[0] * DEG;
+        float from = r.slopePitch, to = s[0] * DEG, back = 0;
         for(int k = 0; k < (0.5f + s[1]) / DT; k++){
             r.slopePitch = from + (to - from) * fminf(1.0f, k * DT / 0.5f);
             r.tick(roll, pitch);
-            // the board's step needs the command one way: a step back over 1 deg = a jump
-            TEST_ASSERT_TRUE_MESSAGE((pitch - lastPitch) * (to > from ? 1 : -1) < 1 * DEG, "jumped back");
+            // the board's move needs the command the other way: every step back counts (a jump or a swing)
+            back += fmaxf(0, (pitch - lastPitch) * (to > from ? 1 : -1));
             lastPitch = pitch;
         }
+        TEST_ASSERT_TRUE_MESSAGE(back < 1 * DEG, "stepped back");
         TEST_ASSERT_TRUE_MESSAGE(fabsf(r.worldPitch()) < 1 * DEG, "levelled in the hold");
     }
 }
