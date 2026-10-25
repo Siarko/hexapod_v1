@@ -606,6 +606,11 @@ public class RobotLink {
         return samples.size();
     }
 
+    /** Telemetry samples the robot lost since its boot (its queue was full) */
+    public long getDropped() {
+        return dropped;
+    }
+
     public long getSamplesReceived() {
         return samplesReceived;
     }

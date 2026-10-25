@@ -267,10 +267,13 @@ public class GaitControls extends AbstractUiConfigurator{
         ServoMonitor.Stats stats = servos.stats();
         // the planner's speed governor (local free gait; the robot's is in the status line)
         float governor = active instanceof FreeGait free ? free.getPlanner().getGovernorScale() : 1;
-        servoLag.set(stats.lag() + (governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" | gov %.0f%%", governor * 100) : ""));
-        servoStep.set(stats.step());
-        servoLanding.set(stats.landing());
-        servoLoad.set(stats.load());
+        servoLag.set(String.format("Lag %.0f deg (%s)", Math.toDegrees(stats.lag()), ServoMonitor.Stats.jointName(stats.lagJoint()))
+                + (governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" | gov %.0f%%", governor * 100) : ""));
+        servoStep.set(Float.isNaN(stats.stepPlanned()) ? "Step: -"
+                : String.format("Step %.0f -> %.0f mm (min %.0f)", stats.stepPlanned(), stats.stepReached(), stats.stepLowest()));
+        servoLanding.set(Float.isNaN(stats.landingMs()) ? "Landing: -"
+                : String.format("Landing +%.0f ms (max %.0f)", stats.landingMs(), stats.landingMaxMs()));
+        servoLoad.set(String.format("Load %.0f %% of stall (%s)", stats.load() * 100, ServoMonitor.Stats.jointName(stats.loadJoint())));
     }
 
     private void resetPlaneSelection(){

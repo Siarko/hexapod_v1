@@ -1,6 +1,7 @@
 package pl.siarko.sketch.kinematics.gait;
 
 import pl.siarko.robot.gait.GaitPlanner;
+import pl.siarko.robot.gait.SupportPolygon;
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.sketch.kinematics.JointLoad;
@@ -46,6 +47,15 @@ public class RobotGait implements IGait {
     private int lastDriven;
     private final float[] target = new float[RobotGeometry.LEG_COUNT * 3];
     private boolean any = false;
+    /**
+     * Derived from the telemetry (the robot doesn't send them): the body's speed over the floor, mm/s, smoothed over
+     * SPEED_TIME; the stability margin - the body centre's distance inside the stance feet's polygon, mm (NaN: fewer
+     * than three feet down). A level floor: the robot's own margin takes the measured slope too (the black box has it)
+     */
+    private float speed = Float.NaN, margin = Float.NaN;
+    private static final float SPEED_TIME = 0.3f;
+    private final SupportPolygon support = new SupportPolygon(RobotGeometry.LEG_COUNT);
+    private final float[] foot = new float[3];
 
     public RobotGait(RobotLink link) {
         this.link = link;
@@ -124,6 +134,19 @@ public class RobotGait implements IGait {
         playedAt = at;
         playedDt = dt > 0 ? dt : GaitPlanner.TICK;
         servos.afterTick(commanded, pose, sample.swinging, dt);
+        if (dt > 0) {
+            float v = (float) Math.hypot(pose.x - previousPose.x, pose.y - previousPose.y) / dt;
+            speed = Float.isNaN(speed) ? v : speed + (v - speed) * Math.min(1, dt / SPEED_TIME);
+        }
+        support.clear();
+        for (int i = 0; i < RobotGeometry.LEG_COUNT; i++) {
+            if ((sample.swinging & (1 << i)) == 0) {
+                servos.getCommandedFoot(i, foot);
+                support.add(foot[0], foot[1]);
+            }
+        }
+        support.build();
+        margin = support.getHullSize() >= 3 ? support.margin(pose.x, pose.y) : Float.NaN;
         lastSampleMs = sample.ms;
         lastDriven = sample.driven;
         any = true;
@@ -138,6 +161,7 @@ public class RobotGait implements IGait {
         pending = null;
         any = false;
         hasMeasuredUp = false;
+        speed = margin = Float.NaN;
     }
 
     @Override
@@ -166,6 +190,16 @@ public class RobotGait implements IGait {
     }
 
     /** Bit i = leg i was commanded in the last played tick; 0 = nothing played yet */
+    /** The body's speed over the floor from the telemetry, mm/s (NaN: no samples yet) */
+    public float getSpeed() {
+        return speed;
+    }
+
+    /** The stability margin from the telemetry, mm (NaN: none - fewer than three feet down, no samples) */
+    public float getStabilityMargin() {
+        return margin;
+    }
+
     public int getLastDriven() {
         return any ? lastDriven : 0;
     }

@@ -250,15 +250,22 @@ public class ServoMonitor {
     }
 
     /**
-     * Three lines: the largest joint lag over the last 2 s; the step height planned / reached (mean over the
-     * legs' last steps, the lowest); how late the feet land (mean, worst); the largest static joint load over
-     * the last 2 s (% of the servo's stall torque)
+     * Over the last 2 s: the largest joint lag (rad) and its joint; the step height planned / reached (mean over the
+     * legs' last steps, mm) and the lowest reached; how late the feet land (mean, worst, ms); the largest static joint
+     * load (share of the servo's stall torque) and its joint. Joints: leg * 3 + coxa 0 / femur 1 / tibia 2; NaN = no
+     * step yet.
      */
-    /** The four status lines: the worst lag, the step heights, the landing delays, the worst load */
-    public record Stats(String lag, String step, String landing, String load) {
+    public record Stats(float lag, int lagJoint, float stepPlanned, float stepReached, float stepLowest,
+                        float landingMs, float landingMaxMs, float load, int loadJoint) {
+
+        /** "leg 1 coxa" */
+        public static String jointName(int joint) {
+            return "leg " + (joint / 3 + 1) + " " + JOINTS[joint % 3];
+        }
     }
 
-    /** The status lines of the last steps / window */
+    private static final String[] JOINTS = {"coxa", "femur", "tibia"};
+
     public Stats stats() {
         float worstLag = 0;
         int worstJoint = 0;
@@ -268,7 +275,6 @@ public class ServoMonitor {
                 worstJoint = lagJointWindow[k];
             }
         }
-        String[] joints = {"coxa", "femur", "tibia"};
         float plan = 0, reached = 0, lowest = Float.MAX_VALUE, late = 0, latest = 0;
         int n = 0;
         for (int i = 0; i < legCount; i++) {
@@ -281,7 +287,6 @@ public class ServoMonitor {
                 n++;
             }
         }
-        String lag = String.format("Lag %.0f deg (leg %d %s)", worstLag * DEG, worstJoint / 3 + 1, joints[worstJoint % 3]);
         float worstLoad = 0;
         int loadJoint = 0;
         for (int k = 0; k < LAG_WINDOW; k++) {
@@ -290,12 +295,11 @@ public class ServoMonitor {
                 loadJoint = loadJointWindow[k];
             }
         }
-        String load = String.format("Load %.0f %% of stall (leg %d %s)", worstLoad * 100, loadJoint / 3 + 1, joints[loadJoint % 3]);
         if (n == 0) {
-            return new Stats(lag, "Step: -", "Landing: -", load);
+            return new Stats(worstLag, worstJoint, Float.NaN, Float.NaN, Float.NaN, Float.NaN, Float.NaN, worstLoad, loadJoint);
         }
-        return new Stats(lag, String.format("Step %.0f -> %.0f mm (min %.0f)", plan / n, reached / n, lowest),
-                String.format("Landing +%.0f ms (max %.0f)", late / n * 1000, latest * 1000), load);
+        return new Stats(worstLag, worstJoint, plan / n, reached / n, lowest, late / n * 1000, latest * 1000, worstLoad,
+                loadJoint);
     }
 
     /** Foot trails in the world frame: the plan thin, the model thick */
