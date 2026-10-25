@@ -663,109 +663,134 @@
         </view>
         <view>
             <id>replayView</id>
-            <bounds x="100%" y="100%" width="80%" height="104"/>
+            <bounds x="100%" y="100%" width="80%" height="auto"/>
             <container type="FlatContainer">
-                <id>replayPanel</id>
+                <id>bottomPanel</id>
                 <direction>vertical</direction>
-                <styles>
-                    <TextSize size="14"/>
-                </styles>
                 <children>
-                    <child size="26">
+                    <child size="auto">
+                    <container type="FlatContainer">
+                        <id>replayPanel</id>
+                        <direction>vertical</direction>
+                        <styles>
+                            <TextSize size="14"/>
+                        </styles>
+                        <children>
+                            <child size="26">
+                                <container type="FlatContainer">
+                                    <direction>horizontal</direction>
+                                    <children>
+                                        <child size="34%">
+                                            <element type="Input">
+                                                <id>replayPath</id>
+                                                <placeholder>recording or directory</placeholder>
+                                            </element>
+                                        </child>
+                                        <child size="9%">
+                                            <element type="Button">
+                                                <id>replayNewest</id>
+                                                <text>Newest</text>
+                                                <styles>
+                                                    <Margin left="2"/>
+                                                    <TextAlign horizontal="center"/>
+                                                </styles>
+                                            </element>
+                                        </child>
+                                        <child size="7%">
+                                            <element type="Button">
+                                                <id>replayLoad</id>
+                                                <text>Load</text>
+                                                <styles>
+                                                    <Margin left="2"/>
+                                                    <TextAlign horizontal="center"/>
+                                                </styles>
+                                            </element>
+                                        </child>
+                                        <child size="8%">
+                                            <element type="Button">
+                                                <id>replayPlay</id>
+                                                <text>Play</text>
+                                                <styles>
+                                                    <Margin left="2"/>
+                                                    <TextAlign horizontal="center"/>
+                                                </styles>
+                                            </element>
+                                        </child>
+                                        <child size="7%">
+                                            <element type="Button">
+                                                <id>replaySpeed</id>
+                                                <text>1x</text>
+                                                <styles>
+                                                    <Margin left="2"/>
+                                                    <TextAlign horizontal="center"/>
+                                                </styles>
+                                            </element>
+                                        </child>
+                                        <child size="10%">
+                                            <element type="Button">
+                                                <id>replayPrev</id>
+                                                <text>|&lt; event</text>
+                                                <styles>
+                                                    <Margin left="2"/>
+                                                    <TextAlign horizontal="center"/>
+                                                </styles>
+                                            </element>
+                                        </child>
+                                        <child size="10%">
+                                            <element type="Button">
+                                                <id>replayNext</id>
+                                                <text>event &gt;|</text>
+                                                <styles>
+                                                    <Margin left="2"/>
+                                                    <TextAlign horizontal="center"/>
+                                                </styles>
+                                            </element>
+                                        </child>
+                                        <child size="15%">
+                                            <element type="DropdownList">
+                                                <id>replayRobot</id>
+                                                <text>From robot</text>
+                                                <options>
+                                                    <option value="">listing...</option>
+                                                </options>
+                                                <styles>
+                                                    <Margin left="2"/>
+                                                </styles>
+                                            </element>
+                                        </child>
+                                    </children>
+                                </container>
+                            </child>
+                            <child size="20">
+                                <element type="Label">
+                                    <id>replayStatus</id>
+                                    <text>-</text>
+                                </element>
+                            </child>
+                            <child size="54">
+                                <element type="Timeline">
+                                    <id>replayTimeline</id>
+                                </element>
+                            </child>
+                        </children>
+                    </container>
+                    </child>
+                    <child size="auto">
                         <container type="FlatContainer">
-                            <direction>horizontal</direction>
+                            <id>logPanel</id>
+                            <direction>vertical</direction>
+                            <styles>
+                                <TextSize size="13"/>
+                            </styles>
                             <children>
-                                <child size="34%">
-                                    <element type="Input">
-                                        <id>replayPath</id>
-                                        <placeholder>recording or directory</placeholder>
-                                    </element>
+                                <child size="18">
+                                    <element type="Label"><id>logHeader</id><text>LOG</text><styles use="statsHeader"/></element>
                                 </child>
-                                <child size="9%">
-                                    <element type="Button">
-                                        <id>replayNewest</id>
-                                        <text>Newest</text>
-                                        <styles>
-                                            <Margin left="2"/>
-                                            <TextAlign horizontal="center"/>
-                                        </styles>
-                                    </element>
-                                </child>
-                                <child size="7%">
-                                    <element type="Button">
-                                        <id>replayLoad</id>
-                                        <text>Load</text>
-                                        <styles>
-                                            <Margin left="2"/>
-                                            <TextAlign horizontal="center"/>
-                                        </styles>
-                                    </element>
-                                </child>
-                                <child size="8%">
-                                    <element type="Button">
-                                        <id>replayPlay</id>
-                                        <text>Play</text>
-                                        <styles>
-                                            <Margin left="2"/>
-                                            <TextAlign horizontal="center"/>
-                                        </styles>
-                                    </element>
-                                </child>
-                                <child size="7%">
-                                    <element type="Button">
-                                        <id>replaySpeed</id>
-                                        <text>1x</text>
-                                        <styles>
-                                            <Margin left="2"/>
-                                            <TextAlign horizontal="center"/>
-                                        </styles>
-                                    </element>
-                                </child>
-                                <child size="10%">
-                                    <element type="Button">
-                                        <id>replayPrev</id>
-                                        <text>|&lt; event</text>
-                                        <styles>
-                                            <Margin left="2"/>
-                                            <TextAlign horizontal="center"/>
-                                        </styles>
-                                    </element>
-                                </child>
-                                <child size="10%">
-                                    <element type="Button">
-                                        <id>replayNext</id>
-                                        <text>event &gt;|</text>
-                                        <styles>
-                                            <Margin left="2"/>
-                                            <TextAlign horizontal="center"/>
-                                        </styles>
-                                    </element>
-                                </child>
-                                <child size="15%">
-                                    <element type="DropdownList">
-                                        <id>replayRobot</id>
-                                        <text>From robot</text>
-                                        <options>
-                                            <option value="">listing...</option>
-                                        </options>
-                                        <styles>
-                                            <Margin left="2"/>
-                                        </styles>
-                                    </element>
+                                <child size="120">
+                                    <element type="LogList"><id>logList</id><capacity>1000</capacity></element>
                                 </child>
                             </children>
                         </container>
-                    </child>
-                    <child size="20">
-                        <element type="Label">
-                            <id>replayStatus</id>
-                            <text>-</text>
-                        </element>
-                    </child>
-                    <child>
-                        <element type="Timeline">
-                            <id>replayTimeline</id>
-                        </element>
                     </child>
                 </children>
             </container>

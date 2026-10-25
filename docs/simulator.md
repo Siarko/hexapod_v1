@@ -185,14 +185,26 @@ window (U5). "Watching" = connected, Control robot off.
 | Leg limits, Schematic, Mode | yes | yes | yes | - |
 | Walk section (servo model, four legs, LEVEL, dance, speed, step) | yes | no | no | watching (four legs, dance, speed, step); LEVEL: not controlling the robot; dance: four legs off |
 | Manual section (the leg, coxa / femur / tibia) | no | yes | no | watching |
-| Joysticks, Reset | yes | yes | yes (the recording's, read only - to come) | watching |
+| Joysticks, Reset | yes | yes | yes: the recording's sticks at the playhead, read only (U11) | watching |
 | Right stick mode | yes | no | yes | watching |
 | Replay panel | no | no | yes | From robot: not connected; play / speed / events / time line: no recording loaded |
+| Log (under the replay panel) | yes | yes | yes: the recording's events | neither connected nor a recording (and nothing logged yet) |
 | Stats: ROBOT, IMU, charts | the robot / a recording | the robot | yes | no data: "—" with the reason (no battery reading...) |
 | Stats: MOTION | yes | the robot | yes | as above |
 | Stats: SERVOS | yes | the robot (the puppet has no model) | yes | as above |
 
 The local simulation (not connected) has no board and no IMU: their stats sections are hidden there, not disabled.
+
+## Log (2026-10-25, `ui/configurators/LogControls`, uiLib `LogList`)
+
+At the bottom of the window, under the replay panel (one view, its height from the content - the replay panel only
+in Blackbox). Live: the robot's events as they happen - the firmware's `event` message (`docs/firmware.md` Protocol),
+in the black box's own words (`BlackboxFile.Event.describe`) - and the simulator's own lines (connected, disconnected,
+link errors, who has the control, a protocol mismatch; `RobotLink.note`), with the local time; kept (1000) while
+another mode is shown. Blackbox: the loaded recording's events with its clock, the line of the playhead highlighted
+(kept in sight while it plays), a click on a line seeks there. Colours: red errors (reset, controller lost, servos
+off, tipped, no start pose), yellow warnings (a refused mode, a failed IMU calibration, a link gone), green good
+(connected, gait started, IMU levelled), blue marks; the whole line as the tooltip.
 
 ## Stats panel (2026-10-25, `ui/configurators/StatsControls`, `ui/stats/`)
 

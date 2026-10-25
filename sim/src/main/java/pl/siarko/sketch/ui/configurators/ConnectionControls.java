@@ -1,5 +1,6 @@
 package pl.siarko.sketch.ui.configurators;
 
+import pl.siarko.sketch.io.LogEntry;
 import pl.siarko.sketch.ui.ViewState;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.robot.gait.GaitPlanner;
@@ -251,6 +252,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
         });
         connectionManager.setErrorHandler((type, data) -> {
             lastError = String.valueOf(data);
+            robotLink.note("link error: " + lastError, LogEntry.Level.ERROR);
             System.err.println("Connection: " + data);
         });
         // tokenInfo, robotState, telemetry: RobotLink (the token is shown in the status line)

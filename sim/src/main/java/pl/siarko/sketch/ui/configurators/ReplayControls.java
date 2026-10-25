@@ -78,10 +78,8 @@ public class ReplayControls extends AbstractUiConfigurator {
 
     @Override
     public void configure() {
-        view = gui.getById("replayView");
-        if (view == null) {
-            view = gui.getById("replayPanel");
-        }
+        // the panel, not its view: the view also holds the log (shown in every mode - LogControls)
+        view = gui.getById("replayPanel");
         path = gui.getById(Input.class, "replayPath");
         path.set(BlackboxFile.defaultDirectory().toString());
         play = gui.getById(Button.class, "replayPlay");

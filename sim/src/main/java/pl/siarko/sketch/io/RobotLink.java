@@ -70,8 +70,26 @@ public class RobotLink {
         sender.close();
     }
 
+    /** The log panel's lines (LogControls drains them on the draw thread; the link's thread adds), at most LOG_KEPT */
+    private final java.util.concurrent.ConcurrentLinkedQueue<LogEntry> log = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private static final int LOG_KEPT = 500;
+
+    /** A line for the log panel (the simulator's own: the link, errors) */
+    public void note(String text, LogEntry.Level level) {
+        log.offer(new LogEntry(System.currentTimeMillis(), -1, text, level));
+        while (log.size() > LOG_KEPT) {
+            log.poll();
+        }
+    }
+
+    /** The next log line, null if none */
+    public LogEntry pollLog() {
+        return log.poll();
+    }
+
     /** Just connected: ask for the telemetry */
     public void onConnected() {
+        note("connected", LogEntry.Level.GOOD);
         state = null;
         token = -1;
         samples.clear();
@@ -96,6 +114,9 @@ public class RobotLink {
 
     /** The connection went away: nothing of the robot's is current (the checkboxes - controlling, active - stay) */
     public void onDisconnected() {
+        if (state != null || token != -1) {
+            note("disconnected", LogEntry.Level.WARN);
+        }
         state = null;
         servoLimits = null;
         limits = null;
@@ -116,7 +137,20 @@ public class RobotLink {
             return;
         }
         if (type.equals(RobotProtocol.TOKEN_INFO)) {
+            int was = token;
             token = data.getInt("token", -1);
+            if (token != was) {
+                note(token == 1 ? "control: this simulator" : token == 0 ? "control: another remote" : "control: nobody",
+                        LogEntry.Level.INFO);
+            }
+        } else if (type.equals(RobotProtocol.EVENT)) {
+            BlackboxFile.Event e = RobotProtocol.event(data);
+            if (!LogEntry.hidden(e)) {
+                log.offer(LogEntry.of(e, System.currentTimeMillis()));
+                while (log.size() > LOG_KEPT) {
+                    log.poll();
+                }
+            }
         } else if (type.equals(RobotProtocol.ROBOT_STATE)) {
             // time first: a reader seeing the new state (volatile) sees its time too
             stateReceivedMs = System.currentTimeMillis();
@@ -128,6 +162,7 @@ public class RobotLink {
             protocolMismatch = RobotProtocol.protocolMismatch(data);
             if (!protocolMismatch.isEmpty()) {
                 System.err.println("The robot speaks another protocol: " + protocolMismatch);
+                note(protocolMismatch, LogEntry.Level.ERROR);
             }
             String diff = RobotProtocol.limitsDiffer(data);
             if (!diff.isEmpty()) {

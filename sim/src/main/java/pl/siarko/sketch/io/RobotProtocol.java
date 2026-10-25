@@ -18,6 +18,8 @@ public final class RobotProtocol {
     }
 
     // --- message types ---
+    /** The robot's black box events as they happen (firmware since 2026-10-25) */
+    public static final String EVENT = "event";
     public static final String HELLO = "hello", TELEMETRY = "telemetry", TAKE_CONTROL = "takeControl",
             TOKEN_FREE = "tokenFree", TOKEN_INFO = "tokenInfo", SET_MODE = "setMode", MARK = "mark",
             CONTROL_UPDATE = "controlUpdate", MANUAL_POSE = "manualPose", ROBOT_STATE = "robotState",
@@ -224,5 +226,16 @@ public final class RobotProtocol {
             }
         }
         return out;
+    }
+
+    /** An event message's data as the recording's Event (the same codes, the same words) */
+    public static BlackboxFile.Event event(processing.data.JSONObject data) {
+        BlackboxFile.Event e = new BlackboxFile.Event();
+        e.ms = data.getLong("ms", 0);
+        e.code = data.getInt("code", 0);
+        e.a = data.getInt("a", 0);
+        e.b = data.getInt("b", 0);
+        e.text = data.getString("text", "");
+        return e;
     }
 }
