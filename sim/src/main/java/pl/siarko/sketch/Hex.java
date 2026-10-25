@@ -136,8 +136,15 @@ public class Hex extends PApplet {
 
     }
 
+    /** The window's title - a tiling compositor's window rules match it (NEWT sets no WM_CLASS) */
+    public static final String WINDOW_TITLE = "Hexapod simulator";
+
     @Override
     public void setup() {
+        // resizable: without it the window announces min = max = 1200 x 800 - Hyprland (XWayland) can't resize it,
+        // and once floating it can't go back into the tiles (user, 2026-10-25)
+        surface.setResizable(true);
+        surface.setTitle(WINDOW_TITLE);
         camera.initialize();
 
         hexModel.loadModels();

@@ -368,6 +368,11 @@ driving test (10 x 60 s) asserting all gait invariants every tick and < 5 % bloc
 - Maven is not on PATH: `/usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn`.
 
 ## Environment gotchas (history)
+- Wayland (Hyprland, 2026-10-25): the P3D window is NEWT on XWayland. Processing makes it non-resizable unless asked -
+  it announced min = max = 1200 x 800: it couldn't be resized and, once floating, Hyprland couldn't tile it again.
+  `Hex.setup` calls `surface.setResizable(true)` (the hints are gone - `xprop WM_NORMAL_HINTS`) and sets the title
+  "Hexapod simulator". NEWT sets no WM_CLASS and Processing names the window after it is mapped (`initialTitle` is
+  empty): a Hyprland window rule can match only the `title:` (dynamic rules), not the class.
 - Old run configs pointed `java.library.path` at `D:\...` - jinput natives are now extracted at runtime
   by `JInputNatives`.
 - Microsoft OpenJDK 11 (`~/.jdks/ms-11...`) lacks the `SUNWprivate_1.1` symbol in `libjawt.so` that old
