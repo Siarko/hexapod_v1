@@ -49,6 +49,8 @@ public class ReplayControls extends AbstractUiConfigurator {
     private ConnectionControls connectionControls;
 
     private Element view;
+    /** Play, the speed, the event jumps, the time line: need a recording loaded */
+    private List<Element> playing = List.of();
     private Input path;
     private Button play, speed;
     private Label status;
@@ -98,6 +100,7 @@ public class ReplayControls extends AbstractUiConfigurator {
         gui.getById(Button.class, "replayPrev").setOnClick(event -> jump(-1));
         gui.getById(Button.class, "replayNext").setOnClick(event -> jump(1));
         robotList = gui.getById(DropdownList.class, "replayRobot");
+        playing = List.of(play, speed, gui.getById("replayPrev"), gui.getById("replayNext"), timeline);
         robotList.setSetLabelOnSelect(false);
         robotList.setOnClick(event -> {
             if (robotList.isOpen()) {
@@ -266,6 +269,7 @@ public class ReplayControls extends AbstractUiConfigurator {
         if (view == null) {
             return;
         }
+        // the Blackbox mode's own panel: hidden in the others (docs/simulator.md "What is shown")
         boolean show = gaitControls.getView().isReplay();
         if (show != shown) {
             shown = show;
@@ -274,6 +278,12 @@ public class ReplayControls extends AbstractUiConfigurator {
                 replay.setPlaying(false);
             }
         }
+        // what it shows but can't do now: disabled with the reason
+        String noFile = replay.getFile() == null ? "Load a recording first: Newest, Load, or From robot" : null;
+        for (Element e : playing) {
+            e.setDisabled(noFile);
+        }
+        robotList.setDisabled(robotLink.isConnected() ? null : "Connect to the robot first - its recordings are listed from it");
         if (!show) {
             return;
         }

@@ -183,6 +183,7 @@
                             <children>
                                 <child size="25">
                                     <container type="FlatContainer">
+                                        <id>servoModelRow</id>
                                         <direction>horizontal</direction>
                                         <children>
                                             <child>
@@ -198,6 +199,7 @@
                                 </child>
                                 <child size="25">
                                     <container type="FlatContainer">
+                                        <id>quadrupedRow</id>
                                         <direction>horizontal</direction>
                                         <children>
                                             <child>
@@ -213,6 +215,7 @@
                                 </child>
                                 <child size="25">
                                     <container type="FlatContainer">
+                                        <id>levelRow</id>
                                         <direction>horizontal</direction>
                                         <children>
                                             <child>
@@ -228,6 +231,7 @@
                                 </child>
                                 <child size="25">
                                     <container type="FlatContainer">
+                                        <id>danceRow</id>
                                         <direction>horizontal</direction>
                                         <children>
                                             <child size="25%">
@@ -250,6 +254,7 @@
                                 </child>
                                 <child size="25">
                                     <container type="FlatContainer">
+                                        <id>speedRow</id>
                                         <direction>horizontal</direction>
                                         <children>
                                             <child size="40%">
@@ -269,6 +274,7 @@
                                 </child>
                                 <child size="25">
                                     <container type="FlatContainer">
+                                        <id>stepRow</id>
                                         <direction>horizontal</direction>
                                         <children>
                                             <child size="40%">

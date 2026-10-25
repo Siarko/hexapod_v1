@@ -16,6 +16,7 @@ import pl.siarko.sketch.uiLib.GUI;
 import pl.siarko.sketch.uiLib.element.Chart;
 import pl.siarko.sketch.uiLib.element.Element;
 import pl.siarko.sketch.uiLib.element.Label;
+import pl.siarko.sketch.uiLib.style.color.Background;
 import pl.siarko.sketch.uiLib.style.color.Text;
 import processing.data.JSONObject;
 
@@ -35,6 +36,9 @@ public class StatsControls extends AbstractUiConfigurator {
     static final Color GOOD = new Color(120, 215, 120);
     static final Color WARN = new Color(240, 195, 70);
     static final Color BAD = new Color(255, 95, 80);
+    static final Color DIM = new Color(150, 150, 150);
+    /** The warnings line: none (grey) / some (red) */
+    static final Color WARNINGS_NONE = new Color(60, 60, 60), WARNINGS_SOME = new Color(110, 20, 10);
     /** The chart window, ms */
     static final long WINDOW_MS = 10000;
     /** The tick's period: work over it is an overrun, ms */
@@ -139,24 +143,64 @@ public class StatsControls extends AbstractUiConfigurator {
             StatsSources.recording(snapshot, replay);
         } else if (id == GaitController.GAIT_ID.ROBOT || (id == GaitController.GAIT_ID.MANUAL && robotLink.isConnected())) {
             StatsSources.robot(snapshot, robotLink, robotLink.getState(), robotGait, now);
+        } else if (id == GaitController.GAIT_ID.MANUAL) {
+            StatsSources.localManual(snapshot, gaitController.getActiveGait(), now);
         } else {
             StatsSources.local(snapshot, (FreeGait) gaitController.getGaitById(GaitController.GAIT_ID.FREE), now);
         }
+        sections(snapshot, id == GaitController.GAIT_ID.MANUAL);
         show(snapshot);
         updateCharts(snapshot, now);
     }
 
     // ------------------------------------------------------------------ rows
 
+    /**
+     * What the source never has is hidden (docs/simulator.md "What is shown"): the local simulation has no board and
+     * no IMU, the local Manual puppet no gait (nor a servo model); what it has but lacks now stays, "—" disabled with the reason
+     */
+    private void sections(StatsSnapshot s, boolean manual) {
+        boolean local = s.source == StatsSnapshot.Source.LOCAL;
+        for (Element e : List.of(headerBoard, battery.container(), tick.container(), link.container(), record.container(),
+                headerImu, imu.container(), levelling.container(), headerCharts, chartTick, chartCpu, chartMemory, chartBattery)) {
+            e.setActive(!local);
+        }
+        for (Element e : List.of(headerMotion, body.container(), speed.container(), margin.container())) {
+            e.setActive(!(local && manual));
+        }
+        // the puppet has no servo model of its own (ManualControlGait)
+        for (Element e : List.of(headerServos, load.container(), servoMotion.container())) {
+            e.setActive(!(local && manual && s.servos == null));
+        }
+    }
+
+    static final String NO_RECORDING = "Load a recording first: Newest, Load or From robot (the panel at the bottom)";
+    static final String NO_BOARD = "The local simulation has no board - connect to the robot or play a recording";
+    static final String NO_STATE = "No robotState from the robot (5 Hz) - the link is late or down";
+
+    /** Set while showing an empty recording source: every row's reason */
+    private String everyReason = null;
+
     void show(StatsSnapshot s) {
-        set(warnings, String.join(" · ", s.warnings), !s.warnings.isEmpty(), null);
+        everyReason = s.noRecording ? NO_RECORDING : null;
+        boolean local = s.source == StatsSnapshot.Source.LOCAL, robot = s.source == StatsSnapshot.Source.ROBOT;
+        if (s.warnings.isEmpty()) {
+            warnings.set("no warnings");
+            warnings.getStyleContainer().set(new Background(WARNINGS_NONE)).set(new Text(DIM));
+        } else {
+            warnings.set(String.join(" · ", s.warnings));
+            warnings.getStyleContainer().set(new Background(WARNINGS_SOME)).set(new Text(NORMAL));
+        }
         int cells = cells(s.batteryV);
         set(battery, Float.isNaN(s.batteryV) ? null : String.format(Locale.ROOT, "%.2f V", s.batteryV)
                         + (Float.isNaN(s.batteryMinV) ? "" : String.format(Locale.ROOT, "  min %.2f", s.batteryMinV)),
-                Float.isNaN(s.batteryV) ? null : s.batteryV < cells * LOW_CELL_V ? BAD : s.batteryV < cells * WARN_CELL_V ? WARN : GOOD);
+                Float.isNaN(s.batteryV) ? null : s.batteryV < cells * LOW_CELL_V ? BAD : s.batteryV < cells * WARN_CELL_V ? WARN : GOOD,
+                local ? NO_BOARD : robot ? "No battery reading - the servo power is off or below range"
+                        : "No battery reading in the recording here");
         set(tick, Float.isNaN(s.tickMs) ? null : String.format(Locale.ROOT, "tick %.1f ms", s.tickMs)
                         + (s.overruns > 0 ? " · " + s.overruns + " over" : ""),
-                Float.isNaN(s.tickMs) ? null : s.tickMs > TICK_MS ? BAD : s.tickMs > TICK_MS * 0.8f ? WARN : NORMAL);
+                Float.isNaN(s.tickMs) ? null : s.tickMs > TICK_MS ? BAD : s.tickMs > TICK_MS * 0.8f ? WARN : NORMAL,
+                local ? NO_BOARD : NO_STATE);
         StringBuilder l = new StringBuilder();
         if (s.controller != null) {
             l.append(s.controller.equals("none") ? "nobody controls" : s.controller + " controls");
@@ -167,10 +211,11 @@ public class StatsControls extends AbstractUiConfigurator {
         if (s.samplesLost > 0) {
             l.append(" · lost ").append(s.samplesLost);
         }
-        set(link, l.length() == 0 ? null : l.toString(), s.linkLateMs >= 100 || s.samplesLost > 0 ? WARN : NORMAL);
-        set(record, s.blackbox, NORMAL);
+        set(link, l.length() == 0 ? null : l.toString(), s.linkLateMs >= 100 || s.samplesLost > 0 ? WARN : NORMAL,
+                local ? NO_BOARD : robot ? NO_STATE : "No system record yet (one a second)");
+        set(record, s.blackbox, NORMAL, local ? NO_BOARD : "The black box is not recording - it records in walk / manual");
         StringBuilder b = new StringBuilder();
-        if (s.mode != null && s.source != StatsSnapshot.Source.LOCAL) {
+        if (s.mode != null && !local) {
             b.append(s.mode);
         }
         if (s.posture != null) {
@@ -179,17 +224,19 @@ public class StatsControls extends AbstractUiConfigurator {
         if (!Float.isNaN(s.heightMm)) {
             b.append(String.format(Locale.ROOT, " · %.0f mm", s.heightMm));
         }
-        set(body, b.length() == 0 ? null : b.toString(), NORMAL);
+        set(body, b.length() == 0 ? null : b.toString(), NORMAL, NO_STATE);
         String sp = null;
         if (!Float.isNaN(s.speed)) {
             sp = String.format(Locale.ROOT, "%.0f", s.speed)
                     + (Float.isNaN(s.speedCommanded) ? "" : String.format(Locale.ROOT, " / %.0f", s.speedCommanded)) + " mm/s"
                     + (!Float.isNaN(s.governor) && s.governor < 0.95f ? String.format(Locale.ROOT, " · gov %.0f%%", s.governor * 100) : "");
         }
-        set(speed, sp, !Float.isNaN(s.governor) && s.governor < 0.5f ? WARN : NORMAL);
+        String noGait = robot ? "No telemetry - the robot streams it in walk / manual" : "Not walking here (no gait)";
+        set(speed, sp, !Float.isNaN(s.governor) && s.governor < 0.5f ? WARN : NORMAL, noGait);
         float required = Float.isNaN(s.marginRequired) ? marginDefault : s.marginRequired;
         set(margin, Float.isNaN(s.margin) ? null : String.format(Locale.ROOT, "margin %.0f mm (min %.0f)", s.margin, required),
-                Float.isNaN(s.margin) ? null : s.margin < required ? BAD : s.margin < required * 2 ? WARN : GOOD);
+                Float.isNaN(s.margin) ? null : s.margin < required ? BAD : s.margin < required * 2 ? WARN : GOOD,
+                robot ? "Fewer than three feet down, or no telemetry" : noGait);
         String i = null;
         Color ic = NORMAL;
         if (s.hasImu) {
@@ -203,7 +250,8 @@ public class StatsControls extends AbstractUiConfigurator {
                 ic = WARN;
             }
         }
-        set(imu, i, ic);
+        set(imu, i, ic, local ? "The local simulation has no IMU - the robot's shows when connected"
+                : robot ? "No IMU reading from the robot" : "No IMU reading in the recording here");
         String lv = null;
         if (s.levelOn) {
             lv = Float.isNaN(s.levelRollDeg) ? "LEVEL on"
@@ -217,10 +265,11 @@ public class StatsControls extends AbstractUiConfigurator {
                 lv += "\nno IMU: held";
             }
         }
-        set(levelling, lv, s.levelLimited || s.levelFrozen ? WARN : NORMAL);
+        set(levelling, lv, s.levelLimited || s.levelFrozen ? WARN : NORMAL,
+                local ? "LEVEL works on the robot (its IMU) - not in the local simulation" : "LEVEL is off");
         ServoMonitor.Stats sv = s.servos;
         set(load, sv == null ? null : String.format(Locale.ROOT, "load %.0f%% %s", sv.load() * 100, joint(sv.loadJoint())),
-                sv == null ? null : sv.load() > 0.8f ? BAD : sv.load() > 0.6f ? WARN : NORMAL);
+                sv == null ? null : sv.load() > 0.8f ? BAD : sv.load() > 0.6f ? WARN : NORMAL, "No servo model here");
         String m = null;
         if (sv != null) {
             m = String.format(Locale.ROOT, "lag %.0f° %s", Math.toDegrees(sv.lag()), joint(sv.lagJoint()));
@@ -228,11 +277,7 @@ public class StatsControls extends AbstractUiConfigurator {
                 m += String.format(Locale.ROOT, "\nstep %.0f→%.0f mm · land +%.0f ms", sv.stepPlanned(), sv.stepReached(), sv.landingMs());
             }
         }
-        set(servoMotion, m, NORMAL);
-        headerBoard.setActive(isShown(battery, tick, link, record));
-        headerMotion.setActive(isShown(body, speed, margin));
-        headerImu.setActive(isShown(imu, levelling));
-        headerServos.setActive(isShown(load, servoMotion));
+        set(servoMotion, m, NORMAL, "No servo model here");
     }
 
     private static String joint(int j) {
@@ -244,32 +289,25 @@ public class StatsControls extends AbstractUiConfigurator {
         return Float.isNaN(volts) ? 0 : Math.max(1, Math.round(volts / 3.85f));
     }
 
-    private static boolean isShown(Row... rows) {
-        for (Row r : rows) {
-            if (r.container.isActive()) {
-                return true;
+    /** A row: its text and colour, or "—" disabled with the reason (never hidden - the user's convention) */
+    private void set(Row row, String text, Color color, String reasonIfNone) {
+        if (everyReason != null) {
+            reasonIfNone = everyReason;
+        }
+        if (text != null) {
+            row.container.setDisabled((String) null);
+            if (!text.equals(row.text.get())) {
+                row.text.set(text);
             }
-        }
-        return false;
-    }
-
-    private static void set(Row row, String text, Color color) {
-        set(row.text, text, text != null, color);
-        row.container.setActive(text != null);
-    }
-
-    private static void set(Label label, String text, boolean shown, Color color) {
-        label.setActive(shown);
-        if (!shown) {
-            return;
-        }
-        if (!text.equals(label.get())) {
-            label.set(text);
-        }
-        Color c = color != null ? color : NORMAL;
-        Text current = label.getCalculatedStyle(Text.class);
-        if (current == null || !c.equals(current.get())) {
-            label.getStyleContainer().set(new Text(c));
+            Color c = color != null ? color : NORMAL;
+            Text current = row.text.getCalculatedStyle(Text.class);
+            if (current == null || !c.equals(current.get())) {
+                row.text.getStyleContainer().set(new Text(c));
+            }
+        } else {
+            row.container.setDisabled(reasonIfNone);
+            row.text.set("—");
+            row.text.getStyleContainer().set(new Text(NORMAL));
         }
     }
 
@@ -277,11 +315,12 @@ public class StatsControls extends AbstractUiConfigurator {
 
     private void updateCharts(StatsSnapshot s, long now) {
         boolean board = s.source != StatsSnapshot.Source.LOCAL;
-        headerCharts.setActive(board);
-        chartTickRow.setActive(board);
-        chartCpuRow.setActive(board);
-        chartMemoryRow.setActive(board);
-        chartBatteryRow.setActive(board && !Float.isNaN(s.batteryV));
+        String noCharts = !board ? NO_BOARD : s.noRecording ? NO_RECORDING : null;
+        chartTickRow.setDisabled(noCharts);
+        chartCpuRow.setDisabled(noCharts);
+        chartMemoryRow.setDisabled(noCharts);
+        chartBatteryRow.setDisabled(noCharts != null ? noCharts
+                : Float.isNaN(s.batteryV) ? "No battery reading - the servo power is off or below range" : null);
         if (s.source != chartedSource) {
             chartedSource = s.source;
             clearCharts();

@@ -166,13 +166,43 @@ follows the robot's `imu` messages (no telemetry in the menu; robotState's 5 a s
 played back 150 ms late like the telemetry (`RobotLink.liveImuUp`), robotState's when they stop, and **Back to WALK / MANUAL** (controlling only) sends the
 mode again - never automatically: the servos would come on unasked; the robot refuses it while it lies tipped over.
 
+## What is shown (2026-10-25, the user's convention)
+
+Like good web design: what belongs to another mode is hidden (it never applies here - Manual's per-leg controls in Walk,
+STAND UP while a recording plays); what belongs to this mode but can't act now is shown disabled (greyed out), its
+tooltip says why (uiLib `setDisabled(reason)`, `docs/uilib.md` U8 / U9). The left panel scrolls when taller than the
+window (U5). "Watching" = connected, Control robot off.
+
+| Element | Walk | Manual | Blackbox | Disabled when |
+|---|---|---|---|---|
+| Connect, link type, status line | yes | yes | yes | - |
+| Address field | yes | yes | yes | serial picked; connected |
+| Control robot | yes | yes | no | not connected |
+| STAND UP / LIE DOWN | yes | no | no | watching |
+| Back to WALK / MANUAL | yes | yes | no | not connected / controlling; the robot didn't leave the mode by itself |
+| Mark in log | yes | yes | no | not connected |
+| Calibrate IMU | yes | yes | no | not connected / controlling |
+| Leg limits, Schematic, Mode | yes | yes | yes | - |
+| Walk section (servo model, four legs, LEVEL, dance, speed, step) | yes | no | no | watching (four legs, dance, speed, step); LEVEL: not controlling the robot; dance: four legs off |
+| Manual section (the leg, coxa / femur / tibia) | no | yes | no | watching |
+| Joysticks, Reset | yes | yes | yes (the recording's, read only - to come) | watching |
+| Right stick mode | yes | no | yes | watching |
+| Replay panel | no | no | yes | From robot: not connected; play / speed / events / time line: no recording loaded |
+| Stats: ROBOT, IMU, charts | the robot / a recording | the robot | yes | no data: "—" with the reason (no battery reading...) |
+| Stats: MOTION | yes | the robot | yes | as above |
+| Stats: SERVOS | yes | the robot (the puppet has no model) | yes | as above |
+
+The local simulation (not connected) has no board and no IMU: their stats sections are hidden there, not disabled.
+
 ## Stats panel (2026-10-25, `ui/configurators/StatsControls`, `ui/stats/`)
 
 The bottom of the left panel (user: the status lines under "Mark in log" and under the sliders wrapped and could not
 be read). What the 3D view shows - the robot live, a recording at the playhead, the local simulation - one
 `StatsSnapshot` filled by `StatsSources` (tested in `StatsSourcesTest`), drawn as rows with icons (uiLib `Icon`, the
-shapes in `StatsIcons`); a row without a value is hidden, a section without rows too:
-- the warnings on top (red): no state, NO CONTROL, SERVOS OFF, tipped / upside down, the protocol mismatch;
+shapes in `StatsIcons`); a row without a value shows "—", disabled with the reason; a section the source never has is
+hidden ("What is shown"):
+- the warnings on top (red; grey "no warnings"): no state, NO CONTROL, the robot in another mode than asked, SERVOS
+  OFF, tipped / upside down, the protocol mismatch;
 - ROBOT: battery (now, the minimum; green / yellow under 3.7 V a cell / red under the firmware's low 3.5), the
   longest tick lately and the overruns (yellow over 16 ms, red over 20), who controls / the link late / samples lost,
   the black box recording;

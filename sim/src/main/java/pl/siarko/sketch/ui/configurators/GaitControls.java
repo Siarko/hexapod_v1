@@ -1,5 +1,9 @@
 package pl.siarko.sketch.ui.configurators;
 
+import java.util.List;
+
+import pl.siarko.sketch.uiLib.element.Element;
+
 import pl.siarko.sketch.ui.ViewState;
 import pl.siarko.sketch.kinematics.ServoTravel;
 import pl.siarko.robot.JointLimits;
@@ -24,6 +28,11 @@ public class GaitControls extends AbstractUiConfigurator{
     private final GUI gui;
     @AutoDependency
     private PlaneSelectionManager planeSelectionManager;
+    /** The Walk section's rows (disabled while only watching the robot); LEVEL's: enabled only controlling it */
+    private Element levelRow, quadrupedRow, danceRow, speedRow, stepRow;
+    /** The joysticks, their Reset buttons and the right stick's mode (Walk only) */
+    private List<Element> sticks = List.of();
+    private Element stickModeButton;
     @AutoDependency
     private GaitController gaitController;
     @AutoDependency
@@ -130,10 +139,37 @@ public class GaitControls extends AbstractUiConfigurator{
         refresh();
     }
 
-    /** The panels of the mode; the gait drawn follows (Hex.draw, every frame - view.shownGait) */
+    /**
+     * The mode's own panel shown, the other modes' hidden (they never apply here - docs/simulator.md "What is shown");
+     * the gait drawn follows (Hex.draw, every frame - view.shownGait)
+     */
     private void refresh() {
         manualGaitControls.setActive(view.isManual());
         freeGaitControls.setActive(view.getMode() == ViewState.Mode.WALK);
+    }
+
+    /**
+     * Every frame: what the mode shows but can't act now - disabled with the reason as its tooltip. Watching the robot
+     * (connected, Control robot off) nothing commands it; LEVEL needs the robot's IMU; DANCE four legs
+     */
+    private void updateAvailability() {
+        boolean watching = robotLink.isConnected() && !robotLink.isControlling();
+        String control = watching ? ConnectionControls.CONTROL_FIRST : null;
+        quadrupedRow.setDisabled(control);
+        speedRow.setDisabled(control);
+        stepRow.setDisabled(control);
+        danceRow.setDisabled(control != null ? control
+                : !quadruped.isChecked() ? "Dances on four legs - tick Four legs first" : null);
+        levelRow.setDisabled(robotLink.isControlling() && robotLink.isConnected() ? null
+                : "Levels with the robot's IMU - control the robot (Connect, Control robot); the local simulation has no IMU");
+        manualGaitControls.setDisabled(control);
+        // the sticks: the robot's (read only in a recording - ReplayControls), the local gait's, or nothing watching
+        if (!view.isReplay()) {
+            for (Element e : sticks) {
+                e.setDisabled(control);
+            }
+        }
+        stickModeButton.setActive(view.getMode() != ViewState.Mode.MANUAL);
     }
 
     /** What is shown and done: the mode, the connection - see ViewState */
@@ -194,6 +230,14 @@ public class GaitControls extends AbstractUiConfigurator{
         });
         // LEVEL: the robot's IMU keeps its body level (the local simulation has no IMU - the robot only)
         Checkbox level = gui.getById(Checkbox.class, "level");
+        levelRow = gui.getById("levelRow");
+        quadrupedRow = gui.getById("quadrupedRow");
+        danceRow = gui.getById("danceRow");
+        speedRow = gui.getById("speedRow");
+        stepRow = gui.getById("stepRow");
+        sticks = List.of(gui.getById("joyLeft"), gui.getById("joyRight"), gui.getById("resetLeftJoystick"),
+                gui.getById("resetRightJoystick"), gui.getById("stickModeBtn"));
+        stickModeButton = gui.getById("stickModeBtn");
         level.setOnChange(event -> robotLink.setLevel(((Checkbox) event.getInitiator()).isChecked()));
         // dance on four legs: the claws and the body to the tempo, the right stick tilts (the robot too)
         Checkbox dance = gui.getById(Checkbox.class, "dance");
@@ -243,6 +287,9 @@ public class GaitControls extends AbstractUiConfigurator{
     }
 
     public void update() {
+        if (levelRow != null) {
+            updateAvailability();
+        }
         // the servo travel changed (connected to the robot / back to the model): the joint sliders' ranges
         if (jointSliders != null && travelVersion != ServoTravel.get().getVersion()) {
             updateJointSliders();

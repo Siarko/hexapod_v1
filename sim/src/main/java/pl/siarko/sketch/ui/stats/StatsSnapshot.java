@@ -7,7 +7,8 @@ import java.util.List;
 
 /**
  * What the stats panel shows, from whichever source the 3D view shows (StatsSources): the robot live, a black box
- * recording at the playhead, or the local simulation. Unknown values: NaN / -1 / null - the panel hides their rows.
+ * recording at the playhead, or the local simulation. Unknown values: NaN / -1 / null - the panel shows "—", disabled
+ * with the reason (a section the source never has is hidden - StatsControls).
  * Units as shown: V, ms, %, KB, mm, mm/s, deg.
  */
 public final class StatsSnapshot {
@@ -15,6 +16,8 @@ public final class StatsSnapshot {
     public enum Source { LOCAL, ROBOT, RECORDING }
 
     public Source source = Source.LOCAL;
+    /** A recording source with no recording loaded: nothing at all to show */
+    public boolean noRecording;
     /** The data's own clock, ms (the robot's millis, the recording's tick, the local time) - the charts' time axis */
     public long timeMs;
     /** Things to see at once: no control, servos cut, tipped over, the protocol mismatch... */
@@ -65,6 +68,7 @@ public final class StatsSnapshot {
 
     public StatsSnapshot reset() {
         source = Source.LOCAL;
+        noRecording = false;
         timeMs = 0;
         warnings.clear();
         batteryV = batteryMinV = tickMs = Float.NaN;

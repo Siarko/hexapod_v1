@@ -1,5 +1,6 @@
 package pl.siarko.sketch.ui.configurators;
 
+import pl.siarko.sketch.ui.ViewState;
 import pl.siarko.di.AutoDependency;
 import pl.siarko.robot.gait.GaitPlanner;
 import pl.siarko.sketch.kinematics.gait.FreeGait;
@@ -29,22 +30,19 @@ public class ConnectionControls extends AbstractUiConfigurator{
     @AutoDependency
     private GaitControls gaitControls;
     private Label robotStatus;
-    /** Control robot and the status line: only while connected */
+    /** Control robot (disabled until connected) */
     private Element robotControlRow;
     private Button markButton;
-    /** Calibrate IMU (controlling only) and the IMU's line (connected) */
+    /** Calibrate IMU (controlling only) */
     private Button imuLevelButton;
-    private boolean imuButtonShown = true;
     /** Back to walk / manual after the robot left it by itself (the tip guard, PRESS held) - controlling only */
     private Button resumeButton;
-    private boolean resumeButtonShown = true;
-    private boolean robotRowsShown = true;
-    private boolean robotStatusShown = true;
-    private boolean postureButtonShown = true;
     private Button postureButton;
     private int framesToStatus = 0;
     private Button connectButton;
     private Input ipInput;
+    /** The link picked is serial (the address field is for Wi-Fi) */
+    private boolean serialPicked = false;
     /**
      * Set by the connection's own thread (WebSocket, jSerialComm - or the draw thread for serial): what connected, the
      * last error. The GUI is changed only in update(), on the draw thread (uiLib is not thread safe).
@@ -63,56 +61,50 @@ public class ConnectionControls extends AbstractUiConfigurator{
         this.channel = new ConnectionChannel(connectionManager);
     }
 
-    /** Every frame: the robot status line (refreshed a few times a second) */
+    static final String CONNECT_FIRST = "Connect to the robot first (Connect above)";
+    static final String CONTROL_FIRST = "Tick Control robot first - watching, the robot takes no commands";
+
+    /**
+     * Every frame (docs/simulator.md "What is shown"): the robot's commands belong to Walk / Manual - hidden in Blackbox
+     * (a recording is only watched), STAND UP / LIE DOWN to Walk; what the mode shows but can't act now is disabled
+     * with the reason as its tooltip; the status line a few times a second
+     */
     public void update() {
         if (robotStatus == null) {
             return;
         }
         boolean connected = robotLink.isConnected();
+        boolean controlling = connected && robotLink.isControlling();
         updateConnectButton(connected);
-        String error = lastError;
-        if (connected != robotRowsShown) {
-            robotRowsShown = connected;
-            robotControlRow.setActive(connected);
-            markButton.setActive(connected);
-        }
-        boolean resume = connected && robotLink.canResume() && gaitControls.getView().robotFollowsMode();
-        if (resume != resumeButtonShown) {
-            resumeButtonShown = resume;
-            resumeButton.setActive(resume);
-        }
-        if (resume) {
-            resumeButton.setText(robotLink.isManual() ? "Back to MANUAL" : "Back to WALK");
-        }
-        boolean imuButton = connected && robotLink.isControlling();
-        if (imuButton != imuButtonShown) {
-            imuButtonShown = imuButton;
-            imuLevelButton.setActive(imuButton);
-        }
-        // the last connection error, while disconnected (connected: the stats panel - StatsControls)
-        boolean statusShown = !connected && error != null;
-        if (statusShown != robotStatusShown) {
-            robotStatusShown = statusShown;
-            robotStatus.setActive(statusShown);
-        }
+        robotControlRow.setDisabled(connected ? null : CONNECT_FIRST);
+        markButton.setDisabled(connected ? null : CONNECT_FIRST + " - the mark goes into its black box");
+        ViewState view = gaitControls.getView();
+        boolean commands = view.getMode() != ViewState.Mode.BLACKBOX;
+        robotControlRow.setActive(commands);
+        markButton.setActive(commands);
+        resumeButton.setActive(commands);
+        imuLevelButton.setActive(commands);
+        postureButton.setActive(view.getMode() == ViewState.Mode.WALK);
+        ipInput.setDisabled(connected ? "Connected - disconnect to change the address"
+                : serialPicked ? "Serial finds the robot's USB port itself - the address is for Wi-Fi" : null);
+        resumeButton.setDisabled(!connected ? CONNECT_FIRST : !controlling ? CONTROL_FIRST
+                : !view.robotFollowsMode() ? "Blackbox mode leaves the robot as it is - pick Walk or Manual"
+                : !robotLink.canResume() ? "Only after the robot left walk / manual by itself (tipped over, PRESS held, "
+                        + "the controller lost) - it is in " + robotLink.getMode() + " now"
+                : null);
+        resumeButton.setText(robotLink.isManual() ? "Back to MANUAL" : "Back to WALK");
+        imuLevelButton.setDisabled(!connected ? CONNECT_FIRST : !controlling ? CONTROL_FIRST : null);
         // the posture button acts on the local gait, or on the robot when controlling it - connected without
         // control, or replaying a recording, it would do nothing
-        boolean postureShown = gaitControls.getView().postureButtonUseful(robotLink.isControlling());
-        if (postureShown != postureButtonShown) {
-            postureButtonShown = postureShown;
-            postureButton.setActive(postureShown);
-        }
+        postureButton.setDisabled(view.postureButtonUseful(robotLink.isControlling()) ? null
+                : view.getMode() == ViewState.Mode.BLACKBOX ? "A recording plays - nothing to stand up or lie down"
+                : CONTROL_FIRST);
         if (--framesToStatus > 0) {
             return;
         }
         framesToStatus = 15;
-        if (!connected) {
-            if (error != null) {
-                robotStatus.set("Error: " + error);
-            }
-            postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
-            return;
-        }
+        String error = lastError;
+        robotStatus.set(connected ? "connected: " + connectedName : error != null ? "Error: " + error : "not connected");
         postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
     }
 
@@ -222,11 +214,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
         this.ipInput = ipInput;
         DropdownList connectionType = (DropdownList) gui.getById("connectType");
         connectionType.onOptionSelect(event -> {
-            if(((DropdownListOption)event.getInitiator()).getValue().equals(Websocket.CONNECTION_ID)){
-                ipInput.setActive(true);
-            }else{
-                ipInput.setActive(false);
-            }
+            serialPicked = !((DropdownListOption)event.getInitiator()).getValue().equals(Websocket.CONNECTION_ID);
         });
         connect.setOnClick(event -> {
             if(connectionManager.isConnected()){

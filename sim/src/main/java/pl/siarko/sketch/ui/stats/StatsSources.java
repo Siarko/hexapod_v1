@@ -40,8 +40,12 @@ public final class StatsSources {
         if (link.isControlling()) {
             if (!link.hasControl()) {
                 s.warnings.add("NO CONTROL: " + (s.controller != null ? s.controller : "another remote") + " controls");
-            } else if (!link.accepts()) {
-                s.warnings.add("the robot is not walking (" + state.getString("mode", "?") + ")");
+            } else {
+                // in the mode the simulator asks for (walk / manual, or starting it) - else it went elsewhere by itself
+                String wanted = link.isManual() ? "manual" : "walk", mode = state.getString("mode", "?");
+                if (!mode.startsWith(wanted)) {
+                    s.warnings.add("the robot is in " + mode + ", not " + wanted);
+                }
             }
         }
         s.batteryV = num(state, "battery");
@@ -116,6 +120,7 @@ public final class StatsSources {
         BlackboxFile file = replay.getFile();
         BlackboxFile.Tick t = replay.currentTick();
         if (file == null || t == null) {
+            s.noRecording = true;
             return;
         }
         s.timeMs = t.ms;
@@ -171,6 +176,16 @@ public final class StatsSources {
         s.tiltRollDeg = (float) Math.toDegrees(p.getPose().roll);
         s.tiltPitchDeg = (float) Math.toDegrees(p.getPose().pitch);
         s.servos = gait.getServos().stats();
+    }
+
+    /** The local Manual puppet: no gait, only its servo model (if it has one) */
+    public static void localManual(StatsSnapshot s, pl.siarko.sketch.kinematics.gait.IGait gait, long nowMs) {
+        s.reset();
+        s.source = StatsSnapshot.Source.LOCAL;
+        s.timeMs = nowMs;
+        if (gait.getServos() != null) {
+            s.servos = gait.getServos().stats();
+        }
     }
 
     private static void imu(StatsSnapshot s, float[] up) {
