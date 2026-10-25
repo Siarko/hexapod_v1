@@ -89,6 +89,12 @@ public class Chart extends Element {
         return this;
     }
 
+    /** The reference lines gone */
+    public Chart clearLines() {
+        lines.clear();
+        return this;
+    }
+
     /** The header's right side, e.g. the newest value with its unit; colour null = the text colour */
     public Chart setValueText(String text, Color color) {
         this.valueText = text == null ? "" : text;
