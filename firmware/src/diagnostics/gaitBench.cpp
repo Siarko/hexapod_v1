@@ -6,7 +6,7 @@
 #include "../gait/dance.h"
 #include "../gait/gaitProfile.h"
 #include "../control/gaitDriver.h"
-#include "../blackbox/record.h"
+#include "../blackbox/replay.h"
 #include "boardMode.h"
 #include "../hardware/boardConfig.h"
 #include "../hardware/legConfig.h"
@@ -79,16 +79,7 @@ namespace GaitBench {
         }
         static LegMath::Calibration calibration[RobotGeometry::LEG_COUNT];
         static int firmwareLeg[RobotGeometry::LEG_COUNT];
-        for(int i = 0; i < RobotGeometry::LEG_COUNT; i++){
-            int leg = header.firmwareLeg[i];
-            firmwareLeg[i] = leg;
-            calibration[leg].coxaOffset = header.offsetDeg[i * 3] * DEG_TO_RAD;
-            calibration[leg].femurOffset = header.offsetDeg[i * 3 + 1] * DEG_TO_RAD;
-            calibration[leg].tibiaOffset = header.offsetDeg[i * 3 + 2] * DEG_TO_RAD;
-            calibration[leg].coxaInverted = header.inverted[i * 3];
-            calibration[leg].femurInverted = header.inverted[i * 3 + 1];
-            calibration[leg].tibiaInverted = header.inverted[i * 3 + 2];
-        }
+        Blackbox::replayCalibration(header, calibration, firmwareLeg);
         // on the heap: the bench's own planner and the firmware's driver already fill the static RAM
         GaitDriver::Driver& driver = *new GaitDriver::Driver(LegConfig::SERVO_IDS, calibration, firmwareLeg,
                                                              Board::BODY_REST_HEIGHT, Board::BODY_STAND_HEIGHT);
@@ -119,19 +110,8 @@ namespace GaitBench {
                 driver.begin();
                 runs++;
             }
-            Control::Command command;
-            command.leftX = t.sticks[0];
-            command.leftY = t.sticks[1];
-            command.rightX = t.sticks[2];
-            command.rightY = t.sticks[3];
-            command.maxSpeed = t.maxSpeed;
-            command.stepHeight = t.stepHeight;
-            command.active = (t.flags & Blackbox::FLAG_ACTIVE) != 0;
-            command.quadruped = (t.flags & Blackbox::FLAG_QUADRUPED) != 0;
-            command.dance = (t.flags & Blackbox::FLAG_DANCE) != 0;
-            command.tilt = (t.flags2 & Blackbox::FLAG2_TILT) != 0;
-            command.receivedMs = t.ms;
-            bool fresh = (t.flags & Blackbox::FLAG_COMMAND_FRESH) != 0;
+            bool fresh;
+            Control::Command command = Blackbox::replayCommand(t, fresh);
             uint32_t start = micros();
             driver.tick(command, fresh, DT, t.ms, ids, angles);
             uint32_t us = micros() - start;

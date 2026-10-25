@@ -7,6 +7,11 @@
 
 namespace Gait {
 
+#ifdef GAIT_IK_STATS
+    /** tools/blackbox_replay.cpp: every IK input (how often the same one comes again) */
+    void ikStatsNote(float x, float y, float z);
+#endif
+
     /**
      * Servo travel of one leg in geometric joint angles (leg frame): each joint must stay within
      * center +- half. The simulator model is symmetric (simulatorLimits); on the robot they come from
@@ -36,6 +41,9 @@ namespace Gait {
         /** @return false if the point is out of reach - the angles are NaN then */
         bool inverse(float x, float y, float z, JointAngles& out) const {
             GAIT_PROFILE_SCOPE(IK);
+#ifdef GAIT_IK_STATS
+            ikStatsNote(x, y, z);
+#endif
             float coxaAngle = (float)GaitMath::atan2(y, x);
             float horizontal = (float)GaitMath::sqrt(x * x + y * y) - coxa;
             float vertical = -z;

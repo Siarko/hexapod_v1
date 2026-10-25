@@ -65,7 +65,7 @@ namespace Profile {
         Totals slow;       // the slow ones
         Totals worst;      // the slowest tick
         uint32_t cyclesPerUs;
-        struct Frame { uint32_t start; uint32_t child; };
+        struct Frame { uint32_t start; uint32_t child; int section; };
         Frame stack[24];
         int depth;
     };
@@ -95,10 +95,10 @@ namespace Profile {
 #endif
     }
 
-    inline void enter(){
+    inline void enter(int section){
         State& s = state();
         if(s.depth < 24){
-            s.stack[s.depth] = {now(), 0};
+            s.stack[s.depth] = {now(), 0, section};
         }
         s.depth++;
     }
@@ -147,7 +147,7 @@ namespace Profile {
 
     struct Scope {
         int section;
-        explicit Scope(int section) : section(section){ enter(); }
+        explicit Scope(int section) : section(section){ enter(section); }
         ~Scope(){ exit(section); }
     };
 }
