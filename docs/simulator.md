@@ -162,7 +162,8 @@ ticked): the robot's level calibration - it must lie still on a level floor (fir
 When the robot leaves walk / manual by itself (its tip guard cut the servos, PRESS held, the controller lost - user,
 2026-10-25: the view froze on the last telemetry and only unticking / ticking Control robot brought it back): the label
 at the top says "robot in the MENU - SERVOS OFF: tipped over (55 deg)" (`RobotLink.describeIdle`), the cyan outline
-follows robotState's IMU live (no telemetry in the menu), and **Back to WALK / MANUAL** (controlling only) sends the
+follows the robot's `imu` messages (no telemetry in the menu; robotState's 5 a second moved it in steps - user):
+played back 150 ms late like the telemetry (`RobotLink.liveImuUp`), robotState's when they stop, and **Back to WALK / MANUAL** (controlling only) sends the
 mode again - never automatically: the servos would come on unasked; the robot refuses it while it lies tipped over.
 
 ## Joint load (2026-10-20, `sketch/kinematics/JointLoad`)

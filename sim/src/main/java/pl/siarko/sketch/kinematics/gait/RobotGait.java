@@ -30,6 +30,7 @@ public class RobotGait implements IGait {
     /** The IMU's up vector of the pose shown, valid while hasMeasuredUp */
     private final float[] measuredUp = {0, 0, 1};
     private boolean hasMeasuredUp;
+    private final float[] liveUp = new float[3];
     /** The pose of the sample before the last one and the one drawn (getDrawnPose) */
     private final BodyPose previousPose = new BodyPose(), drawnPose = new BodyPose();
     /** Local time the last sample was played at, ms, and its time since the one before, s */
@@ -141,9 +142,10 @@ public class RobotGait implements IGait {
 
     @Override
     public float[] getMeasuredUp() {
-        // not driving (the menu - the tip guard cut it, say): no telemetry; robotState's IMU keeps the outline live
+        // not driving (the menu - the tip guard cut it, say): no telemetry; the robot's imu messages keep the outline
+        // live (robotState's only 5 a second: the tilt moved in steps - user, 2026-10-25)
         if (!link.isRobotDriving()) {
-            return link.getStateImuUp();
+            return link.liveImuUp(System.currentTimeMillis(), liveUp) ? liveUp : link.getStateImuUp();
         }
         return hasMeasuredUp ? measuredUp : null;
     }

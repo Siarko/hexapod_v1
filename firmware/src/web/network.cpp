@@ -195,6 +195,16 @@ void sendTelemetry(){
             Websocket::sendTelemetry(text, length);
         }
     }while(count == Control::TELEMETRY_QUEUE / 2);
+    // the IMU while the servos are not driven: to the telemetry clients the same way
+    static Control::ImuSample imu[Control::IMU_QUEUE];
+    int n = 0;
+    while(n < Control::IMU_QUEUE && channels->imuSamples.pop(imu[n])){
+        n++;
+    }
+    int length = n > 0 ? Control::formatImu(text, sizeof(text), imu, n) : 0;
+    if(length > 0 && channels->telemetryWanted){
+        Websocket::sendTelemetry(text, length);
+    }
 }
 
 /**

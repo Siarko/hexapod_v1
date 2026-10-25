@@ -133,6 +133,8 @@ public class RobotLink {
             if (!diff.isEmpty()) {
                 System.err.println("The robot's limits differ from the simulator's (another firmware?): " + diff);
             }
+        } else if (type.equals(RobotProtocol.IMU)) {
+            addImuSamples(data.getJSONArray("samples"));
         } else if (type.equals(RobotProtocol.TELEMETRY)) {
             dropped = data.getLong("dropped", 0);
             JSONArray list = data.getJSONArray("samples");
@@ -302,6 +304,54 @@ public class RobotLink {
                     + " (" + off.getInt("angle", 0) + " deg)";
         }
         return text;
+    }
+
+    /**
+     * The robot's imu messages (firmware: the servos not driven - no telemetry then): its up vector a control tick,
+     * played back IMU_PLAYBACK_MS late (a batch comes every 100 ms) - smooth, unlike robotState's 5 a second
+     */
+    private static final int IMU_RING = 64;
+    private static final long IMU_PLAYBACK_MS = 150;
+    /** No imu message for this long: none (robotState's then) */
+    private static final long IMU_STALE_MS = 500;
+    private final long[] imuMs = new long[IMU_RING];
+    private final float[][] imuUps = new float[IMU_RING][3];
+    private int imuCount = 0, imuNext = 0;
+    private long imuNewestMs = 0, imuArrivedAt = 0;
+
+    private synchronized void addImuSamples(JSONArray samples) {
+        for (int k = 0; k < samples.size(); k++) {
+            JSONArray a = samples.getJSONArray(k);
+            imuMs[imuNext] = a.getLong(0);
+            for (int i = 0; i < 3; i++) {
+                imuUps[imuNext][i] = a.getInt(1 + i) / 10000f;
+            }
+            imuNewestMs = imuMs[imuNext];
+            imuNext = (imuNext + 1) % IMU_RING;
+            imuCount = Math.min(imuCount + 1, IMU_RING);
+        }
+        imuArrivedAt = System.currentTimeMillis();
+    }
+
+    /**
+     * The IMU's up vector played back: the sample of the robot's time IMU_PLAYBACK_MS behind its newest (moved on by
+     * the local clock since it came), into out; false without a recent imu message
+     */
+    public synchronized boolean liveImuUp(long nowMs, float[] out) {
+        if (imuCount == 0 || nowMs - imuArrivedAt > IMU_STALE_MS) {
+            return false;
+        }
+        long target = imuNewestMs + (nowMs - imuArrivedAt) - IMU_PLAYBACK_MS;
+        int best = -1;
+        for (int k = 0; k < imuCount; k++) {
+            int at = Math.floorMod(imuNext - 1 - k, IMU_RING);   // newest first
+            best = at;
+            if (imuMs[at] <= target) {
+                break;
+            }
+        }
+        System.arraycopy(imuUps[best], 0, out, 0, 3);
+        return true;
     }
 
     /** The IMU's up vector from robotState (live also in the menu, where no telemetry comes), null without one */

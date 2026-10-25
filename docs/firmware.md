@@ -276,6 +276,10 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   had a pulse); the ESP32's two PWM servos the same. Software can't make them loose - only cutting their power: the
   UBEC's EN pin from a free GPIO through a transistor (proposed to the user; check the D24V150F6's EN in its docs), then
   `Servo::release()` switches it off.
+- `imu` message (2026-10-25): while the servos are not driven (no telemetry - the menu, after a cut) and a client wants
+  the telemetry: `{"type":"imu","data":{"samples":[[ms,x,y,z],...]}}`, the up vector x 10000, one sample a control
+  tick, batched every 100 ms like the telemetry (measured: 5 a message) - the simulator's tilt outline in the menu.
+  Remotes that don't know it ignore it (no protocol change).
 - Serial diagnostics: `{"type":"pcaRead"}` -> the PCA9685's MODE1 and every channel's LEDn_OFF_H (16 = full off, no
   pulse) - read only, from the web task.
 - Putting the robot down after a hand lift read -4.5 deg for a moment, back to 0 in ~3 s: the DMP takes linear

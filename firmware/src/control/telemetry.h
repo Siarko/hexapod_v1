@@ -87,6 +87,33 @@ namespace Control {
         return (int)n;
     }
 
+    /** The IMU's up vector while the servos are not driven (no telemetry then - the menu, after a cut) */
+    struct ImuSample{
+        uint32_t ms = 0;
+        float up[3] = {0, 0, 1};
+    };
+
+    /** Queued between the control loop and the web task: 0.6 s */
+    const int IMU_QUEUE = 32;
+
+    /**
+     * {"type":"imu","data":{"samples":[[ms,x,y,z],...]}} - the up vector x 10000, one sample a control tick, sent in
+     * batches like the telemetry (2026-10-25: in the menu the simulator had only robotState's 5 a second - the tilt
+     * moved in steps). @return length, 0 if it did not fit
+     */
+    inline int formatImu(char* out, size_t size, const ImuSample* samples, int count){
+        int n = snprintf(out, size, "{\"type\":\"imu\",\"data\":{\"samples\":[");
+        for(int k = 0; k < count && n > 0 && (size_t)n < size; k++){
+            const ImuSample& s = samples[k];
+            n += snprintf(out + n, size - n, "%s[%u,%ld,%ld,%ld]", k ? "," : "", (unsigned)s.ms, lroundf(s.up[0] * 10000),
+                          lroundf(s.up[1] * 10000), lroundf(s.up[2] * 10000));
+        }
+        if(n > 0 && (size_t)n < size){
+            n += snprintf(out + n, size - n, "]}}");
+        }
+        return n > 0 && (size_t)n < size ? n : 0;
+    }
+
     /**
      * {"type":"servoLimits","data":{"legs":[[c0,c1,c2,h0,h1,h2],...]}} - the servo travel of the planner legs in
      * order (centre and half of coxa / femur / tibia, geometric angles as in the telemetry, 0.1 deg integers): from

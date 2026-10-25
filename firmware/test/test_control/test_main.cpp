@@ -148,6 +148,27 @@ void test_telemetry_that_does_not_fit_is_not_sent(){
     TEST_ASSERT_TRUE(formatTelemetry(big, sizeof(big), samples, 16, 4000000000u) > 0);
 }
 
+/** The IMU on its own (the servos not driven): the up vector x 10000; the whole queue fits */
+void test_imu_format(){
+    ImuSample samples[IMU_QUEUE];
+    samples[0].ms = 5000;
+    samples[0].up[0] = 0.0123f;
+    samples[0].up[1] = -0.5f;
+    samples[0].up[2] = -0.866f;
+    samples[1].ms = 5020;
+    char text[256];
+    int n = formatImu(text, sizeof(text), samples, 2);
+    TEST_ASSERT_EQUAL((int)strlen(text), n);
+    TEST_ASSERT_EQUAL_STRING("{\"type\":\"imu\",\"data\":{\"samples\":[[5000,123,-5000,-8660],[5020,0,0,10000]]}}", text);
+    TEST_ASSERT_EQUAL(0, formatImu(text, 40, samples, 2));   // too small: nothing
+    static char big[4096];
+    for(int k = 0; k < IMU_QUEUE; k++){
+        samples[k].ms = 4000000000u;
+        samples[k].up[0] = samples[k].up[1] = samples[k].up[2] = -1;
+    }
+    TEST_ASSERT_TRUE(formatImu(big, sizeof(big), samples, IMU_QUEUE) > 0);
+}
+
 void test_servo_limits_format(void){
     const float DEG = (float)(M_PI / 180);
     float center[2][3] = {{45 * DEG, -7.5f * DEG, 63 * DEG}, {0, 0.04f * DEG, 0}};
@@ -256,6 +277,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_wire_values_are_fixed);
     RUN_TEST(test_telemetry_format);
     RUN_TEST(test_telemetry_that_does_not_fit_is_not_sent);
+    RUN_TEST(test_imu_format);
     RUN_TEST(test_servo_limits_format);
     RUN_TEST(test_watchdog_waits_for_a_controller);
     RUN_TEST(test_watchdog_lost_after_ten_seconds_once);

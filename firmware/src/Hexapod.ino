@@ -518,6 +518,12 @@ void loop() {
     memcpy(tickSample.imuUp, imuBody.up, sizeof(tickSample.imuUp));
     sample = &tickSample;
   }
+  if(!Control::RobotController::isDriving(mode) && channels.telemetryWanted && imuBody.valid){
+    Control::ImuSample imuSampleOut;   // no telemetry now: the IMU on its own (the simulator's tilt outline)
+    imuSampleOut.ms = now;
+    memcpy(imuSampleOut.up, imuBody.up, sizeof(imuSampleOut.up));
+    channels.imuSamples.push(imuSampleOut);   // full: dropped (nobody reads - a client gone)
+  }
   if(Control::RobotController::isDriving(mode)){
     if(channels.telemetryWanted && sample != nullptr){
       if(!channels.telemetry.push(*sample)){

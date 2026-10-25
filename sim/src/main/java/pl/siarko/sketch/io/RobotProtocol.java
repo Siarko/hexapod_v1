@@ -22,7 +22,7 @@ public final class RobotProtocol {
             TOKEN_FREE = "tokenFree", TOKEN_INFO = "tokenInfo", SET_MODE = "setMode", MARK = "mark",
             CONTROL_UPDATE = "controlUpdate", MANUAL_POSE = "manualPose", ROBOT_STATE = "robotState",
             SERVO_LIMITS = "servoLimits", LIMITS = "limits",
-            IMU_LEVEL = "imuLevel";
+            IMU_LEVEL = "imuLevel", IMU = "imu";
 
     /** robotState posture names (firmware control/robotState.h) */
     public static final String RESTING = "resting", STANDING_UP = "standingUp", STANDING = "standing",

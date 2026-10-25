@@ -47,6 +47,25 @@ class RobotLinkTest {
         assertFalse(link.canResume());   // not connected (nor controlling)
     }
 
+    /** The robot's imu messages (the menu: no telemetry) played back 150 ms late, then robotState's when they stop */
+    @Test
+    void imuMessagesArePlayedBack() {
+        RobotLink link = new RobotLink(new ConnectionManager());
+        float[] up = new float[3];
+        assertFalse(link.liveImuUp(System.currentTimeMillis(), up));
+        // the firmware's own text (test_control: test_imu_format), five ticks of a tilt growing
+        link.handle(JSONObject.parse("{\"type\":\"imu\",\"data\":{\"samples\":[[1000,0,0,10000],[1020,0,1000,9950],"
+                + "[1040,0,2000,9798],[1060,0,3000,9539],[1080,0,4000,9165]]}}"));
+        long arrived = System.currentTimeMillis();
+        assertTrue(link.liveImuUp(arrived, up));
+        assertEquals(0, up[1], 1e-6);          // 150 ms behind the newest: before them all - the oldest
+        assertTrue(link.liveImuUp(arrived + 100, up));
+        assertEquals(0.1f, up[1], 1e-6);       // robot time 1030: the sample of 1020
+        assertTrue(link.liveImuUp(arrived + 160, up));
+        assertEquals(0.4f, up[1], 1e-6);       // past the newest: the newest
+        assertFalse(link.liveImuUp(arrived + 600, up));   // stale: none
+    }
+
     /** A telemetry message with `count` samples, millis from `firstMs` on */
     private static JSONObject telemetry(int firstMs, int count) {
         StringBuilder text = new StringBuilder("{\"type\":\"telemetry\",\"data\":{\"dropped\":0,\"samples\":[");

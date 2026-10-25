@@ -32,6 +32,8 @@ namespace Control {
         Fifo<TelemetrySample> telemetry;
         /** Set by the web task: some client wants the telemetry */
         volatile bool telemetryWanted = false;
+        /** The IMU while the servos are not driven (only while a client wants the telemetry) */
+        Fifo<ImuSample> imuSamples;
         /** Samples the control loop could not queue (the web task was too slow), since boot */
         volatile uint32_t telemetryDropped = 0;
 
@@ -43,6 +45,7 @@ namespace Control {
             modes.begin();
             imuLevelRequests.begin();
             telemetry.begin(TELEMETRY_QUEUE);
+            imuSamples.begin(IMU_QUEUE);
         }
     };
 }
