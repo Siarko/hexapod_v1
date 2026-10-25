@@ -62,4 +62,5 @@ stability check (Java + C++, traces). The simulator could simulate a slope to tr
 
 | Date | Step | Commit | Note |
 |---|---|---|---|
-| 2026-10-25 | plan | this commit | agreed with the user: the stick relative to gravity with LEVEL on, off by default, the limits as today |
+| 2026-10-25 | plan | de93ad5 | agreed with the user: the stick relative to gravity with LEVEL on, off by default, the limits as today |
+| 2026-10-25 | 1 | this commit | `control/bodyLevel.h` + `test_body_level` (8 tests against a model: the planner at 45 deg/s and its reach, the servos' 0.1 s lag, the IMU 2 ticks late, a slope, sag): slopes 5-15 deg in roll / pitch / both levelled within ~2 s, no overshoot past 1 deg, then within the 0.5 deg dead band; RATE 1.5/s (time constant ~0.7 s: a 20 deg change takes ~3 s to within 1 deg); 25 deg -> limited at 20, no wind-up; the planner's reach (8 deg) -> the correction stops there; frozen without the IMU; reset lying |
