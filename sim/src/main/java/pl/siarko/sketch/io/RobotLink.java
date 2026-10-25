@@ -443,7 +443,8 @@ public class RobotLink {
         if (level != null) {   // LEVEL on: the correction (the slope's opposite), limited = beyond range
             levelling = String.format(java.util.Locale.ROOT, " | LEVEL r%+.1f p%+.1f", level.getFloat("roll", 0),
                     level.getFloat("pitch", 0)) + (level.getBoolean("limited", false) ? " SLOPE BEYOND RANGE" : "")
-                    + (level.getBoolean("frozen", false) ? " (no IMU)" : "");
+                    + (level.getBoolean("frozen", false) ? " (no IMU)" : "")
+                    + (level.getBoolean("noResponse", false) ? " (body not answering)" : "");
         }
         return "IMU " + ImuUp.describe(up) + (!imu.getBoolean("level", false) ? " NOT levelled"
                 : imu.getBoolean("levelAuto", false) ? " levelled (auto)" : " levelled") + levelling;

@@ -267,6 +267,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.levelPitch = level.correctionPitch;
   state.levelLimited = level.limited;
   state.levelFrozen = level.frozen;
+  state.levelNoResponse = level.noResponse;
   state.imuCalState = imuCalibration.state;
   state.imuCalReason = imuCalibration.reason;
   channels.states.post(state);

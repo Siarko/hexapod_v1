@@ -23,6 +23,17 @@ namespace Control {
         static constexpr float DEAD_BAND = 0.008726646f;
         /** The planner is behind the command by more than this: it can't follow - no further that way, rad (1 deg) */
         static constexpr float FOLLOW_TOLERANCE = 0.017453293f;
+        /**
+         * The response check: once the planner's pose has moved RESPONSE_SPAN towards the correction (and at least
+         * RESPONSE_TIME passed - the servos and the IMU lag), the measured tilt must have moved at least MIN_RESPONSE of
+         * it. Else the body does not answer - the floor turns with it (a board held in hands: 00061, the measured
+         * pitch stayed at -0.88 deg while the pose went 0 -> 5 deg) or the IMU does not see the body: that move is
+         * taken back and the axis stops until the measurement moves RESUME by itself (the floor tilted)
+         */
+        static constexpr float RESPONSE_SPAN = 0.05235988f;   // 3 deg
+        static constexpr float RESPONSE_TIME = 0.5f;
+        static constexpr float MIN_RESPONSE = 0.3f;
+        static constexpr float RESUME = 0.017453293f;          // 1 deg
 
         struct Input{
             /** LEVEL on (the remote's toggle) */
@@ -48,62 +59,120 @@ namespace Control {
         bool limited = false;
         /** The correction is held (no usable IMU reading) */
         bool frozen = false;
+        /** An axis stopped by the response check: the body does not answer the correction */
+        bool noResponse = false;
 
         void reset(){
             correctionRoll = correctionPitch = 0;
             limited = false;
             frozen = false;
+            noResponse = false;
             commandRoll = commandPitch = 0;
+            rollAxis = Axis();
+            pitchAxis = Axis();
         }
 
-        /** One control tick: the tilt to give the planner (setBodyTilt), into roll / pitch */
-        void update(const Input& in, float& roll, float& pitch){
+        /** One control tick: the tilt to give the planner (setBodyTilt), into outRoll / outPitch */
+        void update(const Input& in, float& outRoll, float& outPitch){
             if(!in.on || in.lying){
                 reset();   // off: the stick straight through (relative to the floor); lying: the next floor may differ
-                roll = in.wantRoll;
-                pitch = in.wantPitch;
+                outRoll = in.wantRoll;
+                outPitch = in.wantPitch;
                 return;
             }
             frozen = !in.imuUsable;
             bool blocked = false;
             if(in.standing && in.imuUsable){
-                correctionRoll += step(in.wantRoll - in.measuredRoll, commandRoll - in.poseRoll, in.dt, blocked);
-                correctionPitch += step(in.wantPitch - in.measuredPitch, commandPitch - in.posePitch, in.dt, blocked);
+                bool unanswered = false;
+                step(rollAxis, correctionRoll, in.wantRoll, in.measuredRoll, commandRoll, in.poseRoll, in.dt, blocked,
+                        unanswered);
+                step(pitchAxis, correctionPitch, in.wantPitch, in.measuredPitch, commandPitch, in.posePitch, in.dt, blocked,
+                        unanswered);
+                noResponse = unanswered;
             }
-            roll = in.wantRoll + correctionRoll;
-            pitch = in.wantPitch + correctionPitch;
+            outRoll = in.wantRoll + correctionRoll;
+            outPitch = in.wantPitch + correctionPitch;
             // the planner's limit: the command's length; the correction kept within it (no winding up past it)
-            float length = sqrtf(roll * roll + pitch * pitch);
+            float length = sqrtf(outRoll * outRoll + outPitch * outPitch);
             limited = blocked || length > in.maxTilt;
             if(length > in.maxTilt){
-                roll *= in.maxTilt / length;
-                pitch *= in.maxTilt / length;
-                correctionRoll = roll - in.wantRoll;
-                correctionPitch = pitch - in.wantPitch;
+                outRoll *= in.maxTilt / length;
+                outPitch *= in.maxTilt / length;
+                correctionRoll = outRoll - in.wantRoll;
+                correctionPitch = outPitch - in.wantPitch;
             }
-            commandRoll = roll;
-            commandPitch = pitch;
+            commandRoll = outRoll;
+            commandPitch = outPitch;
         }
 
     private:
+        /** One axis' response check: the window since the pose / measurement / correction at its start */
+        struct Axis{
+            bool watching = false;
+            float sign = 0;
+            float elapsed = 0;
+            float pose0 = 0, measured0 = 0, correction0 = 0;
+            bool stopped = false;
+            float stoppedAt = 0;
+        };
+
+        Axis rollAxis, pitchAxis;
         /** The last command (to see whether the planner follows it) */
         float commandRoll = 0, commandPitch = 0;
 
         /**
-         * One axis: the integrator's step for the error (wanted - measured) beyond the dead band - none where the planner
-         * lags the command (`lag` = command - pose) the same way: it can't follow, pushing further only winds up
+         * One axis: the integrator's step on the error (wanted - measured) beyond the dead band - none where the planner
+         * lags the command (command - pose) the same way: it can't follow, pushing further only winds up (`blocked`);
+         * none where the body does not answer (the response check above, `unanswered`)
          */
-        static float step(float error, float lag, float dt, bool& blocked){
+        static void step(Axis& a, float& correction, float want, float measured, float command, float pose, float dt,
+                bool& blocked, bool& unanswered){
+            float error = want - measured;
             float beyond = fabsf(error) - DEAD_BAND;
             if(beyond <= 0){
-                return 0;
+                a.watching = false;
+                a.stopped = false;
+                return;
             }
-            float e = error > 0 ? beyond : -beyond;
-            if(fabsf(lag) > FOLLOW_TOLERANCE && (lag > 0) == (e > 0)){
+            float sign = error > 0 ? 1.0f : -1.0f;
+            if(a.stopped){
+                if(fabsf(measured - a.stoppedAt) < RESUME){
+                    unanswered = true;
+                    return;
+                }
+                a.stopped = false;   // the floor moved: try again
+                a.watching = false;
+            }
+            float lag = command - pose;
+            if(fabsf(lag) > FOLLOW_TOLERANCE && (lag > 0) == (sign > 0)){
                 blocked = true;
-                return 0;
+                return;
             }
-            return RATE * e * dt;
+            if(!a.watching || a.sign != sign){
+                a.watching = true;
+                a.sign = sign;
+                a.elapsed = 0;
+                a.pose0 = pose;
+                a.measured0 = measured;
+                a.correction0 = correction;
+            }
+            a.elapsed += dt;
+            float moved = (pose - a.pose0) * sign;
+            if(moved > RESPONSE_SPAN && a.elapsed >= RESPONSE_TIME){
+                if((measured - a.measured0) * sign < MIN_RESPONSE * moved){
+                    correction = a.correction0;   // it did nothing: take it back
+                    a.stopped = true;
+                    a.stoppedAt = measured;
+                    a.watching = false;
+                    unanswered = true;
+                    return;
+                }
+                a.elapsed = 0;   // it answers: the next window
+                a.pose0 = pose;
+                a.measured0 = measured;
+                a.correction0 = correction;
+            }
+            correction += RATE * sign * beyond * dt;
         }
     };
 }

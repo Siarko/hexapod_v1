@@ -237,6 +237,7 @@ void test_level(){
     TEST_ASSERT_EQUAL_FLOAT(6.0f, back["data"]["levelling"]["pitch"].as<float>());
     TEST_ASSERT_TRUE(back["data"]["levelling"]["limited"]);
     TEST_ASSERT_FALSE(back["data"]["levelling"]["frozen"]);
+    TEST_ASSERT_FALSE(back["data"]["levelling"]["noResponse"]);
 }
 
 void test_robot_state_menu_without_battery(){

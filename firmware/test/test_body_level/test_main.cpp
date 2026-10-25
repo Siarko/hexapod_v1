@@ -17,6 +17,8 @@ struct Robot{
     float slopeRoll = 0, slopePitch = 0;
     float sagRoll = 0, sagPitch = 0;
     float reach = 1;   // rad: no limit
+    /** The floor turns back by this share of the body's tilt (1: a board held in hands, the body stays put - 00061) */
+    float floorTurns = 0;
     float poseRoll = 0, posePitch = 0;
     float bodyRoll = 0, bodyPitch = 0;
     float seenRoll[3] = {}, seenPitch[3] = {};
@@ -42,8 +44,11 @@ struct Robot{
         level.update(in, roll, pitch);
         poseRoll = fmaxf(-reach, fminf(reach, toward(poseRoll, roll, 45 * DEG * DT)));
         posePitch = fmaxf(-reach, fminf(reach, toward(posePitch, pitch, 45 * DEG * DT)));
-        bodyRoll += (poseRoll - bodyRoll) * DT / 0.1f;
-        bodyPitch += (posePitch - bodyPitch) * DT / 0.1f;
+        float moveRoll = (poseRoll - bodyRoll) * DT / 0.1f, movePitch = (posePitch - bodyPitch) * DT / 0.1f;
+        bodyRoll += moveRoll;
+        bodyPitch += movePitch;
+        slopeRoll -= floorTurns * moveRoll;
+        slopePitch -= floorTurns * movePitch;
         for(int k = 0; k < 2; k++){
             seenRoll[k] = seenRoll[k + 1];
             seenPitch[k] = seenPitch[k + 1];
@@ -183,6 +188,50 @@ void test_frozen_and_reset(){
     TEST_ASSERT_EQUAL_FLOAT(0, roll);
 }
 
+/**
+ * The floor turns with the body (00061: a board held in hands - the pose went 0 -> 5 deg pitch, the measured pitch stayed
+ * at -0.88): the correction does not creep - the unanswered move is taken back, reported; the floor tilting by itself
+ * starts it again
+ */
+void test_no_creep_when_the_body_does_not_answer(){
+    Robot r;
+    r.floorTurns = 1;
+    r.sagPitch = -0.88f * DEG;
+    r.seenPitch[0] = r.seenPitch[1] = r.seenPitch[2] = r.sagPitch;
+    float worst = 0, roll, pitch;
+    for(int k = 0; k < 30 / DT; k++){
+        r.tick(roll, pitch);
+        worst = fmaxf(worst, fabsf(r.level.correctionPitch));
+    }
+    TEST_ASSERT_TRUE_MESSAGE(worst < 3.5f * DEG, "at most one response window");
+    TEST_ASSERT_TRUE(fabsf(r.level.correctionPitch) < 0.5f * DEG);
+    TEST_ASSERT_TRUE(r.level.noResponse);
+    TEST_ASSERT_FALSE(r.level.limited);
+    // now a real slope (the board put down tilted): it levels again
+    r.floorTurns = 0;
+    r.slopePitch = 8 * DEG;
+    TEST_ASSERT_TRUE(r.run(8, 5) < 0.6f * DEG);
+    TEST_ASSERT_FALSE(r.level.noResponse);
+}
+
+/** The response check must not stop a real correction: big and small steps, the servos' and the IMU's lag */
+void test_response_check_lets_real_slopes_through(){
+    const float slopes[] = {1.2f, 3, 15, -18};
+    for(float s : slopes){
+        Robot r;
+        r.slopeRoll = s * DEG;
+        r.slopePitch = -s * 0.5f * DEG;
+        bool stopped = false;
+        float roll, pitch;
+        for(int k = 0; k < 6 / DT; k++){
+            r.tick(roll, pitch);
+            stopped |= r.level.noResponse;
+        }
+        TEST_ASSERT_FALSE_MESSAGE(stopped, "stopped");
+        TEST_ASSERT_TRUE(fabsf(r.worldRoll()) < 0.6f * DEG && fabsf(r.worldPitch()) < 0.6f * DEG);
+    }
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_off_passes_the_stick);
@@ -193,5 +242,7 @@ int main(int, char**){
     RUN_TEST(test_slope_beyond_range);
     RUN_TEST(test_no_wind_up_where_the_planner_cannot_follow);
     RUN_TEST(test_frozen_and_reset);
+    RUN_TEST(test_no_creep_when_the_body_does_not_answer);
+    RUN_TEST(test_response_check_lets_real_slopes_through);
     return UNITY_END();
 }

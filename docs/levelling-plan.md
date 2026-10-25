@@ -29,6 +29,10 @@ Agreed with the user 2026-10-25 (CLAUDE.md items 8 and 14). Working list, update
   ~0.02 deg, the body's own rocking while walking is larger - not to be chased step by step).
 - **Anti-windup**: the integrator does not push further where the planner cannot follow (its pose's tilt behind the
   command by more than ~1 deg - reach, `tiltBlockingLeg`, the planner's own rate limit) and clamps at the limits above.
+- **Response check** (added after the user's test, 00061): the integrator also stops where the body does not answer -
+  the planner's pose moved >= 3 deg towards the correction (and >= 0.5 s passed) but the measured tilt < 30 % of it (the
+  floor turns with the body: a board held in hands; or the IMU does not see the body). That unanswered move is taken
+  back; the axis waits until the measurement moves 1 deg by itself; robotState `levelling.noResponse`.
 - **Freeze** (keep the correction, don't integrate): no IMU reading, the IMU not usable (tipped), a leg in the air on
   four legs if it rocks (to measure), the posture not STANDING. **Reset** to 0 when the robot lies down (the floor under
   it may differ the next time it stands).
@@ -66,3 +70,5 @@ stability check (Java + C++, traces). The simulator could simulate a slope to tr
 | 2026-10-25 | 1 | this commit | `control/bodyLevel.h` + `test_body_level` (8 tests against a model: the planner at 45 deg/s and its reach, the servos' 0.1 s lag, the IMU 2 ticks late, a slope, sag): slopes 5-15 deg in roll / pitch / both levelled within ~2 s, no overshoot past 1 deg, then within the 0.5 deg dead band; RATE 1.5/s (time constant ~0.7 s: a 20 deg change takes ~3 s to within 1 deg); 25 deg -> limited at 20, no wind-up; the planner's reach (8 deg) -> the correction stops there; frozen without the IMU; reset lying |
 | 2026-10-25 | 2 | this commit | `GaitDriver`: `setImu` before each tick, LEVEL from the last fresh command (a short gap keeps it), not while dancing; `Command.level` / controlUpdate `level`; robotState `levelling` {roll, pitch, limited, frozen}; black box `FLAG2_LEVEL`. Found by the driver test: at 50 mm the legs can't take a 10 / -6 deg slope (the planner reaches ~8.6 / 5.6) - `limited` now also when the planner can't follow, not only at 20 deg ("slope beyond range" for this height); a 5 / -3 deg slope levelled exactly |
 | 2026-10-25 | 3 | this commit | the web app's LEVEL: ON / OFF (remembered; controlUpdate `level`; notes "slope beyond range", "level: no IMU"; `webapp_test`); the simulator's "Level (robot IMU)" checkbox (sent while controlling; the local simulation has no IMU) and the IMU line's `LEVEL r.. p..` correction / SLOPE BEYOND RANGE |
+| 2026-10-25 | 5 (part) | - | the user on a glass board held in hands: the body follows the tilt ("a bit slow but OK"). 00061: at 52-63 s the pose crept 0 -> 5 deg pitch while the measured pitch stayed at -0.88 deg (the board turned back with the body - LEVEL off at 63.6 s moved the pose 5 deg in 0.15 s, the IMU 0.05) |
+| 2026-10-25 | 1b | this commit | the response check in `BodyLevel` (above): no creep when the body does not answer, the move taken back, `noResponse` in robotState / the web app ("level: body not answering") / the simulator's IMU line; tests: the floor turning with the body (correction <= 3.5 deg, back to ~0), real slopes 1.2-18 deg never stopped |

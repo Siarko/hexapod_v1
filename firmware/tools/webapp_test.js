@@ -148,6 +148,9 @@ function scenario(source) {
     p.receive("robotState", {...STATE, levelling: {roll: -25, pitch: 0, limited: true, frozen: false}});
     p.advance(60);
     step("LEVEL on, slope beyond range");
+    p.receive("robotState", {...STATE, levelling: {roll: 0, pitch: 0, limited: false, frozen: false, noResponse: true}});
+    p.advance(60);
+    step("LEVEL on, body not answering");
     p.click("levelButton");
     p.receive("robotState", STATE);
     p.advance(60);
@@ -220,6 +223,8 @@ check("governor note: height / crab counts the right x", at("height / crab").sho
 const levelOn = at("LEVEL on, slope beyond range");
 check("LEVEL: sent and shown", levelOn.sent.length > 0 && levelOn.sent.every(m => m.data.level === true)
     && levelOn.shown.levelButton === "LEVEL: ON" && levelOn.shown.status.includes("slope beyond range"), levelOn);
+check("LEVEL: body not answering", at("LEVEL on, body not answering").shown.status.includes("level: body not answering"),
+    at("LEVEL on, body not answering"));
 check("LEVEL off: sent", at("LEVEL off").sent.every(m => m.data.level === false) && at("LEVEL off").shown.levelButton === "LEVEL: OFF");
 const steps = at("sliders: step over the robot's max");
 check("step height capped by maxStepHeight", steps.shown.stepValue === "30" && steps.shown.stepNote === "max at this height (set 35)"
