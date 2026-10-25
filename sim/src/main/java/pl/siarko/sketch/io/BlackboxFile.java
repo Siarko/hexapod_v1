@@ -118,6 +118,8 @@ public class BlackboxFile {
         public final float[] idle = new float[2];
         /** The least free stack since boot, bytes: control loop, web task, black box writer, AsyncTCP (-1 = not found) */
         public final int[] stackFree = new int[4];
+        /** The IMU's read task (since 2026-10-25; -1: not found / not recorded) */
+        public int stackFreeImu = -1;
 
         public String controllerName() {
             return name(CONTROLLERS, controller);
@@ -291,6 +293,8 @@ public class BlackboxFile {
         s.queueMax = d.getShort(o + 38) & 0xFFFF;
         s.overruns = d.getInt(o + 40) & 0xFFFFFFFFL;
         s.dropped = d.getInt(o + 44) & 0xFFFFFFFFL;
+        int imuFree = d.getShort(o + 48) & 0xFFFF;
+        s.stackFreeImu = imuFree == 0 || imuFree == 0xFFFF ? -1 : imuFree;
         return s;
     }
 

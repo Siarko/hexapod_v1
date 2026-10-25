@@ -43,7 +43,7 @@ TICK_RECORD = {1: struct.Struct("<BBBBIBB4bBBHh4f18hHHHH"),    # version 1: drop
 EVENT_RECORD = {80: struct.Struct("<BBHIii64s"), 96: struct.Struct("<BBHIii80s")}
 # version 4, once a second: controller, wifiClients, ms, heap free / min / largest, idle x2 (1/1000), stackFree x4,
 # loopMaxUs, sdWriteMaxMs, sdFlushMaxMs, queueMax, overruns, dropped
-SYSTEM_RECORD = struct.Struct("<BBBBIIII2H4HHHHHII48x")
+SYSTEM_RECORD = struct.Struct("<BBBBIIII2H4HHHHHIIH46x")
 
 MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"]
 POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"]
@@ -68,7 +68,7 @@ def imu_from_up(up, yaw_rate):
             "roll": math.degrees(math.atan2(-x, z)) if usable else None,
             "pitch": math.degrees(math.atan2(y, math.hypot(x, z))) if usable else None}
 CONTROLLERS = ["none", "serial", "simulator", "app"]
-TASKS = ["loop", "web", "blackbox", "asyncTcp"]
+TASKS = ["loop", "web", "blackbox", "asyncTcp", "imu"]   # imu since 2026-10-25 (older: "-")
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
           7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost", 11: "imuState", 12: "imuLevel",
           13: "servosOff", 14: "link"}
@@ -145,7 +145,7 @@ def read(path):
         elif kind == SYSTEM and version >= 4:
             v = SYSTEM_RECORD.unpack_from(data, offset)
             system.append({"controller": v[1], "wifiClients": v[2], "ms": v[4], "heapFree": v[5], "heapMin": v[6],
-                           "heapLargest": v[7], "idle": (v[8] / 1000, v[9] / 1000), "stackFree": v[10:14],
+                           "heapLargest": v[7], "idle": (v[8] / 1000, v[9] / 1000), "stackFree": v[10:14] + (v[20] if v[20] != 0 else 0xFFFF,),
                            "loopMaxUs": v[14], "sdWriteMaxMs": v[15], "sdFlushMaxMs": v[16], "queueMax": v[17],
                            "overruns": v[18], "dropped": v[19]})
         elif kind != 0:   # 0: padding where a reset cut a record (appended after the next boot)
@@ -316,7 +316,7 @@ def summary(path):
             print(f"  core {core}: idle {sum(s['idle'][core] for s in system) / len(system) * 100:.0f} % on average,"
                   f" least {busy['idle'][core] * 100:.0f} % at {at(busy['ms'], start, clock)}")
         stacks = ", ".join(f"{TASKS[i]} {system[-1]['stackFree'][i]} B" if system[-1]["stackFree"][i] != 0xFFFF
-                           else f"{TASKS[i]} -" for i in range(4))
+                           else f"{TASKS[i]} -" for i in range(len(TASKS)))
         print(f"  least free stack: {stacks}")
         print(f"  slowest tick {max(s['loopMaxUs'] for s in system) / 1000:.1f} ms, overruns {system[-1]['overruns']},"
               f" black box queue at most {system[-1]['queueMax']} records, slowest SD write"

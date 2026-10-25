@@ -13,8 +13,10 @@
  */
 namespace ImuTask {
 
-    /** After imu.begin(): the task on core 0 */
-    void begin(Imu& imu);
+    /** After imu.begin(): the task on core 0. @return false: not created (no memory) - the loop reads `imu` itself */
+    bool begin(Imu& imu);
+    /** The task reads the IMU (begin succeeded) */
+    bool isRunning();
     /** Read the IMU now (the loop, at the start of a tick) */
     void request();
     /**

@@ -2,8 +2,11 @@
 
 namespace ImuTask {
 
-    /** Above the web task (6): a read is short and mostly waits for the bus */
-    static const UBaseType_t PRIORITY = 7;
+    /**
+     * Above AsyncTCP (10) and the web task (6) on core 0 - serving files / WebSocket bursts must not delay the read
+     * past the tick; below lwIP / Wi-Fi (18+). A read is short and mostly waits for the bus
+     */
+    static const UBaseType_t PRIORITY = 11;
     static const uint32_t STACK = 3072;
 
     static Imu* imu = nullptr;
@@ -30,9 +33,17 @@ namespace ImuTask {
         }
     }
 
-    void begin(Imu& device){
+    bool begin(Imu& device){
         imu = &device;
-        xTaskCreatePinnedToCore(task, "Imu", STACK, nullptr, PRIORITY, &handle, 0);
+        if(xTaskCreatePinnedToCore(task, "Imu", STACK, nullptr, PRIORITY, &handle, 0) != pdPASS){
+            handle = nullptr;
+            return false;
+        }
+        return true;
+    }
+
+    bool isRunning(){
+        return handle != nullptr;
     }
 
     void request(){

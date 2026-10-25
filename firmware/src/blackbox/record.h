@@ -131,7 +131,8 @@ namespace Blackbox {
         uint16_t queueMax = 0;      // the most records waiting in the black box queue, since boot
         uint32_t overruns = 0;      // control ticks over their period, since boot
         uint32_t dropped = 0;       // records lost, since boot
-        uint8_t reserved[48] = {};
+        uint16_t stackFreeImu = 0;  // as stackFree, the IMU's read task (since 2026-10-25; 0 before = not recorded)
+        uint8_t reserved[46] = {};
     };
 
     struct __attribute__((packed)) Event{

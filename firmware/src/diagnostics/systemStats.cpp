@@ -14,8 +14,9 @@ namespace SystemStats {
     static const UBaseType_t PRIORITY = 1;
     static const uint32_t STACK = 3072;
     static const uint32_t PERIOD_MS = 1000;
-    /** The tasks whose stack is watched, as FreeRTOS names them (Blackbox::System.stackFree) */
-    static const char* const TASKS[4] = {"loopTask", "WebThread", "Blackbox", "async_tcp"};
+    /** The tasks whose stack is watched, as FreeRTOS names them (Blackbox::System.stackFree, then stackFreeImu) */
+    static const int TASK_COUNT = 5;
+    static const char* const TASKS[TASK_COUNT] = {"loopTask", "WebThread", "Blackbox", "async_tcp", "Imu"};
 
     static uint32_t lastCcount[2];
     static std::atomic<uint32_t> idleCycles[2];
@@ -49,7 +50,7 @@ namespace SystemStats {
     }
 
     static void task(void*){
-        static TaskHandle_t handles[4] = {};
+        static TaskHandle_t handles[TASK_COUNT] = {};
         TickType_t wake = xTaskGetTickCount();
         uint32_t lastUs = micros();
         for(;;){
@@ -70,11 +71,16 @@ namespace SystemStats {
             s.heapFree = heap_caps_get_free_size(MALLOC_CAP_8BIT);
             s.heapMin = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
             s.heapLargest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
-            for(int i = 0; i < 4; i++){
+            for(int i = 0; i < TASK_COUNT; i++){
                 if(handles[i] == nullptr){
                     handles[i] = xTaskGetHandle(TASKS[i]);
                 }
-                s.stackFree[i] = handles[i] != nullptr ? (uint16_t)min(uxTaskGetStackHighWaterMark(handles[i]), (UBaseType_t)65534) : 0xFFFF;
+                uint16_t free = handles[i] != nullptr ? (uint16_t)min(uxTaskGetStackHighWaterMark(handles[i]), (UBaseType_t)65534) : 0xFFFF;
+                if(i < 4){
+                    s.stackFree[i] = free;
+                }else{
+                    s.stackFreeImu = free;
+                }
             }
             uint32_t writeMs, flushMs;
             Blackbox::slowest(writeMs, flushMs);

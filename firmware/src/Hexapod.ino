@@ -112,7 +112,10 @@ void setup() {
 
   Serial.print(imu.begin() ? "[IMU]...OK\n" : "[IMU]...ERR\n");
 #ifndef IMU_PROBE
-  ImuTask::begin(imu);   // from now on the task reads it (the probe build reads the raw registers in the loop too)
+  // from now on the task reads it (the probe build reads the raw registers in the loop too)
+  if(imu.isAvailable() && !ImuTask::begin(imu)){
+    Serial.print("[IMU] read task not started (no memory) - read in the loop\n");
+  }
 #endif
   imuLevel = ImuLevelStore::load();
   Serial.printf("[IMU] level reference: %s\n", imuLevel.valid ? "saved (NVS)" : "none - imuLevel calibrates it");
@@ -446,13 +449,14 @@ void loop() {
   // the IMU: two DMP packets a tick (~2.1 ms on the I2C bus), in the planner's body frame, levelled by the reference -
   // read on core 0 during the planner (ImuTask): the one asked for in the last tick
   static ImuFrame::Body imuRaw;   // without the reference: the calibration measures it
-#ifdef IMU_PROBE
-  bool imuFresh = imu.read(imuSample);
-#else
   uint32_t imuReadUs = 0;
-  bool imuFresh = ImuTask::take(imuSample, imuReadUs);
-  ImuTask::request();
-#endif
+  bool imuFresh;
+  if(ImuTask::isRunning()){
+    imuFresh = ImuTask::take(imuSample, imuReadUs);
+    ImuTask::request();
+  }else{
+    imuFresh = imu.read(imuSample);
+  }
   if(imuFresh){
     imuRaw = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now);
     imuBody = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now, &imuLevel);
@@ -460,9 +464,7 @@ void loop() {
     imuBody.valid = false;
   }
   lap(Control::PART_IMU, since);
-#ifndef IMU_PROBE
   partUs[Control::PART_IMU] = max(partUs[Control::PART_IMU], imuReadUs);   // the task's read (core 0), not the loop's
-#endif
 
   Control::Command latest;
   bool received = channels.commands.read(latest);
