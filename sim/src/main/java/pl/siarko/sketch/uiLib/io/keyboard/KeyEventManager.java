@@ -43,7 +43,7 @@ public class KeyEventManager implements IKeyEventHandler{
         for (IKeyEventHandler handler : this.getHandlers()) {
             if(handler instanceof Element && (
                     !((Element) handler).hasFlag(Element.FLAG_FOCUSED) ||
-                    ((Element) handler).isDisabled()
+                    !((Element) handler).isInteractive()
             )){
                 continue;
             }

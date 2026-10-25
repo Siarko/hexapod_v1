@@ -113,7 +113,7 @@ public class Input extends Label implements IKeyEventHandler {
             this.drawPlaceholder(sketch, area);
         }
         super.drawText(sketch, area, positionedTexts);
-        if(this.hasFlag(Element.FLAG_FOCUSED) && !this.hasFlag(Element.FLAG_DISABLED)){
+        if(this.hasFlag(Element.FLAG_FOCUSED) && this.isInteractive()){
             TextAlign.PositionedText lastLine = positionedTexts.getLast();
             int textLen = (int) sketch.textWidth(lastLine.line);
             this.drawCursor(sketch, area.getPX()+lastLine.position.getX()+textLen, area.getPY()+lastLine.position.getY());

@@ -67,6 +67,9 @@ public abstract class Element extends AbstractTreeElement {
     /** setDisabled(reason)'s reason - the tooltip while disabled */
     protected String disabledReason = null;
 
+    /** setReadOnly(reason): read only while not null */
+    protected String readOnlyReason = null;
+
     /** Shown when the mouse rests on the element (docs/uilib.md U9; XML {@code <tooltip>}); null = none */
     protected String tooltip = null;
 
@@ -210,13 +213,43 @@ public abstract class Element extends AbstractTreeElement {
 
     /** What its tooltip shows now: disabled - why (else its own text), enabled - its own text; null = nothing */
     public String getTooltipText(){
+        String reason = null;
         if (this.isDisabled()) {
-            String reason = this.getDisabledReason();
-            if (reason != null) {
-                return tooltip != null ? reason + "\n\n" + tooltip : reason;
+            reason = this.getDisabledReason();
+        } else {
+            for (Element e = this; e != null && reason == null; e = e.parent) {
+                reason = e.readOnlyReason;
             }
         }
+        if (reason != null) {
+            return tooltip != null ? reason + "\n\n" + tooltip : reason;
+        }
         return tooltip;
+    }
+
+    /**
+     * Read only (docs/uilib.md U11): shows a value it doesn't let change - not interactive, but not greyed out (the
+     * value is real: e.g. a recording's sticks); the reason is its tooltip. For it and everything inside it.
+     * @param reason null = interactive again
+     */
+    public Element setReadOnly(String reason){
+        this.readOnlyReason = reason;
+        return this;
+    }
+
+    /** Read only itself or inside a read only container */
+    public boolean isReadOnly(){
+        for (Element e = this; e != null; e = e.parent) {
+            if (e.readOnlyReason != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Takes the mouse and the keys: neither disabled nor read only */
+    public boolean isInteractive(){
+        return !isDisabled() && !isReadOnly();
     }
 
     /** Disabled itself or inside a disabled container (docs/uilib.md U8) */
@@ -344,7 +377,7 @@ public abstract class Element extends AbstractTreeElement {
         if (event.getAction() == MouseEvent.CLICK && this.isMouseInBounds(event.getX(), event.getY())) {
             KeyEventManager.setFocusedElement(this);
         }
-        if(!this.isDisabled()){
+        if(this.isInteractive()){
             this.mouseEvent(event);
         }
         return this.preventMouseEventPropagate(event);

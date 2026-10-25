@@ -49,4 +49,20 @@ class DisabledTooltipTest {
         inner.setDisabled((String) null);
         assertEquals("not connected", label.getDisabledReason());
     }
+
+    /** U11: read only - not interactive, not disabled (not greyed out), the reason as the tooltip */
+    @Test
+    void readOnly() {
+        FlatContainer sticks = new FlatContainer();
+        Button reset = new Button();
+        sticks.add(reset);
+        sticks.setReadOnly("the recording's sticks");
+        assertTrue(reset.isReadOnly());
+        assertFalse(reset.isInteractive());
+        assertFalse(reset.isDisabled());
+        assertEquals("the recording's sticks", reset.getTooltipText());
+        sticks.setReadOnly(null);
+        assertTrue(reset.isInteractive());
+        assertNull(reset.getTooltipText());
+    }
 }
