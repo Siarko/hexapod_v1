@@ -41,6 +41,16 @@ class Imu{
     
 
     public:
+    /** One DMP sample: orientation (rad), gravity in the sensor frame (g), acceleration (g, gravity included), rotation (deg/s) */
+    struct Sample{
+        float yaw, pitch, roll;
+        float gravity[3];
+        float accel[3];
+        float gyro[3];
+    };
+    /** The newest DMP packet if one came since the last call (false: none new) */
+    bool read(Sample& out);
+
     bool begin(bool calibrate = true);
     Vector3F getAngle();
     bool isAvailable();

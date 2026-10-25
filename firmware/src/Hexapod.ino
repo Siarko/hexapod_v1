@@ -232,6 +232,49 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
 }
 
 /** Fixed 50 Hz: input -> servos, then one row of the display */
+#ifdef IMU_PROBE
+/** env imu-probe: the IMU's data on the serial port, 5 lines a second (min / max over the 200 ms) */
+extern uint32_t probeCountUs, probeBytesUs, probeBytes, probeFifo, probeDiscardUs, probeConvertUs;
+void imuProbe(){
+  static Imu::Sample s;
+  static uint32_t lastMs = 0, packets = 0, readMaxUs = 0;
+  static float rollMin = 1e9, rollMax = -1e9, pitchMin = 1e9, pitchMax = -1e9, gyroMax = 0, accMin = 1e9, accMax = 0;
+  static uint32_t gotUs = 0, gotN = 0, noneUs = 0, noneN = 0, gotMax = 0, noneMax = 0;
+  uint32_t began = micros();
+  bool got = imu.read(s);
+  uint32_t us = micros() - began;
+  readMaxUs = us > readMaxUs ? us : readMaxUs;
+  if(got){ gotUs += us; gotN++; gotMax = us > gotMax ? us : gotMax; }
+  else{ noneUs += us; noneN++; noneMax = us > noneMax ? us : noneMax; }
+  if(got){
+    packets++;
+    float r = s.roll * RAD_TO_DEG, p = s.pitch * RAD_TO_DEG;
+    rollMin = fminf(rollMin, r); rollMax = fmaxf(rollMax, r);
+    pitchMin = fminf(pitchMin, p); pitchMax = fmaxf(pitchMax, p);
+    gyroMax = fmaxf(gyroMax, sqrtf(s.gyro[0] * s.gyro[0] + s.gyro[1] * s.gyro[1] + s.gyro[2] * s.gyro[2]));
+    float a = sqrtf(s.accel[0] * s.accel[0] + s.accel[1] * s.accel[1] + s.accel[2] * s.accel[2]);
+    accMin = fminf(accMin, a); accMax = fmaxf(accMax, a);
+  }
+  if(millis() - lastMs < 200){
+    return;
+  }
+  lastMs = millis();
+  Serial.printf("I2C %u Hz | IMU roll %.2f..%.2f pitch %.2f..%.2f yaw %.2f deg | gravity %.3f %.3f %.3f | acc %.3f %.3f %.3f "
+                "|a| %.3f..%.3f g | gyro %.1f %.1f %.1f max %.1f deg/s | %u packets, read max %u us (count %u us, %u B %u us)\n",
+                (unsigned)Wire.getClock(), rollMin, rollMax, pitchMin, pitchMax, s.yaw * RAD_TO_DEG, s.gravity[0], s.gravity[1], s.gravity[2],
+                s.accel[0], s.accel[1], s.accel[2], accMin, accMax, s.gyro[0], s.gyro[1], s.gyro[2], gyroMax,
+                (unsigned)packets, (unsigned)readMaxUs, (unsigned)probeCountUs, (unsigned)probeBytes, (unsigned)probeBytesUs);
+  Serial.printf("IMU last: fifo %u B, count %u us, discard %u us, packet %u us, convert %u us\n", (unsigned)probeFifo,
+                (unsigned)probeCountUs, (unsigned)probeDiscardUs, (unsigned)probeBytesUs, (unsigned)probeConvertUs);
+  Serial.printf("IMU timing: with a packet mean %u max %u us (%u), without mean %u max %u us (%u)\n",
+                (unsigned)(gotN ? gotUs / gotN : 0), (unsigned)gotMax, (unsigned)gotN,
+                (unsigned)(noneN ? noneUs / noneN : 0), (unsigned)noneMax, (unsigned)noneN);
+  gotUs = gotN = noneUs = noneN = gotMax = noneMax = 0;
+  packets = readMaxUs = 0;
+  rollMin = pitchMin = accMin = 1e9; rollMax = pitchMax = -1e9; gyroMax = accMax = 0;
+}
+#endif
+
 #ifdef GAIT_PROFILE
 /**
  * env gait-profile: every 10 s with planner ticks the report is made (text only) and the sums start again; its lines
@@ -373,5 +416,8 @@ void loop() {
   SystemStats::noteTick(controlLoop.getElapsedUs(), controlLoop.getOverruns());
 #ifdef GAIT_PROFILE
   gaitProfileReport();
+#endif
+#ifdef IMU_PROBE
+  imuProbe();
 #endif
 }

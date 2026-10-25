@@ -1,6 +1,14 @@
 #include "imu.h"
 
 volatile bool Imu::mpuInterrupt = false;
+#ifdef IMU_PROBE
+uint32_t probeCountUs = 0, probeBytesUs = 0, probeBytes = 0, probeFifo = 0, probeDiscardUs = 0, probeConvertUs = 0;
+#endif
+
+/** The sensor samples at 1 kHz / (1 + this), the DMP sends every 2nd: 9 = 50 Hz, one packet per control tick (measured: 3 = 125 Hz) */
+static const uint8_t DMP_RATE_DIVISOR = 9;
+/** The FIFO holds 1024 bytes - this full, it has overflowed (garbled): reset */
+static const uint16_t FIFO_OVERFLOW = 1024 - 64;
 
 /** The MPU6050's offsets (x, y, z) before the boot calibration, raw units */
 static const int16_t START_GYRO_OFFSET[3] = {28, -5, -4};
@@ -14,7 +22,7 @@ bool Imu::begin(bool callibrate)
     
     if((this->available = mpu.testConnection())){
         pinMode(Board::IMU_INTERRUPT_PIN, INPUT);
-        this->dmpState = mpu.dmpInitialize();
+        this->dmpState = mpu.dmpInitialize(DMP_RATE_DIVISOR);
 
         // a starting point measured once on this board; CalibrateAccel / CalibrateGyro below find the real ones
         mpu.setXGyroOffset(START_GYRO_OFFSET[0]);
@@ -66,6 +74,79 @@ Vector3F Imu::getAngle()
     }else{
         return Vector3F();
     }
+}
+
+bool Imu::read(Sample& out)
+{
+    if(!dmpReady){
+        return false;
+    }
+    // never waits (the library's GetCurrentFIFOPacket polls the count until a packet being written is whole - 3-5 ms
+    // of the 20 ms tick): only the whole packets there now, the newest of them
+#ifdef IMU_PROBE
+    uint32_t t0 = micros();
+#endif
+    uint16_t count = mpu.getFIFOCount();
+#ifdef IMU_PROBE
+    probeCountUs = micros() - t0;
+#endif
+    if(count >= FIFO_OVERFLOW){
+        mpu.resetFIFO();
+        return false;
+    }
+    if(count < packetSize){
+        return false;
+    }
+#ifdef IMU_PROBE
+    probeFifo = count;
+    uint32_t t1 = micros();
+#endif
+    for(uint16_t older = count / packetSize - 1; older > 0; older--){
+        mpu.getFIFOBytes(fifoBuffer, packetSize);
+    }
+#ifdef IMU_PROBE
+    probeDiscardUs = micros() - t1;
+#endif
+#ifdef IMU_PROBE
+    t0 = micros();
+#endif
+    mpu.getFIFOBytes(fifoBuffer, packetSize);
+#ifdef IMU_PROBE
+    probeBytesUs = micros() - t0;
+    probeBytes = packetSize;
+    t1 = micros();
+#endif
+    // the library's conversions (dmpGetQuaternion / Gravity / YawPitchRoll) in float: its atan2 / sqrt are double -
+    // software on the ESP32, ~1.8 ms a packet
+    const uint8_t* p = fifoBuffer;
+    // the quaternion's whole 32 bits (the library uses the upper 16): 2^30 = 1
+    auto q32 = [p](int k){
+        return (int32_t)(((uint32_t)p[k] << 24) | ((uint32_t)p[k + 1] << 16) | ((uint32_t)p[k + 2] << 8) | p[k + 3])
+               / 1073741824.0f;
+    };
+    float qw = q32(0), qx = q32(4), qy = q32(8), qz = q32(12);
+    float gx = 2 * (qx * qz - qw * qy);
+    float gy = 2 * (qw * qx + qy * qz);
+    float gz = qw * qw - qx * qx - qy * qy + qz * qz;
+    out.gravity[0] = gx;
+    out.gravity[1] = gy;
+    out.gravity[2] = gz;
+    out.yaw = atan2f(2 * qx * qy - 2 * qw * qz, 2 * qw * qw + 2 * qx * qx - 1);
+    out.pitch = atan2f(gx, sqrtf(gy * gy + gz * gz));
+    out.roll = atan2f(gy, gz);
+    if(gz < 0){   // upside down, as the library
+        out.pitch = (out.pitch > 0 ? PI : -PI) - out.pitch;
+    }
+    // the packet's acceleration is not used: at rest it reads the int16 limit (clipped) - raw registers if ever needed
+    out.accel[0] = out.accel[1] = out.accel[2] = 0;
+    // rotation, 16.4 per deg/s (+-2000 deg/s)
+    out.gyro[0] = (int16_t)((p[22] << 8) | p[23]) / 16.4f;
+    out.gyro[1] = (int16_t)((p[24] << 8) | p[25]) / 16.4f;
+    out.gyro[2] = (int16_t)((p[26] << 8) | p[27]) / 16.4f;
+#ifdef IMU_PROBE
+    probeConvertUs = micros() - t1;
+#endif
+    return true;
 }
 
 bool Imu::isAvailable()
