@@ -7,6 +7,7 @@ import processing.core.PApplet;
 import processing.core.PConstants;
 
 import java.util.ArrayDeque;
+import java.util.function.ToIntFunction;
 
 public class TextAlign extends GfxStyle {
 
@@ -27,11 +28,16 @@ public class TextAlign extends GfxStyle {
                 '}';
     }
 
+    /** What a text cut short at the area's height ends with */
+    public static final String ELLIPSIS = "...";
+
     public ArrayDeque<PositionedText> calculatePosition(PApplet sketch, String text, AABBInt area){
         ArrayDeque<PositionedText> result = new ArrayDeque<>();
-        ArrayDeque<String> lines = this.breakText(sketch, text, area.getSX());
-        int lineCount = lines.size();
         int textSize = (int) (sketch.textAscent()+sketch.textDescent());
+        // only the lines that fit the area's height (at least one) - the rest would be drawn over what is below
+        int maxLines = Math.max(1, textSize > 0 ? area.getSY() / textSize : 1);
+        ArrayDeque<String> lines = layoutLines(text, area.getSX(), maxLines, s -> (int) sketch.textWidth(s));
+        int lineCount = lines.size();
         int textHeight = Math.min(lineCount * textSize, area.getSY());
         int startYPosition = 0;
         if(vertical == PConstants.CENTER){startYPosition = (area.getSY()/2-textHeight/2);}
@@ -49,29 +55,50 @@ public class TextAlign extends GfxStyle {
         return result;
     }
 
-    protected ArrayDeque<String> breakText(PApplet sketch, String s, int maxWidth){
-        int textWidth = (int) sketch.textWidth(s);
-        ArrayDeque<String> result = new ArrayDeque<>();
-        if(textWidth <= maxWidth && !s.contains("\n")){
-            result.add(s);
-            return result;
+    /**
+     * The text broken into lines of at most maxWidth: at "\n", else at the last space that fits (a word longer than
+     * the width: inside it). More than maxLines: the first maxLines, the last ending with ELLIPSIS (within the width).
+     * @param width a string's width as drawn (the sketch's textWidth)
+     */
+    public static ArrayDeque<String> layoutLines(String text, int maxWidth, int maxLines, ToIntFunction<String> width){
+        ArrayDeque<String> lines = new ArrayDeque<>();
+        boolean cut = false;
+        for (String paragraph : text.split("\n", -1)) {
+            String rest = paragraph;
+            do {
+                if (lines.size() == maxLines) {
+                    cut = true;
+                    break;
+                }
+                int end = fit(rest, maxWidth, width);
+                lines.add(rest.substring(0, end).stripTrailing());
+                rest = rest.substring(end).stripLeading();
+            } while (!rest.isEmpty());
+            if (cut) {
+                break;
+            }
         }
+        if (cut) {
+            String last = lines.removeLast();
+            while (!last.isEmpty() && width.applyAsInt(last + ELLIPSIS) > maxWidth) {
+                last = last.substring(0, last.length() - 1);
+            }
+            lines.add(last.stripTrailing() + ELLIPSIS);
+        }
+        return lines;
+    }
 
-        StringBuilder stringBuilder = new StringBuilder();
-        for(int i = 0; i < s.length(); i++){
-            String nextChar = s.substring(i, i+1);
-            boolean skipChar = (nextChar.equals("\n"));
-            boolean lineBreak = (sketch.textWidth(stringBuilder.toString()+nextChar) > maxWidth || skipChar);
-            if(lineBreak){
-                result.add(stringBuilder.toString());
-                stringBuilder = new StringBuilder();
-            }
-            if(!skipChar){
-                stringBuilder.append(nextChar);
-            }
+    /** How many characters of s start its first line: all if they fit, else up to the last space that fits, else as many as fit (at least one) */
+    private static int fit(String s, int maxWidth, ToIntFunction<String> width) {
+        if (width.applyAsInt(s) <= maxWidth) {
+            return s.length();
         }
-        result.add(stringBuilder.toString());
-        return result;
+        int chars = 1;
+        while (chars < s.length() && width.applyAsInt(s.substring(0, chars + 1)) <= maxWidth) {
+            chars++;
+        }
+        int space = s.lastIndexOf(' ', chars);
+        return space > 0 ? space : chars;
     }
 
     public int getVertical() {
