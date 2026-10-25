@@ -116,6 +116,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 | 2026-10-23 | B2 Firmware: ControlToken | 25daeae | web/controlToken.h (atomic owner, host test); no token on connect (it stole the serial client's / a watching simulator kept the phone out); only commands take a free token; no clientId+1 hack. Residual: sendTokenInfoToAll from the serial path walks the library's client list without its lock (as before; rare) |
 | 2026-10-23 | B1 Firmware: admin path | 8229d49 | setSelfAdmin / adminRetransmission / adminClientIds deleted (nothing used them; every disconnected client became an admin); the admin part of D4 |
 | 2026-10-23 | B6, B8 live checks | - | passed, driven through the control port (see above) |
+| 2026-10-25 | B29 Firmware: tick overruns | 0011473 (IK cache), a1fda8c | closed: IK cache (260 -> 0), then the IMU read on core 0 + the OLED only with time left (00065: 327 -> 5 in 195 s on the board, LEVEL + tilt, 158 mm/s); the powered walk not needed - the black box of normal use shows a regression |
 | 2026-10-22 | (review) | - | this list |
 | 2026-10-22 | D3 Simulator unused members | 20d876f | all listed members + ILegMovedEvent + unused imports (onJsonMessage / WS null checks already in B11); startup checked |
 | 2026-10-22 | D2 Simulator unreferenced | 79bbf56 | Oscilator, Cone2D, ITargetUpdated removed; IK / FK part moved to S-IK |
@@ -326,7 +327,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   replayed without the jam.
 
 
-- [ ] **B29 Firmware: the planner overruns the 20 ms tick with the body high and walking fast** (found 2026-10-24 in
+- [x] **B29 Firmware: the planner overruns the 20 ms tick with the body high and walking fast** (found 2026-10-24 in
   the user's black box 00039, format 4: 272 overruns, ticks up to 33 ms, core 1 idle 17 %, while walking on six legs at
   70-101 mm, 150 mm/s, turning, step 40). Reproduced on the board (servos unpowered; simulator Control robot, 120 mm,
   160 mm/s, step 40): partsUs gait 9-15.6 ms + servos 2.6 + the OLED draw 5-6 on its tick. **Not a cleanup regression**:
@@ -371,8 +372,13 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   (of 66.6 % possible). The gait bench, 00039 replayed exactly: mean 1358 -> 506 us, p99 9.0 -> 3.8 ms, worst 12.4 ->
   6.0 ms, over 10 ms 23 -> 0. **On the robot** (servos unpowered, the same scripted walk from the simulator before / after:
   120 and 90 mm, 159 mm/s, step 40, turning and crab, 2 min): tick work mean 9.55 -> 6.88 ms, p99 18.6 -> 12.5, worst
-  21.8 -> 13.8 ms, over 15 ms 307 -> 0, **overruns 260 -> 0**. B29 stays open until the user's walk on the powered robot;
-  (a) IRAM not needed for now.
+  21.8 -> 13.8 ms, over 15 ms 307 -> 0, **overruns 260 -> 0**. (a) IRAM not needed for now.
+  **Again 2026-10-25** (the user's 00065, walking fast with LEVEL on, tilted: 327 overruns in 143 s, ticks up to 31 ms):
+  the IMU read (2.2 ms, added with the IMU work) before the planner and the OLED after it -> the IMU read on core 0
+  during the planner, the OLED only with time left in the tick (`docs/firmware.md` Control loop, a1fda8c). On the board
+  (servos unpowered, simulator over Wi-Fi, 158 mm/s, step 30, LEVEL + the TILT stick, 195 s): 5 overruns, slowest tick
+  21.0 ms. **Closed 2026-10-25** (user): the powered robot only adds the body's real motion and the phone - the black box
+  of normal use shows overruns (`summary`: "ticks over 20 ms", system "overruns"); reopen if they come back.
 
 - [x] **B31 Firmware: the web app did not load (2026-10-25, user: phone and PC)**: every file answered 200 with 0 bytes.
   Causes: (1) the gait bench's planner + kinematics were in every build (`GaitBench::planner`, `::kinematics` - with the IK
