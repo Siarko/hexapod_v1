@@ -5,8 +5,10 @@
 
 /*
  * The IMU's level calibration (no Arduino - host tested): the robot lying on its belly on a level floor, still; the up
- * vector averaged over MEASURE_MS becomes the level reference (ImuFrame::Level, stored in NVS). The caller checks that
- * the robot lies (the menu, or walk mode lying) and feeds the readings without the old reference.
+ * vector averaged over MEASURE_MS becomes the level reference (ImuFrame::Level). The caller checks that the robot lies
+ * (the menu, or walk mode lying) and feeds the readings without the old reference. Manual (the remote's imuLevel:
+ * stored in NVS) or automatic (the first time the robot lies in walk mode after power on - user, 2026-10-25: before it
+ * stands up it can be taken to lie on a level floor; only for this power on, and only near vertical: AUTO_MAX_TILT).
  */
 namespace ImuLevel {
 
@@ -15,6 +17,8 @@ namespace ImuLevel {
     const float STILL_RATE = 0.05235988f;
     /** A reference tilted more than this is not a level floor or not lying on the belly, rad (15 deg) */
     const float MAX_TILT = 0.2617994f;
+    /** The automatic one only this near vertical (the board's own tilt is ~2.3 deg): on a slope the old one stays, rad */
+    const float AUTO_MAX_TILT = 0.0872665f;
     /** At least this many readings in MEASURE_MS (50 a second expected) */
     const int MIN_READINGS = 25;
 
@@ -47,8 +51,11 @@ namespace ImuLevel {
         Reason reason = NONE;
         /** DONE: the new reference (the caller stores it, NOT_SAVED if it can't) */
         ImuFrame::Level result;
+        /** The automatic calibration (AUTO_MAX_TILT; not stored) */
+        bool automatic = false;
 
-        void start(uint32_t nowMs){
+        void start(uint32_t nowMs, bool isAutomatic = false){
+            automatic = isAutomatic;
             state = MEASURING;
             reason = NONE;
             startMs = nowMs;
@@ -89,7 +96,7 @@ namespace ImuLevel {
             }
             float up[3] = {sum[0] / readings, sum[1] / readings, sum[2] / readings};
             float n = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
-            if(!(n > 0.5f) || acosf(fminf(1.0f, up[2] / n)) > MAX_TILT){
+            if(!(n > 0.5f) || acosf(fminf(1.0f, up[2] / n)) > (automatic ? AUTO_MAX_TILT : MAX_TILT)){
                 fail(NOT_FLAT);
                 return true;
             }

@@ -330,18 +330,20 @@ public class RobotLink {
             return "";
         }
         JSONObject cal = s.hasKey("imuCalibration") ? s.getJSONObject("imuCalibration") : null;
+        String which = cal != null && cal.getBoolean("auto", false) ? " (auto)" : "";
         if (cal != null && cal.getString("state", "").equals("measuring")) {
-            return "IMU: measuring, keep still...";
+            return "IMU: levelling" + which + ", keep still...";
         }
         if (cal != null && cal.getString("state", "").equals("failed")) {
-            return "IMU level failed: " + cal.getString("reason", "?");
+            return "IMU level failed" + which + ": " + cal.getString("reason", "?");
         }
         JSONObject imu = s.hasKey("imu") && !s.isNull("imu") ? s.getJSONObject("imu") : null;
         if (imu == null) {
             return "IMU: no reading";
         }
         float[] up = imuUp(imu);
-        return "IMU " + ImuUp.describe(up) + (imu.getBoolean("level", false) ? " levelled" : " NOT levelled");
+        return "IMU " + ImuUp.describe(up) + (!imu.getBoolean("level", false) ? " NOT levelled"
+                : imu.getBoolean("levelAuto", false) ? " levelled (auto)" : " levelled");
     }
 
     /** robotState imu.up (firmware since 2026-10-25 afternoon; that morning: roll / pitch only) */

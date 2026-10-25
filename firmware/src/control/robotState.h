@@ -71,7 +71,9 @@ namespace Control {
         bool imuUsable = false;
         float imuRoll = 0, imuPitch = 0, imuYawRate = 0;
         bool imuLevel = false;
+        bool imuLevelAuto = false;          // the reference is this power on's automatic one (not stored)
         uint8_t imuCalState = 0, imuCalReason = 0;
+        bool imuCalAuto = false;            // the calibration in progress / last is the automatic one
     };
 
     /** Short names for the JSON protocol */

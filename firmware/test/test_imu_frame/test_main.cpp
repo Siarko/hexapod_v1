@@ -182,6 +182,25 @@ void test_level_calibration(){
         c.feed(nullptr, t);
     }
     TEST_ASSERT_EQUAL(ImuLevel::NO_IMU, c.reason);
+    // the automatic one: only near vertical - 2.3 deg (the board) is taken, 8 deg (a slope) is not
+    c.start(9000, true);
+    for(t = 9000; t <= 10000; t += 20){
+        c.feed(&b, t);
+    }
+    TEST_ASSERT_EQUAL(ImuLevel::DONE, c.state);
+    TEST_ASSERT_TRUE(c.automatic);
+    ImuFrame::Body slight = lying(8);
+    c.start(11000, true);
+    for(t = 11000; t <= 12000; t += 20){
+        c.feed(&slight, t);
+    }
+    TEST_ASSERT_EQUAL(ImuLevel::NOT_FLAT, c.reason);
+    c.start(13000);   // by hand 8 deg is fine (a floor the user calls level)
+    for(t = 13000; t <= 14000; t += 20){
+        c.feed(&slight, t);
+    }
+    TEST_ASSERT_EQUAL(ImuLevel::DONE, c.state);
+    TEST_ASSERT_FALSE(c.automatic);
 }
 
 int main(int, char**){

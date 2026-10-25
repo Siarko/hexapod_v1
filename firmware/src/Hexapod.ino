@@ -48,6 +48,8 @@ Imu::Sample imuSample;
 /** The level reference (NVS) and its calibration (an imuLevel request) */
 ImuFrame::Level imuLevel;
 ImuLevel::Calibration imuCalibration;
+/** The reference in use came from this power on's automatic calibration (not stored) */
+bool imuLevelAuto = false;
 const uint32_t IMU_STALE_MS = 200;
 Config configManager;
 
@@ -250,6 +252,8 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.imuPitch = imuBody.pitch;
   state.imuYawRate = imuBody.yawRate;
   state.imuLevel = imuLevel.valid;
+  state.imuLevelAuto = imuLevel.valid && imuLevelAuto;
+  state.imuCalAuto = imuCalibration.automatic;
   state.imuCalState = imuCalibration.state;
   state.imuCalReason = imuCalibration.reason;
   channels.states.post(state);
@@ -328,9 +332,14 @@ void gaitProfileReport(){
 }
 #endif
 
+/** The automatic level calibration: not before the DMP has settled after power on, retried this often if spoilt */
+const uint32_t IMU_AUTO_LEVEL_AFTER_MS = 5000;
+const uint32_t IMU_AUTO_LEVEL_RETRY_MS = 5000;
 /**
  * The IMU's state changes into the black box; the level calibration: a request (imuLevel, the controlling client)
- * starts it if the robot lies (the menu, or walk mode lying), it measures 1 s, the result goes to NVS and is used at once
+ * starts it if the robot lies (the menu, or walk mode lying), it measures 1 s, the result goes to NVS and is used at
+ * once. Automatic (ImuLevel::AUTO_MAX_TILT): the first time the robot lies still in walk mode after power on - used,
+ * not stored; a manual one makes it unnecessary
  */
 void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
   static uint8_t lastState = ImuFrame::UPRIGHT;
@@ -338,8 +347,16 @@ void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
     lastState = imuBody.state;
     Blackbox::logEvent(Blackbox::EV_IMU_STATE, now, imuBody.state, lroundf(imuBody.tilt * RAD_TO_DEG * 10));
   }
-  bool lying = mode == BoardMode::MENU
-      || (mode == BoardMode::WALK && gaitDriver.isStarted() && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING);
+  bool walkLying = mode == BoardMode::WALK && gaitDriver.isStarted()
+      && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING;
+  bool lying = mode == BoardMode::MENU || walkLying;
+  static bool autoDone = false;
+  static uint32_t autoTriedMs = 0;
+  if(walkLying && !autoDone && imu.isAvailable() && imuCalibration.state != ImuLevel::MEASURING
+      && now >= IMU_AUTO_LEVEL_AFTER_MS && (autoTriedMs == 0 || now - autoTriedMs >= IMU_AUTO_LEVEL_RETRY_MS)){
+    autoTriedMs = now;
+    imuCalibration.start(now, true);
+  }
   static uint32_t lastRequest = 0;
   uint32_t request;
   if(channels.imuLevelRequests.read(request) && request != lastRequest){
@@ -350,6 +367,7 @@ void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
       imuCalibration.fail(ImuLevel::NOT_LYING);
     }else{
       imuCalibration.start(now);
+      autoDone = true;   // the user's level wins
       Serial.print("IMU -> level calibration: measuring 1 s, keep the robot still\n");
     }
     if(imuCalibration.state == ImuLevel::FAILED){
@@ -363,16 +381,21 @@ void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
   }
   if(imuCalibration.feed(raw, now)){
     const ImuFrame::Level& r = imuCalibration.result;
-    if(imuCalibration.state == ImuLevel::DONE){
+    if(imuCalibration.state == ImuLevel::DONE && imuCalibration.automatic){
+      imuLevel = r;   // this power on only - no flash write each start
+      imuLevelAuto = true;
+      autoDone = true;
+    }else if(imuCalibration.state == ImuLevel::DONE){
       // NVS: a flash write in the control loop - one long tick, only lying still
       if(ImuLevelStore::save(r)){
         imuLevel = r;
+        imuLevelAuto = false;
       }else{
         imuCalibration.fail(ImuLevel::NOT_SAVED);
       }
     }
     char text[64];
-    snprintf(text, sizeof(text), "up %.4f %.4f %.4f", r.up[0], r.up[1], r.up[2]);
+    snprintf(text, sizeof(text), "%sup %.4f %.4f %.4f", imuCalibration.automatic ? "auto " : "", r.up[0], r.up[1], r.up[2]);
     Blackbox::logEvent(Blackbox::EV_IMU_LEVEL, now, imuCalibration.state == ImuLevel::DONE, imuCalibration.reason, text);
     Serial.printf("IMU -> level calibration %s %s (%s, %.2f deg from vertical)\n",
                   ImuLevel::stateName(imuCalibration.state), ImuLevel::reasonName(imuCalibration.reason), text,

@@ -241,6 +241,11 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   controlling client; the simulator's Calibrate IMU button): the robot must lie (the menu, or walk mode lying), still
   (< 3 deg/s) for 1 s, within 15 deg of vertical; the averaged up vector becomes the reference - the shortest rotation
   taking it to vertical turns every reading. On the robot 2026-10-25: 2.3 deg before, 0.0 after, kept over a reboot.
+  **Automatic** (user, 2026-10-25): the first time after power on the robot lies still in walk mode (before it stands
+  up it can be taken to lie on a level floor), at least 5 s after boot (the DMP settles), only within 5 deg of vertical
+  (`AUTO_MAX_TILT` - on a slope the stored one stays), retried every 5 s if spoilt (STAND UP during the second); used
+  for this power on only, not written to NVS (no flash write each start). A manual one makes it unnecessary.
+  `robotState.imu.levelAuto`, `imuCalibration.auto`; the simulator's IMU line "levelled (auto)".
   `robotState.imuCalibration` {state measuring / done / failed, reason notLying / moving / notFlat / noImu /
   notSaved}; black box `EV_IMU_LEVEL`. The NVS write is one long tick (lying, rare).
 - **Where it goes**: `robotState.imu` {up, tilt, state, roll / pitch (only while usable), yawRate, level} (null without

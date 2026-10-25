@@ -105,7 +105,8 @@ namespace Remote {
      * failed, file, kb, dropped, marks, errors}; heapKb: free heap; controller: "serial" / "simulator" / "app" / "none";
      * imu (since 2026-10-25, null without a reading): {up: the up vector in the body frame (any orientation), tilt: from
      * vertical 0..180 deg, state: upright / tipped (> 45 deg) / upsideDown (> 90), roll, pitch (deg, as roll / pitch -
-     * only up to 60 deg of tilt), yawRate (deg/s, > 0 = to the left), level: a level reference is stored};
+     * only up to 60 deg of tilt), yawRate (deg/s, > 0 = to the left), level: a level reference is in use,
+     * levelAuto: it is this power on's automatic one (not stored)}; imuCalibration.auto: the automatic one;
      * imuCalibration {state: measuring / done / failed, reason: notLying / moving / notFlat / noImu / notSaved} after
      * an imuLevel request; partsUs since 2026-10-25 also the IMU read.
      */
@@ -184,12 +185,16 @@ namespace Remote {
             }
             imu["yawRate"] = number(text.imuYawRate, state.imuYawRate * degrees, 1);
             imu["level"] = state.imuLevel;
+            if(state.imuLevelAuto){
+                imu["levelAuto"] = true;   // this power on's automatic reference (not stored)
+            }
         }else{
             data["imu"] = nullptr;
         }
         if(state.imuCalState != ImuLevel::IDLE){
             JsonObject cal = data.createNestedObject("imuCalibration");
             cal["state"] = ImuLevel::stateName((ImuLevel::State)state.imuCalState);
+            cal["auto"] = state.imuCalAuto;
             if(state.imuCalReason != ImuLevel::NONE){
                 cal["reason"] = ImuLevel::reasonName((ImuLevel::Reason)state.imuCalReason);
             }

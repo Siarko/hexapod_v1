@@ -191,6 +191,9 @@ void test_robot_state_imu_upside_down(){
     s.imuUsable = false;
     s.imuCalState = ImuLevel::FAILED;
     s.imuCalReason = ImuLevel::NOT_LYING;
+    s.imuCalAuto = true;
+    s.imuLevel = true;
+    s.imuLevelAuto = true;
     char text[1536];
     TEST_ASSERT_TRUE(Remote::robotState(s, "simulator", text, sizeof(text)) > 0);
     StaticJsonDocument<2048> back;
@@ -202,6 +205,8 @@ void test_robot_state_imu_upside_down(){
     TEST_ASSERT_FALSE(imu.containsKey("pitch"));
     TEST_ASSERT_EQUAL_STRING("failed", back["data"]["imuCalibration"]["state"]);
     TEST_ASSERT_EQUAL_STRING("notLying", back["data"]["imuCalibration"]["reason"]);
+    TEST_ASSERT_TRUE(back["data"]["imuCalibration"]["auto"]);
+    TEST_ASSERT_TRUE(imu["levelAuto"]);
 }
 
 void test_robot_state_menu_without_battery(){
