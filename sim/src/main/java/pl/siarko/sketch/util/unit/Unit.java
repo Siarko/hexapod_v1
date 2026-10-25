@@ -27,6 +27,9 @@ public abstract class Unit {
         if(value == null){
             return null;
         }
+        if(value.equals("auto")){
+            return new Auto();
+        }
         if(value.endsWith("%")){
             return new Percent(Integer.parseInt(value.split("%")[0]));
         }else{

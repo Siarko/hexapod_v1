@@ -7,7 +7,7 @@
         <view>
             <id>mainView</id>
             <bounds x="0" y="0" width="20%" height="100%"/>
-            <container type="FlatContainer">
+            <container type="ScrollContainer">
                 <direction>vertical</direction>
                 <id>main</id>
                 <styles>
@@ -361,7 +361,7 @@
                             </children>
                         </container>
                     </child>
-                    <child>
+                    <child size="auto">
                         <container type="FlatContainer">
                             <id>statsPanel</id>
                             <direction>vertical</direction>

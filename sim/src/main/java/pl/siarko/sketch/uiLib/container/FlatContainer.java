@@ -3,6 +3,7 @@ package pl.siarko.sketch.uiLib.container;
 import pl.siarko.sketch.uiLib.element.Element;
 import pl.siarko.sketch.util.AABBInt;
 import pl.siarko.sketch.util.unit.Percent;
+import pl.siarko.sketch.util.unit.Auto;
 import pl.siarko.sketch.util.unit.Pixel;
 import pl.siarko.sketch.util.unit.Unit;
 import processing.core.PApplet;
@@ -57,7 +58,7 @@ public class FlatContainer extends Container{
         Totals totals = this.calcTotals(maxSize);
         for (Map.Entry<Element, Unit> entry : children.entrySet()) {
             if(!entry.getKey().isActive()){continue;}
-            int size = this.getSize(entry.getValue(), totals);
+            int size = this.getSize(entry.getKey(), entry.getValue(), totals);
             result.put(entry.getKey(), this.calcAABB(parent, size, offset));
             offset += size;
         }
@@ -80,8 +81,10 @@ public class FlatContainer extends Container{
         return aabb;
     }
 
-    private int getSize(Unit value, Totals totals) {
-        if(value instanceof Pixel){
+    private int getSize(Element child, Unit value, Totals totals) {
+        if(value instanceof Auto){
+            return autoSize(child, totals.maxSize);
+        }else if(value instanceof Pixel){
             return value.get();
         }else if(value instanceof Percent){
             return ((Percent) value).multiply(totals.maxSize);
@@ -95,8 +98,12 @@ public class FlatContainer extends Container{
         Totals totals = new Totals();
         totals.maxSize = maxSize;
         for (Map.Entry<Element, Unit> entry : children.entrySet()) {
+            if(!entry.getKey().isActive()){continue;}   // a hidden child takes no space (U10)
             if(entry.getValue() instanceof Pixel){
                 totals.totalPixelCount += entry.getValue().get();
+            }
+            if(entry.getValue() instanceof Auto){
+                totals.totalPixelCount += autoSize(entry.getKey(), maxSize);
             }
             if(entry.getValue() instanceof Percent){
                 totals.totalPercentCount.set(totals.totalPercentCount.get()+entry.getValue().get());
@@ -107,6 +114,32 @@ public class FlatContainer extends Container{
         }
         totals.bake();
         return totals;
+    }
+
+    /**
+     * The children's own sizes along the direction, px: pixels as they are, percents of `available`; a child sized
+     * "the rest" counts 0 (ScrollContainer: what doesn't fit scrolls)
+     */
+    public int contentSize(int available) {
+        int size = 0;
+        for (Map.Entry<Element, Unit> entry : children.entrySet()) {
+            if (!entry.getKey().isActive()) {
+                continue;
+            }
+            if (entry.getValue() instanceof Auto) {
+                size += autoSize(entry.getKey(), available);
+            } else if (entry.getValue() instanceof Pixel) {
+                size += entry.getValue().get();
+            } else if (entry.getValue() instanceof Percent) {
+                size += ((Percent) entry.getValue()).multiply(available);
+            }
+        }
+        return size;
+    }
+
+    /** A size="auto" child: its content along this direction (a FlatContainer of the same direction), else 0 */
+    private int autoSize(Element child, int available) {
+        return child instanceof FlatContainer f && f.getDirection() == getDirection() ? f.contentSize(available) : 0;
     }
 
     public int getDirection() {
