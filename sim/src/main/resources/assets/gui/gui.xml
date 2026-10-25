@@ -182,7 +182,7 @@
                             </children>
                         </container>
                     </child>
-                    <child size="205">
+                    <child size="230">
                         <container type="FlatContainer">
                             <id>freeGaitControls</id>
                             <direction>vertical</direction>
@@ -213,6 +213,21 @@
                                             </child>
                                             <child size="20">
                                                 <element type="Checkbox" id="quadruped"/>
+                                            </child>
+                                        </children>
+                                    </container>
+                                </child>
+                                <child size="25">
+                                    <container type="FlatContainer">
+                                        <direction>horizontal</direction>
+                                        <children>
+                                            <child>
+                                                <element type="Label">
+                                                    <text>Level (robot IMU)</text>
+                                                </element>
+                                            </child>
+                                            <child size="20">
+                                                <element type="Checkbox" id="level"/>
                                             </child>
                                         </children>
                                     </container>

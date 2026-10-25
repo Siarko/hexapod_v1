@@ -100,7 +100,7 @@ button[disabled]{
     font-weight: bold;
     font-size: 20px;
 }
-#quadButton{
+#quadButton, #levelButton{
     margin-top: 10px;
     width: 100%;
     border: none;
@@ -112,6 +112,9 @@ button[disabled]{
 }
 #quadButton.on{
     background-color: #8a6a2e;
+}
+#levelButton.on{
+    background-color: #2e6a8a;
 }
 /* DANCE: only on four legs (main.js showDance) */
 .dance{
@@ -245,7 +248,7 @@ button[disabled]{
     #tempoSlider{
         height: 24px;
     }
-    #quadButton{
+    #quadButton, #levelButton{
         margin-top: 4px;
         padding: 6px;
         font-size: 14px;

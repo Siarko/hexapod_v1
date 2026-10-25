@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const IDS = ["mainContainer", "status", "enableButton", "quadButton", "danceControls", "danceButton", "tempoValue",
+const IDS = ["mainContainer", "status", "enableButton", "quadButton", "levelButton", "danceControls", "danceButton", "tempoValue",
     "tempoSlider", "speedValue", "speedNote", "speedSlider", "stepValue", "stepNote", "stepSlider", "markButton",
     "stickModeButton", "lock", "lockTitle", "lockDetail", "lockStatus", "joystickLeft", "joystickRight"];
 const SLIDERS = {tempoSlider: [60, 160, 120], speedSlider: [20, 160, 80], stepSlider: [10, 40, 15]};
@@ -97,7 +97,7 @@ function page(source, storage) {
         },
         shown() {
             const out = {};
-            for (const id of ["status", "lockTitle", "lockDetail", "lockStatus", "enableButton", "quadButton", "danceButton",
+            for (const id of ["status", "lockTitle", "lockDetail", "lockStatus", "enableButton", "quadButton", "levelButton", "danceButton",
                 "stickModeButton", "markButton", "speedValue", "speedNote", "stepValue", "stepNote", "tempoValue"]) {
                 out[id] = elements[id].text();
             }
@@ -144,6 +144,14 @@ function scenario(source) {
     p.sticks.left = [-30, 50];
     p.advance(120);
     step("STAND UP, walking");
+    p.click("levelButton");
+    p.receive("robotState", {...STATE, levelling: {roll: -25, pitch: 0, limited: true, frozen: false}});
+    p.advance(60);
+    step("LEVEL on, slope beyond range");
+    p.click("levelButton");
+    p.receive("robotState", STATE);
+    p.advance(60);
+    step("LEVEL off");
     p.sticks.right = [50, 0];
     p.receive("robotState", {...STATE, governor: 0.5});
     p.advance(60);
@@ -209,6 +217,10 @@ check("governor note: tilt mode leaves the right x out", at("governor (tilt mode
     === "limited to ~30 mm/s (50 %) - the legs can't keep up", at("governor (tilt mode on)").shown.speedNote);
 check("governor note: height / crab counts the right x", at("height / crab").shown.speedNote
     === "limited to ~42 mm/s (50 %) - the legs can't keep up", at("height / crab").shown.speedNote);
+const levelOn = at("LEVEL on, slope beyond range");
+check("LEVEL: sent and shown", levelOn.sent.length > 0 && levelOn.sent.every(m => m.data.level === true)
+    && levelOn.shown.levelButton === "LEVEL: ON" && levelOn.shown.status.includes("slope beyond range"), levelOn);
+check("LEVEL off: sent", at("LEVEL off").sent.every(m => m.data.level === false) && at("LEVEL off").shown.levelButton === "LEVEL: OFF");
 const steps = at("sliders: step over the robot's max");
 check("step height capped by maxStepHeight", steps.shown.stepValue === "30" && steps.shown.stepNote === "max at this height (set 35)"
     && steps.sent.every(m => m.data.stepHeight === 30), steps.shown);

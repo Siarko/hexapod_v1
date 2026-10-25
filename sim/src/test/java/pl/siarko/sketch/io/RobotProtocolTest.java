@@ -23,6 +23,7 @@ class RobotProtocolTest {
         c.quadruped = false;
         c.dance = true;
         c.tempo = 140;
+        c.level = true;
         JSONObject json = JSONObject.parse(RobotProtocol.controlUpdate(c, 12345L));
         assertEquals("controlUpdate", json.getString("type"));
         JSONObject d = json.getJSONObject("data");
@@ -37,6 +38,7 @@ class RobotProtocolTest {
         assertFalse(d.getBoolean("quadruped"));
         assertTrue(d.getBoolean("dance"));
         assertEquals(140, d.getInt("tempo"));
+        assertTrue(d.getBoolean("level"));
         assertEquals(12345L, d.getLong("time"));
     }
 

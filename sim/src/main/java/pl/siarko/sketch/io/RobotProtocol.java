@@ -93,6 +93,8 @@ public final class RobotProtocol {
         public boolean tilt, quadruped, dance;
         /** DANCE tempo, beats per minute */
         public int tempo = 120;
+        /** LEVEL: the robot's IMU keeps the body level (relative to gravity; the TILT stick tilts from level) */
+        public boolean level;
     }
 
     public static String controlUpdate(ControlUpdate c, long timeMs) {
@@ -101,7 +103,7 @@ public final class RobotProtocol {
                 .setJSONObject("joyRight", new JSONObject().setInt("x", c.rightX).setInt("y", c.rightY))
                 .setInt("maxSpeed", c.maxSpeed).setInt("stepHeight", c.stepHeight)
                 .setBoolean("active", c.active).setBoolean("tilt", c.tilt).setBoolean("quadruped", c.quadruped)
-                .setBoolean("dance", c.dance).setInt("tempo", c.tempo).setLong("time", timeMs);
+                .setBoolean("dance", c.dance).setInt("tempo", c.tempo).setBoolean("level", c.level).setLong("time", timeMs);
         return message(CONTROL_UPDATE, data);
     }
 

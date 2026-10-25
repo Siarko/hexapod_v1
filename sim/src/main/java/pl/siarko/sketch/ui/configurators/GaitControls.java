@@ -194,6 +194,9 @@ public class GaitControls extends AbstractUiConfigurator{
             gait.getPlanner().setQuadruped(on);
             robotLink.setQuadruped(on);
         });
+        // LEVEL: the robot's IMU keeps its body level (the local simulation has no IMU - the robot only)
+        Checkbox level = gui.getById(Checkbox.class, "level");
+        level.setOnChange(event -> robotLink.setLevel(((Checkbox) event.getInitiator()).isChecked()));
         // dance on four legs: the claws and the body to the tempo, the right stick tilts (the robot too)
         Checkbox dance = gui.getById(Checkbox.class, "dance");
         dance.setOnChange(event -> {

@@ -13,6 +13,7 @@ const SPEED_KEY = 'hexapod.maxSpeed';
 const STEP_KEY = 'hexapod.stepHeight';
 const TEMPO_KEY = 'hexapod.tempo';
 const TILT_KEY = 'hexapod.tiltMode';
+const LEVEL_KEY = 'hexapod.level';
 
 /** The page's elements (onLoad) */
 const el = {};
@@ -43,6 +44,8 @@ const controls = {
     dance: false,
     /** The right stick tilts the body (roll / pitch) instead of walking sideways and changing the height */
     tilt: false,
+    /** LEVEL: the IMU keeps the body level relative to gravity (the TILT stick then tilts from level) */
+    level: false,
     /** The controls were locked on the last check (unlocking takes the robot's posture over) */
     wasLocked: true,
     /**
@@ -109,6 +112,13 @@ function setTiltMode(on) {
     el.stickModeButton.textContent = on ? "RIGHT: TILT" : "RIGHT: HEIGHT / CRAB";
     el.stickModeButton.classList.toggle("tilt", on);
     saveSetting(TILT_KEY, on ? "1" : "0");
+}
+
+function setLevelMode(on) {
+    controls.level = on;
+    el.levelButton.textContent = on ? "LEVEL: ON" : "LEVEL: OFF";
+    el.levelButton.classList.toggle("on", on);
+    saveSetting(LEVEL_KEY, on ? "1" : "0");
 }
 
 /** DANCE only on four legs: the controls show then, and the dance stops when the legs go down */
@@ -318,6 +328,12 @@ function imuNote(state) {
     if (state.servosOff) {   // the robot cut its servos: tipped over (pick walk mode again once it stands)
         return " · SERVOS OFF: " + (state.servosOff.reason === 'tipped' ? "tipped over" : "tilt not held");
     }
+    if (state.levelling && state.levelling.limited) {
+        return " · slope beyond range";
+    }
+    if (state.levelling && state.levelling.frozen) {
+        return " · level: no IMU";
+    }
     if (state.imuCalibration && state.imuCalibration.state === 'measuring') {
         return " · levelling the IMU, keep still";
     }
@@ -434,6 +450,8 @@ function sendControl() {
             // on four legs: dance on the spot to the tempo (bpm), the right stick tilts
             dance: controls.dance,
             tempo: Number(el.tempoSlider.value),
+            // the IMU levels the body (relative to gravity; the TILT stick tilts from level)
+            level: controls.level,
             time: Date.now()
         }
     }));
@@ -442,7 +460,7 @@ function sendControl() {
 window.addEventListener('load', onLoad);
 
 function onLoad() {
-    for (let id of ["enableButton", "quadButton", "danceButton", "danceControls", "stickModeButton", "markButton",
+    for (let id of ["enableButton", "quadButton", "levelButton", "danceButton", "danceControls", "stickModeButton", "markButton",
             "speedSlider", "speedValue", "speedNote", "stepSlider", "stepValue", "stepNote", "tempoSlider", "tempoValue",
             "status", "lockTitle", "lockDetail", "lockStatus"]) {
         el[id] = document.getElementById(id);
@@ -455,6 +473,9 @@ function onLoad() {
     el.quadButton.addEventListener('click', function () {
         setQuadMode(!controls.quad);
     });
+    el.levelButton.addEventListener('click', function () {
+        setLevelMode(!controls.level);
+    });
     el.danceButton.addEventListener('click', function () {
         setDanceMode(!controls.dance);
     });
@@ -463,6 +484,7 @@ function onLoad() {
     });
     el.markButton.addEventListener('click', markInLog);
     setTiltMode(loadSetting(TILT_KEY) === "1");
+    setLevelMode(loadSetting(LEVEL_KEY) === "1");
 
     el.stepSlider.min = controls.stepMin;
     el.stepSlider.max = controls.stepMax;

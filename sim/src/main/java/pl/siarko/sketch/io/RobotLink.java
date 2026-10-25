@@ -438,8 +438,15 @@ public class RobotLink {
             return "IMU: no reading";
         }
         float[] up = imuUp(imu);
+        String levelling = "";
+        JSONObject level = s.hasKey("levelling") ? s.getJSONObject("levelling") : null;
+        if (level != null) {   // LEVEL on: the correction (the slope's opposite), limited = beyond range
+            levelling = String.format(java.util.Locale.ROOT, " | LEVEL r%+.1f p%+.1f", level.getFloat("roll", 0),
+                    level.getFloat("pitch", 0)) + (level.getBoolean("limited", false) ? " SLOPE BEYOND RANGE" : "")
+                    + (level.getBoolean("frozen", false) ? " (no IMU)" : "");
+        }
         return "IMU " + ImuUp.describe(up) + (!imu.getBoolean("level", false) ? " NOT levelled"
-                : imu.getBoolean("levelAuto", false) ? " levelled (auto)" : " levelled");
+                : imu.getBoolean("levelAuto", false) ? " levelled (auto)" : " levelled") + levelling;
     }
 
     /** robotState imu.up (firmware since 2026-10-25 afternoon; that morning: roll / pitch only) */
@@ -524,6 +531,11 @@ public class RobotLink {
     }
 
     /** 4 LEGS: the front legs up, walking on four (firmware since 2026-10-22) */
+    /** LEVEL: the robot's IMU keeps the body level (sent with every controlUpdate) */
+    public void setLevel(boolean level) {
+        sender.update(c -> c.level = level);
+    }
+
     public void setQuadruped(boolean quadruped) {
         sender.update(c -> c.quadruped = quadruped);
     }
