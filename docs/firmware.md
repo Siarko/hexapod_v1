@@ -270,6 +270,14 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   A remote's walk / manual request is refused while the IMU says tipped / upside down (a remote reconnecting after a
   cut would switch the servos on again). Lying in walk mode counts too (picked up and turned over: the servos go
   loose). Being lifted: nothing yet (user: not needed now).
+  **On the robot 2026-10-25** (00051 at 54.7 deg, 00052 at 45.3 deg): the guard and the menu work, but only the replaced
+  servo went loose - `pcaRead` (below) showed every PCA9685 channel full off, so no pulse anywhere: the HD-1810MG hold
+  their last position when the signal stops (a digital servo's failsafe; loose after power on only because they never
+  had a pulse); the ESP32's two PWM servos the same. Software can't make them loose - only cutting their power: the
+  UBEC's EN pin from a free GPIO through a transistor (proposed to the user; check the D24V150F6's EN in its docs), then
+  `Servo::release()` switches it off.
+- Serial diagnostics: `{"type":"pcaRead"}` -> the PCA9685's MODE1 and every channel's LEDn_OFF_H (16 = full off, no
+  pulse) - read only, from the web task.
 - Putting the robot down after a hand lift read -4.5 deg for a moment, back to 0 in ~3 s: the DMP takes linear
   acceleration (the bump) for tilt for a while - mind it for fast corrections.
 - `env imu-probe`: the reading on the serial port, 5 lines a second.

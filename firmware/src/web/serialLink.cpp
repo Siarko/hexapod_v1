@@ -7,6 +7,8 @@
 #include "sdFiles.h"
 #include "serialUpload.h"
 #include <ArduinoJson.h>
+#include <Wire.h>
+#include "../hardware/boardConfig.h"
 
 namespace SerialLink {
 
@@ -267,9 +269,31 @@ namespace SerialLink {
         abortUpload("cancelled");
     }
 
+    /**
+     * Diagnostics (read only): the PCA9685's MODE1 and every channel's LEDn_OFF_H - bit 4 = full off (no pulse), else
+     * the pulse's high bits. {"type":"pcaRead","data":{"mode1":..,"offH":[16]}}. From the web task: one register
+     * pointer write + read per register (the control loop's PCA writes are whole transactions, Wire locks each)
+     */
+    static void pcaRead(){
+        auto readRegister = [](uint8_t reg) -> int {
+            Wire.beginTransmission(Board::PCA_ADDRESS);
+            Wire.write(reg);
+            if(Wire.endTransmission(false) != 0 || Wire.requestFrom((int)Board::PCA_ADDRESS, 1) != 1){
+                return -1;
+            }
+            return Wire.read();
+        };
+        String json = "{\"type\":\"pcaRead\",\"data\":{\"mode1\":" + String(readRegister(0x00)) + ",\"offH\":[";
+        for(int channel = 0; channel < 16; channel++){
+            json += (channel ? "," : "") + String(readRegister(0x09 + 4 * channel));   // LED0_OFF_H = 0x09
+        }
+        json += "]}}";
+        Serial.printf("JSON:%s\n", json.c_str());
+    }
+
     static bool isOwnType(const char* type){
         static const char* const OWN[] = {"blackboxList", "fileGet", "fileList", "fileRemove", "fileMkdir",
-                                           "filePut", "fileData", "filePutEnd", "fileCancel"};
+                                           "filePut", "fileData", "filePutEnd", "fileCancel", "pcaRead"};
         for(const char* own : OWN){
             if(strcmp(type, own) == 0){
                 return true;
@@ -293,6 +317,10 @@ namespace SerialLink {
         }
         if(type == "fileCancel"){
             fileCancel();
+            return true;
+        }
+        if(type == "pcaRead"){
+            pcaRead();
             return true;
         }
         if(type == "blackboxList"){
