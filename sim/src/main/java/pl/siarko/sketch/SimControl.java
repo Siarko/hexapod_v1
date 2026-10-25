@@ -180,6 +180,11 @@ final class SimControl {
                     camera(c);
                     afterFrames(1, result, () -> result.complete(cameraState()));
                 }
+                case "window" -> {
+                    // the window's size (the layout at another size: the scrolling left panel...)
+                    hex.getSurface().setSize(c.getInt("width"), c.getInt("height"));
+                    afterFrames(5, result, () -> result.complete(ok().setInt("width", hex.width).setInt("height", hex.height)));
+                }
                 case "render" -> result.complete(render(c));
                 case "screenshot" -> {
                     String path = c.getString("path");

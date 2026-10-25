@@ -23,6 +23,7 @@
   simctl.py legs                     legs and body of the gait shown (JSON): commanded / servo model angles and
                                      feet; Free: the planner (phases, neutral points, swing targets); Robot:
                                      robotState, link lag
+  simctl.py window W H               the window's size, px (the layout at another size)
   simctl.py camera [yaw=D] [pitch=D] [dist=N] [fov=D] [x=N] [y=N]
                                      set the view (degrees; dist: towards the robot, start 300; x / y pan),
                                      no arguments: print it. Start view: yaw=45 pitch=30 dist=300 fov=60;
@@ -149,6 +150,8 @@ def main():
             for arg in rest:
                 key, value = arg.split("=", 1)
                 c[key] = float(value)
+        elif cmd == "window":
+            c["width"], c["height"] = int(rest[0]), int(rest[1])
         elif cmd == "render":
             c["path"] = os.path.abspath(rest[0])
             for arg in rest[1:]:
