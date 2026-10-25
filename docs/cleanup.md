@@ -369,7 +369,10 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   3.5 %...), so a cache in `LegKinematics::inverse` rather than fixes at each place: the point's float bits -> the angles,
   64 sets x 2 (3.6 KB), never cleared (a pure function), C++ only (identical results; traces bit-identical). Hits 65 %
   (of 66.6 % possible). The gait bench, 00039 replayed exactly: mean 1358 -> 506 us, p99 9.0 -> 3.8 ms, worst 12.4 ->
-  6.0 ms, over 10 ms 23 -> 0. To check on the robot (the 2-2.5x slowdown there, (a)).
+  6.0 ms, over 10 ms 23 -> 0. **On the robot** (servos unpowered, the same scripted walk from the simulator before / after:
+  120 and 90 mm, 159 mm/s, step 40, turning and crab, 2 min): tick work mean 9.55 -> 6.88 ms, p99 18.6 -> 12.5, worst
+  21.8 -> 13.8 ms, over 15 ms 307 -> 0, **overruns 260 -> 0**. B29 stays open until the user's walk on the powered robot;
+  (a) IRAM not needed for now.
 
 - [x] **B30 Firmware: the heap fell to 5 KB during Wi-Fi downloads** (found 2026-10-24 by the black box's system record
   - B17's "heap >= 12 KB" was sampled once a second; the true minimum, `heap_caps_get_minimum_free_size`, is lower): the
