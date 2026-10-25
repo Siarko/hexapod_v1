@@ -188,6 +188,7 @@ int main(int argc, char** argv){
     fclose(f);
     printf("%d walk ticks in %d runs; tick mean %.0f us, worst %.0f us (this PC)\n", ticks, runs,
            ticks ? totalUs / ticks : 0, worstUs);
+    printf("IK cache (LegKinematics): %u hits\n", driver.getKinematics().getCacheHits());
     printf("replay vs recording: posture differs in %d ticks, height up to %.2f mm, position up to %.2f mm\n",
            postureMismatches, maxHeightDiff, maxPositionDiff);
 #ifdef GAIT_IK_STATS

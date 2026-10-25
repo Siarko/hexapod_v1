@@ -143,6 +143,7 @@ namespace GaitBench {
                       "worst %u us (at %u ms); over 10 / 15 / 20 ms: %d / %d / %d\n", ticks, runs,
                       ticks ? (double)totalUs / ticks : 0.0, percentileUs(bins, ticks, 50), percentileUs(bins, ticks, 90),
                       percentileUs(bins, ticks, 99), (unsigned)worstUs, (unsigned)worstMs, over10, over15, over20);
+        Serial.printf("GAIT BENCH: IK cache hits %u\n", (unsigned)driver.getKinematics().getCacheHits());
         Serial.printf("GAIT BENCH: replay vs recording: posture differs in %d ticks, body height up to %.2f mm, "
                       "position up to %.2f mm apart\n", postureMismatches, maxHeightDiff, maxPositionDiff);
 #ifdef GAIT_PROFILE

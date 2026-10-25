@@ -363,6 +363,13 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
     IRAM (`IRAM_ATTR`, no behaviour change, traces identical), measured on the robot; (b) fewer IK calls - the same
     foot's IK is computed several times per tick (reach, segment ends, feasibility at the look-ahead): a per-tick
     cache; (c) a shorter bisection (behaviour: traces change).
+  **IK cache (2026-10-25, (b))**: `tools/blackbox_replay.cpp` (00039 on the PC): 57 % of the IK calls repeat an input of
+  the same tick, 9 % one of the previous tick - from many places (moveBody's feasibility -> liftLegs' timeToLimit at the
+  same pose 12 %, updateFeet -> GaitDriver's servo angles 6.5 %, timeToLimit itself ~9 %, the swing's position twice
+  3.5 %...), so a cache in `LegKinematics::inverse` rather than fixes at each place: the point's float bits -> the angles,
+  64 sets x 2 (3.6 KB), never cleared (a pure function), C++ only (identical results; traces bit-identical). Hits 65 %
+  (of 66.6 % possible). The gait bench, 00039 replayed exactly: mean 1358 -> 506 us, p99 9.0 -> 3.8 ms, worst 12.4 ->
+  6.0 ms, over 10 ms 23 -> 0. To check on the robot (the 2-2.5x slowdown there, (a)).
 
 - [x] **B30 Firmware: the heap fell to 5 KB during Wi-Fi downloads** (found 2026-10-24 by the black box's system record
   - B17's "heap >= 12 KB" was sampled once a second; the true minimum, `heap_caps_get_minimum_free_size`, is lower): the

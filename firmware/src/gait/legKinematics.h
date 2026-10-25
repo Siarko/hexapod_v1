@@ -2,6 +2,7 @@
 #define GAIT_LEG_KINEMATICS_H2S_H
 
 #include "gaitMath.h"
+#include <stdint.h>
 #include "gaitProfile.h"
 #include "robotGeometry.h"
 
@@ -38,12 +39,46 @@ namespace Gait {
         LegKinematics(float coxaLength, float femurLength, float tibiaLength)
             : coxa(coxaLength), femur(femurLength), tibia(tibiaLength){}
 
-        /** @return false if the point is out of reach - the angles are NaN then */
+        /**
+         * @return false if the point is out of reach - the angles are NaN then. Cached (C++ only, B29): the planner asks
+         * for the same point many times a tick - over half of the calls (tools/blackbox_replay.cpp, 00039)
+         */
         bool inverse(float x, float y, float z, JointAngles& out) const {
-            GAIT_PROFILE_SCOPE(IK);
 #ifdef GAIT_IK_STATS
             ikStatsNote(x, y, z);
 #endif
+            uint32_t kx, ky, kz;
+            // the float bits (no <string.h>: newlib's sys/types.h would #define quad, a planner field)
+            __builtin_memcpy(&kx, &x, 4);
+            __builtin_memcpy(&ky, &y, 4);
+            __builtin_memcpy(&kz, &z, 4);
+            CacheEntry* set = cache[((kx * 0x9E3779B1u) ^ (ky * 0x85EBCA77u) ^ (kz * 0xC2B2AE3Du)) >> (32 - CACHE_SET_BITS)];
+            for(int w = 0; w < CACHE_WAYS; w++){
+                const CacheEntry& e = set[w];
+                if(e.valid && e.x == kx && e.y == ky && e.z == kz){
+                    cacheHits++;
+                    out = e.angles;
+                    return e.reachable;
+                }
+            }
+            // a miss: into the way not used last (the other one stays - two points of the same set alternate)
+            CacheEntry& e = set[set[0].recent ? 1 : 0];
+            set[0].recent = &e == &set[0];
+            e.valid = true;
+            e.x = kx;
+            e.y = ky;
+            e.z = kz;
+            e.reachable = compute(x, y, z, e.angles);
+            out = e.angles;
+            return e.reachable;
+        }
+
+        /** IK cache use since the start (diagnostics) */
+        uint32_t getCacheHits() const { return cacheHits; }
+
+        /** inverse() without the cache */
+        bool compute(float x, float y, float z, JointAngles& out) const {
+            GAIT_PROFILE_SCOPE(IK);
             float coxaAngle = (float)GaitMath::atan2(y, x);
             float horizontal = (float)GaitMath::sqrt(x * x + y * y) - coxa;
             float vertical = -z;
@@ -83,6 +118,19 @@ namespace Gait {
 
     private:
         float coxa, femur, tibia;
+
+        /** 64 sets of 2: 128 points (3.6 KB), hits in the busy ticks of 00039 as a 128 point LRU ~50 % */
+        static const int CACHE_SET_BITS = 6;
+        static const int CACHE_WAYS = 2;
+        struct CacheEntry{
+            uint32_t x, y, z;           // the point's float bits: exactly the same input (-0, NaN alike)
+            JointAngles angles;
+            bool reachable;
+            bool valid;
+            bool recent;                // set[0] only: way 0 was the last one filled
+        };
+        mutable CacheEntry cache[1 << CACHE_SET_BITS][CACHE_WAYS] = {};
+        mutable uint32_t cacheHits = 0;
 
         static bool isWithin(float offsetFromCenter, float half){
             return offsetFromCenter > -half && offsetFromCenter < half;
