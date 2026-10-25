@@ -265,6 +265,52 @@ public class RobotLink {
         return s == null ? "" : s.getString("mode", "");
     }
 
+    /** The robot drives its servos (walk / manual, their start delay too) - it sends the telemetry */
+    public boolean isRobotDriving() {
+        String mode = getMode();
+        return mode.equals("walk") || mode.equals("manual") || mode.equals("walkStarting") || mode.equals("manualStarting");
+    }
+
+    /**
+     * Controlling, the robot left walk / manual by itself (the tip guard cut its servos, PRESS held, the controller
+     * lost): only a click takes it back (resume) - never automatically, the servos would come on unasked
+     */
+    public boolean canResume() {
+        return controlling && isConnected() && getMode().equals("menu");
+    }
+
+    /** Back to walk / manual (as the mode list says) - the robot refuses it while it lies tipped over */
+    public void resume() {
+        if (canResume()) {
+            sendMode();
+        }
+    }
+
+    /**
+     * What the robot does when it does not drive its servos, for the view's label: "robot in the MENU - SERVOS OFF:
+     * tipped over (55 deg)"; "" while it walks / poses (or no state)
+     */
+    public String describeIdle() {
+        JSONObject s = freshState();
+        if (s == null || isRobotDriving()) {
+            return "";
+        }
+        String text = "robot in the " + s.getString("mode", "?").toUpperCase(java.util.Locale.ROOT);
+        JSONObject off = s.hasKey("servosOff") ? s.getJSONObject("servosOff") : null;
+        if (off != null) {
+            text += " - SERVOS OFF: " + (off.getString("reason", "").equals("tipped") ? "tipped over" : "tilt not held")
+                    + " (" + off.getInt("angle", 0) + " deg)";
+        }
+        return text;
+    }
+
+    /** The IMU's up vector from robotState (live also in the menu, where no telemetry comes), null without one */
+    public float[] getStateImuUp() {
+        JSONObject s = freshState();
+        JSONObject imu = s != null && s.hasKey("imu") && !s.isNull("imu") ? s.getJSONObject("imu") : null;
+        return imu != null ? imuUp(imu) : null;
+    }
+
     /** The robot is in manual mode and holds its legs (posed) - its pose can be taken over */
     public boolean isRobotHolding() {
         JSONObject s = freshState();

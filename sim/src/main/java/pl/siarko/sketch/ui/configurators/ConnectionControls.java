@@ -36,6 +36,9 @@ public class ConnectionControls extends AbstractUiConfigurator{
     private Button imuLevelButton;
     private Label imuStatus;
     private boolean imuButtonShown = true;
+    /** Back to walk / manual after the robot left it by itself (the tip guard, PRESS held) - controlling only */
+    private Button resumeButton;
+    private boolean resumeButtonShown = true;
     private boolean robotRowsShown = true;
     private boolean robotStatusShown = true;
     private boolean postureButtonShown = true;
@@ -74,6 +77,14 @@ public class ConnectionControls extends AbstractUiConfigurator{
             robotControlRow.setActive(connected);
             markButton.setActive(connected);
             imuStatus.setActive(connected);
+        }
+        boolean resume = connected && robotLink.canResume() && gaitControls.getView().robotFollowsMode();
+        if (resume != resumeButtonShown) {
+            resumeButtonShown = resume;
+            resumeButton.setActive(resume);
+        }
+        if (resume) {
+            resumeButton.setText(robotLink.isManual() ? "Back to MANUAL" : "Back to WALK");
         }
         boolean imuButton = connected && robotLink.isControlling();
         if (imuButton != imuButtonShown) {
@@ -207,6 +218,8 @@ public class ConnectionControls extends AbstractUiConfigurator{
         robotControlRow = gui.getById("robotControlRow");
         markButton = gui.getById(Button.class, "markBtn");
         markButton.setOnClick(event -> robotLink.markInLog());
+        resumeButton = gui.getById(Button.class, "resumeBtn");
+        resumeButton.setOnClick(event -> robotLink.resume());
         imuLevelButton = gui.getById(Button.class, "imuLevelBtn");
         imuLevelButton.setOnClick(event -> robotLink.calibrateImu());   // the robot checks it lies still (robotState)
         imuStatus = gui.getById(Label.class, "imuStatus");

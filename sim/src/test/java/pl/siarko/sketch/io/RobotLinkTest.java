@@ -32,6 +32,21 @@ class RobotLinkTest {
         assertNull(link.pollSample());
     }
 
+    /** The tip guard cut the servos: the menu, why, the IMU live from robotState; nothing driven, no resume unconnected */
+    @Test
+    void theRobotInTheMenuAfterACut() {
+        RobotLink link = new RobotLink(new ConnectionManager());
+        link.handle(JSONObject.parse("{\"type\":\"robotState\",\"data\":{\"mode\":\"walk\",\"imu\":{\"up\":[0,0,1]}}}"));
+        assertTrue(link.isRobotDriving());
+        assertEquals("", link.describeIdle());
+        link.handle(JSONObject.parse("{\"type\":\"robotState\",\"data\":{\"mode\":\"menu\",\"servosOff\":"
+                + "{\"reason\":\"tipped\",\"angle\":55},\"imu\":{\"up\":[0,0.8192,-0.5736],\"state\":\"upsideDown\"}}}"));
+        assertFalse(link.isRobotDriving());
+        assertEquals("robot in the MENU - SERVOS OFF: tipped over (55 deg)", link.describeIdle());
+        assertArrayEquals(new float[]{0, 0.8192f, -0.5736f}, link.getStateImuUp(), 1e-6f);
+        assertFalse(link.canResume());   // not connected (nor controlling)
+    }
+
     /** A telemetry message with `count` samples, millis from `firstMs` on */
     private static JSONObject telemetry(int firstMs, int count) {
         StringBuilder text = new StringBuilder("{\"type\":\"telemetry\",\"data\":{\"dropped\":0,\"samples\":[");

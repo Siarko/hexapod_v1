@@ -141,6 +141,10 @@ public class RobotGait implements IGait {
 
     @Override
     public float[] getMeasuredUp() {
+        // not driving (the menu - the tip guard cut it, say): no telemetry; robotState's IMU keeps the outline live
+        if (!link.isRobotDriving()) {
+            return link.getStateImuUp();
+        }
         return hasMeasuredUp ? measuredUp : null;
     }
 

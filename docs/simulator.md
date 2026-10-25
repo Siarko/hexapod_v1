@@ -159,6 +159,11 @@ right in any orientation (`HexModel.drawMeasuredTilt`, `IGait.getMeasuredUp`, `s
 under Mark in log (`RobotLink.describeImu`: tilt, roll / pitch while usable, levelled or not, the calibration's
 progress), the replay's `imu tilt .. (r .. p ..) (cmd ..)`, `simctl legs` `measured`. **Calibrate IMU** (Control robot
 ticked): the robot's level calibration - it must lie still on a level floor (firmware docs IMU).
+When the robot leaves walk / manual by itself (its tip guard cut the servos, PRESS held, the controller lost - user,
+2026-10-25: the view froze on the last telemetry and only unticking / ticking Control robot brought it back): the label
+at the top says "robot in the MENU - SERVOS OFF: tipped over (55 deg)" (`RobotLink.describeIdle`), the cyan outline
+follows robotState's IMU live (no telemetry in the menu), and **Back to WALK / MANUAL** (controlling only) sends the
+mode again - never automatically: the servos would come on unasked; the robot refuses it while it lies tipped over.
 
 ## Joint load (2026-10-20, `sketch/kinematics/JointLoad`)
 The static torque each joint holds against the robot's weight (715 g, weighed by the user), as a share of
