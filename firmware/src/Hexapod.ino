@@ -10,6 +10,7 @@
 #include "util/Config.h"
 #include "hardware/servo.h"
 #include "hardware/imu/imu.h"
+#include "hardware/imu/imuTask.h"
 #include "hardware/imu/imuFrame.h"
 #include "hardware/imu/imuLevel.h"
 #include "hardware/imu/imuLevelStore.h"
@@ -56,6 +57,9 @@ Control::TipGuard tipGuard;
 uint8_t servosOff = 0;
 float servosOffAngle = 0;
 const uint32_t IMU_STALE_MS = 200;
+/** The OLED's work only when the tick's work so far is below these (20 ms tick: the drawing ~6 ms, a piece ~2.5) */
+const uint32_t DISPLAY_DRAW_BEFORE_US = 12000;
+const uint32_t DISPLAY_SEND_BEFORE_US = 16000;
 Config configManager;
 
 BoardUi boardUi;
@@ -107,6 +111,9 @@ void setup() {
   }
 
   Serial.print(imu.begin() ? "[IMU]...OK\n" : "[IMU]...ERR\n");
+#ifndef IMU_PROBE
+  ImuTask::begin(imu);   // from now on the task reads it (the probe build reads the raw registers in the loop too)
+#endif
   imuLevel = ImuLevelStore::load();
   Serial.printf("[IMU] level reference: %s\n", imuLevel.valid ? "saved (NVS)" : "none - imuLevel calibrates it");
 
@@ -437,9 +444,16 @@ void loop() {
   uint32_t since = micros();
   BatterySense::update(now);
   lap(Control::PART_BATTERY, since);
-  // the IMU: two DMP packets a tick (~2.1 ms on the I2C bus), in the planner's body frame, levelled by the reference
+  // the IMU: two DMP packets a tick (~2.1 ms on the I2C bus), in the planner's body frame, levelled by the reference -
+  // read on core 0 during the planner (ImuTask): the one asked for in the last tick
   static ImuFrame::Body imuRaw;   // without the reference: the calibration measures it
+#ifdef IMU_PROBE
   bool imuFresh = imu.read(imuSample);
+#else
+  uint32_t imuReadUs = 0;
+  bool imuFresh = ImuTask::take(imuSample, imuReadUs);
+  ImuTask::request();
+#endif
   if(imuFresh){
     imuRaw = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now);
     imuBody = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now, &imuLevel);
@@ -447,6 +461,9 @@ void loop() {
     imuBody.valid = false;
   }
   lap(Control::PART_IMU, since);
+#ifndef IMU_PROBE
+  partUs[Control::PART_IMU] = max(partUs[Control::PART_IMU], imuReadUs);   // the task's read (core 0), not the loop's
+#endif
 
   Control::Command latest;
   bool received = channels.commands.read(latest);
@@ -561,7 +578,10 @@ void loop() {
   postState(mode, remoteFresh, now);
   logBlackbox(mode, command, remoteFresh, now, sample);
 
-  if(displayPager.startsFrame()){
+  // the OLED only with time left in the tick (a frame's drawing up to ~6 ms, a piece's I2C send ~2.5): walking fast /
+  // tilted the planner takes up to ~18 ms - the display then refreshes later instead of the tick overrunning
+  uint32_t elapsedUs = controlLoop.getElapsedUs();
+  if(displayPager.startsFrame() && elapsedUs < DISPLAY_DRAW_BEFORE_US){
     memcpy(lastFramePartUs, partUs, sizeof(partUs));
     memset(partUs, 0, sizeof(partUs));
     since = micros();
@@ -575,10 +595,12 @@ void loop() {
     // the longest tick over the last frame
     controlLoop.resetMaxWork();
     lap(Control::PART_DRAW, since);
+    displayPager.sendPiece(display);   // drawn: the pieces from the next tick on
+  }else if(!displayPager.startsFrame() && elapsedUs < DISPLAY_SEND_BEFORE_US){
+    since = micros();
+    displayPager.sendPiece(display);
+    lap(Control::PART_DISPLAY_SEND, since);
   }
-  since = micros();
-  displayPager.sendPiece(display);
-  lap(Control::PART_DISPLAY_SEND, since);
   SystemStats::noteTick(controlLoop.getElapsedUs(), controlLoop.getOverruns());
 #ifdef GAIT_PROFILE
   gaitProfileReport();
