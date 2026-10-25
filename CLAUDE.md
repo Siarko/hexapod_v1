@@ -176,6 +176,9 @@ Open (2026-10-19, in the proposed order):
 20. A label at the top edge of the simulator's window: what the 3D view shows - the local simulation (Free / Manual), the
    robot's stream (Robot, with the link: Wi-Fi / serial) or a recording (Blackbox, its file) - today it has to be
    guessed (user, 2026-10-24). Done 2026-10-24 (`docs/simulator.md` Mode list).
+21. Firmware rewrite in Rust (user, 2026-10-25, after B31 - the web server's memory problems on the ESP32): on the list,
+   to discuss first - the Arduino framework was the user's deliberate choice (2026-10-18); what Rust would and would not
+   change (the ESP32's ~45 KB of heap, the Wi-Fi stack, the web server library) is part of that discussion.
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
