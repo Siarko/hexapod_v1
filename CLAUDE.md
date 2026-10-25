@@ -12,7 +12,7 @@ The user talks in Polish; code, comments, commits and docs are in English.
 | `sim/src/main/java/pl/siarko/sketch/` | Processing app: rendering, GUI (`uiLib`), input, old gaits |
 | `firmware/` | Robot control board firmware: ESP32 (custom board, WROOM-32D), Arduino framework, PlatformIO |
 | `hardware/` | PCB fabrication files (Gerber, NC drill), board photos. `boards/**` kept byte-for-byte (`-text`) |
-| `docs/` | Detailed docs: `gait.md`, `firmware.md`, `simulator.md`; `cleanup.md` = the cleanup working list; `quadruped-plan.md` = the four legs plan; `levelling-plan.md` = body levelling with the IMU |
+| `docs/` | Detailed docs: `gait.md`, `firmware.md`, `simulator.md`; `cleanup.md` = the cleanup working list; `quadruped-plan.md` = the four legs plan; `levelling-plan.md` = body levelling with the IMU; `uilib.md` = the GUI library's known limitations (fix them in the library, no app workarounds) |
 
 ## Commands
 
