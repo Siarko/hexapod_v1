@@ -151,12 +151,41 @@ namespace SdCard {
     }
 
     /**
-     * Below this much free heap a download sends nothing until AsyncTCP's queue has drained (B17: the queue has no
+     * Below this much free heap a big download sends nothing until AsyncTCP's queue has drained (B17: the queue has no
      * limit; at 1.8 KB free the Wi-Fi stack stopped). Quiet: ~57 KB free, a download in flight ~45 KB. 28 KB since
      * B30 (2026-10-24): at 16 the minimum (the black box's system record) still fell to 5-6 KB - the buffers in flight
-     * go ~10 KB below the brake; at 28 it stays at 19 KB, the same 11 s for 2.6 MB.
+     * go ~10 KB below the brake; at 28 it stays at 19 KB, the same 11 s for 2.6 MB. Since 2026-10-25 only big files
+     * (BRAKE_FROM_SIZE).
      */
     static const size_t LOW_HEAP = 28 * 1024;
+    /**
+     * At most this many files are open for sending at once (2026-10-25); the other responses wait for a slot
+     * (RESPONSE_TRY_AGAIN) without their file open - as browsers queue requests. Each open file costs ~10 KB of heap
+     * (FatFs keeps a sector cache per file, CONFIG_FATFS_PER_FILE_CACHE, plus the C library's buffer): the responses
+     * used to open their file at once - two clients loading the web app (8 files) sank the heap to 3 KB, the Wi-Fi
+     * stack stopped (B17's symptom), and the VFS's 5 open files gave 404s. With the LOW_HEAP brake on every file
+     * instead, the waiting responses held the memory they waited for and no file was ever sent (the web app did
+     * not load).
+     */
+    static const int SENDING_MAX = 2;
+    /** Only files this big wait for LOW_HEAP (the recordings, B17 / B30); the web app's (17 KB at most) never do */
+    static const size_t BRAKE_FROM_SIZE = 64 * 1024;
+
+    static std::atomic<int> sending(0);
+
+    /** One file response: its file (open only while it holds a sending slot) */
+    struct FileStream{
+        String path;
+        File file;
+        bool slot = false;
+        void release(){
+            if(slot){
+                slot = false;
+                file.close();
+                sending--;
+            }
+        }
+    };
 
     /** A stream closed this recently still has its file open (the library closes it after the callback) */
     static const uint32_t STREAM_SETTLE_MS = 1000;
@@ -209,30 +238,56 @@ namespace SdCard {
         if(!fs().exists(path)){
             return nullptr;   // open() would print the driver's error
         }
-        File file = fs().open(path, FILE_READ);
-        if(!file || file.isDirectory()){
-            return nullptr;
+        size_t size;
+        {
+            File file = fs().open(path, FILE_READ);   // its size only - opened again when it is sent
+            if(!file || file.isDirectory()){
+                return nullptr;
+            }
+            size = file.size();
         }
-        size_t size = file.size();
-        auto open = std::make_shared<File>(file);   // closed with the response (its filler)
-        trackRequest(request);
+        auto stream = std::make_shared<FileStream>();
+        stream->path = path;
+        bool braked = size >= BRAKE_FROM_SIZE;
+        streamOpened();
+        request->onDisconnect([stream](){
+            stream->release();   // cut off before the end
+            streamClosed();
+        });
         return request->beginResponse(contentType ? contentType : contentTypeOf(path), size,
-                                      [open](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
-            if(heap_caps_get_free_size(MALLOC_CAP_8BIT) < LOW_HEAP){
+                                      [stream, braked, size](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+            // asked again on the next ACK or poll (~0.5 s) after RESPONSE_TRY_AGAIN; AsyncTCP's task - one at a time
+            if(!stream->slot){
+                if(sending >= SENDING_MAX){
+                    return RESPONSE_TRY_AGAIN;
+                }
+                Guard guard;
+                stream->file = fs().open(stream->path, FILE_READ);
+                if(!stream->file || !stream->file.seek(index)){
+                    stream->file.close();
+                    return 0;   // gone meanwhile: the response ends short
+                }
+                sending++;
+                stream->slot = true;
+            }
+            if(braked && heap_caps_get_free_size(MALLOC_CAP_8BIT) < LOW_HEAP){
 #ifdef CPU_PROFILE
                 diagHeldBack++;
 #endif
-                return RESPONSE_TRY_AGAIN;   // asked again on the next ACK or poll (~0.5 s)
+                return RESPONSE_TRY_AGAIN;
             }
 #ifdef CPU_PROFILE
             uint32_t began = micros();
 #endif
-            int n = open->read(buffer, maxLen);
+            int n = stream->file.read(buffer, maxLen);
 #ifdef CPU_PROFILE
             uint32_t us = micros() - began;
             diagReadUs += us; diagReads++; diagReadBytes += n > 0 ? n : 0;
             if(us > diagReadMaxUs) diagReadMaxUs = us;
 #endif
+            if(n <= 0 || index + n >= size){
+                stream->release();   // all read: the slot to the next file
+            }
             vTaskDelay(2);   // a slower download, AsyncTCP's queue stays short (see the header)
             return n > 0 ? n : 0;
         });

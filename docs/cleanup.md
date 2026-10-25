@@ -374,6 +374,24 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   21.8 -> 13.8 ms, over 15 ms 307 -> 0, **overruns 260 -> 0**. B29 stays open until the user's walk on the powered robot;
   (a) IRAM not needed for now.
 
+- [x] **B31 Firmware: the web app did not load (2026-10-25, user: phone and PC)**: every file answered 200 with 0 bytes.
+  Causes: (1) the gait bench's planner + kinematics were in every build (`GaitBench::planner`, `::kinematics` - with the IK
+  cache 6.8 KB of static RAM): the heap at rest fell below B30's 28 KB brake, which then held every file for good - fixed:
+  `gaitBench.cpp` only with `GAIT_BENCH` (static RAM as before the cache); (2) found while testing: two clients loading
+  the page at once (8 files) sank the heap to 3 KB and the Wi-Fi stack stopped - each response opened its file at once
+  and an open file costs ~10 KB (FatFs's per-file sector cache, `CONFIG_FATFS_PER_FILE_CACHE`, + the C library's
+  buffer; the VFS allows 5 open files - 404s); (3) B30's brake on every file: waiting responses hold the memory they
+  wait for - no file ever sent. Fixed (`SdCard::fileResponse`): a file is opened only when its response gets one of 2
+  sending slots and closed when sent (the others wait without a file - as browsers queue), the LOW_HEAP brake only for
+  files >= 64 KB (recordings). Tested (`curl`, 2 clients x 6 page loads, page loads during a 3.2 MB download): 64 / 64
+  requests, at most 1.4 s; a download alone 3.2 MB in 14 s.
+  **Open**: a big download while pages load stops for good (~700 KB): ESPAsyncWebServer takes an in-flight credit
+  for every `_ack` round of a response longer than the TCP window, also one that sent nothing (`RESPONSE_TRY_AGAIN` of
+  the brake), and only an ACK gives it back - after two empty rounds nothing is in flight, no ACK comes, the response is
+  never asked again. A trickle instead of nothing (256 B) sank the heap to 3 KB - reverted. To do: patch the library (no
+  credit for an empty round) or a brake that never returns nothing mid-file; until then: download recordings with the
+  page closed (`robot.py` / the simulator).
+
 - [x] **B30 Firmware: the heap fell to 5 KB during Wi-Fi downloads** (found 2026-10-24 by the black box's system record
   - B17's "heap >= 12 KB" was sampled once a second; the true minimum, `heap_caps_get_minimum_free_size`, is lower): the
   user's 00039 5 KB, a 2.6 MB download 6 KB. The download brake (`SdCard` `LOW_HEAP`, sends nothing below it) 16 ->
