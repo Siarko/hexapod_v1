@@ -1,5 +1,7 @@
 package pl.siarko.sketch.uiLib.view;
 
+import pl.siarko.sketch.uiLib.container.FlatContainer;
+import pl.siarko.sketch.util.unit.Auto;
 import pl.siarko.sketch.uiLib.container.Container;
 import pl.siarko.sketch.uiLib.container.FillContainer;
 import pl.siarko.sketch.uiLib.element.Element;
@@ -50,7 +52,20 @@ public class View extends Container {
         if(this.bounds == null){
             return false;
         }
-        return this.bounds.isPixelInBound(parent, x, y);
+        return this.resolveBounds(parent).isPixelInBound(x, y);
+    }
+
+    /**
+     * Its area in the parent's: the bounds, a height="auto" taken from the content (docs/uilib.md U2 - a vertical
+     * FlatContainer's contentSize: the view shrinks when parts of it are hidden)
+     */
+    public AABBInt resolveBounds(AABBInt parent) {
+        if (this.bounds.getSY() instanceof Auto && this.container instanceof FlatContainer f
+                && f.getDirection() == FlatContainer.VERTICAL) {
+            return new AABBUnit(bounds.getPX(), bounds.getPY(), bounds.getSX(), new Pixel(f.contentSize(parent.getSY())))
+                    .calculate(parent);
+        }
+        return this.bounds.calculate(parent);
     }
 
     public void draw(PApplet sketch, AABBInt area) {
@@ -58,7 +73,7 @@ public class View extends Container {
             return;
         }
         sketch.push();
-        container.drawWrapper(sketch, this.bounds.calculate(area));
+        container.drawWrapper(sketch, this.resolveBounds(area));
         this.renderTop(sketch);
         sketch.pop();
     }

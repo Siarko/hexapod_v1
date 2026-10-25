@@ -62,4 +62,24 @@ class ContentSizeTest {
         s.setScroll(100);
         assertEquals(0, s.getScroll());   // nothing drawn yet: nothing to scroll
     }
+
+    /** A view with height="auto" at the bottom (y 100%): as tall as its content, shrinking when a part is hidden */
+    @Test
+    void viewHeightFromItsContent() {
+        FlatContainer content = new FlatContainer();
+        content.setDirection(FlatContainer.VERTICAL);
+        Label replay = new Label(), log = new Label();
+        content.add(replay, new Pixel(104));
+        content.add(log, new Pixel(140));
+        pl.siarko.sketch.uiLib.view.View view = new pl.siarko.sketch.uiLib.view.View(content,
+                new pl.siarko.sketch.util.AABBUnit(new Percent(100), new Percent(100), new Percent(80), new Auto()));
+        pl.siarko.sketch.util.AABBInt window = new pl.siarko.sketch.util.AABBInt(0, 0, 1000, 800);
+        pl.siarko.sketch.util.AABBInt b = view.resolveBounds(window);
+        assertEquals(244, b.getSY());
+        assertEquals(800 - 244, b.getPY());
+        replay.setActive(false);
+        b = view.resolveBounds(window);
+        assertEquals(140, b.getSY());
+        assertEquals(800 - 140, b.getPY());
+    }
 }
