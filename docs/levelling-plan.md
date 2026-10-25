@@ -1,0 +1,65 @@
+# Body levelling with the IMU - plan
+
+Agreed with the user 2026-10-25 (CLAUDE.md items 8 and 14). Working list, updated with every step (like
+`quadruped-plan.md`).
+
+## Goal and rules
+
+- **Goal**: the body stays level relative to gravity on a slope or an uneven floor, standing and walking; the same loop
+  takes out the legs' sag under load.
+- **Off by default** (user): a toggle LEVEL in the web app and the simulator; off, the robot behaves exactly as before.
+- **The planner does not change**: it already tilts the body relative to the floor (`setBodyTilt`, walking tilted is
+  tested on the robot); its footholds, swings and reach stay relative to the floor. Levelling only chooses that tilt:
+  on a slope of a, the body relative to the floor = -a. The portable planner (Java + C++, bit-identical traces) is not
+  touched; levelling lives in the firmware's `GaitDriver` step before the planner, host tested.
+- **The TILT stick with LEVEL on** (user): the tilt relative to gravity - the stick in the middle = level, forward =
+  the front up from level, whatever the slope. LEVEL off: relative to the floor, as today.
+- **Limits stay**: the tilt relative to the floor at most `maxTilt` (20 deg), on four legs walking `quadWalkTilt` (5);
+  a steeper slope is levelled as far as it goes and reported ("slope beyond range"). Only while STANDING (also
+  walking) - not standing up, lying down, resting, dancing.
+- Motion changes reach the robot only after the user's OK; the user tests on the powered robot.
+
+## Design
+
+- **Measured**: the IMU's up vector (`imuFrame.h`, levelled by the floor reference) -> the body's tilt relative to
+  gravity (roll / pitch, only while `usable`, <= 60 deg).
+- **Controller**: an integrator on the error between the wanted tilt (relative to gravity: the stick, or 0) and the
+  measured one: the command to the planner (relative to the floor) += k * error * dt. Slow on purpose: settling ~1 s
+  (the servos lag ~0.1 s, the DMP a little - a fast loop would rock the body); a dead band ~0.5 deg (the IMU's noise is
+  ~0.02 deg, the body's own rocking while walking is larger - not to be chased step by step).
+- **Anti-windup**: the integrator does not push further where the planner cannot follow (its pose's tilt behind the
+  command by more than ~1 deg - reach, `tiltBlockingLeg`, the planner's own rate limit) and clamps at the limits above.
+- **Freeze** (keep the correction, don't integrate): no IMU reading, the IMU not usable (tipped), a leg in the air on
+  four legs if it rocks (to measure), the posture not STANDING. **Reset** to 0 when the robot lies down (the floor under
+  it may differ the next time it stands).
+- **Data**: robotState `levelling` {on, correction roll / pitch (deg), limited}; the black box: a flags2 bit LEVEL (the
+  rest is in the tick already: the planner's tilt = the command, the IMU's up vector = the result); controlUpdate
+  `level` (bool). Additive - no protocol version change (old remotes / firmware ignore the new field).
+
+## Steps
+
+1. **The controller** - `control/bodyLevel.h` (no Arduino, `test_body_level`): update(on, standing, wanted tilt, the
+   IMU, the planner's pose tilt, the limit, dt) -> the tilt to command; its state (correction, limited, frozen). Host
+   tests against a model body: tilt = command + slope + sag x load, the servos' lag: converges within ~1-2 s without
+   overshoot on a 5 / 10 / 15 deg slope in roll, pitch, both; the limit (25 deg slope -> 20 + limited); anti-windup;
+   freeze on no / unusable IMU; reset when lying down; the dead band; off = the stick passes straight through.
+2. **GaitDriver**: the command's `level`, the IMU's reading into `tick`, `planner.setBodyTilt(level output)`; the
+   controlUpdate parser, robotState fields, the black box bit; host tests (`test_gait_driver`, `test_remote_commands`).
+3. **The remotes**: the web app's LEVEL toggle (remembered like the other settings) and its note ("levelling", "slope
+   beyond range"); the simulator's checkbox, its status line; `webapp_test`.
+4. **On the board, servos unpowered** (my check): tilting the board by hand -> the command goes the opposite way and
+   stops at the limit; LEVEL off = no change; loop timing.
+5. **On the robot** (the user): flat floor (no change, no rocking); a ramp (a board / a book) standing - crosswise,
+   lengthwise, diagonal: level within ~1-2 s; the sag (measured vs commanded tilt standing on flat ground); walking
+   across and along the slope; four legs; the black box of each - the gain and the dead band tuned from them.
+6. **Docs**: `docs/gait.md` / `firmware.md`, CLAUDE.md items 8 and 14, this file's progress.
+
+Later (stage 2, after the tests): gravity in the planner's stability - on a slope the centre of mass projects off
+the feet by height x sin(slope), the planner's margins assume a level floor; the measured gravity direction into the
+stability check (Java + C++, traces). The simulator could simulate a slope to try levelling without the robot.
+
+## Progress
+
+| Date | Step | Commit | Note |
+|---|---|---|---|
+| 2026-10-25 | plan | this commit | agreed with the user: the stick relative to gravity with LEVEL on, off by default, the limits as today |
