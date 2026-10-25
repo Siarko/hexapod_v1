@@ -190,6 +190,10 @@ public class Hex extends PApplet {
     private void showViewSource(ViewState view) {
         String text = view.describeShown(uiConnectionControls.describeLink(), robotLink.isControlling(),
                 uiReplayControls.recordingName());
+        String mismatch = robotLink.getProtocolMismatch();
+        if (!mismatch.isEmpty()) {
+            text += " - " + mismatch;
+        }
         if (!text.equals(shownSource)) {
             shownSource = text;
             ((Label) gui.getById("viewSource")).set(text);

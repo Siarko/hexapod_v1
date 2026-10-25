@@ -108,6 +108,7 @@ void test_limits(){
     TEST_ASSERT_EQUAL_FLOAT(40, data["quadHeight"][0].as<float>());
     TEST_ASSERT_EQUAL_FLOAT(75, data["quadHeight"][1].as<float>());
     TEST_ASSERT_EQUAL(5, data["quadTilt"].as<int>());
+    TEST_ASSERT_EQUAL(Remote::PROTOCOL_VERSION, data["protocol"].as<int>());
 }
 
 /** The shape the web app and the simulator read (docs/firmware.md Protocol robotState) */

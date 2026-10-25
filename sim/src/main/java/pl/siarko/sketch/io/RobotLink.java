@@ -39,6 +39,8 @@ public class RobotLink {
     private volatile float[][] servoLimits;
     /** The robot's ranges (limits: speed, step height, tempo, heights...) - see getLimits */
     private volatile JSONObject limits;
+    /** RobotProtocol.protocolMismatch of the robot's limits, "" = the same (or not known yet) */
+    private volatile String protocolMismatch = "";
     private volatile long stateReceivedMs;
     private volatile long dropped;
     private volatile long samplesReceived;
@@ -97,6 +99,7 @@ public class RobotLink {
         state = null;
         servoLimits = null;
         limits = null;
+        protocolMismatch = "";
         token = -1;
         samples.clear();
         linkLag.reset();
@@ -122,6 +125,10 @@ public class RobotLink {
             servoLimits = RobotProtocol.servoLimits(data.getJSONArray("legs"));
         } else if (type.equals(RobotProtocol.LIMITS)) {
             limits = data;
+            protocolMismatch = RobotProtocol.protocolMismatch(data);
+            if (!protocolMismatch.isEmpty()) {
+                System.err.println("The robot speaks another protocol: " + protocolMismatch);
+            }
             String diff = RobotProtocol.limitsDiffer(data);
             if (!diff.isEmpty()) {
                 System.err.println("The robot's limits differ from the simulator's (another firmware?): " + diff);
@@ -145,6 +152,11 @@ public class RobotLink {
     }
 
     /** The robot's ranges (limits message, docs/firmware.md Protocol), null if not received / disconnected */
+    /** "" if the robot speaks this simulator's protocol (or it is not known yet), else the warning */
+    public String getProtocolMismatch() {
+        return isConnected() ? protocolMismatch : "";
+    }
+
     public JSONObject getLimits() {
         return limits;
     }
@@ -440,7 +452,8 @@ public class RobotLink {
         if (s == null) {
             return "Robot: no state";
         }
-        StringBuilder sb = new StringBuilder(s.getString("mode", "?"));
+        StringBuilder sb = new StringBuilder(protocolMismatch.isEmpty() ? "" : protocolMismatch + " | ");
+        sb.append(s.getString("mode", "?"));
         if (s.hasKey("posture")) {
             sb.append(' ').append(s.getString("posture")).append(" h").append(Math.round(s.getFloat("height", 0)));
         }

@@ -34,6 +34,14 @@ namespace Remote {
         return length + 1 < size ? length : 0;
     }
 
+    /**
+     * The version of the messages' format (robotState, telemetry, the commands) - sent in limits; a remote with another
+     * one warns instead of misreading. Raise it with every change a remote could misread. 1: before 2026-10-25 (no
+     * field); 2: the IMU's up vector (telemetry fields 27-29, robotState imu) - the simulator of that morning read it as
+     * roll / pitch, 10 times too big and the roll reversed (user, 2026-10-25)
+     */
+    const int PROTOCOL_VERSION = 2;
+
     /** tokenInfo {token}: 1 = this client holds the control token, 0 = another one, -1 = nobody */
     inline size_t tokenInfo(int view, char* out, size_t size){
         MessageDocument doc;
@@ -45,7 +53,8 @@ namespace Remote {
     /**
      * limits, once per remote (on connecting / its hello) - the ranges the robot applies, so the remotes don't hard-code
      * them (cleanup X-CONST): {"type":"limits","data":{"axis":100,"deadzone":5,"speed":[20,160],"stepHeight":[10,40],
-     * "tempo":[60,160,120],"yawRate":0.6,"heightRate":20,"tilt":20,"height":[20,120],"quadHeight":[40,75],"quadTilt":5}}
+     * "tempo":[60,160,120],"yawRate":0.6,"heightRate":20,"tilt":20,"height":[20,120],"quadHeight":[40,75],"quadTilt":5,
+     * "protocol":2}} - protocol: PROTOCOL_VERSION
      * speed: the remote's maxSpeed range, mm/s (at full stick); stepHeight: its foot lift range, mm; tempo: DANCE bpm
      * range and the default; yawRate: rad/s at full left x; heightRate: mm/s at full right y; tilt: degrees at full stick
      * in the stick mode TILT; height: the body's range standing (rest .. max), quadHeight: on four legs, mm; quadTilt: the
@@ -57,6 +66,7 @@ namespace Remote {
         MessageDocument doc;
         doc["type"] = "limits";
         JsonObject data = doc.createNestedObject("data");
+        data["protocol"] = PROTOCOL_VERSION;
         data["axis"] = (int)Stick::AXIS_MAX;   // a copy: a static const int bound by reference needs a definition
         data["deadzone"] = (int)Stick::DEADZONE;
         JsonArray speed = data.createNestedArray("speed");

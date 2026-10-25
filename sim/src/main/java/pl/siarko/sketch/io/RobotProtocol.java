@@ -163,6 +163,23 @@ public final class RobotProtocol {
      * limits (the robot's ranges, sent on connecting / on hello - firmware web/remoteMessages.h) against the simulator's
      * own copies of them (StickCommand, Dance, GaitConfig - the same portable code): what differs, "" if nothing
      */
+    /**
+     * The messages' format this simulator reads (firmware Remote::PROTOCOL_VERSION, sent in limits; none = 1). Raise it
+     * with the firmware's: a robot with another one is warned about instead of misread (2026-10-25: a simulator built
+     * before the IMU's up vector drew a 10 deg tilt as 90, the roll reversed)
+     */
+    public static final int PROTOCOL_VERSION = 2;
+
+    /** limits' protocol against PROTOCOL_VERSION: "" if the same, else what to do */
+    public static String protocolMismatch(JSONObject limits) {
+        int robot = limits.getInt("protocol", 1);
+        if (robot == PROTOCOL_VERSION) {
+            return "";
+        }
+        return "PROTOCOL: robot " + robot + ", simulator " + PROTOCOL_VERSION
+                + (robot > PROTOCOL_VERSION ? " - rebuild the simulator" : " - flash the robot's firmware");
+    }
+
     public static String limitsDiffer(JSONObject limits) {
         GaitConfig config = new GaitConfig();
         StringBuilder diff = new StringBuilder();

@@ -478,7 +478,8 @@ final class SimControl {
         JSONObject limits = hex.robotLink.getLimits();
         if (limits != null) {
             // the robot's ranges and what differs from the simulator's own ("" = nothing)
-            s.getJSONObject("robot").setJSONObject("limits", limits).setString("limitsDiffer", RobotProtocol.limitsDiffer(limits));
+            s.getJSONObject("robot").setJSONObject("limits", limits).setString("limitsDiffer", RobotProtocol.limitsDiffer(limits))
+                    .setString("protocolMismatch", RobotProtocol.protocolMismatch(limits));
         }
         s.setBoolean("sticksHeld", sticks != null);
         return s;

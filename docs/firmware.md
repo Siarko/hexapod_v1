@@ -117,6 +117,11 @@ because the new library has ambiguous overloads (still derived from the file ext
   B25) goes to a WebSocket client only with nothing in its library queue and <= 2 KB not yet acknowledged in its TCP
   send buffer (`Websocket::keepsUp`), else that message is skipped - before, a Wi-Fi slowdown filled the library's
   32-message queue and the client stayed seconds behind for good. Skipped telemetry shows as a gap in `ms`.
+- **Protocol version** (2026-10-25): `limits.protocol` = `Remote::PROTOCOL_VERSION` (missing = 1). Raise it with
+  every change of the messages a remote could misread; the simulator (`RobotProtocol.PROTOCOL_VERSION`, a test reads the
+  firmware's) shows a mismatch in the robot's status line and the label at the top of the window ("rebuild the
+  simulator" / "flash the robot's firmware"). 2: the IMU's up vector - a simulator built before it drew a 10 deg tilt as
+  90 with the roll reversed (it read the up vector x 10000 as roll / pitch in 0.001 rad).
 - `limits` (2026-10-24, robot -> each remote on connecting, and in answer to `hello` - the serial link has no connect):
   the ranges the robot applies, so the remotes don't hard-code them (cleanup X-CONST): `{axis:100, deadzone:5,
   speed:[20,160], stepHeight:[10,40], tempo:[60,160,120], yawRate:0.6, heightRate:20, tilt:20, height:[20,120],

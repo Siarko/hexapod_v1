@@ -84,6 +84,18 @@ class RobotProtocolTest {
         assertEquals(-0.2f, ImuUp.pitch(old.imuUp), 1e-6);
     }
 
+    /** The firmware's PROTOCOL_VERSION (web/remoteMessages.h) is this simulator's; another one is warned about */
+    @Test
+    void protocolVersion() throws Exception {
+        String header = java.nio.file.Files.readString(java.nio.file.Path.of("..", "firmware", "src", "web", "remoteMessages.h"));
+        var m = java.util.regex.Pattern.compile("PROTOCOL_VERSION = (\\d+);").matcher(header);
+        assertTrue(m.find());
+        assertEquals(RobotProtocol.PROTOCOL_VERSION, Integer.parseInt(m.group(1)), "firmware vs simulator protocol");
+        assertEquals("", RobotProtocol.protocolMismatch(new JSONObject().setInt("protocol", RobotProtocol.PROTOCOL_VERSION)));
+        assertTrue(RobotProtocol.protocolMismatch(new JSONObject()).contains("robot 1"));   // older firmware: no field
+        assertTrue(RobotProtocol.protocolMismatch(new JSONObject().setInt("protocol", 99)).contains("rebuild the simulator"));
+    }
+
     @Test
     void theSmallMessages() {
         assertEquals("simulator", JSONObject.parse(RobotProtocol.hello()).getJSONObject("data").getString("client"));
