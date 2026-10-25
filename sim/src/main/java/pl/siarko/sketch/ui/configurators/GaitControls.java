@@ -163,11 +163,10 @@ public class GaitControls extends AbstractUiConfigurator{
         levelRow.setDisabled(robotLink.isControlling() && robotLink.isConnected() ? null
                 : "Levels with the robot's IMU - control the robot (Connect, Control robot); the local simulation has no IMU");
         manualGaitControls.setDisabled(control);
-        // the sticks: the robot's (read only in a recording - ReplayControls), the local gait's, or nothing watching
-        if (!view.isReplay()) {
-            for (Element e : sticks) {
-                e.setDisabled(control);
-            }
+        // the sticks: a recording's (read only), the local gait's / the robot's, or nothing when only watching
+        for (Element e : sticks) {
+            e.setReadOnly(view.isReplay() ? "The recording's sticks at the playhead - read only (Blackbox)" : null);
+            e.setDisabled(view.isReplay() ? null : control);
         }
         stickModeButton.setActive(view.getMode() != ViewState.Mode.MANUAL);
     }

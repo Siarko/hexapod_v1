@@ -27,6 +27,8 @@ import pl.siarko.sketch.util.Camera;
 import processing.core.PApplet;
 import processing.core.PGraphics;
 import processing.core.PVector;
+import pl.siarko.sketch.io.BlackboxFile;
+import pl.siarko.sketch.kinematics.gait.ReplayGait;
 import pl.siarko.sketch.models.Environment;
 
 
@@ -275,6 +277,26 @@ public class Hex extends PApplet {
      * four legs: the right stick always tilts, no walking)
      */
     private void applySticks(Joystick joyLeft, Joystick joyRight, ViewState view) {
+        // Blackbox: the joysticks show the recording's sticks (read only - GaitControls); nothing drives the local
+        // gait or the robot. Back from it: centred
+        if (view.isReplay()) {
+            BlackboxFile.Tick t = ((ReplayGait) gaitController.getGaitById(GaitController.GAIT_ID.REPLAY)).currentTick();
+            joyLeft.setValues(new PVector(t != null ? t.sticks[0] : 0, t != null ? t.sticks[1] : 0));
+            joyRight.setValues(new PVector(t != null ? t.sticks[2] : 0, t != null ? t.sticks[3] : 0));
+            uiMovementControls.showTiltMode(t != null && (t.flags2 & BlackboxFile.FLAG2_TILT) != 0);
+            replayingSticks = true;
+            if (gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait freeGait) {
+                freeGait.setSticks(0, 0, 0, 0, uiMovementControls.isTiltMode());
+            }
+            robotLink.setSticks(0, 0, 0, 0);   // watching a recording - the robot stays where it is
+            return;
+        }
+        if (replayingSticks) {
+            replayingSticks = false;
+            joyLeft.setValues(new PVector(0, 0));
+            joyRight.setValues(new PVector(0, 0));
+            uiMovementControls.showTiltMode(uiMovementControls.isTiltMode());
+        }
         boolean dancing = gaitController.getGaitById(GaitController.GAIT_ID.FREE) instanceof FreeGait danceGait
                 && danceGait.isDancing();
         boolean tilt = uiMovementControls.isTiltMode() || dancing;
@@ -285,12 +307,11 @@ public class Hex extends PApplet {
                     uiMovementControls.isTiltMode());
         }
         robotLink.setTilt(tilt);
-        if (view.isReplay()) {
-            robotLink.setSticks(0, 0, 0, 0);   // watching a recording - the robot stays where it is
-        } else {
-            robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
-        }
+        robotLink.setSticks(joyLeft.getValueX(), joyLeft.getValueY(), joyRight.getValueX(), joyRight.getValueY());
     }
+
+    /** The joysticks show a recording's sticks (centred again when it ends) */
+    private boolean replayingSticks = false;
 
     /** The robot's servo travel while connected (and known), the simulator's model otherwise */
     private void applyServoTravel() {

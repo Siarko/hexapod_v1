@@ -47,13 +47,18 @@ public class MovementControls extends AbstractUiConfigurator {
         this.initializeGamepad();
     }
 
+    /** The button's text for a mode (Blackbox: the recording's - the user's own mode stays as it was) */
+    public void showTiltMode(boolean on) {
+        stickModeButton.setText(on ? "Right: TILT" : "Right: height / crab");
+    }
+
     public boolean isTiltMode() {
         return tiltMode;
     }
 
     public void setTiltMode(boolean on) {
         tiltMode = on;
-        stickModeButton.setText(on ? "Right: TILT" : "Right: height / crab");
+        showTiltMode(on);
     }
 
     public void initializeGamepad(){
