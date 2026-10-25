@@ -64,6 +64,15 @@ public abstract class Element extends AbstractTreeElement {
 
     protected KeyEventManager keyEventManager = new KeyEventManager();
 
+    /** setDisabled(reason)'s reason - the tooltip while disabled */
+    protected String disabledReason = null;
+
+    /** Shown when the mouse rests on the element (docs/uilib.md U9; XML {@code <tooltip>}); null = none */
+    protected String tooltip = null;
+
+    /** The shade over a disabled element (the topmost disabled one only - inside, nothing doubles it) */
+    public static final java.awt.Color DISABLED_SHADE = new java.awt.Color(25, 25, 25, 150);
+
     protected int lastEvent = -1;
 
     /**
@@ -175,8 +184,59 @@ public abstract class Element extends AbstractTreeElement {
             this.addFlag(Element.FLAG_DISABLED);
         }else{
             this.removeFlag(Element.FLAG_DISABLED);
+            this.disabledReason = null;
         }
         return this;
+    }
+
+    /**
+     * Disabled with the reason (docs/uilib.md U8, U9): greyed out, not interactive, the reason as its tooltip - for
+     * the element and everything inside it. @param reason null = enabled again
+     */
+    public Element setDisabled(String reason){
+        this.setDisabled(reason != null);
+        this.disabledReason = reason;
+        return this;
+    }
+
+    public Element setTooltip(String tooltip){
+        this.tooltip = tooltip;
+        return this;
+    }
+
+    public String getTooltip(){
+        return tooltip;
+    }
+
+    /** What its tooltip shows now: disabled - why (else its own text), enabled - its own text; null = nothing */
+    public String getTooltipText(){
+        if (this.isDisabled()) {
+            String reason = this.getDisabledReason();
+            if (reason != null) {
+                return tooltip != null ? reason + "\n\n" + tooltip : reason;
+            }
+        }
+        return tooltip;
+    }
+
+    /** Disabled itself or inside a disabled container (docs/uilib.md U8) */
+    public boolean isDisabled(){
+        for (Element e = this; e != null; e = e.parent) {
+            if (e.hasFlag(FLAG_DISABLED)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Why it is disabled: its own reason or its nearest disabled container's (null: not disabled / none given) */
+    public String getDisabledReason(){
+        for (Element e = this; e != null; e = e.parent) {
+            if (e.hasFlag(FLAG_DISABLED)) {
+                return e.disabledReason;
+            }
+        }
+        return null;
     }
 
     //--- MOUSE EVENT ---
@@ -230,7 +290,13 @@ public abstract class Element extends AbstractTreeElement {
             }
             this.styles.setElement(this);
             this.styles.applyBasic();
-            this.draw(sketch, calculateBounds(area));
+            AABBInt bounds = calculateBounds(area);
+            this.draw(sketch, bounds);
+            if (this.hasFlag(FLAG_DISABLED) && (parent == null || !parent.isDisabled())) {
+                sketch.noStroke();
+                sketch.fill(DISABLED_SHADE.getRed(), DISABLED_SHADE.getGreen(), DISABLED_SHADE.getBlue(), DISABLED_SHADE.getAlpha());
+                sketch.rect(bounds.getPX(), bounds.getPY(), bounds.getSX(), bounds.getSY());
+            }
             sketch.pop();
         }
     }
@@ -278,7 +344,7 @@ public abstract class Element extends AbstractTreeElement {
         if (event.getAction() == MouseEvent.CLICK && this.isMouseInBounds(event.getX(), event.getY())) {
             KeyEventManager.setFocusedElement(this);
         }
-        if(!this.hasFlag(FLAG_DISABLED)){
+        if(!this.isDisabled()){
             this.mouseEvent(event);
         }
         return this.preventMouseEventPropagate(event);

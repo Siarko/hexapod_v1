@@ -26,6 +26,7 @@ public class GUI implements IMouseEventHandler, IKeyEventHandler {
     private static GUI instance = null;
     public static String CLASS_PATH = null;
     private ArrayDeque<View> views = new ArrayDeque<>();
+    private final pl.siarko.sketch.uiLib.view.TooltipRenderer tooltips = new pl.siarko.sketch.uiLib.view.TooltipRenderer();
     private DebugOverlay debugOverlay = new DebugOverlay();
 
     @XStreamAlias("gfx")
@@ -80,6 +81,7 @@ public class GUI implements IMouseEventHandler, IKeyEventHandler {
                 v.draw(sketch, this.getScreenAABB(sketch));
             }
         }
+        this.tooltips.draw(sketch, views);
         this.debugOverlay.draw(sketch);
         sketch.lights();
         sketch.hint(PApplet.ENABLE_DEPTH_TEST);
