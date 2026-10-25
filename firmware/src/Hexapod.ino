@@ -332,9 +332,9 @@ void gaitProfileReport(){
 }
 #endif
 
-/** The automatic level calibration: not before the DMP has settled after power on, retried this often if spoilt */
-const uint32_t IMU_AUTO_LEVEL_AFTER_MS = 5000;
-const uint32_t IMU_AUTO_LEVEL_RETRY_MS = 5000;
+/** The automatic level calibration and STAND UP's wait for it (hardware/imu/imuLevel.h, host tested) */
+ImuLevel::AutoLevel autoLevel;
+
 /**
  * The IMU's state changes into the black box; the level calibration: a request (imuLevel, the controlling client)
  * starts it if the robot lies (the menu, or walk mode lying), it measures 1 s, the result goes to NVS and is used at
@@ -350,11 +350,7 @@ void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
   bool walkLying = mode == BoardMode::WALK && gaitDriver.isStarted()
       && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING;
   bool lying = mode == BoardMode::MENU || walkLying;
-  static bool autoDone = false;
-  static uint32_t autoTriedMs = 0;
-  if(walkLying && !autoDone && imu.isAvailable() && imuCalibration.state != ImuLevel::MEASURING
-      && now >= IMU_AUTO_LEVEL_AFTER_MS && (autoTriedMs == 0 || now - autoTriedMs >= IMU_AUTO_LEVEL_RETRY_MS)){
-    autoTriedMs = now;
+  if(autoLevel.shouldStart(walkLying, imu.isAvailable(), imuCalibration.state == ImuLevel::MEASURING, now)){
     imuCalibration.start(now, true);
   }
   static uint32_t lastRequest = 0;
@@ -367,7 +363,7 @@ void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
       imuCalibration.fail(ImuLevel::NOT_LYING);
     }else{
       imuCalibration.start(now);
-      autoDone = true;   // the user's level wins
+      autoLevel.done = true;   // the user's level wins
       Serial.print("IMU -> level calibration: measuring 1 s, keep the robot still\n");
     }
     if(imuCalibration.state == ImuLevel::FAILED){
@@ -384,7 +380,7 @@ void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
     if(imuCalibration.state == ImuLevel::DONE && imuCalibration.automatic){
       imuLevel = r;   // this power on only - no flash write each start
       imuLevelAuto = true;
-      autoDone = true;
+      autoLevel.done = true;
     }else if(imuCalibration.state == ImuLevel::DONE){
       // NVS: a flash write in the control loop - one long tick, only lying still
       if(ImuLevelStore::save(r)){
@@ -456,6 +452,16 @@ void loop() {
   Control::RobotController::Input input;
   input.mode = mode;
   input.command = command;
+  // the automatic level calibration first
+  bool walkLying = mode == BoardMode::WALK && gaitDriver.isStarted()
+      && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING;
+  if(autoLevel.holdStandUp(command.active, walkLying, imu.isAvailable(), now)){
+    input.command.active = false;   // lying anyway: "lie down" changes nothing; the remote's next STAND UP stands
+    if(autoLevel.startedHolding()){
+      Blackbox::logEvent(Blackbox::EV_TEXT, now, 0, 0, "STAND UP waits for the IMU's level calibration");
+      Serial.print("IMU -> STAND UP waits for the level calibration\n");
+    }
+  }
   input.fresh = fresh;
   Manual::Pose pose;
   input.pose = mode == BoardMode::MANUAL && channels.manualPoses.read(pose) ? &pose : nullptr;

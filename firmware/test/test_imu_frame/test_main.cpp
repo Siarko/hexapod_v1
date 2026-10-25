@@ -203,6 +203,42 @@ void test_level_calibration(){
     TEST_ASSERT_FALSE(c.automatic);
 }
 
+/** STAND UP waits for the automatic calibration: held while it measures, retried fast, never more than 4 s */
+void test_stand_up_waits_for_the_auto_level(){
+    ImuLevel::AutoLevel a;
+    // before the DMP has settled: not started, but STAND UP already waits
+    TEST_ASSERT_FALSE(a.shouldStart(true, true, false, 3000));
+    TEST_ASSERT_TRUE(a.holdStandUp(true, true, true, 3000));
+    TEST_ASSERT_TRUE(a.startedHolding());
+    TEST_ASSERT_TRUE(a.holdStandUp(true, true, true, 3020));
+    TEST_ASSERT_FALSE(a.startedHolding());   // logged once
+    // 5 s: it starts; spoilt (the legs' first pose) - tried again after 0.2 s while STAND UP waits
+    TEST_ASSERT_TRUE(a.shouldStart(true, true, false, 5000));
+    TEST_ASSERT_FALSE(a.shouldStart(true, true, true, 5020));    // measuring
+    TEST_ASSERT_FALSE(a.shouldStart(true, true, false, 5100));   // failed at 5.1 s: not yet
+    TEST_ASSERT_TRUE(a.shouldStart(true, true, false, 5200));
+    // done: STAND UP goes through at once
+    a.done = true;
+    TEST_ASSERT_FALSE(a.holdStandUp(true, true, true, 6200));
+    TEST_ASSERT_FALSE(a.shouldStart(true, true, false, 9000));
+
+    // never forever: after 4 s of waiting the robot stands with the reference it has
+    ImuLevel::AutoLevel b;
+    TEST_ASSERT_TRUE(b.holdStandUp(true, true, true, 10000));
+    TEST_ASSERT_TRUE(b.holdStandUp(true, true, true, 13990));
+    TEST_ASSERT_FALSE(b.holdStandUp(true, true, true, 14000));
+    TEST_ASSERT_FALSE(b.holdStandUp(true, true, true, 20000));   // still the same STAND UP: no second wait
+    // not lying in walk mode / no IMU / no STAND UP: nothing held
+    ImuLevel::AutoLevel c;
+    TEST_ASSERT_FALSE(c.holdStandUp(true, false, true, 1000));
+    TEST_ASSERT_FALSE(c.holdStandUp(true, true, false, 1000));
+    TEST_ASSERT_FALSE(c.holdStandUp(false, true, true, 1000));
+    // without the wait it retries every 5 s (lying in walk mode, spoilt)
+    TEST_ASSERT_TRUE(c.shouldStart(true, true, false, 6000));
+    TEST_ASSERT_FALSE(c.shouldStart(true, true, false, 7000));
+    TEST_ASSERT_TRUE(c.shouldStart(true, true, false, 11000));
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_measured_tilts);
@@ -212,5 +248,6 @@ int main(int, char**){
     RUN_TEST(test_tilt_in_any_direction);
     RUN_TEST(test_level_reference);
     RUN_TEST(test_level_calibration);
+    RUN_TEST(test_stand_up_waits_for_the_auto_level);
     return UNITY_END();
 }

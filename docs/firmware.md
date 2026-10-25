@@ -245,7 +245,11 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   up it can be taken to lie on a level floor), at least 5 s after boot (the DMP settles), only within 5 deg of vertical
   (`AUTO_MAX_TILT` - on a slope the stored one stays), retried every 5 s if spoilt (STAND UP during the second); used
   for this power on only, not written to NVS (no flash write each start). A manual one makes it unnecessary.
-  `robotState.imu.levelAuto`, `imuCalibration.auto`; the simulator's IMU line "levelled (auto)".
+  `robotState.imu.levelAuto`, `imuCalibration.auto`; the simulator's IMU line "levelled (auto)". **STAND UP waits
+  for it** (user, 2026-10-25 - standing up would spoil the measurement): lying in walk mode the remote's STAND UP is
+  held (the gait gets "lie", which changes nothing lying) until it is done; a spoilt one is tried again after 0.2 s
+  while STAND UP waits (the legs' first pose shakes the body); at most 4 s, then the robot stands with the reference it
+  has. `ImuLevel::AutoLevel` (host tested); black box `EV_TEXT` "STAND UP waits...".
   `robotState.imuCalibration` {state measuring / done / failed, reason notLying / moving / notFlat / noImu /
   notSaved}; black box `EV_IMU_LEVEL`. The NVS write is one long tick (lying, rare).
 - **Where it goes**: `robotState.imu` {up, tilt, state, roll / pitch (only while usable), yawRate, level} (null without

@@ -112,4 +112,68 @@ namespace ImuLevel {
     };
 }
 
+namespace ImuLevel {
+
+    /**
+     * When the automatic calibration runs and STAND UP waits for it (user, 2026-10-25: before it stands up the robot can
+     * be taken to lie level - standing up would spoil the measurement). The caller says whether the robot lies in walk
+     * mode (`walkLying`), runs the Calibration and reports its end (`ended`).
+     */
+    class AutoLevel{
+    public:
+        /** Not before the DMP has settled after power on, ms since boot */
+        static const uint32_t AFTER_MS = 5000;
+        /** A spoilt one is tried again this soon - while STAND UP waits (the legs' first pose shakes the body) / else */
+        static const uint32_t WAITING_RETRY_MS = 200;
+        static const uint32_t RETRY_MS = 5000;
+        /** STAND UP waits at most this long - then the robot stands with the reference it has */
+        static const uint32_t HOLD_MAX_MS = 4000;
+
+        /** This power on's has been done (or a manual one made it unnecessary) */
+        bool done = false;
+
+        /** @return true: start the automatic calibration now */
+        bool shouldStart(bool walkLying, bool imuAvailable, bool measuring, uint32_t nowMs){
+            if(done || !walkLying || !imuAvailable || measuring || nowMs < AFTER_MS){
+                return false;
+            }
+            uint32_t retry = holding ? WAITING_RETRY_MS : RETRY_MS;
+            if(tried && nowMs - triedMs < retry){
+                return false;
+            }
+            tried = true;
+            triedMs = nowMs;
+            return true;
+        }
+
+        /**
+         * The remote's STAND UP (`standUp`) this tick: @return true = hold it (the robot stays lying). Lying in walk
+         * mode only, at most HOLD_MAX_MS from the first held tick
+         */
+        bool holdStandUp(bool standUp, bool walkLying, bool imuAvailable, uint32_t nowMs){
+            bool hold = standUp && walkLying && imuAvailable && !done && (!holding || nowMs - heldSince < HOLD_MAX_MS);
+            newlyHeld = hold && !holding;
+            if(newlyHeld){
+                holding = true;
+                heldSince = nowMs;
+            }
+            if(!standUp || done){
+                holding = false;   // a new wait the next STAND UP (after the 4 s it stays: no second wait meanwhile)
+            }
+            return hold;
+        }
+
+        /** The last holdStandUp started a wait (log it once) */
+        bool startedHolding() const { return newlyHeld; }
+
+    private:
+        bool tried = false;
+        uint32_t triedMs = 0;
+        /** STAND UP waiting (or it waited its HOLD_MAX_MS) since heldSince */
+        bool holding = false;
+        uint32_t heldSince = 0;
+        bool newlyHeld = false;
+    };
+}
+
 #endif
