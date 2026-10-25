@@ -344,10 +344,31 @@ namespace Blackbox {
         xTaskCreatePinnedToCore(writerTask, "Blackbox", STACK, nullptr, PRIORITY, nullptr, 0);
     }
 
+    /**
+     * EV_LINK events while no session records (the menu): the last HELD_MAX, written at the start of the next session -
+     * the phone joins and connects before walk mode is picked, a dropped link later needs them (review 2026-10-25)
+     */
+    static const int HELD_MAX = 8;
+    static Event held[HELD_MAX];
+    static int heldCount = 0, heldNext = 0;
+    static portMUX_TYPE heldLock = portMUX_INITIALIZER_UNLOCKED;
+
     void start(const Header& header){
         if(!started){
             headerTemplate = header;
             started = true;   // the writer reads the header after this
+            // the held link events, oldest first (one at a time: a record is ~100 B of the loop's stack)
+            portENTER_CRITICAL(&heldLock);
+            int count = heldCount, first = (heldNext - heldCount + HELD_MAX) % HELD_MAX;
+            heldCount = 0;
+            portEXIT_CRITICAL(&heldLock);
+            for(int k = 0; k < count; k++){
+                Event e;
+                portENTER_CRITICAL(&heldLock);
+                e = held[(first + k) % HELD_MAX];
+                portEXIT_CRITICAL(&heldLock);
+                log(&e);
+            }
         }
     }
 
@@ -387,6 +408,16 @@ namespace Blackbox {
 
     void logEvent(EventCode code, uint32_t ms, int32_t a, int32_t b, const char* text){
         Event e = event(code, ms, a, b, text);
+        if(code == EV_LINK && !isStarted()){
+            portENTER_CRITICAL(&heldLock);
+            held[heldNext] = e;
+            heldNext = (heldNext + 1) % HELD_MAX;
+            if(heldCount < HELD_MAX){
+                heldCount++;
+            }
+            portEXIT_CRITICAL(&heldLock);
+            return;
+        }
         log(&e);
     }
 

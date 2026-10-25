@@ -548,7 +548,11 @@ The dropped link in 00063 (two Wi-Fi stations): at 8 s the free heap fell 31 -> 
 3 KB, the largest block 1.5 KB), the app's WebSocket ended at the same moment and the heap never came back; the ticks
 were fine then (5 overruns). The recording could not say why - since 2026-10-25 the black box logs `EV_LINK` (14):
 a WebSocket connected / disconnected / error (client id, IP) and a Wi-Fi station joined / left (MAC), each with the
-free heap - the next one shows who connected or went away and what it cost.
+free heap - the next one shows who connected or went away and what it cost. Outside a session (the menu: the phone
+usually joins and connects there) the last 8 link events are held and written at the start of the next session (negative
+times in `summary`); a disconnect carries the IP kept from its connect (the library has dropped it by then). A WebSocket
+"error" is rare: the library raises it only for a close frame with a code over 1001 - TCP errors / timeouts end as a
+plain disconnect.
 
 ### Walking (`GaitDriver`)
 - Joysticks (user, 2026-10-19 - before: left = walk x/y, right x = turn): left y = forward / back, left

@@ -204,10 +204,37 @@ void Websocket::handleEvent(AsyncWebSocket *server, AsyncWebSocketClient *client
     }
 }
 
+/**
+ * The clients' IPs by id, kept from the connect: at the disconnect the library has dropped the TCP client
+ * (remoteIP() = 0.0.0.0). Only the AsyncTCP task calls these (the WebSocket events)
+ */
+static const int IP_SLOTS = 8;
+static struct { uint32_t id; uint32_t ip; } clientIps[IP_SLOTS] = {};
+static int nextIpSlot = 0;
+
+static uint32_t clientIp(AsyncWebSocketClient* client, bool connected){
+    for(auto& slot : clientIps){
+        if(slot.id == client->id()){
+            uint32_t ip = slot.ip;
+            if(!connected){
+                slot.id = 0;
+            }
+            return ip;
+        }
+    }
+    uint32_t ip = (uint32_t)client->remoteIP();
+    if(connected){
+        clientIps[nextIpSlot] = {client->id(), ip};
+        nextIpSlot = (nextIpSlot + 1) % IP_SLOTS;
+    }
+    return ip;
+}
+
 /** A link event into the black box: the client and the free heap (a dropped link - 00063: the heap 31 -> 3 KB) */
 static void logLink(Blackbox::LinkEvent what, AsyncWebSocketClient* client){
     char text[32];
-    snprintf(text, sizeof(text), "#%u %s", (unsigned)client->id(), client->remoteIP().toString().c_str());
+    snprintf(text, sizeof(text), "#%u %s", (unsigned)client->id(),
+             IPAddress(clientIp(client, what != Blackbox::LINK_WS_DISCONNECTED)).toString().c_str());
     Blackbox::logEvent(Blackbox::EV_LINK, millis(), what, (int32_t)ESP.getFreeHeap(), text);
 }
 
