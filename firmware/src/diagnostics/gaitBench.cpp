@@ -1,4 +1,6 @@
 #include "gaitBench.h"
+// only the gait-bench builds: its planner and kinematics would take ~7 KB of static RAM from the heap
+#ifdef GAIT_BENCH
 #include <Arduino.h>
 #include <FS.h>
 #include "../hardware/sdCard.h"
@@ -284,3 +286,4 @@ namespace GaitBench {
                       "%.3f mm before it, %.3f mm overall\n", phaseMismatches, firstMismatch, maxDiffBeforeMismatch, maxDiff);
     }
 }
+#endif
