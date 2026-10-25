@@ -60,6 +60,10 @@ const uint32_t IMU_STALE_MS = 200;
 /** The OLED's work only when the tick's work so far is below these (20 ms tick: the drawing ~6 ms, a piece ~2.5) */
 const uint32_t DISPLAY_DRAW_BEFORE_US = 12000;
 const uint32_t DISPLAY_SEND_BEFORE_US = 16000;
+/** ... but after this many ticks waiting it goes anyway (1 s: the screen never freezes under a steady load) */
+const uint8_t DISPLAY_MAX_WAIT_TICKS = 50;
+/** robotState partsUs / the screen's "loop" max: per this many ticks (a display frame's 17 when nothing waits) */
+const uint8_t STATS_FRAME_TICKS = 17;
 Config configManager;
 
 BoardUi boardUi;
@@ -582,9 +586,10 @@ void loop() {
   // the OLED only with time left in the tick (a frame's drawing up to ~6 ms, a piece's I2C send ~2.5): walking fast /
   // tilted the planner takes up to ~18 ms - the display then refreshes later instead of the tick overrunning
   uint32_t elapsedUs = controlLoop.getElapsedUs();
-  if(displayPager.startsFrame() && elapsedUs < DISPLAY_DRAW_BEFORE_US){
-    memcpy(lastFramePartUs, partUs, sizeof(partUs));
-    memset(partUs, 0, sizeof(partUs));
+  static uint8_t displayWaited = 0;
+  bool displayForced = displayWaited >= DISPLAY_MAX_WAIT_TICKS;
+  if(displayPager.startsFrame() && (elapsedUs < DISPLAY_DRAW_BEFORE_US || displayForced)){
+    displayWaited = 0;
     since = micros();
     if(mode == BoardMode::MANUAL || (mode == BoardMode::WALK && robotController.isManualActive())){
       WalkScreens::drawManual(display, poseFresh, robotController, controlLoop);
@@ -593,14 +598,24 @@ void loop() {
     }else{
       boardUi.draw(now, display);
     }
-    // the longest tick over the last frame
-    controlLoop.resetMaxWork();
     lap(Control::PART_DRAW, since);
     displayPager.sendPiece(display);   // drawn: the pieces from the next tick on
-  }else if(!displayPager.startsFrame() && elapsedUs < DISPLAY_SEND_BEFORE_US){
+  }else if(!displayPager.startsFrame() && (elapsedUs < DISPLAY_SEND_BEFORE_US || displayForced)){
+    displayWaited = 0;
     since = micros();
     displayPager.sendPiece(display);
     lap(Control::PART_DISPLAY_SEND, since);
+  }else if(displayWaited < 255){
+    displayWaited++;
+  }
+  // the part times and the longest tick per STATS_FRAME_TICKS - whether the display drew or waited (after
+  // the drawing: the screen shows the window that ends here)
+  static uint8_t statsTicks = 0;
+  if(++statsTicks >= STATS_FRAME_TICKS){
+    statsTicks = 0;
+    memcpy(lastFramePartUs, partUs, sizeof(partUs));
+    memset(partUs, 0, sizeof(partUs));
+    controlLoop.resetMaxWork();
   }
   SystemStats::noteTick(controlLoop.getElapsedUs(), controlLoop.getOverruns());
 #ifdef GAIT_PROFILE
