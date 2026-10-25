@@ -10,6 +10,7 @@
 #include "util/Config.h"
 #include "hardware/servo.h"
 #include "hardware/imu/imu.h"
+#include "hardware/imu/imuFrame.h"
 #include "web/websocket.h"
 #include "web/serialLink.h"
 #include "web/network.h"
@@ -39,6 +40,10 @@ Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver(Board::PCA_ADDRESS);
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
 Imu imu;
+/** The IMU's newest reading in the planner's terms (read every tick; not valid when older than IMU_STALE_MS) */
+ImuFrame::Body imuBody;
+Imu::Sample imuSample;
+const uint32_t IMU_STALE_MS = 200;
 Config configManager;
 
 BoardUi boardUi;
@@ -193,6 +198,7 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
   source.batteryVolts = battery.getVolts();
   source.workUs = controlLoop.getElapsedUs();
   source.dropped = Blackbox::status().dropped;
+  source.imu = &imuBody;
   Blackbox::Tick t;
   Blackbox::buildTick(gaitDriver.getPlanner(), source, t);
   Blackbox::log(&t);
@@ -228,50 +234,37 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxMarks = blackbox.marks;
   state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
+  state.imuValid = imuBody.valid;
+  state.imuRoll = imuBody.roll;
+  state.imuPitch = imuBody.pitch;
+  state.imuRollRate = imuBody.rollRate;
+  state.imuPitchRate = imuBody.pitchRate;
+  state.imuYawRate = imuBody.yawRate;
   channels.states.post(state);
 }
 
 /** Fixed 50 Hz: input -> servos, then one row of the display */
 #ifdef IMU_PROBE
-/** env imu-probe: the IMU's data on the serial port, 5 lines a second (min / max over the 200 ms) */
-extern uint32_t probeCountUs, probeBytesUs, probeBytes, probeFifo, probeDiscardUs, probeConvertUs;
+/** env imu-probe: the IMU's reading (the loop's, in the planner's terms) on the serial port, 5 lines a second */
 void imuProbe(){
-  static Imu::Sample s;
-  static uint32_t lastMs = 0, packets = 0, readMaxUs = 0;
-  static float rollMin = 1e9, rollMax = -1e9, pitchMin = 1e9, pitchMax = -1e9, gyroMax = 0, accMin = 1e9, accMax = 0;
-  static uint32_t gotUs = 0, gotN = 0, noneUs = 0, noneN = 0, gotMax = 0, noneMax = 0;
-  uint32_t began = micros();
-  bool got = imu.read(s);
-  uint32_t us = micros() - began;
-  readMaxUs = us > readMaxUs ? us : readMaxUs;
-  if(got){ gotUs += us; gotN++; gotMax = us > gotMax ? us : gotMax; }
-  else{ noneUs += us; noneN++; noneMax = us > noneMax ? us : noneMax; }
-  if(got){
-    packets++;
-    float r = s.roll * RAD_TO_DEG, p = s.pitch * RAD_TO_DEG;
-    rollMin = fminf(rollMin, r); rollMax = fmaxf(rollMax, r);
-    pitchMin = fminf(pitchMin, p); pitchMax = fmaxf(pitchMax, p);
-    gyroMax = fmaxf(gyroMax, sqrtf(s.gyro[0] * s.gyro[0] + s.gyro[1] * s.gyro[1] + s.gyro[2] * s.gyro[2]));
-    float a = sqrtf(s.accel[0] * s.accel[0] + s.accel[1] * s.accel[1] + s.accel[2] * s.accel[2]);
-    accMin = fminf(accMin, a); accMax = fmaxf(accMax, a);
+  static uint32_t lastMs = 0;
+  static float rollMin = 1e9, rollMax = -1e9, pitchMin = 1e9, pitchMax = -1e9;
+  if(imuBody.valid){
+    rollMin = fminf(rollMin, imuBody.roll); rollMax = fmaxf(rollMax, imuBody.roll);
+    pitchMin = fminf(pitchMin, imuBody.pitch); pitchMax = fmaxf(pitchMax, imuBody.pitch);
   }
   if(millis() - lastMs < 200){
     return;
   }
   lastMs = millis();
-  Serial.printf("I2C %u Hz | IMU roll %.2f..%.2f pitch %.2f..%.2f yaw %.2f deg | gravity %.3f %.3f %.3f | acc %.3f %.3f %.3f "
-                "|a| %.3f..%.3f g | gyro %.1f %.1f %.1f max %.1f deg/s | %u packets, read max %u us (count %u us, %u B %u us)\n",
-                (unsigned)Wire.getClock(), rollMin, rollMax, pitchMin, pitchMax, s.yaw * RAD_TO_DEG, s.gravity[0], s.gravity[1], s.gravity[2],
-                s.accel[0], s.accel[1], s.accel[2], accMin, accMax, s.gyro[0], s.gyro[1], s.gyro[2], gyroMax,
-                (unsigned)packets, (unsigned)readMaxUs, (unsigned)probeCountUs, (unsigned)probeBytes, (unsigned)probeBytesUs);
-  Serial.printf("IMU last: fifo %u B, count %u us, discard %u us, packet %u us, convert %u us\n", (unsigned)probeFifo,
-                (unsigned)probeCountUs, (unsigned)probeDiscardUs, (unsigned)probeBytesUs, (unsigned)probeConvertUs);
-  Serial.printf("IMU timing: with a packet mean %u max %u us (%u), without mean %u max %u us (%u)\n",
-                (unsigned)(gotN ? gotUs / gotN : 0), (unsigned)gotMax, (unsigned)gotN,
-                (unsigned)(noneN ? noneUs / noneN : 0), (unsigned)noneMax, (unsigned)noneN);
-  gotUs = gotN = noneUs = noneN = gotMax = noneMax = 0;
-  packets = readMaxUs = 0;
-  rollMin = pitchMin = accMin = 1e9; rollMax = pitchMax = -1e9; gyroMax = accMax = 0;
+  Serial.printf("IMU %s roll %.2f..%.2f pitch %.2f..%.2f deg | rates roll %.1f pitch %.1f yaw %.1f deg/s | sensor "
+                "yaw %.2f deg, up %.3f %.3f %.3f | read max %u us\n", imuBody.valid ? "ok" : "--",
+                rollMin * RAD_TO_DEG, rollMax * RAD_TO_DEG, pitchMin * RAD_TO_DEG, pitchMax * RAD_TO_DEG,
+                imuBody.rollRate * RAD_TO_DEG, imuBody.pitchRate * RAD_TO_DEG, imuBody.yawRate * RAD_TO_DEG,
+                imuSample.yaw * RAD_TO_DEG, imuSample.gravity[0], imuSample.gravity[1], imuSample.gravity[2],
+                (unsigned)partUs[Control::PART_IMU]);
+  partUs[Control::PART_IMU] = 0;
+  rollMin = pitchMin = 1e9; rollMax = pitchMax = -1e9;
 }
 #endif
 
@@ -316,6 +309,13 @@ void loop() {
   uint32_t since = micros();
   BatterySense::update(now);
   lap(Control::PART_BATTERY, since);
+  // the IMU: one DMP packet a tick (~1.2 ms on the I2C bus), in the planner's body frame
+  if(imu.read(imuSample)){
+    imuBody = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now);
+  }else if(imuBody.valid && now - imuBody.ms > IMU_STALE_MS){
+    imuBody.valid = false;
+  }
+  lap(Control::PART_IMU, since);
 
   Control::Command latest;
   bool received = channels.commands.read(latest);
@@ -367,6 +367,9 @@ void loop() {
   const Control::TelemetrySample* sample = nullptr;
   if(gaitDriver.isStarted()){
     robotController.fillTelemetry(tickSample, now);
+    tickSample.imuValid = imuBody.valid;
+    tickSample.imuRoll = imuBody.roll;
+    tickSample.imuPitch = imuBody.pitch;
     sample = &tickSample;
   }
   if(Control::RobotController::isDriving(mode)){

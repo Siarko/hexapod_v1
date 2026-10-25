@@ -74,6 +74,16 @@ namespace Board {
 
     // --- IMU (MPU6050) ---
     const uint8_t IMU_INTERRUPT_PIN = 27;
+    /**
+     * The sensor's axes in the body frame (+X right, +Y forward, Z up): body = IMU_TO_BODY * sensor. Measured
+     * 2026-10-25 (front up, right side up, a turn to the left by hand): the board is turned 90 deg about Z - its x points
+     * backwards, its y to the right
+     */
+    const int8_t IMU_TO_BODY[3][3] = {
+        {0, 1, 0},
+        {-1, 0, 0},
+        {0, 0, 1},
+    };
 
     // --- body heights (coxa plane above the floor), mm ---
     /** Lying on the belly - measure on the robot; the rest pose lifts the feet 2 mm above the floor from there */

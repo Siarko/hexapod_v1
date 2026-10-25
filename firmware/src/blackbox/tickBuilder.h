@@ -6,6 +6,7 @@
 #include "../control/command.h"
 #include "../control/telemetry.h"
 #include "../gait/gaitPlanner.h"
+#include "../hardware/imu/imuFrame.h"
 
 namespace Blackbox {
 
@@ -23,6 +24,8 @@ namespace Blackbox {
         float batteryVolts = 0;
         /** The tick's work so far, us; records the black box lost since boot */
         uint32_t workUs = 0, dropped = 0;
+        /** The IMU's reading (nullptr / not valid = none) */
+        const ImuFrame::Body* imu = nullptr;
     };
 
     inline float clampTo(float value, float low, float high){
@@ -73,6 +76,12 @@ namespace Blackbox {
         t.velocity[1] = (int16_t)lroundf(clampTo(planner.getCommandVy() * 10, -32767, 32767));
         t.velocity[2] = (int16_t)lroundf(clampTo(planner.getCommandYawRate() * 1000, -32767, 32767));
         t.heightSpeed = (int16_t)lroundf(clampTo(planner.getHeightSpeed() * 10, -32767, 32767));
+        if(s.imu != nullptr && s.imu->valid){
+            t.flags2 |= FLAG2_IMU;
+            t.imuRoll = (int16_t)lroundf(clampTo(s.imu->roll * 10000, -32767, 32767));
+            t.imuPitch = (int16_t)lroundf(clampTo(s.imu->pitch * 10000, -32767, 32767));
+            t.imuYawRate = (int16_t)lroundf(clampTo(s.imu->yawRate * 1000, -32767, 32767));
+        }
     }
 }
 

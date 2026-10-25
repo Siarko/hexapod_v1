@@ -116,12 +116,15 @@ void test_telemetry_format(){
     samples[0].joints[0] = (float)(M_PI / 4);
     samples[0].joints[17] = -0.1f;
     samples[1].ms = 1020;
+    samples[1].imuValid = true;   // the IMU's tilt after the planner's
+    samples[1].imuRoll = 0.0123f;
+    samples[1].imuPitch = -0.2f;
     char text[1024];
     int n = formatTelemetry(text, sizeof(text), samples, 2, 7);
     TEST_ASSERT_EQUAL((int)strlen(text), n);
     TEST_ASSERT_EQUAL_STRING("{\"type\":\"telemetry\",\"data\":{\"dropped\":7,\"samples\":["
         "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57,100,-50],"
-        "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}}", text);
+        "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,12,-200]]}}", text);
 }
 
 void test_telemetry_that_does_not_fit_is_not_sent(){
@@ -138,6 +141,8 @@ void test_telemetry_that_does_not_fit_is_not_sent(){
         for(int j = 0; j < 6; j++){
             samples[k].pose[j] = -99999;
         }
+        samples[k].imuValid = true;
+        samples[k].imuRoll = samples[k].imuPitch = -3.14159f;
     }
     TEST_ASSERT_TRUE(formatTelemetry(big, sizeof(big), samples, 16, 4000000000u) > 0);
 }

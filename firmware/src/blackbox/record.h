@@ -42,6 +42,7 @@ namespace Blackbox {
     /** TICK flags2 (version 4) */
     enum TickFlag2 : uint8_t {
         FLAG2_TILT = 1,             // the remote's stick mode TILT: the right stick tilts the body (no crab, no height)
+        FLAG2_IMU = 2,              // imuRoll / imuPitch / imuYawRate hold a reading (since 2026-10-25, in the reserved bytes)
     };
 
     /** EVENT codes - a and b depend on the code */
@@ -88,7 +89,11 @@ namespace Blackbox {
         int16_t velocity[3] = {};   // the planner's commanded body velocity (sticks, governor, acceleration):
                                     // x, y 0.1 mm/s (body frame), yaw mrad/s
         int16_t heightSpeed = 0;    // the body's height rate, 0.1 mm/s
-        uint8_t reserved[6] = {};
+        // 2026-10-25, in the former 6 reserved bytes (FLAG2_IMU): the IMU's measured tilt as roll / pitch, 0.0001 rad;
+        // its yaw rate, 0.001 rad/s (> 0 = to the left)
+        int16_t imuRoll = 0;
+        int16_t imuPitch = 0;
+        int16_t imuYawRate = 0;
     };
 
     /** Once a second while recording: how the board is doing (diagnostics/systemStats.h) */

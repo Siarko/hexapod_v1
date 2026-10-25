@@ -43,7 +43,13 @@ class BlackboxFileTest {
         assertEquals(2.5f, first.heightSpeed, 1e-4);
         assertEquals(-1, first.crawlNext);
         assertEquals(0, first.flags2);
-        assertEquals(BlackboxFile.FLAG2_TILT, file.getTicks().get(149).flags2);
+        assertEquals(BlackboxFile.FLAG2_TILT | BlackboxFile.FLAG2_IMU, file.getTicks().get(149).flags2);
+        assertFalse(first.hasImu);
+        BlackboxFile.Tick last = file.getTicks().get(149);
+        assertTrue(last.hasImu);
+        assertEquals(-0.1f, last.imuRoll, 1e-6);
+        assertEquals(0.05f, last.imuPitch, 1e-6);
+        assertEquals(0.122f, last.imuYawRate, 1e-6);
         assertEquals(3, file.getSystem().size());
         BlackboxFile.SystemRecord system = file.getSystem().get(1);
         assertEquals(1000 + 99 * 20, system.ms);
@@ -89,7 +95,7 @@ class BlackboxFileTest {
                 + "print(h['session'], h['build'], h['startMs'], len(t), t[0]['ms'], t[0]['mode'], t[0]['posture'], "
                 + "t[0]['sticks'][1], round(t[0]['pose'][2], 3), t[0]['joints'][0], round(t[0]['batteryV'], 3), "
                 + "round(t[149]['governor'], 3), len(e), e[1]['text'], t[0]['velocity'][1], t[149]['flags2'], len(s), "
-                + "s[1]['heapFree'], s[1]['idle'][1])\n";
+                + "s[1]['heapFree'], s[1]['idle'][1], t[0]['imu'], [round(x, 3) for x in t[149]['imu']])\n";
         Process p;
         try {
             p = new ProcessBuilder("python3", "-c", script, sample().toAbsolutePath().toString())
@@ -104,7 +110,7 @@ class BlackboxFileTest {
         BlackboxFile file = new BlackboxFile(sample());
         BlackboxFile.Tick first = file.getTicks().get(0);
         assertEquals("42 test 1000 150 1000 2 2 100 80.0 " + Math.round(Math.toDegrees(first.joints[0]) * 10) / 10.0
-                + " 7.6 0.6 2 leg 3 looked weak 80.0 1 3 80100 0.35", out);
+                + " 7.6 0.6 2 leg 3 looked weak 80.0 3 3 80100 0.35 None [-5.73, 2.865, 6.99]", out);
     }
 
     /** A recording of an older format (record.h before version 4: 80 B records): a tick and an event */

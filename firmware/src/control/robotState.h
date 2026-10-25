@@ -13,7 +13,7 @@
 namespace Control {
 
     /** Parts of a control tick, timed separately (robotState partsUs) */
-    enum LoopPart { PART_BATTERY, PART_UI, PART_GAIT, PART_SERVOS, PART_DRAW, PART_DISPLAY_SEND, PART_COUNT };
+    enum LoopPart { PART_BATTERY, PART_UI, PART_GAIT, PART_SERVOS, PART_DRAW, PART_DISPLAY_SEND, PART_IMU, PART_COUNT };
 
     /** How often the web task sends the state, ms - a remote that hears nothing for a few periods locks itself */
     const uint32_t STATE_PERIOD_MS = 200;
@@ -62,6 +62,9 @@ namespace Control {
         uint32_t blackboxErrors = 0;
         /** ESP.getFreeHeap(), bytes */
         uint32_t freeHeap = 0;
+        /** The IMU's body tilt and rates (hardware/imu/imuFrame.h; rad, rad/s) - imuValid false: no IMU / no reading */
+        bool imuValid = false;
+        float imuRoll = 0, imuPitch = 0, imuRollRate = 0, imuPitchRate = 0, imuYawRate = 0;
     };
 
     /** Short names for the JSON protocol */

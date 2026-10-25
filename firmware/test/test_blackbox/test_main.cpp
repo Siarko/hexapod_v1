@@ -32,6 +32,9 @@ void test_record_layout_matches_the_decoder(void){
     TEST_ASSERT_EQUAL(81, offsetof(Tick, crawlNext));
     TEST_ASSERT_EQUAL(82, offsetof(Tick, velocity));
     TEST_ASSERT_EQUAL(88, offsetof(Tick, heightSpeed));
+    TEST_ASSERT_EQUAL(90, offsetof(Tick, imuRoll));
+    TEST_ASSERT_EQUAL(92, offsetof(Tick, imuPitch));
+    TEST_ASSERT_EQUAL(94, offsetof(Tick, imuYawRate));
     TEST_ASSERT_EQUAL(4, offsetof(System, ms));
     TEST_ASSERT_EQUAL(8, offsetof(System, heapFree));
     TEST_ASSERT_EQUAL(20, offsetof(System, idle));
@@ -174,7 +177,12 @@ void test_writes_a_sample_for_the_decoder(void){
         t.roll = halfDegrees(k >= 140 ? 0.1f : 0);   // tilted 5.7 deg at the end
         t.workUs = (uint16_t)(k == 50 ? 21000 : 9000);
         t.governor = (uint8_t)(k >= 120 ? 120 : 200);   // the governor limits the last 0.6 s to 60 %
-        t.flags2 = k >= 140 ? FLAG2_TILT : 0;              // the stick mode TILT at the end
+        t.flags2 = k >= 140 ? FLAG2_TILT | FLAG2_IMU : 0;  // the stick mode TILT and an IMU reading at the end
+        if(k >= 140){
+            t.imuRoll = -1000;                             // -0.1 rad: the right side up
+            t.imuPitch = 500;                              // 0.05 rad: the front up
+            t.imuYawRate = 122;                            // 0.122 rad/s to the left
+        }
         t.velocity[1] = 800;                               // 80 mm/s forward (held back after 2 s: the stall)
         t.velocity[2] = -150;                              // -0.15 rad/s
         t.heightSpeed = 25;                                // 2.5 mm/s
@@ -265,6 +273,24 @@ void test_tick_built_from_the_planner_and_the_sources(){
     TEST_ASSERT_EQUAL(lroundf(planner.getCommandVy() * 10), t.velocity[1]);
     TEST_ASSERT_EQUAL(lroundf(planner.getCommandYawRate() * 1000), t.velocity[2]);
     TEST_ASSERT_EQUAL(lroundf(planner.getHeightSpeed() * 10), t.heightSpeed);
+    TEST_ASSERT_EQUAL(0, t.imuRoll);   // no IMU reading
+    // the IMU's reading: FLAG2_IMU and the values
+    ImuFrame::Body imu;
+    imu.valid = true;
+    imu.roll = -0.2879f;
+    imu.pitch = 0.3386f;
+    imu.yawRate = 0.122f;
+    s.imu = &imu;
+    Blackbox::buildTick(planner, s, t);
+    TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT | Blackbox::FLAG2_IMU, t.flags2);
+    TEST_ASSERT_EQUAL(-2879, t.imuRoll);
+    TEST_ASSERT_EQUAL(3386, t.imuPitch);
+    TEST_ASSERT_EQUAL(122, t.imuYawRate);
+    imu.valid = false;
+    Blackbox::Tick noImu;
+    Blackbox::buildTick(planner, s, noImu);
+    TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT, noImu.flags2);
+    TEST_ASSERT_EQUAL(0, noImu.imuPitch);
     // no gait yet, no battery reading: those stay 0
     s.sample = nullptr;
     s.batteryValid = false;

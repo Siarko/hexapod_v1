@@ -133,6 +133,10 @@ void test_robot_state_walking(){
     s.blackboxSession = 33;
     s.blackboxBytes = 4096;
     s.freeHeap = 90 * 1024;
+    s.imuValid = true;
+    s.imuRoll = (float)(-16.5 * M_PI / 180);
+    s.imuPitch = (float)(19.25 * M_PI / 180);
+    s.imuYawRate = (float)(-7 * M_PI / 180);
     char text[1536];
     size_t n = Remote::robotState(s, "simulator", text, sizeof(text));
     TEST_ASSERT_TRUE(n > 0);
@@ -157,6 +161,10 @@ void test_robot_state_walking(){
     TEST_ASSERT_EQUAL_STRING("recording", d["blackbox"]["state"]);
     TEST_ASSERT_EQUAL(4, d["blackbox"]["kb"].as<int>());
     TEST_ASSERT_EQUAL(90, d["heapKb"].as<int>());
+    TEST_ASSERT_EQUAL_FLOAT(-16.5f, d["imu"]["roll"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(19.25f, d["imu"]["pitch"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(-7.0f, d["imu"]["yawRate"].as<float>());
+    TEST_ASSERT_EQUAL(7, d["partsUs"].size());   // the IMU read since 2026-10-25
 }
 
 void test_robot_state_menu_without_battery(){
@@ -167,6 +175,7 @@ void test_robot_state_menu_without_battery(){
     TEST_ASSERT_FALSE(deserializeJson(back, text));
     JsonObject d = back["data"];
     TEST_ASSERT_EQUAL_STRING("menu", d["mode"]);
+    TEST_ASSERT_TRUE(d["imu"].isNull());   // no reading
     TEST_ASSERT_FALSE(d.containsKey("posture"));   // walk only
     TEST_ASSERT_TRUE(d["battery"].isNull());
     TEST_ASSERT_FALSE(d.containsKey("batteryMin"));

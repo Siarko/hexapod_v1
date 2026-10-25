@@ -37,7 +37,8 @@ TICK_RECORD = {1: struct.Struct("<BBBBIBB4bBBHh4f18hHHHH"),    # version 1: drop
                2: struct.Struct("<BBBBIBB4bBBHh4f18hHHHBB"),   # version 2: dropped 8 bit, governor x 200
                3: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBB"),  # version 3: roll, pitch (0.5 deg) for battery min
                # version 4: flags2, crawlNext, the planner's velocity (0.1 mm/s, mrad/s), height rate (0.1 mm/s)
-               4: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBBBb3hh6x")}
+               # since 2026-10-25 the former 6 reserved bytes: the IMU's roll, pitch (0.0001 rad), yaw rate (mrad/s)
+               4: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBBBb3hh3h")}
 EVENT_RECORD = {80: struct.Struct("<BBHIii64s"), 96: struct.Struct("<BBHIii80s")}
 # version 4, once a second: controller, wifiClients, ms, heap free / min / largest, idle x2 (1/1000), stackFree x4,
 # loopMaxUs, sdWriteMaxMs, sdFlushMaxMs, queueMax, overruns, dropped
@@ -48,7 +49,7 @@ POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "lo
 GAIT_MODES = (MODES.index("walk"), MODES.index("manual"))   # the gait's posture means something
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",
          64: "quadruped", 128: "dance"}
-FLAGS2 = {1: "tilt"}
+FLAGS2 = {1: "tilt", 2: "imu"}
 CONTROLLERS = ["none", "serial", "simulator", "app"]
 TASKS = ["loop", "web", "blackbox", "asyncTcp"]
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
@@ -92,7 +93,7 @@ def read(path):
         if kind == TICK:
             v = tick_record.unpack_from(data, offset)
             if version >= 4:
-                v4, v = v[-6:], v[:-6]
+                v4, v = v[-9:], v[:-9]
             ticks.append({"mode": v[1], "posture": v[2], "swinging": v[3], "ms": v[4], "driven": v[5],
                           "flags": v[6], "sticks": v[7:11], "maxSpeed": v[11], "stepHeight": v[12],
                           "speedScale": v[13] / 1000, "margin": v[14] / 10, "pose": v[15:19],
@@ -107,6 +108,10 @@ def read(path):
             ticks[-1].update({"flags2": v4[0], "crawlNext": v4[1], "velocity": (v4[2] / 10, v4[3] / 10, v4[4] / 1000),
                               "heightSpeed": v4[5] / 10} if version >= 4 else
                              {"flags2": 0, "crawlNext": -1, "velocity": None, "heightSpeed": None})
+            # the IMU's measured tilt (deg, as roll / pitch) and yaw rate (deg/s, > 0 = to the left); None: no reading
+            imu = version >= 4 and ticks[-1]["flags2"] & 2
+            ticks[-1]["imu"] = ((math.degrees(v4[6] / 10000), math.degrees(v4[7] / 10000), math.degrees(v4[8] / 1000))
+                                if imu else None)
         elif kind == EVENT:
             v = EVENT_RECORD[size].unpack_from(data, offset)
             events.append({"code": v[1], "ms": v[3], "a": v[4], "b": v[5],
@@ -304,7 +309,7 @@ def to_csv(path, out=None):
                     "commandedSpeed", "governor", "speedScale", "stabilityMargin", "x", "y", "z", "yaw", "rollDeg", "pitchDeg",
                     "swinging", "driven"]
                    + joints + ["batteryV", "batteryMinV", "workUs", "dropped", "crawlNext", "vx", "vy", "yawRate",
-                               "heightSpeed"])
+                               "heightSpeed", "imuRollDeg", "imuPitchDeg", "imuYawRateDeg"])
         for t in ticks:
             w.writerow([t["ms"], name(MODES, t["mode"]), name(POSTURES, t["posture"]),
                         "|".join([n for bit, n in FLAGS.items() if t["flags"] & bit]
@@ -312,7 +317,8 @@ def to_csv(path, out=None):
                         t["stepHeight"], f"{commanded_speed(t):.1f}", t["governor"], t["speedScale"], t["margin"],
                         *(f"{p:.2f}" for p in t["pose"]), t["roll"], t["pitch"], f"{t['swinging']:06b}", f"{t['driven']:06b}", *t["joints"],
                         t["batteryV"], t["batteryMinV"], t["workUs"], t["dropped"], t["crawlNext"],
-                        *(t["velocity"] or ("", "", "")), "" if t["heightSpeed"] is None else t["heightSpeed"]])
+                        *(t["velocity"] or ("", "", "")), "" if t["heightSpeed"] is None else t["heightSpeed"],
+                        *((f"{x:.2f}" for x in t["imu"]) if t["imu"] else ("", "", ""))])
     events_out = os.path.splitext(out)[0] + "-events.csv"
     with open(events_out, "w", newline="") as f:
         w = csv.writer(f)

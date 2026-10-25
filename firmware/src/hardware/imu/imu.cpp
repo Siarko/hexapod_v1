@@ -1,9 +1,6 @@
 #include "imu.h"
 
 volatile bool Imu::mpuInterrupt = false;
-#ifdef IMU_PROBE
-uint32_t probeCountUs = 0, probeBytesUs = 0, probeBytes = 0, probeFifo = 0, probeDiscardUs = 0, probeConvertUs = 0;
-#endif
 
 /** The sensor samples at 1 kHz / (1 + this), the DMP sends every 2nd: 9 = 50 Hz, one packet per control tick (measured: 3 = 125 Hz) */
 static const uint8_t DMP_RATE_DIVISOR = 9;
@@ -83,13 +80,7 @@ bool Imu::read(Sample& out)
     }
     // never waits (the library's GetCurrentFIFOPacket polls the count until a packet being written is whole - 3-5 ms
     // of the 20 ms tick): only the whole packets there now, the newest of them
-#ifdef IMU_PROBE
-    uint32_t t0 = micros();
-#endif
     uint16_t count = mpu.getFIFOCount();
-#ifdef IMU_PROBE
-    probeCountUs = micros() - t0;
-#endif
     if(count >= FIFO_OVERFLOW){
         mpu.resetFIFO();
         return false;
@@ -97,25 +88,10 @@ bool Imu::read(Sample& out)
     if(count < packetSize){
         return false;
     }
-#ifdef IMU_PROBE
-    probeFifo = count;
-    uint32_t t1 = micros();
-#endif
     for(uint16_t older = count / packetSize - 1; older > 0; older--){
         mpu.getFIFOBytes(fifoBuffer, packetSize);
     }
-#ifdef IMU_PROBE
-    probeDiscardUs = micros() - t1;
-#endif
-#ifdef IMU_PROBE
-    t0 = micros();
-#endif
     mpu.getFIFOBytes(fifoBuffer, packetSize);
-#ifdef IMU_PROBE
-    probeBytesUs = micros() - t0;
-    probeBytes = packetSize;
-    t1 = micros();
-#endif
     // the library's conversions (dmpGetQuaternion / Gravity / YawPitchRoll) in float: its atan2 / sqrt are double -
     // software on the ESP32, ~1.8 ms a packet
     const uint8_t* p = fifoBuffer;
@@ -143,9 +119,6 @@ bool Imu::read(Sample& out)
     out.gyro[0] = (int16_t)((p[22] << 8) | p[23]) / 16.4f;
     out.gyro[1] = (int16_t)((p[24] << 8) | p[25]) / 16.4f;
     out.gyro[2] = (int16_t)((p[26] << 8) | p[27]) / 16.4f;
-#ifdef IMU_PROBE
-    probeConvertUs = micros() - t1;
-#endif
     return true;
 }
 

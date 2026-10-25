@@ -45,7 +45,7 @@ public class BlackboxFile {
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
             FLAG_BATTERY_LOW = 16, FLAG_GAIT_STARTED = 32, FLAG_QUADRUPED = 64, FLAG_DANCE = 128;
     /** Tick flags2 (record.h TickFlag2, version 4) */
-    public static final int FLAG2_TILT = 1;
+    public static final int FLAG2_TILT = 1, FLAG2_IMU = 2;
     /** SystemRecord.controller (record.h System) */
     public static final String[] CONTROLLERS = {"none", "serial", "simulator", "app"};
 
@@ -84,6 +84,9 @@ public class BlackboxFile {
         public final float[] velocity = new float[3];
         public float heightSpeed;
         public boolean hasVelocity;
+        /** The IMU's measured body tilt, rad (as roll / pitch), its yaw rate rad/s (> 0 = to the left); hasImu: a reading */
+        public float imuRoll, imuPitch, imuYawRate;
+        public boolean hasImu;
         /** Body pose in the world: x, y, z mm, yaw rad */
         public final float[] pose = new float[4];
         /** Geometric joint angles, planner legs in order, coxa / femur / tibia, rad */
@@ -234,6 +237,12 @@ public class BlackboxFile {
             t.velocity[2] = d.getShort(o + 86) / 1000f;
             t.heightSpeed = d.getShort(o + 88) / 10f;
             t.hasVelocity = true;
+            t.hasImu = (t.flags2 & FLAG2_IMU) != 0;
+            if (t.hasImu) {   // since 2026-10-25, in the former reserved bytes
+                t.imuRoll = d.getShort(o + 90) / 10000f;
+                t.imuPitch = d.getShort(o + 92) / 10000f;
+                t.imuYawRate = d.getShort(o + 94) / 1000f;
+            }
         }
         return t;
     }
