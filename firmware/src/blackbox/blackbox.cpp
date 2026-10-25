@@ -406,8 +406,17 @@ namespace Blackbox {
         portEXIT_CRITICAL(&tailLock);
     }
 
+    static EventListener eventListener = nullptr;
+
+    void setEventListener(EventListener listener){
+        eventListener = listener;
+    }
+
     void logEvent(EventCode code, uint32_t ms, int32_t a, int32_t b, const char* text){
         Event e = event(code, ms, a, b, text);
+        if(eventListener != nullptr){
+            eventListener(e);
+        }
         if(code == EV_LINK && !isStarted()){
             portENTER_CRITICAL(&heldLock);
             held[heldNext] = e;

@@ -9,6 +9,7 @@
 #include "../hardware/imu/imuLevel.h"
 #include "../control/tipGuard.h"
 #include "../blackbox/state.h"
+#include "../blackbox/record.h"
 #include "../control/gaitDriver.h"
 #include "../gait/dance.h"
 #include "../gait/gaitConfig.h"
@@ -42,6 +43,23 @@ namespace Remote {
      * roll / pitch, 10 times too big and the roll reversed (user, 2026-10-25)
      */
     const int PROTOCOL_VERSION = 2;
+
+    /**
+     * event (since 2026-10-25, the remotes' live log): a black box event as it happens, recorded or not -
+     * {"type":"event","data":{"ms":12345,"code":10,"a":1,"b":0,"text":"..."}}; code / a / b / text as the black box's
+     * Event (record.h EventCode) - a remote describes it as it describes a recording's
+     */
+    inline size_t event(const Blackbox::Event& e, char* out, size_t size){
+        MessageDocument doc;
+        doc["type"] = "event";
+        JsonObject data = doc.createNestedObject("data");
+        data["ms"] = e.ms;
+        data["code"] = e.code;
+        data["a"] = e.a;
+        data["b"] = e.b;
+        data["text"] = (const char*)e.text;   // a pointer: written below, while e is still there
+        return write(doc, out, size);
+    }
 
     /** tokenInfo {token}: 1 = this client holds the control token, 0 = another one, -1 = nobody */
     inline size_t tokenInfo(int view, char* out, size_t size){

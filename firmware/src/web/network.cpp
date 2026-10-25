@@ -254,6 +254,17 @@ void sendServoLimits(bool force){
 }
 
 /** Web task: the robot state to every remote, every Control::STATE_PERIOD_MS; the telemetry */
+/** Web task: the black box's events to every remote (WebSocket, serial) as they come */
+void sendEvents(){
+    static char text[256];
+    Blackbox::Event e;
+    for(int n = 0; n < Control::EVENT_QUEUE && channels->events.pop(e); n++){
+        if(Websocket::getServer()->count() > 0 || SerialLink::isActive()){
+            Websocket::sendLive(text, Remote::event(e, text, sizeof(text)));
+        }
+    }
+}
+
 void webLoop(){
     static uint32_t lastStateMs = 0, lastTelemetryMs = 0, lastLimitsMs = 0;
     uint32_t now = millis();
@@ -271,6 +282,7 @@ void webLoop(){
         lastTelemetryMs = now;
         sendTelemetry();
     }
+    sendEvents();
     if(now - lastStateMs < Control::STATE_PERIOD_MS){
         return;
     }
@@ -290,6 +302,8 @@ namespace Network {
         config = &robotConfig;
         channels = &controlChannels;
         controlChannels.begin();   // before the web task can post
+        // the black box's events to the remotes: queued here, sent by the web task (sendEvents)
+        Blackbox::setEventListener([](const Blackbox::Event& e){ channels->events.push(e); });
         xTaskCreatePinnedToCore(webTaskCode, "WebThread", WEB_TASK_STACK, NULL, WEB_TASK_PRIORITY, nullptr, WEB_TASK_CORE);
     }
 }

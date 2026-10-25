@@ -224,6 +224,26 @@ void test_robot_state_imu_upside_down(){
 }
 
 /** controlUpdate's level; robotState's levelling while LEVEL is on */
+/** event: a black box event to the remotes' live log, as the black box has it (a text with quotes escaped) */
+void test_event(){
+    Blackbox::Event e;
+    e.code = Blackbox::EV_CONTROLLER_LOST;
+    e.ms = 123456;
+    e.a = 1;
+    e.b = -2;
+    snprintf(e.text, sizeof(e.text), "nothing for \"10 s\"");
+    char text[256];
+    StaticJsonDocument<512> back;
+    TEST_ASSERT_TRUE(Remote::event(e, text, sizeof(text)) > 0);
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    TEST_ASSERT_EQUAL_STRING("event", back["type"]);
+    TEST_ASSERT_EQUAL(123456, back["data"]["ms"].as<long>());
+    TEST_ASSERT_EQUAL(10, back["data"]["code"].as<int>());
+    TEST_ASSERT_EQUAL(1, back["data"]["a"].as<int>());
+    TEST_ASSERT_EQUAL(-2, back["data"]["b"].as<int>());
+    TEST_ASSERT_EQUAL_STRING("nothing for \"10 s\"", back["data"]["text"]);
+}
+
 void test_level(){
     int64_t time = 0;
     TEST_ASSERT_TRUE(Remote::parseControlUpdate(data("{\"active\":true,\"level\":true}"), 1, time).level);
@@ -272,6 +292,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_robot_state_walking);
     RUN_TEST(test_robot_state_imu_upside_down);
     RUN_TEST(test_level);
+    RUN_TEST(test_event);
     RUN_TEST(test_robot_state_menu_without_battery);
     return UNITY_END();
 }

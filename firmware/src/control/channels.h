@@ -8,8 +8,12 @@
 #include "robotState.h"
 #include "telemetry.h"
 #include "../diagnostics/boardMode.h"
+#include "../blackbox/record.h"
 
 namespace Control {
+
+    /** Events waiting for the web task (a burst: standing up, a session's start) */
+    const int EVENT_QUEUE = 16;
 
     /** WebSocket -> control loop: walk / manual / menu (setMode); seq tells a new request from the one already done */
     struct ModeRequest{
@@ -34,6 +38,8 @@ namespace Control {
         volatile bool telemetryWanted = false;
         /** The IMU while the servos are not driven (only while a client wants the telemetry) */
         Fifo<ImuSample> imuSamples;
+        /** The black box's events, recorded or not (Blackbox::setEventListener), to the remotes ("event") */
+        Fifo<Blackbox::Event> events;
         /** Samples the control loop could not queue (the web task was too slow), since boot */
         volatile uint32_t telemetryDropped = 0;
 
@@ -46,6 +52,7 @@ namespace Control {
             imuLevelRequests.begin();
             telemetry.begin(TELEMETRY_QUEUE);
             imuSamples.begin(IMU_QUEUE);
+            events.begin(EVENT_QUEUE);
         }
     };
 }

@@ -51,6 +51,13 @@ namespace Blackbox {
     /** A RECORD_SIZE record (Tick / Event / System) - any task, never blocks */
     void log(const void* record);
     void logEvent(EventCode code, uint32_t ms, int32_t a = 0, int32_t b = 0, const char* text = nullptr);
+
+    /**
+     * Every event logEvent gets - recorded or not (outside a session too) - also to this (the remotes' live log: the web
+     * side queues it, docs/firmware.md Protocol "event"). Called from the caller's task: it must only queue.
+     */
+    typedef void (*EventListener)(const Event& event);
+    void setEventListener(EventListener listener);
     /** "Mark in log" from a remote */
     void mark(uint32_t ms, const char* text);
     /**

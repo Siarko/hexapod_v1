@@ -278,6 +278,10 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   had a pulse); the ESP32's two PWM servos the same. Software can't make them loose - only cutting their power: the
   UBEC's EN pin from a free GPIO through a transistor (proposed to the user; check the D24V150F6's EN in its docs), then
   `Servo::release()` switches it off.
+- `event` message (2026-10-25, the simulator's log panel): every black box event as it happens - recorded or not (the
+  menu too), to every remote (WebSocket and serial): `{"type":"event","data":{"ms","code","a","b","text"}}`, the
+  fields of `Blackbox::Event` (`record.h` EventCode). `Blackbox::setEventListener` queues it (`channels.events`, 16;
+  safe from any task), the web task sends it. Additive: older remotes ignore it.
 - `imu` message (2026-10-25): while the servos are not driven (no telemetry - the menu, after a cut) and a client wants
   the telemetry: `{"type":"imu","data":{"samples":[[ms,x,y,z],...]}}`, the up vector x 10000, one sample a control
   tick, batched every 100 ms like the telemetry (measured: 5 a message) - the simulator's tilt outline in the menu.
