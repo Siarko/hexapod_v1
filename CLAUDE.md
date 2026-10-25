@@ -124,9 +124,12 @@ Open (2026-10-19, in the proposed order):
    read every tick, the mounting measured, the up vector (any orientation: tilt, upright / tipped / upside down),
    level calibration (Calibrate IMU in the simulator, NVS), in robotState / telemetry / the black box and the simulator
    (white commanded vs cyan measured outline) - `docs/firmware.md` IMU. Two fixed bugs halved the angles (the DMP's
-   rate, the library's accelerometer calibration). Not used by the gait yet. Next: the user's hand / TILT tests of the
-   fixes, experiments (commanded vs measured tilt, sway on four legs, sag under load), then decide what to build
-   (levelling, sag correction, what to do when tipped / picked up...).
+   rate, the library's accelerometer calibration). Body levelling done 2026-10-25 (`docs/levelling-plan.md`: LEVEL
+   toggle, the integrator in `control/bodyLevel.h`; stage 2: the floor's slope into the planner's stability checks,
+   `setFloorSlope`) - tested on the robot on a hand-tilted board: "tilts nicely on a sloped surface" (user). The tip
+   cut (servos off when tipped) exists but is off (`TIP_CUT_ENABLED`): the servos hold without a signal - needs the
+   UBEC's EN pin. The IMU is read on core 0 (`imuTask`). Open: the gyro's boot calibration has no stillness check
+   (00066: the robot moved at power on? 46 deg wrong for 107 s); linear acceleration in the black box (no free bytes).
 9. Hardware (user): ~10 k pull-downs on the joystick pins; the board is behind a USB hub on the PC
    (GenesysLogic 05e3:0610, EPROTO errors -> first upload often fails, the second works).
 10. Cleanup: done 2026-10-20 - dead code removed (old `Leg` class + IK, vectors, `GString.h`, interrupt
