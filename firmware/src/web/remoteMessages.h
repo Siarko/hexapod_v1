@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <ArduinoJson.h>
 #include "../control/robotState.h"
+#include "../hardware/imu/imuFrame.h"
+#include "../hardware/imu/imuLevel.h"
 #include "../blackbox/state.h"
 #include "../control/gaitDriver.h"
 #include "../gait/dance.h"
@@ -17,11 +19,17 @@
  */
 namespace Remote {
 
-    /** robotState: ~30 fields in walk mode (partsUs, blackbox) */
-    typedef StaticJsonDocument<JSON_OBJECT_SIZE(48)> MessageDocument;
+    /**
+     * robotState: ~50 values in walk mode with the IMU (partsUs, blackbox, imu, imuCalibration). 48 until 2026-10-25:
+     * the IMU's fields went over and ArduinoJson dropped the last ones without a word (caught by test_remote_commands)
+     */
+    typedef StaticJsonDocument<JSON_OBJECT_SIZE(80)> MessageDocument;
 
-    /** The document as text into out. @return its length, 0 if it does not fit */
+    /** The document as text into out. @return its length, 0 if it does not fit or the document overflowed */
     inline size_t write(const MessageDocument& doc, char* out, size_t size){
+        if(doc.overflowed()){
+            return 0;   // values were dropped - better nothing than a state that lies
+        }
         size_t length = serializeJson(doc, out, size);
         return length + 1 < size ? length : 0;
     }
@@ -85,15 +93,19 @@ namespace Remote {
      * unknown; partsUs: longest battery read, board UI, gait planner, servo writes, display drawing, display send
      * (I2C) over the last display frame (17 ticks), microseconds; blackbox: {state: noCard / idle / recording /
      * failed, file, kb, dropped, marks, errors}; heapKb: free heap; controller: "serial" / "simulator" / "app" / "none";
-     * imu: the measured body tilt {roll, pitch (deg, as roll / pitch), yawRate (deg/s, > 0 = to the left)}, null
-     * without an IMU (since 2026-10-25); partsUs since then also the IMU read.
+     * imu (since 2026-10-25, null without a reading): {up: the up vector in the body frame (any orientation), tilt: from
+     * vertical 0..180 deg, state: upright / tipped (> 45 deg) / upsideDown (> 90), roll, pitch (deg, as roll / pitch -
+     * only up to 60 deg of tilt), yawRate (deg/s, > 0 = to the left), level: a level reference is stored};
+     * imuCalibration {state: measuring / done / failed, reason: notLying / moving / notFlat / noImu / notSaved} after
+     * an imuLevel request; partsUs since 2026-10-25 also the IMU read.
      */
     inline size_t robotState(const Control::RobotState& state, const char* controller, char* out, size_t size){
         // numbers as short text (a float goes out as 7.599999905): serialized() keeps a pointer - these live until
         // the document is written
         struct Text{
             char height[12], speedScale[12], governor[12], roll[12], pitch[12], stepHeight[12], maxStepHeight[12],
-                battery[12], batteryMin[12], loopMs[12], imuRoll[12], imuPitch[12], imuYawRate[12];
+                battery[12], batteryMin[12], loopMs[12], imuRoll[12], imuPitch[12], imuYawRate[12], imuTilt[12],
+                imuUp[3][12];
         } text;
         auto number = [](char* buffer, float value, int decimals){
             snprintf(buffer, 12, "%.*f", decimals, value);
@@ -150,11 +162,27 @@ namespace Remote {
         data["heapKb"] = state.freeHeap / 1024;
         if(state.imuValid){
             JsonObject imu = data.createNestedObject("imu");
-            imu["roll"] = number(text.imuRoll, state.imuRoll * degrees, 2);
-            imu["pitch"] = number(text.imuPitch, state.imuPitch * degrees, 2);
+            JsonArray up = imu.createNestedArray("up");
+            for(int i = 0; i < 3; i++){
+                up.add(number(text.imuUp[i], state.imuUp[i], 4));
+            }
+            imu["tilt"] = number(text.imuTilt, state.imuTilt * degrees, 1);
+            imu["state"] = ImuFrame::stateName((ImuFrame::State)state.imuState);
+            if(state.imuUsable){
+                imu["roll"] = number(text.imuRoll, state.imuRoll * degrees, 2);
+                imu["pitch"] = number(text.imuPitch, state.imuPitch * degrees, 2);
+            }
             imu["yawRate"] = number(text.imuYawRate, state.imuYawRate * degrees, 1);
+            imu["level"] = state.imuLevel;
         }else{
             data["imu"] = nullptr;
+        }
+        if(state.imuCalState != ImuLevel::IDLE){
+            JsonObject cal = data.createNestedObject("imuCalibration");
+            cal["state"] = ImuLevel::stateName((ImuLevel::State)state.imuCalState);
+            if(state.imuCalReason != ImuLevel::NONE){
+                cal["reason"] = ImuLevel::reasonName((ImuLevel::Reason)state.imuCalReason);
+            }
         }
         return write(doc, out, size);
     }

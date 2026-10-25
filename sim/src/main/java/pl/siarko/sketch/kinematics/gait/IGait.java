@@ -19,8 +19,8 @@ public interface IGait {
     /**
      * @return body position in the world if this gait moves the body, null otherwise
      */
-    /** The IMU's measured body tilt {roll, pitch} rad (as BodyPose) where the gait shows the robot; null: none */
-    default float[] getMeasuredTilt() {
+    /** The IMU's up vector in the body frame (sketch.io.ImuUp) where the gait shows the robot; null: none */
+    default float[] getMeasuredUp() {
         return null;
     }
 

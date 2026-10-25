@@ -32,6 +32,10 @@ public class ConnectionControls extends AbstractUiConfigurator{
     /** Control robot and the status line: only while connected */
     private Element robotControlRow;
     private Button markButton;
+    /** Calibrate IMU (controlling only) and the IMU's line (connected) */
+    private Button imuLevelButton;
+    private Label imuStatus;
+    private boolean imuButtonShown = true;
     private boolean robotRowsShown = true;
     private boolean robotStatusShown = true;
     private boolean postureButtonShown = true;
@@ -69,6 +73,12 @@ public class ConnectionControls extends AbstractUiConfigurator{
             robotRowsShown = connected;
             robotControlRow.setActive(connected);
             markButton.setActive(connected);
+            imuStatus.setActive(connected);
+        }
+        boolean imuButton = connected && robotLink.isControlling();
+        if (imuButton != imuButtonShown) {
+            imuButtonShown = imuButton;
+            imuLevelButton.setActive(imuButton);
         }
         // the status line: connected, or the last connection error (shown while disconnected)
         boolean statusShown = connected || error != null;
@@ -94,6 +104,7 @@ public class ConnectionControls extends AbstractUiConfigurator{
             postureButton.setText(isUp() ? "LIE DOWN" : "STAND UP");
             return;
         }
+        imuStatus.set(robotLink.describeImu());
         String line = robotLink.describe() + robotLink.describeBlackbox();
         if (robotLink.isControlling() && robotLink.isConnected()) {
             if (!robotLink.hasControl()) {
@@ -196,6 +207,9 @@ public class ConnectionControls extends AbstractUiConfigurator{
         robotControlRow = gui.getById("robotControlRow");
         markButton = gui.getById(Button.class, "markBtn");
         markButton.setOnClick(event -> robotLink.markInLog());
+        imuLevelButton = gui.getById(Button.class, "imuLevelBtn");
+        imuLevelButton.setOnClick(event -> robotLink.calibrateImu());   // the robot checks it lies still (robotState)
+        imuStatus = gui.getById(Label.class, "imuStatus");
         postureButton = gui.getById(Button.class, "postureBtn");
         postureButton.setOnClick(event -> togglePosture());
         Checkbox robotControl = gui.getById(Checkbox.class, "robotControl");

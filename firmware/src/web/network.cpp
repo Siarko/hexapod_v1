@@ -58,6 +58,12 @@ void onSetMode(JsonObjectConst data){
     }
 }
 
+/** imuLevel -> control loop (it checks that the robot lies still) */
+void onImuLevel(JsonObjectConst){
+    static uint32_t seq = 0;
+    channels->imuLevelRequests.post(++seq);
+}
+
 /** manualPose -> control loop */
 void onManualPose(JsonObjectConst data){
     Manual::Pose pose;
@@ -70,6 +76,7 @@ const Websocket::CommandHandler COMMANDS[] = {
     {Remote::CONTROL_UPDATE, onControlUpdate},
     {Remote::SET_MODE, onSetMode},
     {Remote::MANUAL_POSE, onManualPose},
+    {Remote::IMU_LEVEL, onImuLevel},
 };
 
 void webTaskCode(void * pvParameters){

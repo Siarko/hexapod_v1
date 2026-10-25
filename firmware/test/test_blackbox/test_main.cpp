@@ -32,8 +32,8 @@ void test_record_layout_matches_the_decoder(void){
     TEST_ASSERT_EQUAL(81, offsetof(Tick, crawlNext));
     TEST_ASSERT_EQUAL(82, offsetof(Tick, velocity));
     TEST_ASSERT_EQUAL(88, offsetof(Tick, heightSpeed));
-    TEST_ASSERT_EQUAL(90, offsetof(Tick, imuRoll));
-    TEST_ASSERT_EQUAL(92, offsetof(Tick, imuPitch));
+    TEST_ASSERT_EQUAL(90, offsetof(Tick, imuUpX));
+    TEST_ASSERT_EQUAL(92, offsetof(Tick, imuUpY));
     TEST_ASSERT_EQUAL(94, offsetof(Tick, imuYawRate));
     TEST_ASSERT_EQUAL(4, offsetof(System, ms));
     TEST_ASSERT_EQUAL(8, offsetof(System, heapFree));
@@ -177,10 +177,12 @@ void test_writes_a_sample_for_the_decoder(void){
         t.roll = halfDegrees(k >= 140 ? 0.1f : 0);   // tilted 5.7 deg at the end
         t.workUs = (uint16_t)(k == 50 ? 21000 : 9000);
         t.governor = (uint8_t)(k >= 120 ? 120 : 200);   // the governor limits the last 0.6 s to 60 %
-        t.flags2 = k >= 140 ? FLAG2_TILT | FLAG2_IMU : 0;  // the stick mode TILT and an IMU reading at the end
+        // the stick mode TILT and an IMU reading at the end: the right side up 5.7 deg, the front up 2.9 deg (the up
+        // vector of roll -0.1, pitch 0.05 rad); the last tick upside down
+        t.flags2 = k >= 140 ? FLAG2_TILT | FLAG2_IMU_UP | (k == 149 ? FLAG2_IMU_DOWN : 0) : 0;
         if(k >= 140){
-            t.imuRoll = -1000;                             // -0.1 rad: the right side up
-            t.imuPitch = 500;                              // 0.05 rad: the front up
+            t.imuUpX = 2991;                               // -sin(-0.1) cos(0.05) x 30000
+            t.imuUpY = 1500;                               // sin(0.05) x 30000
             t.imuYawRate = 122;                            // 0.122 rad/s to the left
         }
         t.velocity[1] = 800;                               // 80 mm/s forward (held back after 2 s: the stall)
@@ -273,24 +275,28 @@ void test_tick_built_from_the_planner_and_the_sources(){
     TEST_ASSERT_EQUAL(lroundf(planner.getCommandVy() * 10), t.velocity[1]);
     TEST_ASSERT_EQUAL(lroundf(planner.getCommandYawRate() * 1000), t.velocity[2]);
     TEST_ASSERT_EQUAL(lroundf(planner.getHeightSpeed() * 10), t.heightSpeed);
-    TEST_ASSERT_EQUAL(0, t.imuRoll);   // no IMU reading
-    // the IMU's reading: FLAG2_IMU and the values
+    TEST_ASSERT_EQUAL(0, t.imuUpX);   // no IMU reading
+    // the IMU's reading: the up vector (x, y; z's sign as a flag) - upright, then upside down
     ImuFrame::Body imu;
     imu.valid = true;
-    imu.roll = -0.2879f;
-    imu.pitch = 0.3386f;
+    imu.up[0] = 0.1f;
+    imu.up[1] = -0.6f;
+    imu.up[2] = 0.7937f;
     imu.yawRate = 0.122f;
     s.imu = &imu;
     Blackbox::buildTick(planner, s, t);
-    TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT | Blackbox::FLAG2_IMU, t.flags2);
-    TEST_ASSERT_EQUAL(-2879, t.imuRoll);
-    TEST_ASSERT_EQUAL(3386, t.imuPitch);
+    TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT | Blackbox::FLAG2_IMU_UP, t.flags2);
+    TEST_ASSERT_EQUAL(3000, t.imuUpX);
+    TEST_ASSERT_EQUAL(-18000, t.imuUpY);
     TEST_ASSERT_EQUAL(122, t.imuYawRate);
+    imu.up[2] = -0.7937f;
+    Blackbox::buildTick(planner, s, t);
+    TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT | Blackbox::FLAG2_IMU_UP | Blackbox::FLAG2_IMU_DOWN, t.flags2);
     imu.valid = false;
     Blackbox::Tick noImu;
     Blackbox::buildTick(planner, s, noImu);
     TEST_ASSERT_EQUAL(Blackbox::FLAG2_TILT, noImu.flags2);
-    TEST_ASSERT_EQUAL(0, noImu.imuPitch);
+    TEST_ASSERT_EQUAL(0, noImu.imuUpY);
     // no gait yet, no battery reading: those stay 0
     s.sample = nullptr;
     s.batteryValid = false;

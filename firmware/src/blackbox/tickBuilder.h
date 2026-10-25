@@ -77,9 +77,9 @@ namespace Blackbox {
         t.velocity[2] = (int16_t)lroundf(clampTo(planner.getCommandYawRate() * 1000, -32767, 32767));
         t.heightSpeed = (int16_t)lroundf(clampTo(planner.getHeightSpeed() * 10, -32767, 32767));
         if(s.imu != nullptr && s.imu->valid){
-            t.flags2 |= FLAG2_IMU;
-            t.imuRoll = (int16_t)lroundf(clampTo(s.imu->roll * 10000, -32767, 32767));
-            t.imuPitch = (int16_t)lroundf(clampTo(s.imu->pitch * 10000, -32767, 32767));
+            t.flags2 |= FLAG2_IMU_UP | (s.imu->up[2] < 0 ? FLAG2_IMU_DOWN : 0);
+            t.imuUpX = (int16_t)lroundf(clampTo(s.imu->up[0] * 30000, -30000, 30000));
+            t.imuUpY = (int16_t)lroundf(clampTo(s.imu->up[1] * 30000, -30000, 30000));
             t.imuYawRate = (int16_t)lroundf(clampTo(s.imu->yawRate * 1000, -32767, 32767));
         }
     }

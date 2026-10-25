@@ -30,16 +30,16 @@ namespace Control {
         float pose[6] = {};
         /** Planned geometric joint angles, planner legs in order, coxa / femur / tibia each, rad */
         float joints[TELEMETRY_LEGS * 3] = {};
-        /** The IMU's measured body tilt, rad (as pose roll / pitch); imuValid false: none */
+        /** The IMU's up vector in the body frame (hardware/imu/imuFrame.h); imuValid false: none */
         bool imuValid = false;
-        float imuRoll = 0, imuPitch = 0;
+        float imuUp[3] = {0, 0, 1};
     };
 
     /**
      * {"type":"telemetry","data":{"dropped":N,"samples":[[ms,swinging,driven,x,y,z,yaw,j0..j17,roll,pitch],...]}}
      * x, y, z in 0.1 mm, yaw, roll, pitch in 0.001 rad, joints in 0.1 deg (integers). roll / pitch since
-     * 2026-10-19 - at the end, older clients read the first 25. Since 2026-10-25 the IMU's measured roll, pitch
-     * (0.001 rad) after them when there is a reading (27 fields). dropped: samples lost since boot
+     * 2026-10-19 - at the end, older clients read the first 25. Since 2026-10-25 the IMU's up vector in the body frame
+     * (x, y, z x 10000) after them when there is a reading (28 fields; firmware 1c0b070 and older: roll, pitch). dropped: samples lost since boot
      * because the queue was full.
      * @return length, 0 if it did not fit into size
      */
@@ -73,8 +73,8 @@ namespace Control {
             if(!add(snprintf(out + n, size - n, ",%ld,%ld", lroundf(s.pose[4] * 1000), lroundf(s.pose[5] * 1000)))){
                 return 0;
             }
-            if(s.imuValid && !add(snprintf(out + n, size - n, ",%ld,%ld", lroundf(s.imuRoll * 1000),
-                                           lroundf(s.imuPitch * 1000)))){
+            if(s.imuValid && !add(snprintf(out + n, size - n, ",%ld,%ld,%ld", lroundf(s.imuUp[0] * 10000),
+                                           lroundf(s.imuUp[1] * 10000), lroundf(s.imuUp[2] * 10000)))){
                 return 0;
             }
             if(!add(snprintf(out + n, size - n, "]"))){

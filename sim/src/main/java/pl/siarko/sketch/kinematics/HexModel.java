@@ -114,31 +114,50 @@ public class HexModel implements IRenderJob {
         drawTargetVector();
         this.sketch.pop();
         if(pose != null){
-            drawMeasuredTilt(pose, this.gaitController.getActiveGait().getMeasuredTilt());
+            drawMeasuredTilt(pose, this.gaitController.getActiveGait().getMeasuredUp());
         }
     }
 
     /** The tilt planes reach this far out, times the coxa joints' polygon (the body model hides one of its own size) */
     private static final float TILT_PLANE_SCALE = 1.6f;
+    /** The tilt planes' up line, mm */
+    private static final float TILT_UP_LINE = 60;
 
     /**
      * The IMU's measured tilt (the robot's telemetry, a recording) next to the commanded one: the body's outline
      * (through the coxa joints, enlarged) tilted as commanded (white) and as measured (cyan), the front marked by a line
      */
-    private void drawMeasuredTilt(BodyPose pose, float[] tilt){
-        if(tilt == null){
+    private void drawMeasuredTilt(BodyPose pose, float[] up){
+        if(up == null){
             return;
         }
-        drawTiltPlane(pose, pose.roll, pose.pitch, 230, 230, 230);
-        drawTiltPlane(pose, tilt[0], tilt[1], 40, 220, 255);
-    }
-
-    private void drawTiltPlane(BodyPose pose, float roll, float pitch, int r, int g, int b){
         this.sketch.push();
         this.sketch.translate(pose.x, pose.y, pose.z);
         this.sketch.rotateZ(pose.yaw);
-        this.sketch.rotateX(pitch);
-        this.sketch.rotateY(roll);
+        this.sketch.rotateX(pose.pitch);
+        this.sketch.rotateY(pose.roll);
+        drawTiltPlane(230, 230, 230);
+        this.sketch.pop();
+        // measured: the shortest turn taking the measured up (body frame) to vertical - no Euler angles, any orientation
+        // (past vertical the roll / pitch view turned about the vertical)
+        this.sketch.push();
+        this.sketch.translate(pose.x, pose.y, pose.z);
+        this.sketch.rotateZ(pose.yaw);
+        float kx = up[1], ky = -up[0];   // up x (0, 0, 1)
+        float s = (float) Math.hypot(kx, ky);
+        float angle = (float) Math.acos(Math.max(-1, Math.min(1, up[2])));
+        if(s > 1e-6f){
+            this.sketch.rotate(angle, kx / s, ky / s, 0);
+        }else if(up[2] < 0){
+            this.sketch.rotate(PApplet.PI, 1, 0, 0);   // straight upside down: any horizontal axis
+        }
+        drawTiltPlane(40, 220, 255);
+        this.sketch.pop();
+    }
+
+    /** The body's outline through the coxa joints (enlarged) and a line to the front, in the current frame */
+    private void drawTiltPlane(int r, int g, int b){
+        this.sketch.push();
         this.sketch.noFill();
         this.sketch.stroke(r, g, b);
         this.sketch.strokeWeight(3);
@@ -148,7 +167,8 @@ public class HexModel implements IRenderJob {
             this.sketch.vertex(m.x * TILT_PLANE_SCALE, m.y * TILT_PLANE_SCALE, m.z);
         }
         this.sketch.endShape(PApplet.CLOSE);
-        this.sketch.line(0, 0, 0, 0, RobotGeometry.LEGS[0].y * TILT_PLANE_SCALE * 1.3f, 0);
+        this.sketch.line(0, 0, 0, 0, RobotGeometry.LEGS[0].y * TILT_PLANE_SCALE * 1.3f, 0);   // the front
+        this.sketch.line(0, 0, 0, 0, 0, TILT_UP_LINE);   // the body's up: points down when it lies upside down
         this.sketch.pop();
     }
 

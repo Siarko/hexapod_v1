@@ -11,6 +11,8 @@
 #include "hardware/servo.h"
 #include "hardware/imu/imu.h"
 #include "hardware/imu/imuFrame.h"
+#include "hardware/imu/imuLevel.h"
+#include "hardware/imu/imuLevelStore.h"
 #include "web/websocket.h"
 #include "web/serialLink.h"
 #include "web/network.h"
@@ -43,6 +45,9 @@ Imu imu;
 /** The IMU's newest reading in the planner's terms (read every tick; not valid when older than IMU_STALE_MS) */
 ImuFrame::Body imuBody;
 Imu::Sample imuSample;
+/** The level reference (NVS) and its calibration (an imuLevel request) */
+ImuFrame::Level imuLevel;
+ImuLevel::Calibration imuCalibration;
 const uint32_t IMU_STALE_MS = 200;
 Config configManager;
 
@@ -95,6 +100,8 @@ void setup() {
   }
 
   Serial.print(imu.begin() ? "[IMU]...OK\n" : "[IMU]...ERR\n");
+  imuLevel = ImuLevelStore::load();
+  Serial.printf("[IMU] level reference: %s\n", imuLevel.valid ? "saved (NVS)" : "none - imuLevel calibrates it");
 
  
   Serial.print("WEB -> Registering web thread\n");
@@ -235,11 +242,16 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
   state.imuValid = imuBody.valid;
+  memcpy(state.imuUp, imuBody.up, sizeof(state.imuUp));
+  state.imuTilt = imuBody.tilt;
+  state.imuState = imuBody.state;
+  state.imuUsable = imuBody.usable;
   state.imuRoll = imuBody.roll;
   state.imuPitch = imuBody.pitch;
-  state.imuRollRate = imuBody.rollRate;
-  state.imuPitchRate = imuBody.pitchRate;
   state.imuYawRate = imuBody.yawRate;
+  state.imuLevel = imuLevel.valid;
+  state.imuCalState = imuCalibration.state;
+  state.imuCalReason = imuCalibration.reason;
   channels.states.post(state);
 }
 
@@ -264,20 +276,25 @@ void imuProbe(){
   if(imuBody.valid){
     rollMin = fminf(rollMin, imuBody.roll); rollMax = fmaxf(rollMax, imuBody.roll);
     pitchMin = fminf(pitchMin, imuBody.pitch); pitchMax = fmaxf(pitchMax, imuBody.pitch);
+    // (roll / pitch: Euler angles - meaningful up to 60 deg of tilt; the up vector and the tilt in any orientation)
   }
   if(millis() - lastMs < 200){
     return;
   }
   lastMs = millis();
-  Serial.printf("IMU %s roll %.2f..%.2f pitch %.2f..%.2f deg | rates roll %.1f pitch %.1f yaw %.1f deg/s | sensor "
+  Serial.printf("IMU %s %s tilt %.1f up %.3f %.3f %.3f | roll %.2f..%.2f pitch %.2f..%.2f deg | rates roll %.1f pitch %.1f yaw %.1f deg/s | sensor "
                 "yaw %.2f deg, up %.3f %.3f %.3f | read max %u us | turned: DMP %.1f, gyro %.1f deg\n",
-                imuBody.valid ? "ok" : "--",
-                rollMin * RAD_TO_DEG, rollMax * RAD_TO_DEG, pitchMin * RAD_TO_DEG, pitchMax * RAD_TO_DEG,
+                imuBody.valid ? "ok" : "--", ImuFrame::stateName(imuBody.state), imuBody.tilt * RAD_TO_DEG, imuBody.up[0],
+                imuBody.up[1], imuBody.up[2], rollMin * RAD_TO_DEG, rollMax * RAD_TO_DEG, pitchMin * RAD_TO_DEG, pitchMax * RAD_TO_DEG,
                 imuBody.rollRate * RAD_TO_DEG, imuBody.pitchRate * RAD_TO_DEG, imuBody.yawRate * RAD_TO_DEG,
                 imuSample.yaw * RAD_TO_DEG, imuSample.gravity[0], imuSample.gravity[1], imuSample.gravity[2],
                 (unsigned)partUs[Control::PART_IMU], -(imuSample.yaw - dmpYaw0) * RAD_TO_DEG, gyroYaw * RAD_TO_DEG);
   partUs[Control::PART_IMU] = 0;
   rollMin = pitchMin = 1e9; rollMax = pitchMax = -1e9;
+  int16_t raw[3], offsets[3];
+  imu.rawAccel(raw, offsets);
+  Serial.printf("IMU raw accel %d %d %d (offsets %d %d %d) ACCEL_CONFIG fs %u\n", raw[0], raw[1], raw[2], offsets[0],
+                offsets[1], offsets[2], (unsigned)imu.accelRange());
 }
 #endif
 
@@ -311,6 +328,58 @@ void gaitProfileReport(){
 }
 #endif
 
+/**
+ * The IMU's state changes into the black box; the level calibration: a request (imuLevel, the controlling client)
+ * starts it if the robot lies (the menu, or walk mode lying), it measures 1 s, the result goes to NVS and is used at once
+ */
+void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
+  static uint8_t lastState = ImuFrame::UPRIGHT;
+  if(imuBody.valid && imuBody.state != lastState){
+    lastState = imuBody.state;
+    Blackbox::logEvent(Blackbox::EV_IMU_STATE, now, imuBody.state, lroundf(imuBody.tilt * RAD_TO_DEG * 10));
+  }
+  bool lying = mode == BoardMode::MENU
+      || (mode == BoardMode::WALK && gaitDriver.isStarted() && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING);
+  static uint32_t lastRequest = 0;
+  uint32_t request;
+  if(channels.imuLevelRequests.read(request) && request != lastRequest){
+    lastRequest = request;
+    if(!imu.isAvailable()){
+      imuCalibration.fail(ImuLevel::NO_IMU);
+    }else if(!lying){
+      imuCalibration.fail(ImuLevel::NOT_LYING);
+    }else{
+      imuCalibration.start(now);
+      Serial.print("IMU -> level calibration: measuring 1 s, keep the robot still\n");
+    }
+    if(imuCalibration.state == ImuLevel::FAILED){
+      Blackbox::logEvent(Blackbox::EV_IMU_LEVEL, now, 0, imuCalibration.reason);
+    }
+  }
+  if(imuCalibration.state == ImuLevel::MEASURING && !lying){
+    imuCalibration.fail(ImuLevel::NOT_LYING);
+    Blackbox::logEvent(Blackbox::EV_IMU_LEVEL, now, 0, imuCalibration.reason);
+    return;
+  }
+  if(imuCalibration.feed(raw, now)){
+    const ImuFrame::Level& r = imuCalibration.result;
+    if(imuCalibration.state == ImuLevel::DONE){
+      // NVS: a flash write in the control loop - one long tick, only lying still
+      if(ImuLevelStore::save(r)){
+        imuLevel = r;
+      }else{
+        imuCalibration.fail(ImuLevel::NOT_SAVED);
+      }
+    }
+    char text[64];
+    snprintf(text, sizeof(text), "up %.4f %.4f %.4f", r.up[0], r.up[1], r.up[2]);
+    Blackbox::logEvent(Blackbox::EV_IMU_LEVEL, now, imuCalibration.state == ImuLevel::DONE, imuCalibration.reason, text);
+    Serial.printf("IMU -> level calibration %s %s (%s, %.2f deg from vertical)\n",
+                  ImuLevel::stateName(imuCalibration.state), ImuLevel::reasonName(imuCalibration.reason), text,
+                  acosf(fminf(1.0f, r.up[2])) * RAD_TO_DEG);
+  }
+}
+
 void loop() {
 #ifdef GAIT_BENCH
   // benchmark build: never drive the servos
@@ -322,9 +391,12 @@ void loop() {
   uint32_t since = micros();
   BatterySense::update(now);
   lap(Control::PART_BATTERY, since);
-  // the IMU: one DMP packet a tick (~1.2 ms on the I2C bus), in the planner's body frame
-  if(imu.read(imuSample)){
-    imuBody = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now);
+  // the IMU: two DMP packets a tick (~2.1 ms on the I2C bus), in the planner's body frame, levelled by the reference
+  static ImuFrame::Body imuRaw;   // without the reference: the calibration measures it
+  bool imuFresh = imu.read(imuSample);
+  if(imuFresh){
+    imuRaw = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now);
+    imuBody = ImuFrame::toBody(Board::IMU_TO_BODY, imuSample.gravity, imuSample.gyro, now, &imuLevel);
   }else if(imuBody.valid && now - imuBody.ms > IMU_STALE_MS){
     imuBody.valid = false;
   }
@@ -351,6 +423,7 @@ void loop() {
     Blackbox::logEvent(Blackbox::EV_MODE_REQUEST, now, wanted, accepted);
   }
   BoardMode::Mode mode = boardUi.update(now);
+  imuEvents(mode, imuFresh ? &imuRaw : nullptr, now);
   lap(Control::PART_UI, since);
   Websocket::setTestResetAllowed(mode == BoardMode::MENU);
   // walk / manual: the black box file before the gait's first event
@@ -381,8 +454,7 @@ void loop() {
   if(gaitDriver.isStarted()){
     robotController.fillTelemetry(tickSample, now);
     tickSample.imuValid = imuBody.valid;
-    tickSample.imuRoll = imuBody.roll;
-    tickSample.imuPitch = imuBody.pitch;
+    memcpy(tickSample.imuUp, imuBody.up, sizeof(tickSample.imuUp));
     sample = &tickSample;
   }
   if(Control::RobotController::isDriving(mode)){

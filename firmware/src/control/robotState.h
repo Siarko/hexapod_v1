@@ -62,9 +62,16 @@ namespace Control {
         uint32_t blackboxErrors = 0;
         /** ESP.getFreeHeap(), bytes */
         uint32_t freeHeap = 0;
-        /** The IMU's body tilt and rates (hardware/imu/imuFrame.h; rad, rad/s) - imuValid false: no IMU / no reading */
+        /** The IMU (hardware/imu/imuFrame.h, imuLevel.h): the up vector, tilt (rad), state, roll / pitch (rad, while
+         * imuUsable), yaw rate (rad/s); imuValid false: no IMU / no reading. The level reference, the calibration */
         bool imuValid = false;
-        float imuRoll = 0, imuPitch = 0, imuRollRate = 0, imuPitchRate = 0, imuYawRate = 0;
+        float imuUp[3] = {0, 0, 1};
+        float imuTilt = 0;
+        uint8_t imuState = 0;
+        bool imuUsable = false;
+        float imuRoll = 0, imuPitch = 0, imuYawRate = 0;
+        bool imuLevel = false;
+        uint8_t imuCalState = 0, imuCalReason = 0;
     };
 
     /** Short names for the JSON protocol */

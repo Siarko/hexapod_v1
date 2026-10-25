@@ -12,7 +12,7 @@ static const uint8_t DMP_RATE_DIVISOR = 4;
 /** The FIFO holds 1024 bytes - this full, it has overflowed (garbled): reset */
 static const uint16_t FIFO_OVERFLOW = 1024 - 64;
 
-/** The MPU6050's offsets (x, y, z) before the boot calibration, raw units */
+/** The MPU6050's offsets (x, y, z): the gyro's a start for the boot calibration, the accelerometer's used as they are */
 static const int16_t START_GYRO_OFFSET[3] = {28, -5, -4};
 static const int16_t START_ACCEL_OFFSET[3] = {-2562, -2210, 624};
 
@@ -35,7 +35,10 @@ bool Imu::begin(bool callibrate)
         mpu.setZAccelOffset(START_ACCEL_OFFSET[2]);
 
         if(this->dmpState == 0){
-            mpu.CalibrateAccel(6);
+            // the gyro's bias only (the robot must be still, not level). Not the library's CalibrateAccel: it aims the
+            // z axis at 32768 (2 g at +-2 g, 1 g = 16384) - the accelerometer sat saturated at 32767 and the DMP's
+            // levelling saw atan(0.5 sin(tilt)): a held 45 deg drifted to ~20 (user, 2026-10-25). START_ACCEL_OFFSET
+            // stays - the calibration found the same x / y
             mpu.CalibrateGyro(6);
             mpu.PrintActiveOffsets();
             mpu.setDMPEnabled(true);
@@ -134,6 +137,19 @@ bool Imu::read(Sample& out)
     out.gyro[1] = (int16_t)((p[24] << 8) | p[25]) / 16.4f;
     out.gyro[2] = (int16_t)((p[26] << 8) | p[27]) / 16.4f;
     return true;
+}
+
+void Imu::rawAccel(int16_t* accel, int16_t* offsets)
+{
+    mpu.getAcceleration(&accel[0], &accel[1], &accel[2]);
+    offsets[0] = mpu.getXAccelOffset();
+    offsets[1] = mpu.getYAccelOffset();
+    offsets[2] = mpu.getZAccelOffset();
+}
+
+uint8_t Imu::accelRange()
+{
+    return mpu.getFullScaleAccelRange();
 }
 
 bool Imu::isAvailable()

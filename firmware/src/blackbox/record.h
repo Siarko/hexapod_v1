@@ -42,7 +42,9 @@ namespace Blackbox {
     /** TICK flags2 (version 4) */
     enum TickFlag2 : uint8_t {
         FLAG2_TILT = 1,             // the remote's stick mode TILT: the right stick tilts the body (no crab, no height)
-        FLAG2_IMU = 2,              // imuRoll / imuPitch / imuYawRate hold a reading (since 2026-10-25, in the reserved bytes)
+        FLAG2_IMU = 2,              // (2026-10-25 only, firmware 1c0b070 and older) imuUpX / imuUpY held roll / pitch, 0.0001 rad
+        FLAG2_IMU_UP = 4,           // imuUpX / imuUpY / imuYawRate hold a reading: the up vector (see Tick)
+        FLAG2_IMU_DOWN = 8,         // with FLAG2_IMU_UP: the up vector's z is negative (upside down)
     };
 
     /** EVENT codes - a and b depend on the code */
@@ -59,6 +61,10 @@ namespace Blackbox {
                                 // appended after the next boot (the last ~1.3 s, from RTC memory - tail.h)
         EV_CONTROLLER_LOST = 10,// the controller lost (Control::ControllerWatchdog): a = 1 lost, lying down; 2 lying,
                                 // the menu; 3 lying down timed out (or no gait), the menu
+        EV_IMU_STATE = 11,      // the IMU's state changed: a = ImuFrame::State (0 upright, 1 tipped, 2 upside down),
+                                // b = the tilt, 0.1 deg
+        EV_IMU_LEVEL = 12,      // the level calibration ended: a = 1 done / 0 failed, b = ImuLevel::Reason; text = the
+                                // measured up vector
     };
 
     /** Every control tick in walk / manual (1 Hz in the other modes) */
@@ -89,10 +95,11 @@ namespace Blackbox {
         int16_t velocity[3] = {};   // the planner's commanded body velocity (sticks, governor, acceleration):
                                     // x, y 0.1 mm/s (body frame), yaw mrad/s
         int16_t heightSpeed = 0;    // the body's height rate, 0.1 mm/s
-        // 2026-10-25, in the former 6 reserved bytes (FLAG2_IMU): the IMU's measured tilt as roll / pitch, 0.0001 rad;
-        // its yaw rate, 0.001 rad/s (> 0 = to the left)
-        int16_t imuRoll = 0;
-        int16_t imuPitch = 0;
+        // 2026-10-25, in the former 6 reserved bytes (FLAG2_IMU_UP): the IMU's up vector in the body frame, x and y
+        // x 30000 (z = +-sqrt(1 - x^2 - y^2), FLAG2_IMU_DOWN = negative - every orientation, no Euler angles); its yaw
+        // rate, 0.001 rad/s (> 0 = to the left). FLAG2_IMU (firmware 1c0b070 and older): roll / pitch, 0.0001 rad
+        int16_t imuUpX = 0;
+        int16_t imuUpY = 0;
         int16_t imuYawRate = 0;
     };
 

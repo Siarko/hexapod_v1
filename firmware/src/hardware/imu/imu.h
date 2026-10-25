@@ -52,6 +52,9 @@ class Imu{
     bool read(Sample& out);
 
     bool begin(bool calibrate = true);
+    /** The raw accelerometer registers and its offsets (diagnostics: imu-probe) */
+    void rawAccel(int16_t* accel, int16_t* offsets);
+    uint8_t accelRange();
     Vector3F getAngle();
     bool isAvailable();
 

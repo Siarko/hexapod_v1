@@ -21,6 +21,8 @@ namespace Remote {
     const char* const CONTROL_UPDATE = "controlUpdate";
     const char* const SET_MODE = "setMode";
     const char* const MANUAL_POSE = "manualPose";
+    /** imuLevel {} (controlling client): calibrate the IMU's level reference - the robot lying on a level floor */
+    const char* const IMU_LEVEL = "imuLevel";
 
     /**
      * controlUpdate {joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, stepHeight, active, tilt, quadruped, dance, tempo, time}:

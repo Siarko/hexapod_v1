@@ -323,8 +323,8 @@ public class ReplayControls extends AbstractUiConfigurator {
         }
         String battery = (t.flags & BlackboxFile.FLAG_BATTERY_VALID) != 0 ? String.format("%.2f V", t.batteryV) : "battery ?";
         String governor = t.governor < Config.GOVERNOR_SHOWN_BELOW ? String.format(" governor %.0f%%", t.governor * 100) : "";
-        String imu = t.hasImu ? String.format(" | imu r%.1f p%.1f (cmd r%.1f p%.1f)", Math.toDegrees(t.imuRoll),
-                Math.toDegrees(t.imuPitch), Math.toDegrees(t.roll), Math.toDegrees(t.pitch)) : "";
+        String imu = t.hasImu ? String.format(" | imu %s (cmd r%.1f p%.1f)", pl.siarko.sketch.io.ImuUp.describe(t.imuUp),
+                Math.toDegrees(t.roll), Math.toDegrees(t.pitch)) : "";
         return String.format("%.2f / %.1f s%s | %s %s | h %.0f | %.0f mm/s%s%s | %s | tick %.1f ms | %s",
                 (now - file.getStartMs()) / 1000.0, (file.getEndMs() - file.getStartMs()) / 1000.0,
                 clock.isEmpty() ? "" : " " + clock, t.modeName(), BlackboxFile.isGaitMode(t.mode) ? t.postureName() : "",

@@ -68,15 +68,20 @@ class RobotProtocolTest {
     void telemetrySamplesWithAndWithoutTheImu() {
         JSONArray samples = JSONObject.parse("{\"samples\":["
                 + "[1000,5,63,123,-1,500,-500,450,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-57,100,-50],"
-                + "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,12,-200]]}").getJSONArray("samples");
+                + "[1020,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,123,-2000,9799],"
+                + "[1040,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,12,-200]]}").getJSONArray("samples");
         RobotProtocol.Sample planned = RobotProtocol.sample(samples.getJSONArray(0));
         assertEquals(0.1f, planned.roll, 1e-6);
         assertEquals(-0.05f, planned.pitch, 1e-6);
         assertFalse(planned.hasImu);
         RobotProtocol.Sample measured = RobotProtocol.sample(samples.getJSONArray(1));
         assertTrue(measured.hasImu);
-        assertEquals(0.012f, measured.imuRoll, 1e-6);
-        assertEquals(-0.2f, measured.imuPitch, 1e-6);
+        assertArrayEquals(new float[]{0.0123f, -0.2f, 0.9799f}, measured.imuUp, 1e-6f);
+        // the firmware of 2026-10-25 morning: roll, pitch (0.001 rad) - as the up vector
+        RobotProtocol.Sample old = RobotProtocol.sample(samples.getJSONArray(2));
+        assertTrue(old.hasImu);
+        assertEquals(0.012f, ImuUp.roll(old.imuUp), 1e-6);
+        assertEquals(-0.2f, ImuUp.pitch(old.imuUp), 1e-6);
     }
 
     @Test

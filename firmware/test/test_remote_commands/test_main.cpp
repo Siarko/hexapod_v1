@@ -134,9 +134,15 @@ void test_robot_state_walking(){
     s.blackboxBytes = 4096;
     s.freeHeap = 90 * 1024;
     s.imuValid = true;
+    s.imuUp[0] = 0.2694f;
+    s.imuUp[1] = 0.3297f;
+    s.imuUp[2] = 0.9048f;
+    s.imuTilt = (float)(25.2 * M_PI / 180);
+    s.imuUsable = true;
     s.imuRoll = (float)(-16.5 * M_PI / 180);
     s.imuPitch = (float)(19.25 * M_PI / 180);
     s.imuYawRate = (float)(-7 * M_PI / 180);
+    s.imuLevel = true;
     char text[1536];
     size_t n = Remote::robotState(s, "simulator", text, sizeof(text));
     TEST_ASSERT_TRUE(n > 0);
@@ -164,7 +170,37 @@ void test_robot_state_walking(){
     TEST_ASSERT_EQUAL_FLOAT(-16.5f, d["imu"]["roll"].as<float>());
     TEST_ASSERT_EQUAL_FLOAT(19.25f, d["imu"]["pitch"].as<float>());
     TEST_ASSERT_EQUAL_FLOAT(-7.0f, d["imu"]["yawRate"].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(0.3297f, d["imu"]["up"][1].as<float>());
+    TEST_ASSERT_EQUAL_FLOAT(25.2f, d["imu"]["tilt"].as<float>());
+    TEST_ASSERT_EQUAL_STRING("upright", d["imu"]["state"]);
+    TEST_ASSERT_TRUE(d["imu"]["level"]);
+    TEST_ASSERT_FALSE(d.containsKey("imuCalibration"));   // never asked
     TEST_ASSERT_EQUAL(7, d["partsUs"].size());   // the IMU read since 2026-10-25
+}
+
+/** Picked up past vertical: the up vector and the tilt, no roll / pitch (Euler angles flip there); a refused calibration */
+void test_robot_state_imu_upside_down(){
+    Control::RobotState s;
+    s.imuValid = true;
+    s.imuUp[0] = 0;
+    s.imuUp[1] = 0.9397f;
+    s.imuUp[2] = -0.342f;
+    s.imuTilt = (float)(110 * M_PI / 180);
+    s.imuState = ImuFrame::UPSIDE_DOWN;
+    s.imuUsable = false;
+    s.imuCalState = ImuLevel::FAILED;
+    s.imuCalReason = ImuLevel::NOT_LYING;
+    char text[1536];
+    TEST_ASSERT_TRUE(Remote::robotState(s, "simulator", text, sizeof(text)) > 0);
+    StaticJsonDocument<2048> back;
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    JsonObject imu = back["data"]["imu"];
+    TEST_ASSERT_EQUAL_STRING("upsideDown", imu["state"]);
+    TEST_ASSERT_EQUAL_FLOAT(110.0f, imu["tilt"].as<float>());
+    TEST_ASSERT_FALSE(imu.containsKey("roll"));
+    TEST_ASSERT_FALSE(imu.containsKey("pitch"));
+    TEST_ASSERT_EQUAL_STRING("failed", back["data"]["imuCalibration"]["state"]);
+    TEST_ASSERT_EQUAL_STRING("notLying", back["data"]["imuCalibration"]["reason"]);
 }
 
 void test_robot_state_menu_without_battery(){
@@ -191,6 +227,7 @@ int main(int argc, char** argv){
     RUN_TEST(test_token_info);
     RUN_TEST(test_limits);
     RUN_TEST(test_robot_state_walking);
+    RUN_TEST(test_robot_state_imu_upside_down);
     RUN_TEST(test_robot_state_menu_without_battery);
     return UNITY_END();
 }

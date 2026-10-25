@@ -22,6 +22,8 @@ namespace Control {
         /** The remote's latest command (controlUpdate) */
         CommandMailbox commands;
         Mailbox<ModeRequest> modes;
+        /** imuLevel requests: a new number = a new request */
+        Mailbox<uint32_t> imuLevelRequests;
         /** The simulator's leg pose (manualPose) */
         Mailbox<Manual::Pose> manualPoses;
         /** What the robot is doing, sent to the remotes (robotState) */
@@ -39,6 +41,7 @@ namespace Control {
             states.begin();
             manualPoses.begin();
             modes.begin();
+            imuLevelRequests.begin();
             telemetry.begin(TELEMETRY_QUEUE);
         }
     };

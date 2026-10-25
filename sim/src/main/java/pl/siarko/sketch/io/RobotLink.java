@@ -303,6 +303,49 @@ public class RobotLink {
         connection.sendText(RobotProtocol.setMode(mode));
     }
 
+    /** The IMU's level calibration (the robot lying still on a level floor) */
+    public void calibrateImu() {
+        connection.sendText(RobotProtocol.imuLevel());
+    }
+
+    /**
+     * The IMU for the GUI: "IMU tilt 1.2 (r 0.3 p -1.1) levelled" / "IMU measuring..." / "IMU level failed: moving",
+     * "" without a reading or a state
+     */
+    public String describeImu() {
+        JSONObject s = freshState();
+        if (s == null) {
+            return "";
+        }
+        JSONObject cal = s.hasKey("imuCalibration") ? s.getJSONObject("imuCalibration") : null;
+        if (cal != null && cal.getString("state", "").equals("measuring")) {
+            return "IMU: measuring, keep still...";
+        }
+        if (cal != null && cal.getString("state", "").equals("failed")) {
+            return "IMU level failed: " + cal.getString("reason", "?");
+        }
+        JSONObject imu = s.hasKey("imu") && !s.isNull("imu") ? s.getJSONObject("imu") : null;
+        if (imu == null) {
+            return "IMU: no reading";
+        }
+        float[] up = imuUp(imu);
+        return "IMU " + ImuUp.describe(up) + (imu.getBoolean("level", false) ? " levelled" : " NOT levelled");
+    }
+
+    /** robotState imu.up (firmware since 2026-10-25 afternoon; that morning: roll / pitch only) */
+    private static float[] imuUp(JSONObject imu) {
+        float[] up = {0, 0, 1};
+        if (imu.hasKey("up")) {
+            processing.data.JSONArray a = imu.getJSONArray("up");
+            for (int i = 0; i < 3; i++) {
+                up[i] = a.getFloat(i);
+            }
+        } else {
+            ImuUp.fromRollPitch((float) Math.toRadians(imu.getFloat("roll", 0)), (float) Math.toRadians(imu.getFloat("pitch", 0)), up);
+        }
+        return up;
+    }
+
     /** The last robotState if it arrived recently, else null */
     public JSONObject getState() {
         return freshState();
@@ -408,7 +451,8 @@ public class RobotLink {
         // the IMU's measured tilt (firmware since 2026-10-25): roll > 0 = the right side down, pitch > 0 = the front up
         JSONObject imu = s.hasKey("imu") && !s.isNull("imu") ? s.getJSONObject("imu") : null;
         if (imu != null) {
-            sb.append(String.format(java.util.Locale.ROOT, " imu r%.1f p%.1f", imu.getFloat("roll", 0), imu.getFloat("pitch", 0)));
+            float[] up = imuUp(imu);
+            sb.append(String.format(java.util.Locale.ROOT, " imu %.0f", Math.toDegrees(ImuUp.tilt(up))));
         }
         if (s.hasKey("governor") && s.getFloat("governor", 1) < Config.GOVERNOR_SHOWN_BELOW) {
             sb.append(String.format(" gov %.0f%%", s.getFloat("governor", 1) * 100));

@@ -40,12 +40,16 @@ public class BlackboxFile {
 
     /** Event codes (record.h EventCode) */
     public static final int EV_SESSION = 1, EV_MODE_REQUEST = 2, EV_GAIT_START = 3, EV_MANUAL_RETURN = 4,
-            EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9, EV_CONTROLLER_LOST = 10;
+            EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9, EV_CONTROLLER_LOST = 10,
+            EV_IMU_STATE = 11, EV_IMU_LEVEL = 12;
+    /** EV_IMU_STATE's a (firmware ImuFrame::State), EV_IMU_LEVEL's b (ImuLevel::Reason) */
+    public static final String[] IMU_STATES = {"upright", "tipped", "upside down"};
+    public static final String[] IMU_LEVEL_REASONS = {"", "not lying", "moving", "not flat", "no IMU", "not saved"};
     /** Tick flags (record.h TickFlag) */
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
             FLAG_BATTERY_LOW = 16, FLAG_GAIT_STARTED = 32, FLAG_QUADRUPED = 64, FLAG_DANCE = 128;
     /** Tick flags2 (record.h TickFlag2, version 4) */
-    public static final int FLAG2_TILT = 1, FLAG2_IMU = 2;
+    public static final int FLAG2_TILT = 1, FLAG2_IMU = 2, FLAG2_IMU_UP = 4, FLAG2_IMU_DOWN = 8;
     /** SystemRecord.controller (record.h System) */
     public static final String[] CONTROLLERS = {"none", "serial", "simulator", "app"};
 
@@ -84,8 +88,9 @@ public class BlackboxFile {
         public final float[] velocity = new float[3];
         public float heightSpeed;
         public boolean hasVelocity;
-        /** The IMU's measured body tilt, rad (as roll / pitch), its yaw rate rad/s (> 0 = to the left); hasImu: a reading */
-        public float imuRoll, imuPitch, imuYawRate;
+        /** The IMU's up vector in the body frame (ImuUp), its yaw rate rad/s (> 0 = to the left); hasImu: a reading */
+        public final float[] imuUp = {0, 0, 1};
+        public float imuYawRate;
         public boolean hasImu;
         /** Body pose in the world: x, y, z mm, yaw rad */
         public final float[] pose = new float[4];
@@ -134,6 +139,8 @@ public class BlackboxFile {
                 case EV_RESET -> "RESET (" + name(RESET_REASONS, a) + ")";
                 case EV_CONTROLLER_LOST -> a == 1 ? "controller lost: lying down" : a == 2 ? "controller lost: the menu"
                         : "controller lost: lying down timed out, the menu";
+                case EV_IMU_STATE -> "IMU " + name(IMU_STATES, a) + String.format(java.util.Locale.ROOT, " (tilt %.1f)", b / 10.0);
+                case EV_IMU_LEVEL -> a != 0 ? "IMU levelled (" + text + ")" : "IMU level FAILED: " + name(IMU_LEVEL_REASONS, b);
                 default -> text;
             };
         }
@@ -237,10 +244,19 @@ public class BlackboxFile {
             t.velocity[2] = d.getShort(o + 86) / 1000f;
             t.heightSpeed = d.getShort(o + 88) / 10f;
             t.hasVelocity = true;
-            t.hasImu = (t.flags2 & FLAG2_IMU) != 0;
-            if (t.hasImu) {   // since 2026-10-25, in the former reserved bytes
-                t.imuRoll = d.getShort(o + 90) / 10000f;
-                t.imuPitch = d.getShort(o + 92) / 10000f;
+            // since 2026-10-25, in the former reserved bytes: the up vector (x, y; z's sign a flag), or that morning's
+            // roll / pitch (FLAG2_IMU)
+            if ((t.flags2 & FLAG2_IMU_UP) != 0) {
+                t.hasImu = true;
+                float x = d.getShort(o + 90) / 30000f, y = d.getShort(o + 92) / 30000f;
+                t.imuUp[0] = x;
+                t.imuUp[1] = y;
+                t.imuUp[2] = (float) Math.sqrt(Math.max(0, 1 - x * x - y * y)) * ((t.flags2 & FLAG2_IMU_DOWN) != 0 ? -1 : 1);
+            } else if ((t.flags2 & FLAG2_IMU) != 0) {
+                t.hasImu = true;
+                ImuUp.fromRollPitch(d.getShort(o + 90) / 10000f, d.getShort(o + 92) / 10000f, t.imuUp);
+            }
+            if (t.hasImu) {
                 t.imuYawRate = d.getShort(o + 94) / 1000f;
             }
         }

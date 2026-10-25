@@ -1,5 +1,7 @@
 package pl.siarko.sketch.kinematics.gait;
 
+import pl.siarko.sketch.io.ImuUp;
+
 import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.JointAngles;
 import pl.siarko.robot.gait.GaitPlanner;
@@ -32,9 +34,14 @@ public final class GaitDump {
         if (drawn != null) {
             out.setJSONObject("drawnPose", pose(drawn));
         }
-        float[] measured = gait.getMeasuredTilt();
-        if (measured != null) {   // the IMU's tilt (the robot's telemetry, a recording), degrees
-            out.setJSONObject("measuredTilt", new JSONObject().setFloat("roll", deg(measured[0])).setFloat("pitch", deg(measured[1])));
+        float[] up = gait.getMeasuredUp();
+        if (up != null) {   // the IMU (the robot's telemetry, a recording): the up vector, tilt, roll / pitch while usable
+            JSONObject measured = new JSONObject().setFloat("upX", round(up[0], 10000)).setFloat("upY", round(up[1], 10000))
+                    .setFloat("upZ", round(up[2], 10000)).setFloat("tilt", deg(ImuUp.tilt(up)));
+            if (ImuUp.usable(up)) {
+                measured.setFloat("roll", deg(ImuUp.roll(up))).setFloat("pitch", deg(ImuUp.pitch(up)));
+            }
+            out.setJSONObject("measured", measured);
         }
         ServoMonitor servos = gait.getServos();
         JSONArray legs = new JSONArray();

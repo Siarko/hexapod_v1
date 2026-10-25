@@ -37,7 +37,8 @@ TICK_RECORD = {1: struct.Struct("<BBBBIBB4bBBHh4f18hHHHH"),    # version 1: drop
                2: struct.Struct("<BBBBIBB4bBBHh4f18hHHHBB"),   # version 2: dropped 8 bit, governor x 200
                3: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBB"),  # version 3: roll, pitch (0.5 deg) for battery min
                # version 4: flags2, crawlNext, the planner's velocity (0.1 mm/s, mrad/s), height rate (0.1 mm/s)
-               # since 2026-10-25 the former 6 reserved bytes: the IMU's roll, pitch (0.0001 rad), yaw rate (mrad/s)
+               # since 2026-10-25 the former 6 reserved bytes: the IMU's up vector x, y (x 30000; z's sign a flag), yaw rate
+               # (mrad/s); FLAG2_IMU (the firmware of that morning): roll, pitch (0.0001 rad) instead
                4: struct.Struct("<BBBBIBB4bBBHh4f18hHbbHBBBb3hh3h")}
 EVENT_RECORD = {80: struct.Struct("<BBHIii64s"), 96: struct.Struct("<BBHIii80s")}
 # version 4, once a second: controller, wifiClients, ms, heap free / min / largest, idle x2 (1/1000), stackFree x4,
@@ -49,11 +50,24 @@ POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "lo
 GAIT_MODES = (MODES.index("walk"), MODES.index("manual"))   # the gait's posture means something
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",
          64: "quadruped", 128: "dance"}
-FLAGS2 = {1: "tilt", 2: "imu"}
+FLAGS2 = {1: "tilt", 2: "imuRollPitch", 4: "imu", 8: "imuDown"}
+EVENT_IMU_STATES = ["upright", "tipped", "upsideDown"]
+IMU_LEVEL_REASONS = ["", "notLying", "moving", "notFlat", "noImu", "notSaved"]
+USABLE_TILT = 60   # deg: roll / pitch (Euler angles) only up to this tilt (firmware imuFrame.h)
+
+
+def imu_from_up(up, yaw_rate):
+    """The IMU's reading from its up vector in the body frame: tilt from vertical, roll / pitch while usable (deg)"""
+    x, y, z = up
+    tilt = math.degrees(math.acos(max(-1.0, min(1.0, z))))
+    usable = tilt <= USABLE_TILT
+    return {"up": up, "tilt": tilt, "yawRate": math.degrees(yaw_rate),
+            "roll": math.degrees(math.atan2(-x, z)) if usable else None,
+            "pitch": math.degrees(math.atan2(y, math.hypot(x, z))) if usable else None}
 CONTROLLERS = ["none", "serial", "simulator", "app"]
 TASKS = ["loop", "web", "blackbox", "asyncTcp"]
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
-          7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost"}
+          7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost", 11: "imuState", 12: "imuLevel"}
 CONTROLLER_LOST = {1: "nothing from the controller for 10 s: lying down", 2: "lying: the menu",
                    3: "lying down timed out: the menu"}
 RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
@@ -108,10 +122,18 @@ def read(path):
             ticks[-1].update({"flags2": v4[0], "crawlNext": v4[1], "velocity": (v4[2] / 10, v4[3] / 10, v4[4] / 1000),
                               "heightSpeed": v4[5] / 10} if version >= 4 else
                              {"flags2": 0, "crawlNext": -1, "velocity": None, "heightSpeed": None})
-            # the IMU's measured tilt (deg, as roll / pitch) and yaw rate (deg/s, > 0 = to the left); None: no reading
-            imu = version >= 4 and ticks[-1]["flags2"] & 2
-            ticks[-1]["imu"] = ((math.degrees(v4[6] / 10000), math.degrees(v4[7] / 10000), math.degrees(v4[8] / 1000))
-                                if imu else None)
+            # the IMU (imu_from_up: up vector, tilt, roll / pitch, yaw rate - degrees); None: no reading
+            f2 = ticks[-1]["flags2"] if version >= 4 else 0
+            if f2 & 4:
+                x, y = v4[6] / 30000, v4[7] / 30000
+                z = math.sqrt(max(0.0, 1 - x * x - y * y)) * (-1 if f2 & 8 else 1)
+                ticks[-1]["imu"] = imu_from_up((x, y, z), v4[8] / 1000)
+            elif f2 & 2:   # roll / pitch, rad: the up vector of roll then pitch
+                r, p = v4[6] / 10000, v4[7] / 10000
+                ticks[-1]["imu"] = imu_from_up((-math.sin(r) * math.cos(p), math.sin(p), math.cos(r) * math.cos(p)),
+                                               v4[8] / 1000)
+            else:
+                ticks[-1]["imu"] = None
         elif kind == EVENT:
             v = EVENT_RECORD[size].unpack_from(data, offset)
             events.append({"code": v[1], "ms": v[3], "a": v[4], "b": v[5],
@@ -224,7 +246,9 @@ def summary(path):
                   7: lambda: "legs " + (",".join(LEG_NAMES[i] for i in range(LEGS) if e["a"] >> i & 1) or "all driven again"),
                   9: lambda: f"the robot reset here ({name(RESET_REASONS, e['a'])}); the last {e['b']} records"
                              " came from RTC memory after the next boot",
-                  10: lambda: CONTROLLER_LOST.get(e["a"], str(e["a"]))
+                  10: lambda: CONTROLLER_LOST.get(e["a"], str(e["a"])),
+                  11: lambda: f"{name(EVENT_IMU_STATES, e['a'])}, tilt {e['b'] / 10:.1f} deg",
+                  12: lambda: ("done" if e["a"] else "FAILED " + name(IMU_LEVEL_REASONS, e["b"])) + f" ({e['text']})"
                   }.get(e["code"], lambda: e["text"])()
         print(f"  {at(e['ms'], start, clock)}  * {name(EVENTS, e['code'])}: {detail}")
 
@@ -299,6 +323,14 @@ def summary(path):
         print("  controller: " + ", ".join(f"{c[0]} ({c[1]} Wi-Fi) from {(ms - start) / 1000:.0f} s" for ms, c in controllers))
 
 
+def imu_columns(imu):
+    if imu is None:
+        return [""] * 7
+    num = lambda v, d: "" if v is None else f"{v:.{d}f}"
+    return [*(f"{c:.4f}" for c in imu["up"]), num(imu["tilt"], 2), num(imu["roll"], 2), num(imu["pitch"], 2),
+            num(imu["yawRate"], 1)]
+
+
 def to_csv(path, out=None):
     header, ticks, events, system = read(path)
     out = out or os.path.splitext(path)[0] + ".csv"
@@ -309,7 +341,8 @@ def to_csv(path, out=None):
                     "commandedSpeed", "governor", "speedScale", "stabilityMargin", "x", "y", "z", "yaw", "rollDeg", "pitchDeg",
                     "swinging", "driven"]
                    + joints + ["batteryV", "batteryMinV", "workUs", "dropped", "crawlNext", "vx", "vy", "yawRate",
-                               "heightSpeed", "imuRollDeg", "imuPitchDeg", "imuYawRateDeg"])
+                               "heightSpeed", "imuUpX", "imuUpY", "imuUpZ", "imuTiltDeg", "imuRollDeg", "imuPitchDeg",
+                               "imuYawRateDeg"])
         for t in ticks:
             w.writerow([t["ms"], name(MODES, t["mode"]), name(POSTURES, t["posture"]),
                         "|".join([n for bit, n in FLAGS.items() if t["flags"] & bit]
@@ -318,7 +351,7 @@ def to_csv(path, out=None):
                         *(f"{p:.2f}" for p in t["pose"]), t["roll"], t["pitch"], f"{t['swinging']:06b}", f"{t['driven']:06b}", *t["joints"],
                         t["batteryV"], t["batteryMinV"], t["workUs"], t["dropped"], t["crawlNext"],
                         *(t["velocity"] or ("", "", "")), "" if t["heightSpeed"] is None else t["heightSpeed"],
-                        *((f"{x:.2f}" for x in t["imu"]) if t["imu"] else ("", "", ""))])
+                        *imu_columns(t["imu"])])
     events_out = os.path.splitext(out)[0] + "-events.csv"
     with open(events_out, "w", newline="") as f:
         w = csv.writer(f)
