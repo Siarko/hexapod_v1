@@ -30,7 +30,7 @@ cd sim && tools/quadsweep.py --list               # four legs: grid / random / b
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 141 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 146 tests)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)
@@ -121,10 +121,12 @@ Open (2026-10-19, in the proposed order):
 7. Gait tuning ("movements look unusual but sensible" - user): step height, swing time, longer steps for
    speed (160 mm/s straight reaches 81 %: the stroke is ~95 mm).
 8. IMU (MPU6050): tilt / centre of mass correction. Exploring since 2026-10-25 (user; dance on six legs postponed):
-   read every tick, the mounting measured, in robotState / telemetry / the black box and the simulator (white commanded
-   vs cyan measured outline) - `docs/firmware.md` IMU. Not used by the gait yet. Next: experiments on the robot
-   (commanded vs measured tilt, sway on four legs, sag under load), then decide what to build (levelling, sag
-   correction, fall detection...).
+   read every tick, the mounting measured, the up vector (any orientation: tilt, upright / tipped / upside down),
+   level calibration (Calibrate IMU in the simulator, NVS), in robotState / telemetry / the black box and the simulator
+   (white commanded vs cyan measured outline) - `docs/firmware.md` IMU. Two fixed bugs halved the angles (the DMP's
+   rate, the library's accelerometer calibration). Not used by the gait yet. Next: the user's hand / TILT tests of the
+   fixes, experiments (commanded vs measured tilt, sway on four legs, sag under load), then decide what to build
+   (levelling, sag correction, what to do when tipped / picked up...).
 9. Hardware (user): ~10 k pull-downs on the joystick pins; the board is behind a USB hub on the PC
    (GenesysLogic 05e3:0610, EPROTO errors -> first upload often fails, the second works).
 10. Cleanup: done 2026-10-20 - dead code removed (old `Leg` class + IK, vectors, `GString.h`, interrupt

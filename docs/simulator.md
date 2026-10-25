@@ -151,11 +151,14 @@ behind the plan (the most right after lift-off), but the steps lose only 0-2 mm 
 deg/s: the peaks are short and the servo catches up before landing.
 
 ## Measured tilt (2026-10-25, the IMU)
-The robot's IMU tilt (telemetry fields 27-28; the black box's `imuRoll` / `imuPitch`) next to the commanded one: in the
-Robot and Blackbox modes two outlines of the body through the coxa joints (1.6 x, the body model would hide them),
-**white = commanded, cyan = measured**, a line to the front (`HexModel.drawMeasuredTilt`, `IGait.getMeasuredTilt`).
-Text: the robot's status line `imu r.. p..` (robotState), the replay's `imu r.. p.. (cmd r.. p..)`, `simctl legs`
-`measuredTilt` (degrees).
+The robot's IMU (its up vector: telemetry fields 27-29, robotState `imu.up`, the black box) next to the commanded tilt:
+in the Robot and Blackbox modes two outlines of the body through the coxa joints (1.6 x, the body model would hide
+them), **white = commanded, cyan = measured**, a line to the front and one along the body's up (it points down when
+the robot is upside down). The measured one is the shortest turn taking the measured up to vertical - no Euler angles,
+right in any orientation (`HexModel.drawMeasuredTilt`, `IGait.getMeasuredUp`, `sketch.io.ImuUp`). Text: the IMU line
+under Mark in log (`RobotLink.describeImu`: tilt, roll / pitch while usable, levelled or not, the calibration's
+progress), the replay's `imu tilt .. (r .. p ..) (cmd ..)`, `simctl legs` `measured`. **Calibrate IMU** (Control robot
+ticked): the robot's level calibration - it must lie still on a level floor (firmware docs IMU).
 
 ## Joint load (2026-10-20, `sketch/kinematics/JointLoad`)
 The static torque each joint holds against the robot's weight (715 g, weighed by the user), as a share of

@@ -222,15 +222,29 @@ check. A FIFO read that never waits (the library's `GetCurrentFIFOPacket` polls 
   ~4 deg/min (6 axes, no compass): only rates and short changes are usable. The DMP packet's acceleration is clipped
   (the int16 limit at rest) - not used; the raw registers if ever needed.
 - **Mounting** (hand test 2026-10-25: front up, right side up, a left turn): the board is turned 90 deg about Z - its x
-  backwards, its y to the right. `Board::IMU_TO_BODY` (body = M * sensor); `imuFrame.h` (host tested, `test_imu_frame`)
-  turns the DMP's up vector and the gyro into the planner's terms: roll > 0 = the right side down, pitch > 0 = the front
-  up (as `BodyPose`), rates rad/s, yaw rate > 0 = to the left.
-- **Where it goes**: `robotState.imu` {roll, pitch deg, yawRate deg/s} (null without a reading); the telemetry sample's
-  fields 27-28 (roll, pitch 0.001 rad, only with a reading); the black box tick's former 6 reserved bytes (`imuRoll`,
-  `imuPitch` 0.0001 rad, `imuYawRate` mrad/s, `FLAG2_IMU`). A reading older than 200 ms counts as none. Nothing in the
-  gait uses it yet.
-- The boot still runs the library's `CalibrateAccel` / `CalibrateGyro` (6 loops): the orientation at power on becomes
-  "level" - fine lying on a flat floor, wrong on a slope (to decide: a stored level reference like the servo zeros).
+  backwards, its y to the right. `Board::IMU_TO_BODY` (body = M * sensor).
+- **The up vector, not Euler angles** (`imuFrame.h`, host tested `test_imu_frame`): where up is, seen from the body -
+  defined in every orientation. From it: the tilt from vertical (0..180 deg), the state (upright / tipped > 45 deg /
+  upsideDown > 90), roll / pitch as `BodyPose` (> 0 = the right side down / the front up) only up to 60 deg of tilt -
+  past 90 deg of pitch Euler angles flip the roll by 180 (the user lifted the front past vertical and the view turned
+  about the vertical). Rates rad/s, yaw > 0 = to the left.
+- **Accelerometer calibration**: not the library's `CalibrateAccel` - it aims z at 32768 (`32768 >> range`: 2 g at
+  +-2 g) and left the accelerometer saturated at 32767: the DMP's levelling saw atan(0.5 sin(tilt)) - a held 45 deg
+  drifted to ~20, putting the robot down overshot below level (user, 2026-10-25). The stored offsets
+  (`START_ACCEL_OFFSET`) stay; the gyro's bias is calibrated at boot (still, not level).
+- **Level reference** (`imuLevel.h` host tested, `imuLevelStore` NVS "heximu"): the remote's `imuLevel` (the
+  controlling client; the simulator's Calibrate IMU button): the robot must lie (the menu, or walk mode lying), still
+  (< 3 deg/s) for 1 s, within 15 deg of vertical; the averaged up vector becomes the reference - the shortest rotation
+  taking it to vertical turns every reading. On the robot 2026-10-25: 2.3 deg before, 0.0 after, kept over a reboot.
+  `robotState.imuCalibration` {state measuring / done / failed, reason notLying / moving / notFlat / noImu /
+  notSaved}; black box `EV_IMU_LEVEL`. The NVS write is one long tick (lying, rare).
+- **Where it goes**: `robotState.imu` {up, tilt, state, roll / pitch (only while usable), yawRate, level} (null without
+  a reading); the telemetry sample's fields 27-29 (the up vector x 10000; that morning's firmware: roll, pitch); the
+  black box tick's former reserved bytes: up x, y x 30000 + `FLAG2_IMU_DOWN` for z < 0, yaw rate mrad/s
+  (`FLAG2_IMU_UP`; `FLAG2_IMU` = that morning's roll / pitch - the decoders read both); `EV_IMU_STATE` when the state
+  changes. A reading older than 200 ms counts as none. The robotState document grew past its 48 entries - ArduinoJson
+  dropped the last fields silently; now 80 and `write` refuses an overflowed document. Nothing in the gait uses the
+  IMU yet; what the robot does when tipped / picked up is to be decided with the user.
 - Putting the robot down after a hand lift read -4.5 deg for a moment, back to 0 in ~3 s: the DMP takes linear
   acceleration (the bump) for tilt for a while - mind it for fast corrections.
 - `env imu-probe`: the reading on the serial port, 5 lines a second.
