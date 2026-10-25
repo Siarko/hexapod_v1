@@ -4,8 +4,8 @@ import pl.siarko.robot.BodyPose;
 import pl.siarko.robot.Frames;
 
 /**
- * Static stability: the support polygon of the feet on the ground and the centre of mass (the body origin) inside it
- * with a margin - now, without a leg about to lift, and where the command takes the body by the end of a swing.
+ * Static stability: the support polygon of the feet on the ground and the centre of mass (the body origin, moved
+ * downhill on a slope - GaitPlanner.centreOfMass) inside it with a margin - now, without a leg about to lift, and where the command takes the body by the end of a swing.
  *
  * Part of GaitPlanner (its phases, feet and command); C++: gait/stability.h.
  */
@@ -23,6 +23,7 @@ final class Stability {
     private final SupportPolygon without;
     // --- scratch ---
     private final float[] landing = new float[3];
+    private final float[] com = new float[2];
 
     Stability(GaitPlanner planner, GaitConfig config, int legCount) {
         this.planner = planner;
@@ -46,8 +47,8 @@ final class Stability {
 
     /** Distance of the centre of mass from the edge of the support polygon now, mm (negative = falling) */
     float margin() {
-        BodyPose pose = planner.getPose();
-        return support().margin(pose.x, pose.y);
+        planner.centreOfMass(planner.getPose(), com);
+        return support().margin(com[0], com[1]);
     }
 
     /** The stability margin in force: quadStabilityMargin with legs raised, else minStabilityMargin, mm */
@@ -65,7 +66,8 @@ final class Stability {
             }
         }
         without.build();
-        if (without.margin(pose.x, pose.y) < required()) {
+        planner.centreOfMass(pose, com);
+        if (without.margin(com[0], com[1]) < required()) {
             return false;
         }
         // Where the centre of mass will be when the leg lands
@@ -73,7 +75,7 @@ final class Stability {
         float sin = (float) Math.sin(pose.yaw);
         float dx = planner.commandVx * config.swingDuration;
         float dy = planner.commandVy * config.swingDuration;
-        return without.margin(pose.x + dx * cos - dy * sin, pose.y + dx * sin + dy * cos) >= required();
+        return without.margin(com[0] + dx * cos - dy * sin, com[1] + dx * sin + dy * cos) >= required();
     }
 
     /**
@@ -101,9 +103,10 @@ final class Stability {
         if (hull < 3) {
             return Float.POSITIVE_INFINITY;
         }
+        planner.centreOfMass(pose, com);
         float cos = (float) Math.cos(pose.yaw), sin = (float) Math.sin(pose.yaw);
-        float qx = pose.x + (planner.commandVx * cos - planner.commandVy * sin) * config.swingDuration;
-        float qy = pose.y + (planner.commandVx * sin + planner.commandVy * cos) * config.swingDuration;
+        float qx = com[0] + (planner.commandVx * cos - planner.commandVy * sin) * config.swingDuration;
+        float qy = com[1] + (planner.commandVx * sin + planner.commandVy * cos) * config.swingDuration;
         float worst = Float.POSITIVE_INFINITY;
         for (int e = 0; e < hull; e++) {
             float ax = without.getHullX(e), ay = without.getHullY(e);
@@ -113,7 +116,7 @@ final class Stability {
                 continue;
             }
             // counter-clockwise hull: inside on the left, the inward normal (-ey, ex)
-            float distance = Math.min((ex * (pose.y - ay) - ey * (pose.x - ax)) / length,
+            float distance = Math.min((ex * (com[1] - ay) - ey * (com[0] - ax)) / length,
                     (ex * (qy - ay) - ey * (qx - ax)) / length);
             if (distance < worst) {
                 worst = distance;

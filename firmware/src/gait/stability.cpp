@@ -23,8 +23,8 @@ namespace Gait {
 
     float Stability::margin(){
         GAIT_PROFILE_SCOPE(STABILITY);
-        const BodyPose& pose = planner.getPose();
-        return support().margin(pose.x, pose.y);
+        planner.centreOfMass(planner.getPose(), com);
+        return support().margin(com[0], com[1]);
     }
 
     float Stability::required() const {
@@ -40,7 +40,8 @@ namespace Gait {
             }
         }
         without.build();
-        if(without.margin(pose.x, pose.y) < required()){
+        planner.centreOfMass(pose, com);
+        if(without.margin(com[0], com[1]) < required()){
             return false;
         }
         // Where the centre of mass will be when the leg lands
@@ -48,7 +49,7 @@ namespace Gait {
         pose.toWorldTrig(c, s);
         float dx = planner.commandVx * config.swingDuration;
         float dy = planner.commandVy * config.swingDuration;
-        return without.margin(pose.x + dx * c - dy * s, pose.y + dx * s + dy * c) >= required();
+        return without.margin(com[0] + dx * c - dy * s, com[1] + dx * s + dy * c) >= required();
     }
 
     float Stability::swayNeed(int lifted, float* direction){
@@ -68,10 +69,11 @@ namespace Gait {
         if(hull < 3){
             return INFINITY;
         }
+        planner.centreOfMass(pose, com);
         float c, s;
         pose.toWorldTrig(c, s);
-        float qx = pose.x + (planner.commandVx * c - planner.commandVy * s) * config.swingDuration;
-        float qy = pose.y + (planner.commandVx * s + planner.commandVy * c) * config.swingDuration;
+        float qx = com[0] + (planner.commandVx * c - planner.commandVy * s) * config.swingDuration;
+        float qy = com[1] + (planner.commandVx * s + planner.commandVy * c) * config.swingDuration;
         float worst = INFINITY;
         for(int e = 0; e < hull; e++){
             float ax = without.getHullX(e), ay = without.getHullY(e);
@@ -81,7 +83,7 @@ namespace Gait {
                 continue;
             }
             // counter-clockwise hull: inside on the left, the inward normal (-ey, ex)
-            float distance = GaitMath::minf((ex * (pose.y - ay) - ey * (pose.x - ax)) / length,
+            float distance = GaitMath::minf((ex * (com[1] - ay) - ey * (com[0] - ax)) / length,
                                             (ex * (qy - ay) - ey * (qx - ax)) / length);
             if(distance < worst){
                 worst = distance;

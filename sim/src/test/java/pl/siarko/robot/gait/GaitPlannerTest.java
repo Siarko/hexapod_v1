@@ -785,6 +785,71 @@ class GaitPlannerTest {
         assertTrue(moved[1] > 1, "turned only " + moved[1] + " rad");
     }
 
+    /** On a slope the centre of mass moves downhill of the body origin by height x tan(slope): the margin sees it */
+    @Test
+    void slopeMovesTheCentreOfMassDownhill() {
+        planner.reset(80);
+        step(0, 0, 0, 0);
+        float level = planner.getStabilityMargin();
+        planner.setFloorSlope((float) Math.toRadians(10), 0);   // the right side down: the centre of mass 14 mm right
+        step(0, 0, 0, 0);
+        float right = planner.getStabilityMargin();
+        planner.setFloorSlope(0, (float) Math.toRadians(-10));  // the front down
+        step(0, 0, 0, 0);
+        float front = planner.getStabilityMargin();
+        System.out.printf("margin at 80 mm: level %.1f, 10 deg roll %.1f, 10 deg pitch %.1f mm%n", level, right, front);
+        assertTrue(right < level - 8 && front < level - 8, level + " / " + right + " / " + front);
+        planner.setFloorSlope(0, 0);
+        step(0, 0, 0, 0);
+        assertEquals(level, planner.getStabilityMargin());
+    }
+
+    /**
+     * Random driving on random slopes (up to 12 deg, the body levelled against them or not), six and four legs: the
+     * centre of mass where gravity puts it stays inside the support (step() checks the margin every tick)
+     */
+    @Test
+    void randomDrivingOnSlopesKeepsAllInvariants() {
+        int moving = 0, blocked = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            setUp();
+            boolean four = seed > 6;
+            planner.reset(four ? 70 : 50 + seed * 8);
+            if (four) {
+                planner.setQuadruped(true);
+                runUntilQuadruped(true, 20);
+            }
+            java.util.Random random = new java.util.Random(seed);
+            float t = 0, roll = 0, pitch = 0;
+            while (t < 40) {
+                // a new slope, reached in 2 s (the robot walks onto it; its firmware filters the IMU's estimate)
+                float max = (float) Math.toRadians(12);
+                float nextRoll = (random.nextFloat() * 2 - 1) * max, nextPitch = (random.nextFloat() * 2 - 1) * max;
+                boolean level = random.nextBoolean() && !four;
+                float hold = 2 + random.nextFloat() * 2;
+                float speed = four ? SPEED * 0.5f : SPEED;
+                float vx = (random.nextFloat() * 2 - 1) * speed, vy = (random.nextFloat() * 2 - 1) * speed;
+                float yaw = random.nextFloat() < 0.3f ? (random.nextFloat() * 2 - 1) * 0.4f : 0;
+                for (int k = 0; k < Math.round(hold / DT); k++) {
+                    float share = Math.min(1, k * DT / 2);
+                    float r = roll + (nextRoll - roll) * share, p = pitch + (nextPitch - pitch) * share;
+                    planner.setFloorSlope(r, p);
+                    planner.setBodyTilt(level ? -r : 0, level ? -p : 0);
+                    step(vx, vy, 0, yaw);
+                    if (four) {
+                        assertOnFour();
+                    }
+                }
+                roll = nextRoll;
+                pitch = nextPitch;
+                t += hold;
+            }
+            moving += movingTicks;
+            blocked += blockedTicks;
+        }
+        System.out.printf("on slopes, random driving: blocked %.0f %% of the moving time%n", 100f * blocked / moving);
+    }
+
     @Test
     void randomDrivingOnFourLegsKeepsAllInvariants() {
         int moving = 0, blocked = 0;

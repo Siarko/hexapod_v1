@@ -85,6 +85,7 @@ namespace Gait {
         pose.set(0, 0, bodyHeight, 0);
         poseTilt.set(0, 0);
         tiltRoll = tiltPitch = 0;
+        slopeX = slopeY = 0;
         tiltBlockingLeg = -1;
         for(int i = 0; i < legCount; i++){
             neutralPoint(i, point);
@@ -271,6 +272,31 @@ namespace Gait {
         tiltRoll = roll;
         tiltPitch = pitch;
         return *this;
+    }
+
+    GaitPlanner& GaitPlanner::setFloorSlope(float roll, float pitch){
+        if(roll == 0 && pitch == 0){
+            slopeX = slopeY = 0;
+        }else{
+            // gravity's up in the floor frame: (-sin r cos p, sin p, cos r cos p); the line down from the centre of
+            // mass (height z along the floor's normal) meets the floor at -z * (up x, up y) / up z
+            slopeX = (float)(GaitMath::sin(roll) / GaitMath::cos(roll));
+            slopeY = (float)(-GaitMath::sin(pitch) / (GaitMath::cos(pitch) * GaitMath::cos(roll)));
+        }
+        return *this;
+    }
+
+    void GaitPlanner::centreOfMass(const BodyPose& p, float* out) const {
+        if(slopeX == 0 && slopeY == 0){
+            out[0] = p.x;
+            out[1] = p.y;
+            return;
+        }
+        float dx = p.z * slopeX, dy = p.z * slopeY;
+        float c, s;
+        p.toWorldTrig(c, s);
+        out[0] = p.x + dx * c - dy * s;
+        out[1] = p.y + dx * s + dy * c;
     }
 
     void GaitPlanner::accelerate(float dt, float vx, float vy, float yawRate){
@@ -490,8 +516,10 @@ namespace Gait {
         // Lift-off decisions predict where the body goes; if the command changes mid-swing the
         // prediction is wrong - never let the body move closer to tipping over than this
         float floor = stability.required() / 2;
-        float before = support.margin(pose.x, pose.y);
-        float after = support.margin(candidatePose.x, candidatePose.y);
+        centreOfMass(pose, com);
+        float before = support.margin(com[0], com[1]);
+        centreOfMass(candidatePose, com);
+        float after = support.margin(com[0], com[1]);
         return after >= floor || after >= before - EPSILON ? FEASIBLE : INFEASIBLE;
     }
 

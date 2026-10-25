@@ -10,8 +10,8 @@ namespace Gait {
     class GaitPlanner;
 
     /**
-     * Static stability: the support polygon of the feet on the ground and the centre of mass (the body origin) inside
-     * it with a margin - now, without a leg about to lift, and where the command takes the body by the end of a swing.
+     * Static stability: the support polygon of the feet on the ground and the centre of mass (the body origin, moved
+     * downhill on a slope - GaitPlanner::centreOfMass) inside it with a margin - now, without a leg about to lift, and where the command takes the body by the end of a swing.
      *
      * Part of GaitPlanner (its phases, feet and command) - port of pl.siarko.robot.gait.Stability.
      */
@@ -48,6 +48,7 @@ namespace Gait {
         SupportPolygon without;
         // --- scratch ---
         float landing[3];
+        float com[2];
     };
 }
 

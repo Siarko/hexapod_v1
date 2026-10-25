@@ -86,6 +86,9 @@ final class Crawl {
     private final float[] triX = new float[3], triY = new float[3];
     private final float[] shrunkX = new float[3], shrunkY = new float[3];
     private final float[] projected = new float[2];
+    /** The point given to nearestInShrunk was inside - projected is that point, not moved onto the edge */
+    private boolean projectedInside;
+    private final float[] com = new float[2];
     private final BodyPose candidate = new BodyPose();
     private final BodyPose nominal = new BodyPose();
 
@@ -374,7 +377,16 @@ final class Crawl {
         if (area2 <= 0) {
             return false;   // the margin is more than the triangle's inradius
         }
-        nearestInShrunk(nx, ny);
+        // the body position (nx, ny) -> its centre of mass (on a slope downhill of it - GaitPlanner.centreOfMass) and back
+        planner.centreOfMass(planner.getPose(), com);
+        float ox = com[0] - planner.getPose().x, oy = com[1] - planner.getPose().y;
+        if (ox == 0 && oy == 0) {
+            nearestInShrunk(nx, ny);
+        } else {
+            nearestInShrunk(nx + ox, ny + oy);
+            projected[0] -= ox;
+            projected[1] -= oy;
+        }
         return true;
     }
 
@@ -405,6 +417,7 @@ final class Crawl {
                 inside = false;
             }
         }
+        projectedInside = inside;
         if (inside) {
             projected[0] = x;
             projected[1] = y;
@@ -429,8 +442,7 @@ final class Crawl {
     /** The other stance feet hold the centre of mass now with the required margin (the body is still in a swing) */
     private boolean isStableWithout(int lifted) {
         BodyPose pose = planner.getPose();
-        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, planner.stability.required())
-                && projected[0] == pose.x && projected[1] == pose.y;   // inside: not moved onto the edge
+        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, planner.stability.required()) && projectedInside;
     }
 
     /**

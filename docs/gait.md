@@ -199,6 +199,13 @@ arithmetic.
   limit follow the tilt, recomputed per degree; a ray with no reachable floor while tilted falls back to the
   level point. Standing with the stick tilting the body the feet don't settle (they'd shuffle).
 - The centre of mass is taken at the body centre, which the tilt does not move (it rotates about it).
+- **On a slope** (`setFloorSlope`, 2026-10-25 - the firmware feeds it the floor's slope measured with the IMU,
+  `docs/levelling-plan.md` stage 2): gravity puts the centre of mass downhill of the body centre by height x tan(slope)
+  along the floor (14 mm at 80 mm on 10 deg) - whether the body is levelled or not. Every stability check takes that
+  point (`centreOfMass`: the margin, `isStableWithout` now and at the landing, `isFeasible`'s margin floor, the four
+  legs' `swayNeed` and the crawl's triangle). 0 = a level floor, bit-identical to before. Test: random driving on
+  slopes ramping up to 12 deg (six legs levelled or not, four legs) keeps it inside - with the old checks it fell out
+  (-3 mm); blocked 2 % of the moving time. Not done: shifting the body uphill to win the margin back.
 
 Sweep (`TILT=`, `TILT_AXIS=`; robot limits, 2026-10-20; stuck cases of 6400 / mean speed at 80 mm/s):
 

@@ -12,7 +12,8 @@
  * Replays trace.csv, recorded from the Java GaitPlanner (sim: GaitTraceExport), and expects the same output every
  * tick, bit for bit. Run from the firmware directory (pio test does).
  * Rows (format: GaitTraceExport.java): R,height reset / Z resetResting (a new planner) / r,height / z (the same
- * planner, as GaitDriver) / U,height standUp / D lieDown / B,roll,pitch setBodyTilt / Q,0|1 setQuadruped /
+ * planner, as GaitDriver) / U,height standUp / D lieDown / B,roll,pitch setBodyTilt / G,roll,pitch setFloorSlope /
+ * Q,0|1 setQuadruped /
  * C,name,value a tuning setter / H,value maxStepHeight() / N,bpm Dance.tick / S Dance.stop /
  * T,vx,vy,vz,yaw, x,y,z,yaw,roll,pitch, speedScale,stabilityMargin,governorScale, swing,raised,
  * 6x foot in the leg frame, 6x neutral point - a tick and its expected output.
@@ -126,6 +127,9 @@ void test_planner_matches_the_java_traces(void){
                 continue;
             case 'B':
                 planner->setBodyTilt(strtof(f[1], nullptr), strtof(f[2], nullptr));
+                continue;
+            case 'G':
+                planner->setFloorSlope(strtof(f[1], nullptr), strtof(f[2], nullptr));
                 continue;
             case 'Q':
                 planner->setQuadruped(atoi(f[1]) != 0);

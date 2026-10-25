@@ -295,7 +295,16 @@ namespace Gait {
         if(area2 <= 0){
             return false;   // the margin is more than the triangle's inradius
         }
-        nearestInShrunk(nx, ny);
+        // the body position (nx, ny) -> its centre of mass (on a slope downhill of it - GaitPlanner::centreOfMass) and back
+        planner.centreOfMass(planner.getPose(), com);
+        float ox = com[0] - planner.getPose().x, oy = com[1] - planner.getPose().y;
+        if(ox == 0 && oy == 0){
+            nearestInShrunk(nx, ny);
+        }else{
+            nearestInShrunk(nx + ox, ny + oy);
+            projected[0] -= ox;
+            projected[1] -= oy;
+        }
         return true;
     }
 
@@ -326,6 +335,7 @@ namespace Gait {
                 inside = false;
             }
         }
+        projectedInside = inside;
         if(inside){
             projected[0] = x;
             projected[1] = y;
@@ -350,8 +360,7 @@ namespace Gait {
     /** The other stance feet hold the centre of mass now with the required margin (the body is still in a swing) */
     bool Crawl::isStableWithout(int lifted){
         const BodyPose& pose = planner.pose;
-        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, planner.stability.required())
-                && projected[0] == pose.x && projected[1] == pose.y;   // inside: not moved onto the edge
+        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, planner.stability.required()) && projectedInside;
     }
 
     /** Lift the step's leg to its foothold: two steps of its foot's motion ahead of its neutral point (at the nominal pose), clear */

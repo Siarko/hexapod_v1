@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * U,bodyHeight                       standUp
  * D                                  lieDown
  * B,roll,pitch                       setBodyTilt (rad)
+ * G,roll,pitch                       setFloorSlope (rad)
  * Q,0|1                              setQuadruped
  * N,bpm                              Dance.tick before the next tick (roll share from the pose), the dance of this
  *                                    scenario (a new one after R / Z)
@@ -308,6 +309,30 @@ class GaitTraceExport {
                 JointLimits l = JointLimits.simulator(RobotGeometry.LEGS[i]);
                 limits(i, new float[]{l.center[0], l.center[1], l.center[2], l.half[0], l.half[1], l.half[2]});
             }
+
+            // on a slope (setFloorSlope - the IMU on the robot): the centre of mass downhill of the body; six legs
+            // levelled and not, across and along the slope, the slope changing; four legs crawling up and across one
+            reset(80);
+            slope(10, 0);
+            run(1, 0, 0, 0, 0);
+            run(3, 0, SPEED, 0, 0);
+            tilt(-10, 0);
+            run(1, 0, 0, 0, 0);
+            run(3, SPEED, 0, 0, YAW * 0.5f);
+            slope(-6, 12);
+            run(3, 0, -SPEED * 2, 0, 0);
+            run(2, 0, 0, HEIGHT_RATE, 0);
+            reset(80);
+            run(0.5f, 0, 0, 0, 0);
+            quadruped(true);
+            untilStanding(true, 30);
+            slope(0, 6);
+            run(4, 0, SPEED, 0, 0);
+            slope(5, 0);
+            run(3, SPEED * 0.7f, 0, 0, 0);
+            run(2, 0, 0, 0, YAW);
+            slope(0, 0);
+            run(1, 0, 0, 0, 0);
         }
     }
 
@@ -410,6 +435,12 @@ class GaitTraceExport {
         float roll = (float) Math.toRadians(rollDeg), pitch = (float) Math.toRadians(pitchDeg);
         planner.setBodyTilt(roll, pitch);
         out.println("B," + roll + "," + pitch);
+    }
+
+    private void slope(float rollDeg, float pitchDeg) {
+        float roll = (float) Math.toRadians(rollDeg), pitch = (float) Math.toRadians(pitchDeg);
+        planner.setFloorSlope(roll, pitch);
+        out.println("G," + roll + "," + pitch);
     }
 
     /** Standing still, dancing at the tempo */

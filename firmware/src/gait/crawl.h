@@ -74,6 +74,9 @@ namespace Gait {
         float sway[2] = {0, 0};
         float triX[3], triY[3], shrunkX[3], shrunkY[3];
         float projected[2];
+        /** The point given to nearestInShrunk was inside - projected is that point, not moved onto the edge */
+        bool projectedInside = false;
+        float com[2];
         BodyPose candidate;
 
         void plan();

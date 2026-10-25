@@ -153,6 +153,11 @@ public class GaitPlanner {
     /** Body tilt wanted (setBodyTilt), rad */
     float tiltRoll = 0, tiltPitch = 0;
     /**
+     * The floor's slope relative to gravity (setFloorSlope): the centre of mass's shift along the floor per mm of body
+     * height, level frame (x right, y forward) - 0 = a level floor
+     */
+    float slopeX = 0, slopeY = 0;
+    /**
      * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use poseTilt - the candidate's
      * inside isFeasible, the pose's everywhere else
      */
@@ -177,6 +182,8 @@ public class GaitPlanner {
     private final JointAngles angles;
     private final float[] point = new float[3];
     private final float[] point2 = new float[3];
+    /** isFeasible: a centre of mass (centreOfMass) */
+    private final float[] com = new float[2];
     /** Feet back to their neutral points when idle */
     private final Settler settler;
     /** Support polygon, stability margins */
@@ -254,6 +261,7 @@ public class GaitPlanner {
         pose.set(0, 0, bodyHeight, 0);
         poseTilt.set(0, 0);
         tiltRoll = tiltPitch = 0;
+        slopeX = slopeY = 0;
         tiltBlockingLeg = -1;
         for (int i = 0; i < legCount; i++) {
             neutralPoint(i, point);
@@ -703,8 +711,10 @@ public class GaitPlanner {
         // Lift-off decisions predict where the body goes; if the command changes mid-swing the
         // prediction is wrong - never let the body move closer to tipping over than this
         float floor = stability.required() / 2;
-        float before = support.margin(pose.x, pose.y);
-        float after = support.margin(candidatePose.x, candidatePose.y);
+        centreOfMass(pose, com);
+        float before = support.margin(com[0], com[1]);
+        centreOfMass(candidatePose, com);
+        float after = support.margin(com[0], com[1]);
         return after >= floor || after >= before - EPSILON ? FEASIBLE : INFEASIBLE;
     }
 
@@ -1168,6 +1178,37 @@ public class GaitPlanner {
         tiltRoll = roll;
         tiltPitch = pitch;
         return this;
+    }
+
+    /**
+     * The floor's slope relative to gravity (rad, as BodyPose: roll > 0 = the right side down, pitch > 0 = the front
+     * up; from the IMU - the robot's firmware). The stability checks then take the centre of mass where gravity puts it
+     * on the floor: the body origin moved downhill by its height x tan(slope) - 14 mm at 80 mm on a 10 deg slope. 0, 0
+     * (the default) = a level floor.
+     */
+    public GaitPlanner setFloorSlope(float roll, float pitch) {
+        if (roll == 0 && pitch == 0) {
+            slopeX = slopeY = 0;
+        } else {
+            // gravity's up in the floor frame: (-sin r cos p, sin p, cos r cos p); the line down from the centre of
+            // mass (height z along the floor's normal) meets the floor at -z * (up x, up y) / up z
+            slopeX = (float) (Math.sin(roll) / Math.cos(roll));
+            slopeY = (float) (-Math.sin(pitch) / (Math.cos(pitch) * Math.cos(roll)));
+        }
+        return this;
+    }
+
+    /** The centre of mass of a body at `p` projected along gravity onto the floor (setFloorSlope), world frame - into out */
+    void centreOfMass(BodyPose p, float[] out) {
+        if (slopeX == 0 && slopeY == 0) {
+            out[0] = p.x;
+            out[1] = p.y;
+            return;
+        }
+        float dx = p.z * slopeX, dy = p.z * slopeY;
+        float cos = (float) Math.cos(p.yaw), sin = (float) Math.sin(p.yaw);
+        out[0] = p.x + dx * cos - dy * sin;
+        out[1] = p.y + dx * sin + dy * cos;
     }
 
     /** @param governorK stance time at least this many swings (0 = no governor) */

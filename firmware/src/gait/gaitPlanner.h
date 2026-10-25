@@ -145,6 +145,13 @@ namespace Gait {
          * for the directions. It has priority over walking; lying down / standing up level the body first.
          */
         GaitPlanner& setBodyTilt(float roll, float pitch);
+        /**
+         * The floor's slope relative to gravity (rad, as BodyPose: roll > 0 = the right side down, pitch > 0 = the front
+         * up; from the IMU - GaitDriver). The stability checks then take the centre of mass where gravity puts it on the
+         * floor: the body origin moved downhill by its height x tan(slope) - 14 mm at 80 mm on a 10 deg slope. 0, 0 (the
+         * default) = a level floor.
+         */
+        GaitPlanner& setFloorSlope(float roll, float pitch);
         /** @param value stance time at least this many swings (0 = no governor) */
         GaitPlanner& setGovernorK(float value){ config.governorK = value; governor.restart(); return *this; }
         /** The tuning - see GaitConfig */
@@ -223,6 +230,11 @@ namespace Gait {
         float governorScale = 1;
         /** Body tilt wanted (setBodyTilt), rad */
         float tiltRoll = 0, tiltPitch = 0;
+        /**
+         * The floor's slope relative to gravity (setFloorSlope): the centre of mass's shift along the floor per mm of
+         * body height, level frame (x right, y forward) - 0 = a level floor
+         */
+        float slopeX = 0, slopeY = 0;
         /** The body's tilt (pose.roll / pitch) and a candidate pose's (isFeasible) - the tilt every Reach query takes */
         Tilt poseTilt, candidateTilt;
         Tilt levelTilt;
@@ -239,6 +251,8 @@ namespace Gait {
         BodyPose candidate;
         float point[3];
         float point2[3];
+        /** isFeasible: a centre of mass (centreOfMass) */
+        float com[2];
         LegClearance clearance;
         /** Where the feet can go */
         Reach reach;
@@ -267,6 +281,8 @@ namespace Gait {
         bool moveHeight(float dz);
         const BodyPose& stepPose(float dt, float scale);
         bool isFeasible(const BodyPose& candidatePose, const SupportPolygon& support);
+        /** The centre of mass of a body at `p` projected along gravity onto the floor (setFloorSlope), world frame - into out */
+        void centreOfMass(const BodyPose& p, float* out) const;
         /**
          * isFeasible, except that stance leg `lifted` (about to be lifted: the crawl's shift for its step) may go
          * beyond its comfort radius - its reach still counts
