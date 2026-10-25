@@ -87,6 +87,16 @@ class EnumParityTest {
         assertEquals("manual", BlackboxFile.MODES[BlackboxFile.MODE_MANUAL]);
     }
 
+    /** EV_LINK's a (Blackbox::LinkEvent, 1..n): a name for each value, the same in Java and Python, nothing past them */
+    @Test
+    void linkEvents() throws IOException {
+        Map<String, Integer> values = cEnum(read("src/blackbox/record.h"), "LinkEvent");
+        int max = values.values().stream().mapToInt(Integer::intValue).max().orElseThrow();
+        assertEquals(max + 1, BlackboxFile.LINK_EVENTS.length, "BlackboxFile.LINK_EVENTS: one per LinkEvent value");
+        values.forEach((k, v) -> assertFalse(BlackboxFile.LINK_EVENTS[v].isEmpty(), "no name for " + k));
+        assertEquals(List.of(BlackboxFile.LINK_EVENTS), pyList(read("tools/blackbox.py"), "LINK_EVENTS"));
+    }
+
     @Test
     void postures() throws IOException {
         Map<String, Integer> values = cEnum(read("src/gait/gaitTypes.h"), "Posture");

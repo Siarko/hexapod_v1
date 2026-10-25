@@ -532,13 +532,17 @@ battery 1.0 / 1.8, gait 2.7 / 6.9, servos 2.2 / 2.5, drawing 4.0 / 5.3 (own tick
 2026-10-25, the user's black box 00065 (walking fast with LEVEL on, the body tilted against a held board): 327
 overruns in 143 s, ticks up to 31 ms. The fixed part of the tick had grown to ~6 ms (the IMU read 2.2 ms since the IMU
 work) + the OLED after the planner (drawing up to ~6 ms on its tick, a piece 2.5 ms every other tick); walking tilted
-the planner takes up to ~15-18 ms. Two changes, no motion change:
-- **The IMU is read on core 0** (`hardware/imu/imuTask.*`, priority 7): the loop asks for a read at the start of the
+the planner takes up to ~15-18 ms. Two changes (the motion changes only in that LEVEL acts on an IMU reading one tick
+older - the test model's lag, measured on this firmware in 00066, includes it):
+- **The IMU is read on core 0** (`hardware/imu/imuTask.*`, priority 11 - above AsyncTCP's 10 since the review: file
+  serving must not delay it; if the task can't be created the loop reads the IMU as before, its stack in the black
+  box's system record): the loop asks for a read at the start of the
   tick and takes the one finished in the previous tick (20 ms older); the I2C bus is free meanwhile (the planner only
   computes), the servo writes after it find the read done (`Wire` holds a mutex per transaction - at worst they wait).
   `partsUs` IMU = the task's read. The `imu-probe` build still reads in the loop (it also reads raw registers there).
 - **The OLED only with time left**: drawing a frame only while the tick's work is below 12 ms, sending a piece below
-  16 ms - else the next tick (the display refreshes slower while walking hard).
+  16 ms - else the next tick (the display refreshes slower while walking hard); after 1 s of waiting it goes anyway
+  (the screen never freezes). `partsUs` and the loop max are per 17 ticks whether it drew or not.
 
 On the board (servos unpowered, the simulator controlling over Wi-Fi, 158 mm/s, step 30, LEVEL on + the TILT stick,
 195 s): slowest tick 21.0 ms, 5 overruns (00065: 31 ms, 327). In the menu the display send now sometimes waits for the

@@ -148,7 +148,7 @@ public class BlackboxFile {
                 case EV_IMU_LEVEL -> a != 0 ? "IMU levelled (" + text + ")" : "IMU level FAILED: " + name(IMU_LEVEL_REASONS, b);
                 case EV_SERVOS_OFF -> "SERVOS OFF: " + (a == 1 ? "tipped over" : "tilt not held")
                         + String.format(java.util.Locale.ROOT, " (%.0f deg)", b / 10.0);
-                case EV_LINK -> (a >= 1 && a < LINK_EVENTS.length ? LINK_EVENTS[a] : "link " + a) + " " + text
+                case EV_LINK -> name(LINK_EVENTS, a) + " " + text
                         + String.format(java.util.Locale.ROOT, ", heap %.0f KB", b / 1024.0);
                 default -> text;
             };

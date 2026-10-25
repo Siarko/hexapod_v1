@@ -33,6 +33,10 @@ Agreed with the user 2026-10-25 (CLAUDE.md items 8 and 14). Working list, update
   measured tilt did not follow the pose cannot tell a floor turning with the body (a board held in hands, 00061) from a
   floor tilted meanwhile - on a board tilted by hand it stopped real corrections and took them back, the body jumped
   back and forth (~0.6 s period). The measurement trails the command by ~0.2 s on the robot (00066).
+  **Known limitation**: where the body really does not answer - the robot held by its body, or standing on a board
+  that turns with it - the correction grows until the command reaches `maxTilt` (20 deg) and is reported "slope
+  beyond range"; put down, it levels back from there at the integrator's rate (~3 s for 20 deg). LEVEL is meant for
+  the robot standing on its own feet.
 - **Freeze** (keep the correction, don't integrate): no IMU reading, the IMU not usable (tipped), a leg in the air on
   four legs if it rocks (to measure), the posture not STANDING. **Reset** to 0 when the robot lies down (the floor under
   it may differ the next time it stands).

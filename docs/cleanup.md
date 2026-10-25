@@ -55,6 +55,7 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 
 | Date | Item | Commit | Note |
 |---|---|---|---|
+| 2026-10-25 | B29 Firmware: tick overruns | 0011473 (IK cache), a1fda8c | closed: IK cache (260 -> 0), then the IMU read on core 0 + the OLED only with time left (00065: 327 -> 5 in 195 s on the board, LEVEL + tilt, 158 mm/s); the powered walk not needed - the black box of normal use shows a regression |
 | 2026-10-24 | T-APP, T-FW | f22e062, this commit | RobotGait / ReplayGait / ManualControlGait / formats 1-3 tests, BlockPacker; Java 162, native 138 |
 | 2026-10-24 | S-BIG (rest) | this commit | SimControl.start, drawTargetVector; renders identical; gamepad left (no device) |
 | 2026-10-24 | F-WEBAPP | this commit | main.js regrouped, text-only status, webapp_test.js (old vs new: only the TILT note) |
@@ -116,7 +117,6 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
 | 2026-10-23 | B2 Firmware: ControlToken | 25daeae | web/controlToken.h (atomic owner, host test); no token on connect (it stole the serial client's / a watching simulator kept the phone out); only commands take a free token; no clientId+1 hack. Residual: sendTokenInfoToAll from the serial path walks the library's client list without its lock (as before; rare) |
 | 2026-10-23 | B1 Firmware: admin path | 8229d49 | setSelfAdmin / adminRetransmission / adminClientIds deleted (nothing used them; every disconnected client became an admin); the admin part of D4 |
 | 2026-10-23 | B6, B8 live checks | - | passed, driven through the control port (see above) |
-| 2026-10-25 | B29 Firmware: tick overruns | 0011473 (IK cache), a1fda8c | closed: IK cache (260 -> 0), then the IMU read on core 0 + the OLED only with time left (00065: 327 -> 5 in 195 s on the board, LEVEL + tilt, 158 mm/s); the powered walk not needed - the black box of normal use shows a regression |
 | 2026-10-22 | (review) | - | this list |
 | 2026-10-22 | D3 Simulator unused members | 20d876f | all listed members + ILegMovedEvent + unused imports (onJsonMessage / WS null checks already in B11); startup checked |
 | 2026-10-22 | D2 Simulator unreferenced | 79bbf56 | Oscilator, Cone2D, ITargetUpdated removed; IK / FK part moved to S-IK |
