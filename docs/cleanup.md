@@ -380,6 +380,16 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   21.0 ms. **Closed 2026-10-25** (user): the powered robot only adds the body's real motion and the phone - the black box
   of normal use shows overruns (`summary`: "ticks over 20 ms", system "overruns"); reopen if they come back.
 
+- [x] **B33 Planner: a swing hung in the air for good high up with LEVEL (2026-10-26, user's 00072: a jam on six
+  legs at 101 mm, full speed turning, LEVEL on)**: the planner on the PC did not reproduce it from the recorded sticks
+  (the gait depends on its whole history); random 60 s sequences at 90-110 mm with LEVEL-like tilt / slope (+-3 deg) did:
+  4 of 100 stalled (2.4-7.2 s), none without the tilt / slope. Two livelocks: a held swing replanned every 3 ticks to a
+  foothold "clear" of the neighbours whose path was blocked again at once; once that was capped (3 replans -> the
+  foot put straight down), the foot put down won the urgency tie with its neighbour (both out of room) and was lifted
+  into the same path again. Fixed (Java + C++, `SwingLegs` `MAX_REPLANS`, `PUT_DOWN_REST` 0.5 s): 0 of 600; the earlier
+  traces identical, a new trace scenario (`highUpWithLevel`, the robot's calibration) runs the put-down - C++ matches;
+  `GaitPlannerTest.noSwingHangsHighUpWithLevel` fails without the fix.
+
 - [x] **B32 Firmware: one page load killed the Wi-Fi until a reset (2026-10-26, user: "no route to host")**: 00070 - the
   phone's app connected (WebSocket, control every 50 ms) in walk mode, then a page load: the heap 30 -> 2.7 KB in a
   second, the largest block 1 KB, it never came back (58 KB free in the menu later, the largest block 4 KB, the PC's ARP

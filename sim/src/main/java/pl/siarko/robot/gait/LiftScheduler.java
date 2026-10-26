@@ -36,7 +36,12 @@ final class LiftScheduler {
         int blockedByStability = -1;
         int stanceCount = 0;
         for (int i = 0; i < legCount; i++) {
-            considered[i] = planner.phase[i] != GaitPlanner.Phase.STANCE;
+            SwingLegs.Swing swing = planner.swings[i];
+            if (swing.rest > 0) {
+                swing.rest = Math.max(0, swing.rest - dt);
+            }
+            // a foot just put down (SwingLegs.putDown) rests: its neighbour goes first
+            considered[i] = planner.phase[i] != GaitPlanner.Phase.STANCE || swing.rest > 0;
             waiting[i] = false;
             if (planner.phase[i] == GaitPlanner.Phase.STANCE) {
                 stanceCount++;

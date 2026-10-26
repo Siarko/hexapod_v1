@@ -437,6 +437,7 @@ CoM inside the support polygon, no leg collision).
 | Fast walking: one tripod re-stepping on the spot, the other never lifted | waiting legs reserve their turn |
 | Swing held in the air by a stuck neighbour, both waiting forever | replan without neighbour prediction |
 | High up: feet tucked under the coxa, knee towards a neighbour; neutral points jumping at 60-70 mm | `minFootRadius`, `maxBodyHeight` |
+| High up with LEVEL's tilt / slope (00072 at 101 mm, 2026-10-26): a held swing replanned to a "clear" foothold whose path was blocked again at once - forever; the foot hung just above the floor, the neighbour out of room could not lift, the body stood 2.6 s | a swing replanned 3 times puts the foot straight down (`MAX_REPLANS`); the foot put down rests 0.5 s (`PUT_DOWN_REST`) - as urgent as its neighbour it won the tie and was lifted into the same path again. Harness: 4 of 100 random 60 s sequences at 90-110 mm with +-3 deg tilt / slope stalled (up to 7 s), now 0 of 600 |
 
 Stress test after all fixes: 0 failures, blocked 1.1 % of driving time (was 9.5 %), 99 % of commanded
 speed, min stability margin 10.1 mm, min neighbour distance 24.3 mm.

@@ -9,7 +9,12 @@ namespace Gait {
         int blockedByStability = -1;
         int stanceCount = 0;
         for(int i = 0; i < legCount; i++){
-            considered[i] = planner.phase[i] != GaitPlanner::STANCE;
+            SwingLegs::Swing& swing = planner.swings[i];
+            if(swing.rest > 0){
+                swing.rest = GaitMath::maxf(0, swing.rest - dt);
+            }
+            // a foot just put down (SwingLegs::putDown) rests: its neighbour goes first
+            considered[i] = planner.phase[i] != GaitPlanner::STANCE || swing.rest > 0;
             waiting[i] = false;
             if(planner.phase[i] == GaitPlanner::STANCE){
                 stanceCount++;

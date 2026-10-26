@@ -32,6 +32,10 @@ namespace Gait {
             bool down;
             /** Ticks a neighbour in its way has held it (see HOLD_REPLAN_TICKS) */
             int heldTicks;
+            /** New footholds since the lift (see MAX_REPLANS) */
+            int replans;
+            /** After a putDown landed: not lifted again for this long, s (PUT_DOWN_REST) */
+            float rest;
             /** Duration of the leg's last walking swing, s (0 = none yet) */
             float lastWalkTime;
             /** How far behind its neutral point (along the foot's motion) the leg was last lifted, mm */
@@ -39,6 +43,8 @@ namespace Gait {
         };
         /** Each leg's swing (the current one, SWING legs) and what its walking swings leave behind */
         Swing swings[RobotGeometry::LEG_COUNT];
+        /** A foot put down (putDown) is not lifted again for this long, s - see SwingLegs.java */
+        static constexpr float PUT_DOWN_REST = 0.5f;
 
         SwingLegs(GaitPlanner& planner, const GaitConfig& config, const LegKinematics& kinematics, const LegMount* legs,
                   int legCount);

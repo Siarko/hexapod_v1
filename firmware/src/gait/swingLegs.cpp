@@ -9,6 +9,8 @@ namespace Gait {
     static const float FRACTION_STEP = 0.2f;
     /** A swing leg held this many ticks by a neighbour in its way picks a new foothold */
     static const int HOLD_REPLAN_TICKS = 3;
+    /** A swing replanned this many times since its lift puts the foot straight down (putDown) - see SwingLegs.java */
+    static const int MAX_REPLANS = 3;
     /** Lift over a swing: t (1 - t) (2 - t) scaled to a peak of 1 - up faster after lift-off, highest at 42 % */
     static const float LIFT_SHAPE = 2.5980762f;
     /** Peak / average speed of the swing's horizontal move (smoothstep) */
@@ -26,6 +28,8 @@ namespace Gait {
             w.lift = 0;
             w.time = config.swingDuration;
             w.heldTicks = 0;
+            w.replans = 0;
+            w.rest = 0;
             w.minTime = config.swingDuration;
             w.lastWalkTime = 0;
             w.liftBehind = 0;
@@ -57,6 +61,7 @@ namespace Gait {
             }
             swings[i].heldTicks = 0;
             if(swings[i].progress >= 1){
+                swings[i].rest = swings[i].down ? PUT_DOWN_REST : 0;
                 Frames::levelToWorld(planner.pose, swings[i].target[0], swings[i].target[1], ground, planner.footWorld[i]);
                 planner.footWorld[i][2] = 0;
                 planner.phase[i] = GaitPlanner::STANCE;
@@ -71,7 +76,7 @@ namespace Gait {
     void SwingLegs::replan(int i){
         GAIT_PROFILE_SCOPE(SWING_REPLAN);
         // not predicting the neighbours: they are stuck too (the body waits for this leg to land)
-        if(!chooseFoothold(i, nextSwing, false)){
+        if(++swings[i].replans > MAX_REPLANS || !chooseFoothold(i, nextSwing, false)){
             putDown(i);
             return;
         }
@@ -225,6 +230,7 @@ namespace Gait {
         swings[i].minTime = duration;
         swings[i].time = timeFor(i, duration);
         swings[i].heldTicks = 0;
+        swings[i].replans = 0;
         planner.phase[i] = GaitPlanner::SWING;
     }
 

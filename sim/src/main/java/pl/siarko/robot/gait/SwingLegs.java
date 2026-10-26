@@ -18,6 +18,18 @@ final class SwingLegs {
     /** A swing leg held this many ticks by a neighbour in its way picks a new foothold */
     private static final int HOLD_REPLAN_TICKS = 3;
     /**
+     * A swing replanned this many times since its lift puts the foot straight down (putDown): a new foothold "clear"
+     * of the neighbours whose path is blocked again at once replanned for good - the foot hung just above the floor,
+     * the next leg could not lift, the body stood (00072 at 101 mm, 2026-10-26; the harness: 4 of 100 random sequences
+     * at 90-110 mm with LEVEL's tilt / slope, up to 7 s)
+     */
+    private static final int MAX_REPLANS = 3;
+    /**
+     * A foot put down (putDown) is not lifted again for this long, s: as urgent as its neighbour (both out of room),
+     * it won the tie, was lifted at once into the same blocked path, and the neighbour waited for good
+     */
+    static final float PUT_DOWN_REST = 0.5f;
+    /**
      * Lift over a swing: t (1 - t) (2 - t) scaled to a peak of 1 (3 sqrt(3) / 2) - smooth like a parabola,
      * but up ~30 % faster after lift-off and highest at 42 % of the swing (catches less on a soft floor)
      */
@@ -42,6 +54,10 @@ final class SwingLegs {
         boolean down;
         /** Ticks a neighbour in its way has held it (see HOLD_REPLAN_TICKS) */
         int heldTicks;
+        /** New footholds since the lift (see MAX_REPLANS) */
+        int replans;
+        /** After a putDown landed: not lifted again for this long, s (PUT_DOWN_REST) */
+        float rest;
         /** Duration of the leg's last walking swing, s (0 = none yet) */
         float lastWalkTime;
         /** How far behind its neutral point (along the foot's motion) the leg was last lifted, mm */
@@ -99,6 +115,7 @@ final class SwingLegs {
             }
             swings[i].heldTicks = 0;
             if (swings[i].progress >= 1) {
+                swings[i].rest = swings[i].down ? PUT_DOWN_REST : 0;
                 Frames.levelToWorld(planner.getPose(), swings[i].target[0], swings[i].target[1], ground, planner.footWorld[i]);
                 planner.footWorld[i][2] = 0;
                 planner.phase[i] = GaitPlanner.Phase.STANCE;
@@ -112,7 +129,7 @@ final class SwingLegs {
      */
     void replan(int i) {
         // not predicting the neighbours: they are stuck too (the body waits for this leg to land)
-        if (!chooseFoothold(i, nextSwing, false)) {
+        if (++swings[i].replans > MAX_REPLANS || !chooseFoothold(i, nextSwing, false)) {
             putDown(i);
             return;
         }
@@ -276,6 +293,7 @@ final class SwingLegs {
         swings[i].minTime = duration;
         swings[i].time = timeFor(i, duration);
         swings[i].heldTicks = 0;
+        swings[i].replans = 0;
         planner.phase[i] = GaitPlanner.Phase.SWING;
     }
 

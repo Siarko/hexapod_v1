@@ -274,6 +274,7 @@ public class GaitPlanner {
             Frames.levelToWorld(pose, point[0], point[1], point[2], footWorld[i]);
             phase[i] = Phase.STANCE;
             swings[i].liftBehind = 0;
+            swings[i].rest = 0;
         }
         commandVx = commandVy = commandYawRate = 0;
         idleTime = 0;

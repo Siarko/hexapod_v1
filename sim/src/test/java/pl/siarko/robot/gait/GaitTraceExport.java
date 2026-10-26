@@ -333,6 +333,45 @@ class GaitTraceExport {
             run(2, 0, 0, 0, YAW);
             slope(0, 0);
             run(1, 0, 0, 0, 0);
+
+            // six legs high up with LEVEL's tilt and slope, the robot's calibration (2026-10-26): a swing replanned
+            // again and again is put down, the foot put down rests while its neighbour steps (SwingLegs MAX_REPLANS,
+            // PUT_DOWN_REST) - the first put-down at 11.3 s
+            for (int i = 0; i < limits.length; i++) {
+                limits(i, CALIBRATED_LIMITS[i]);
+            }
+            highUpWithLevel(82, 13);
+        }
+    }
+
+    /** The robot's servo travel from its calibration (sim/tools/robot.py limits, 2026-10-26), planner legs 0-5 */
+    private static final float[][] CALIBRATED_LIMITS = {
+            {-0.6719518f, 0.21816616f, 1.1082841f, 1.2653637f, 1.2653637f, 1.2653637f},
+            {-0.061086524f, 0.3926991f, 1.0297443f, 1.2653637f, 1.2653637f, 1.2653637f},
+            {0.7941248f, 0.07853982f, 0.93375117f, 1.2653637f, 1.2653637f, 1.2653637f},
+            {-0.6894051f, 0.16580628f, 1.0646509f, 1.2653637f, 1.2653637f, 1.2653637f},
+            {0.008726646f, 0.27925268f, 1.1082841f, 1.2653637f, 1.2653637f, 1.2653637f},
+            {0.7941248f, 0.19198622f, 1.0210177f, 1.2653637f, 1.2653637f, 1.2653637f},
+    };
+
+    /**
+     * Random segments high up (95-105 mm): any direction at 80 / 160 mm/s, turning, the body tilt and the floor's slope
+     * changing each segment as LEVEL does (+-3 deg, +-1 deg) - GaitPlannerTest.noSwingHangsHighUpWithLevel
+     */
+    private void highUpWithLevel(long seed, float seconds) {
+        java.util.Random random = new java.util.Random(seed);
+        reset(95 + random.nextInt(3) * 5);
+        float t = 0;
+        while (t < seconds) {
+            float length = 0.5f + random.nextInt(8) * 0.5f;
+            double angle = random.nextInt(16) * Math.PI / 8;
+            float speed = random.nextBoolean() ? 160 : 80;
+            float vx = (float) (-Math.sin(angle) * speed), vy = (float) (Math.cos(angle) * speed);
+            float yaw = random.nextBoolean() ? (random.nextInt(5) - 2) * 0.3f : 0;
+            tilt(random.nextInt(7) - 3, random.nextInt(7) - 3);
+            slope((random.nextInt(5) - 2) * 0.5f, (random.nextInt(5) - 2) * 0.5f);
+            run(length, vx, vy, 0, yaw);
+            t += length;
         }
     }
 

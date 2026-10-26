@@ -756,6 +756,57 @@ class GaitPlannerTest {
         return new float[]{(float) Math.hypot(planner.getPose().x - x, planner.getPose().y - y), planner.getPose().yaw - yaw};
     }
 
+    /**
+     * Six legs high up with LEVEL's tilt and slope changing, the robot's calibration (00072, 2026-10-26: a leg hung in
+     * the air for 3 s at 101 mm, the body stood): random segments as GaitTraceExport.highUpWithLevel - no stall (speed
+     * scale ~0 for 1 s while moving), and the case that hung before does put a foot down
+     */
+    @Test
+    void noSwingHangsHighUpWithLevel() {
+        JointLimits[] limits = JointLimits.simulator(RobotGeometry.LEGS);
+        float[][] calibrated = {
+                {-0.6719518f, 0.21816616f, 1.1082841f, 1.2653637f, 1.2653637f, 1.2653637f},
+                {-0.061086524f, 0.3926991f, 1.0297443f, 1.2653637f, 1.2653637f, 1.2653637f},
+                {0.7941248f, 0.07853982f, 0.93375117f, 1.2653637f, 1.2653637f, 1.2653637f},
+                {-0.6894051f, 0.16580628f, 1.0646509f, 1.2653637f, 1.2653637f, 1.2653637f},
+                {0.008726646f, 0.27925268f, 1.1082841f, 1.2653637f, 1.2653637f, 1.2653637f},
+                {0.7941248f, 0.19198622f, 1.0210177f, 1.2653637f, 1.2653637f, 1.2653637f},
+        };
+        for (int i = 0; i < limits.length; i++) {
+            float[] v = calibrated[i];
+            limits[i].set(v[0], v[1], v[2], v[3], v[4], v[5]);
+        }
+        int putDowns = 0;
+        for (long seed : new long[]{82, 1, 2, 3, 4, 5, 6, 7, 8, 9}) {
+            java.util.Random random = new java.util.Random(seed);
+            GaitPlanner p = new GaitPlanner(LegKinematics.DEFAULT, RobotGeometry.LEGS, limits);
+            p.reset(95 + random.nextInt(3) * 5);
+            float t = 0, stalled = 0;
+            boolean[] wasDown = new boolean[p.getLegCount()];
+            while (t < 30) {
+                float length = 0.5f + random.nextInt(8) * 0.5f;
+                double angle = random.nextInt(16) * Math.PI / 8;
+                float speed = random.nextBoolean() ? 160 : 80;
+                float vx = (float) (-Math.sin(angle) * speed), vy = (float) (Math.cos(angle) * speed);
+                float yaw = random.nextBoolean() ? (random.nextInt(5) - 2) * 0.3f : 0;
+                p.setBodyTilt((float) Math.toRadians(random.nextInt(7) - 3), (float) Math.toRadians(random.nextInt(7) - 3));
+                p.setFloorSlope((float) Math.toRadians((random.nextInt(5) - 2) * 0.5f), (float) Math.toRadians((random.nextInt(5) - 2) * 0.5f));
+                for (int k = 0; k < Math.round(length / DT); k++) {
+                    p.tick(DT, vx, vy, 0, yaw);
+                    stalled = p.getSpeedScale() < 0.05f ? stalled + DT : 0;
+                    assertTrue(stalled < 1, "seed " + seed + ": stalled at " + t + " s");
+                    for (int i = 0; i < p.getLegCount(); i++) {
+                        boolean down = p.phase[i] == GaitPlanner.Phase.SWING && p.swings[i].down;
+                        putDowns += down && !wasDown[i] ? 1 : 0;
+                        wasDown[i] = down;
+                    }
+                    t += DT;
+                }
+            }
+        }
+        assertTrue(putDowns > 0, "the case put no foot down - it no longer tests SwingLegs.putDown");
+    }
+
     @Test
     void walksEveryWayOnFourLegs() {
         // every 45 deg at the lowest, a middle and the highest height, from a fresh four legs stance each (the order of
