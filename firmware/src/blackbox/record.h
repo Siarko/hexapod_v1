@@ -68,6 +68,8 @@ namespace Blackbox {
                                 // measured up vector
         EV_SERVOS_OFF = 13,     // the servos cut (Control::TipGuard): a = its Reason (1 tipped, 2 tilt not held),
                                 // b = the tilt / deviation, 0.1 deg
+        EV_HEALTH = 15,         // a problem (diagnostics/health.h, 2026-10-26): a = Health::Problem, b = 1 appeared /
+                                // 0 cleared; text = the OLED's line
         EV_LINK = 14,           // a remote's link (2026-10-25, the dropped links): a = LinkEvent, b = the free heap
                                 // then (bytes); text = the WebSocket client "#id ip" / the station's MAC
     };

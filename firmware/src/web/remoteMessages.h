@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <ArduinoJson.h>
+#include "../diagnostics/health.h"
 #include "../control/robotState.h"
 #include "../hardware/imu/imuFrame.h"
 #include "../hardware/imu/imuLevel.h"
@@ -25,7 +26,7 @@ namespace Remote {
      * robotState: ~50 values in walk mode with the IMU (partsUs, blackbox, imu, imuCalibration). 48 until 2026-10-25:
      * the IMU's fields went over and ArduinoJson dropped the last ones without a word (caught by test_remote_commands)
      */
-    typedef StaticJsonDocument<JSON_OBJECT_SIZE(80)> MessageDocument;
+    typedef StaticJsonDocument<JSON_OBJECT_SIZE(96)> MessageDocument;
 
     /** The document as text into out. @return its length, 0 if it does not fit or the document overflowed */
     inline size_t write(const MessageDocument& doc, char* out, size_t size){
@@ -198,6 +199,14 @@ namespace Remote {
         blackbox["errors"] = state.blackboxErrors;
         data["heapKb"] = state.freeHeap / 1024;
         data["heapLargestKb"] = state.heapLargest / 1024;
+        if(state.problems != 0){
+            JsonArray problems = data.createNestedArray("problems");
+            for(int p = 0; p < Health::PROBLEM_COUNT; p++){
+                if(state.problems & (1u << p)){
+                    problems.add(Health::code((Health::Problem)p));
+                }
+            }
+        }
         JsonArray cpu = data.createNestedArray("cpu");   // each core's load over the last second, %
         cpu.add(100 - state.idle[0] / 10);
         cpu.add(100 - state.idle[1] / 10);

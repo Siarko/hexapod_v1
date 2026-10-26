@@ -23,6 +23,7 @@ public record LogEntry(long wallMs, long robotMs, String text, Level level) {
             case BlackboxFile.EV_MODE_REQUEST -> e.b != 0 ? Level.INFO : Level.WARN;
             case BlackboxFile.EV_INVALID_LEGS -> Level.WARN;
             case BlackboxFile.EV_MARK -> Level.MARK;
+            case BlackboxFile.EV_HEALTH -> e.b != 0 ? Level.ERROR : Level.GOOD;
             case BlackboxFile.EV_LINK -> e.a == 2 || e.a == 3 || e.a == 5 ? Level.WARN : Level.INFO;
             default -> Level.INFO;
         };

@@ -215,10 +215,15 @@ void test_robot_state_imu_upside_down(){
     TEST_ASSERT_TRUE(back["data"]["imuCalibration"]["auto"]);
     TEST_ASSERT_TRUE(imu["levelAuto"]);
     TEST_ASSERT_FALSE(back["data"].containsKey("servosOff"));
+    TEST_ASSERT_FALSE(back["data"].containsKey("problems"));
     s.servosOff = Control::TipGuard::TIPPED;
     s.servosOffAngle = (float)(110 * M_PI / 180);
+    s.problems = (1u << Health::PROBLEM_COUNT) - 1;   // everything at once still fits
     TEST_ASSERT_TRUE(Remote::robotState(s, "simulator", text, sizeof(text)) > 0);
     TEST_ASSERT_FALSE(deserializeJson(back, text));
+    TEST_ASSERT_EQUAL(Health::PROBLEM_COUNT, back["data"]["problems"].size());
+    TEST_ASSERT_EQUAL_STRING("lowMemory", back["data"]["problems"][0]);
+    TEST_ASSERT_EQUAL_STRING("restarted", back["data"]["problems"][Health::PROBLEM_COUNT - 1]);
     TEST_ASSERT_EQUAL_STRING("tipped", back["data"]["servosOff"]["reason"]);
     TEST_ASSERT_EQUAL(110, back["data"]["servosOff"]["angle"].as<int>());
 }

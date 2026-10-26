@@ -40,6 +40,8 @@ namespace SystemStats {
     uint16_t idleNow(int core);
     /** The largest free heap block at the last second, bytes (robotState heapLargestKb) */
     uint32_t heapLargestNow();
+    /** The free heap (MALLOC_CAP_8BIT) at the last second, bytes */
+    uint32_t heapFreeNow();
 }
 
 #endif

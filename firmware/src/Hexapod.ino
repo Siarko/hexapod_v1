@@ -33,6 +33,8 @@
 #include "blackbox/blackbox.h"
 #include "blackbox/tickBuilder.h"
 #include "diagnostics/systemStats.h"
+#include "diagnostics/health.h"
+#include <WiFi.h>
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
 #include "hardware/sdCard.h"
@@ -65,6 +67,9 @@ const uint8_t DISPLAY_MAX_WAIT_TICKS = 50;
 /** robotState partsUs / the screen's "loop" max: per this many ticks (a display frame's 17 when nothing waits) */
 const uint8_t STATS_FRAME_TICKS = 17;
 Config configManager;
+/** What is wrong now: the OLED's popup, robotState problems, the black box (diagnostics/health.h) */
+Health::Monitor health;
+Health::RestartReason restartReason();
 
 BoardUi boardUi;
 /** FreeRTOS priority of loop() - above the network tasks (AsyncTCP 10 is pinned to core 0 anyway) */
@@ -155,6 +160,7 @@ void setup() {
   CpuProfile::begin();
 #endif
 
+  health.begin(restartReason());
   Serial.print("==== MAIN SETUP COMPLETE ====\n");
 
   digitalWrite(Board::LED_YELLOW, HIGH);
@@ -244,6 +250,57 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
 }
 
 
+/** Why this boot happened, when it was not a power on / the reset button - the health popup says it */
+Health::RestartReason restartReason(){
+  switch(esp_reset_reason()){
+    case ESP_RST_BROWNOUT: return Health::RESTART_BROWNOUT;
+    case ESP_RST_PANIC: return Health::RESTART_PANIC;
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return Health::RESTART_WATCHDOG;
+    default: return Health::RESTART_NONE;
+  }
+}
+
+/** Once a second: the health monitor's inputs; its problems' changes into the black box (and the remotes' log) */
+void healthCheck(BoardMode::Mode mode, uint32_t now){
+  static uint32_t lastMs = 0;
+  if(now - lastMs < 1000){
+    return;
+  }
+  lastMs = now;
+  Health::Inputs in;
+  uint32_t largest = SystemStats::heapLargestNow();
+  if(largest != 0){   // 0: not measured yet (the first second)
+    in.heapFree = SystemStats::heapFreeNow();
+    in.heapLargest = largest;
+  }
+  in.apRunning = (WiFi.getMode() & WIFI_MODE_AP) != 0;
+  in.sdAvailable = configManager.isStorageAvailable();
+  Blackbox::Status blackbox = Blackbox::status();
+  in.sdErrors = blackbox.errors;
+  in.blackboxDropped = blackbox.dropped;
+  in.imuFound = imu.isAvailable();
+  in.imuLevelled = imuLevel.valid;
+  in.imuCalFailed = imuCalibration.state == ImuLevel::FAILED;
+  const Battery::Monitor& battery = BatterySense::monitor();   // below range = no battery (USB only): no problem
+  in.batteryLow = battery.isValid() && battery.isLow();
+  in.batteryVolts = battery.isValid() ? battery.getVolts() : 0;
+  in.overruns = controlLoop.getOverruns();
+  in.controllerLost = Control::RobotController::isDriving(mode) && robotController.isControllerLost();
+  in.servosOff = servosOff != 0;
+  in.menu = mode == BoardMode::MENU;
+  health.update(in);
+  uint32_t changed = health.appearedNow() | health.clearedNow();
+  for(int p = 0; p < Health::PROBLEM_COUNT; p++){
+    if(changed & (1u << p)){
+      char line[32];
+      health.describe((Health::Problem)p, line, sizeof(line));
+      bool appeared = health.appearedNow() & (1u << p);
+      Blackbox::logEvent(Blackbox::EV_HEALTH, now, p, appeared ? 1 : 0, line);
+      Serial.printf("HEALTH -> %s %s\n", appeared ? "problem:" : "cleared:", line);
+    }
+  }
+}
+
 /** Snapshot for the remotes - a plain copy every tick, the web task turns it into JSON */
 void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   Control::RobotState state;
@@ -263,6 +320,7 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
   state.heapLargest = SystemStats::heapLargestNow();
+  state.problems = health.active();
   state.idle[0] = SystemStats::idleNow(0);
   state.idle[1] = SystemStats::idleNow(1);
   state.imuValid = imuBody.valid;
@@ -583,6 +641,7 @@ void loop() {
 
   // fresh from the remote: its pose in manual, its command otherwise
   bool remoteFresh = mode == BoardMode::MANUAL ? poseFresh : fresh;
+  healthCheck(mode, now);
   postState(mode, remoteFresh, now);
   logBlackbox(mode, command, remoteFresh, now, sample);
 

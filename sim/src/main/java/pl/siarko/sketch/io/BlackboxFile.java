@@ -41,12 +41,15 @@ public class BlackboxFile {
     /** Event codes (record.h EventCode) */
     public static final int EV_SESSION = 1, EV_MODE_REQUEST = 2, EV_GAIT_START = 3, EV_MANUAL_RETURN = 4,
             EV_CLOCK = 5, EV_MARK = 6, EV_INVALID_LEGS = 7, EV_TEXT = 8, EV_RESET = 9, EV_CONTROLLER_LOST = 10,
-            EV_IMU_STATE = 11, EV_IMU_LEVEL = 12, EV_SERVOS_OFF = 13, EV_LINK = 14;
+            EV_IMU_STATE = 11, EV_IMU_LEVEL = 12, EV_SERVOS_OFF = 13, EV_LINK = 14, EV_HEALTH = 15;
     /** EV_IMU_STATE's a (firmware ImuFrame::State), EV_IMU_LEVEL's b (ImuLevel::Reason) */
     public static final String[] IMU_STATES = {"upright", "tipped", "upside down"};
     /** EV_LINK's a (firmware Blackbox::LinkEvent) */
     public static final String[] LINK_EVENTS = {"", "WebSocket connected", "WebSocket disconnected", "WebSocket error",
             "Wi-Fi station joined", "Wi-Fi station left", "WebSocket closed (too many clients)"};
+    /** EV_HEALTH's a and robotState problems (firmware diagnostics/health.h Problem / Health::code) */
+    public static final String[] HEALTH_PROBLEMS = {"lowMemory", "wifiStarved", "wifiDown", "sdMissing", "sdErrors",
+            "blackboxDropping", "imu", "batteryLow", "overruns", "controllerLost", "servosOff", "restarted"};
     public static final String[] IMU_LEVEL_REASONS = {"", "not lying", "moving", "not flat", "no IMU", "not saved"};
     /** Tick flags (record.h TickFlag) */
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,
@@ -150,6 +153,7 @@ public class BlackboxFile {
                         + String.format(java.util.Locale.ROOT, " (%.0f deg)", b / 10.0);
                 case EV_LINK -> name(LINK_EVENTS, a) + " " + text
                         + String.format(java.util.Locale.ROOT, ", heap %.0f KB", b / 1024.0);
+                case EV_HEALTH -> (b != 0 ? "PROBLEM: " : "cleared: ") + text;
                 default -> text;
             };
         }

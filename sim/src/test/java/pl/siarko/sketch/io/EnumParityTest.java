@@ -97,6 +97,23 @@ class EnumParityTest {
         assertEquals(List.of(BlackboxFile.LINK_EVENTS), pyList(read("tools/blackbox.py"), "LINK_EVENTS"));
     }
 
+    /** EV_HEALTH's a / robotState problems (diagnostics/health.h CODES, by Problem): the same names, in order */
+    @Test
+    void healthProblems() throws IOException {
+        Matcher m = Pattern.compile("CODES\\[PROBLEM_COUNT]\\s*=\\s*\\{([^}]*)}").matcher(read("src/diagnostics/health.h"));
+        assertTrue(m.find(), "Health::code CODES");
+        List<String> firmware = new ArrayList<>();
+        Matcher s = Pattern.compile("\"([^\"]*)\"").matcher(m.group(1));
+        while (s.find()) {
+            firmware.add(s.group(1));
+        }
+        assertEquals(firmware, List.of(BlackboxFile.HEALTH_PROBLEMS));
+        assertEquals(firmware, pyList(read("tools/blackbox.py"), "HEALTH_PROBLEMS"));
+        for (String code : firmware) {
+            assertNotEquals(code, pl.siarko.sketch.ui.stats.StatsSources.problemText(code), "readable: " + code);
+        }
+    }
+
     @Test
     void postures() throws IOException {
         Map<String, Integer> values = cEnum(read("src/gait/gaitTypes.h"), "Posture");

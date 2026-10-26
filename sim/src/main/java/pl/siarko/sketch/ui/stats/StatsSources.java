@@ -36,6 +36,10 @@ public final class StatsSources {
             s.warnings.add("SERVOS OFF: " + (off.getString("reason", "?").equals("tipped") ? "tipped over" : "tilt not held")
                     + " (" + off.getInt("angle", 0) + " deg)");
         }
+        JSONArray problems = state.hasKey("problems") && !state.isNull("problems") ? state.getJSONArray("problems") : null;
+        for (int i = 0; problems != null && i < problems.size(); i++) {
+            s.warnings.add("ROBOT: " + problemText(problems.getString(i)));
+        }
         s.controller = state.getString("controller", null);
         if (link.isControlling()) {
             if (!link.hasControl()) {
@@ -211,6 +215,25 @@ public final class StatsSources {
             found = r;
         }
         return found;
+    }
+
+    /** A robotState problem (firmware diagnostics/health.h), readable */
+    public static String problemText(String code) {
+        return switch (code) {
+            case "lowMemory" -> "low memory";
+            case "wifiStarved" -> "Wi-Fi starved of memory";
+            case "wifiDown" -> "Wi-Fi access point down";
+            case "sdMissing" -> "no SD card";
+            case "sdErrors" -> "SD write errors";
+            case "blackboxDropping" -> "black box dropping records";
+            case "imu" -> "IMU missing / not levelled";
+            case "batteryLow" -> "battery low";
+            case "overruns" -> "slow ticks (overruns)";
+            case "controllerLost" -> "controller lost";
+            case "servosOff" -> "servos off";
+            case "restarted" -> "it restarted (crash / power / memory)";
+            default -> code;
+        };
     }
 
     private static JSONObject obj(JSONObject o, String key) {

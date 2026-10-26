@@ -56,6 +56,9 @@ IMU_LEVEL_REASONS = ["", "notLying", "moving", "notFlat", "noImu", "notSaved"]
 SERVOS_OFF = ["", "tipped over", "tilt not held"]
 LINK_EVENTS = ["", "WebSocket connected", "WebSocket disconnected", "WebSocket error", "Wi-Fi station joined",
                "Wi-Fi station left", "WebSocket closed (too many clients)"]
+# EV_HEALTH's a (firmware diagnostics/health.h Problem, its robotState code)
+HEALTH_PROBLEMS = ["lowMemory", "wifiStarved", "wifiDown", "sdMissing", "sdErrors", "blackboxDropping", "imu",
+                   "batteryLow", "overruns", "controllerLost", "servosOff", "restarted"]
 USABLE_TILT = 60   # deg: roll / pitch (Euler angles) only up to this tilt (firmware imuFrame.h)
 
 
@@ -71,7 +74,7 @@ CONTROLLERS = ["none", "serial", "simulator", "app"]
 TASKS = ["loop", "web", "blackbox", "asyncTcp", "imu"]   # imu since 2026-10-25 (older: "-")
 EVENTS = {1: "session", 2: "modeRequest", 3: "gaitStart", 4: "manualReturn", 5: "clock", 6: "mark",
           7: "invalidLegs", 8: "text", 9: "RESET", 10: "controllerLost", 11: "imuState", 12: "imuLevel",
-          13: "servosOff", 14: "link"}
+          13: "servosOff", 14: "link", 15: "health"}
 CONTROLLER_LOST = {1: "nothing from the controller for 10 s: lying down", 2: "lying: the menu",
                    3: "lying down timed out: the menu"}
 RESET_REASONS = ["unknown", "power on", "external pin", "software", "panic", "interrupt watchdog", "task watchdog",
@@ -254,7 +257,8 @@ def summary(path):
                   11: lambda: f"{name(EVENT_IMU_STATES, e['a'])}, tilt {e['b'] / 10:.1f} deg",
                   12: lambda: ("done" if e["a"] else "FAILED " + name(IMU_LEVEL_REASONS, e["b"])) + f" ({e['text']})",
                   13: lambda: f"SERVOS OFF: {name(SERVOS_OFF, e['a'])} ({e['b'] / 10:.0f} deg)",
-                  14: lambda: f"{name(LINK_EVENTS, e['a'])} {e['text']}, heap {e['b'] / 1024:.0f} KB"
+                  14: lambda: f"{name(LINK_EVENTS, e['a'])} {e['text']}, heap {e['b'] / 1024:.0f} KB",
+                  15: lambda: ("PROBLEM " if e["b"] else "cleared ") + f"{name(HEALTH_PROBLEMS, e['a'])}: {e['text']}"
                   }.get(e["code"], lambda: e["text"])()
         print(f"  {at(e['ms'], start, clock)}  * {name(EVENTS, e['code'])}: {detail}")
 
@@ -286,6 +290,12 @@ def summary(path):
     if quiet:
         print(f"  remote went quiet {len(quiet)}x, longest {max(quiet) / 1000:.2f} s"
               f" (no fresh command - the robot gets centred sticks)")
+        problems += 1
+    appeared = [e for e in events if e["code"] == 15 and e["b"]]
+    if appeared:
+        print(f"  the robot reported {len(appeared)} problem(s): "
+              + ", ".join(f"{e['text']} at {at(e['ms'], start, clock)}" for e in appeared[:8])
+              + (" ..." if len(appeared) > 8 else ""))
         problems += 1
     if ticks and ticks[-1]["dropped"]:
         print(f"  {ticks[-1]['dropped']} records lost (the SD card was too slow)")
