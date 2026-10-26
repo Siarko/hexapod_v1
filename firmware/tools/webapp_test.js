@@ -179,6 +179,8 @@ function scenario(source) {
     p.advance(60);
     step("menu");
     p.advance(1500);
+    step("observer: 1.5 s without a state");   // observers get robotState once a second
+    p.advance(2000);
     step("state timed out");
     p.close();
     p.advance(2100);
@@ -232,6 +234,7 @@ const simulator = at("the simulator controls");
 check("simulator: locked with the reason, nothing sent", simulator.shown.locked && simulator.sent.length === 0
     && simulator.shown.lockTitle === "The simulator controls the robot", simulator.shown);
 check("menu: locked", at("menu").shown.lockTitle === "Walk mode is not active");
+check("observer: no timeout after 1.5 s", at("observer: 1.5 s without a state").shown.lockTitle === "Walk mode is not active");
 check("timeout: locked", at("state timed out").shown.lockTitle === "The robot does not report its state");
 check("closed: reconnects", at("closed, reconnecting").shown.lockTitle === "No connection to the robot");
 

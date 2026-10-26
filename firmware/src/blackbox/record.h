@@ -74,7 +74,7 @@ namespace Blackbox {
 
     /** EV_LINK's a */
     enum LinkEvent : uint8_t { LINK_WS_CONNECTED = 1, LINK_WS_DISCONNECTED = 2, LINK_WS_ERROR = 3, LINK_STATION_JOINED = 4,
-                               LINK_STATION_LEFT = 5 };
+                               LINK_STATION_LEFT = 5, LINK_WS_CLOSED_OVER_LIMIT = 6 };
 
     /** Every control tick in walk / manual (1 Hz in the other modes) */
     struct __attribute__((packed)) Tick{

@@ -159,12 +159,15 @@ bool Websocket::keepsUp(AsyncWebSocketClient* client, size_t length){
     size_t waiting = space < CONFIG_LWIP_TCP_SND_BUF_DEFAULT ? CONFIG_LWIP_TCP_SND_BUF_DEFAULT - space : 0;
     return space >= length && (waiting == 0 || waiting + length <= LIVE_MAX_WAITING);
 }
-void Websocket::sendLive(const char* text, size_t length){
+bool Websocket::isPrivileged(uint32_t clientId){
+    return clientId == SERIAL_CLIENT || token.holder() == clientId || isSimulator(clientId);
+}
+void Websocket::sendLive(const char* text, size_t length, bool observersToo){
     if(length == 0){
         return;
     }
     for(AsyncWebSocketClient& client : Websocket::getServer()->getClients()){
-        if(keepsUp(&client, length)){
+        if((observersToo || isPrivileged(client.id())) && keepsUp(&client, length)){
             client.text(text, length);
         }
     }
@@ -236,6 +239,38 @@ static void logLink(Blackbox::LinkEvent what, AsyncWebSocketClient* client){
     snprintf(text, sizeof(text), "#%u %s", (unsigned)client->id(),
              IPAddress(clientIp(client, what != Blackbox::LINK_WS_DISCONNECTED)).toString().c_str());
     Blackbox::logEvent(Blackbox::EV_LINK, millis(), what, (int32_t)ESP.getFreeHeap(), text);
+}
+
+void Websocket::enforceClientLimit(){
+    for(;;){
+        int connected = 0;
+        AsyncWebSocketClient* oldestObserver = nullptr;
+        AsyncWebSocketClient* newestSimulator = nullptr;
+        uint32_t holder = token.holder();
+        for(AsyncWebSocketClient& client : getServer()->getClients()){
+            if(client.status() != WS_CONNECTED){
+                continue;
+            }
+            connected++;
+            if(client.id() == holder){
+                continue;   // the controller is never closed
+            }
+            if(isSimulator(client.id())){
+                if(newestSimulator == nullptr || client.id() > newestSimulator->id()){
+                    newestSimulator = &client;
+                }
+            }else if(oldestObserver == nullptr || client.id() < oldestObserver->id()){
+                oldestObserver = &client;
+            }
+        }
+        AsyncWebSocketClient* victim = oldestObserver != nullptr ? oldestObserver : newestSimulator;
+        if(connected <= MAX_WS_CLIENTS || victim == nullptr){
+            return;
+        }
+        Serial.printf("WEB -> WebSocket client #%u closed: over %d clients\n", (unsigned)victim->id(), MAX_WS_CLIENTS);
+        logLink(Blackbox::LINK_WS_CLOSED_OVER_LIMIT, victim);
+        victim->close(1008, "too many clients");   // its status leaves WS_CONNECTED: not counted again
+    }
 }
 
 void Websocket::onConnect(AsyncWebSocket *server, AsyncWebSocketClient *client){

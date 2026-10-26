@@ -46,7 +46,7 @@ public class BlackboxFile {
     public static final String[] IMU_STATES = {"upright", "tipped", "upside down"};
     /** EV_LINK's a (firmware Blackbox::LinkEvent) */
     public static final String[] LINK_EVENTS = {"", "WebSocket connected", "WebSocket disconnected", "WebSocket error",
-            "Wi-Fi station joined", "Wi-Fi station left"};
+            "Wi-Fi station joined", "Wi-Fi station left", "WebSocket closed (too many clients)"};
     public static final String[] IMU_LEVEL_REASONS = {"", "not lying", "moving", "not flat", "no IMU", "not saved"};
     /** Tick flags (record.h TickFlag) */
     public static final int FLAG_FRESH = 1, FLAG_ACTIVE = 2, FLAG_MANUAL = 4, FLAG_BATTERY_VALID = 8,

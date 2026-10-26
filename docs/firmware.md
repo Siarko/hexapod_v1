@@ -82,7 +82,10 @@ because the new library has ambiguous overloads (still derived from the file ext
   too (2026-10-24 - a serial client never disconnects, its token locked the phone out). OLED "controller lost: down",
   black box event `controllerLost`. A robot nobody took over in this session stays as it is. The phone's screen off =
   lost too (the web app stops sending).
-- `robotState` (robot -> every client, every 200 ms, `control/robotState.h`, `web/remoteMessages.h`):
+- `robotState` (robot -> every client, `control/robotState.h`, `web/remoteMessages.h`): every 200 ms to the controller,
+  the simulators and the serial link, once a second to the other WebSocket clients (observers - 2026-10-26, B32: less
+  for the Wi-Fi to carry). At most 3 WebSocket clients (`Websocket::MAX_WS_CLIENTS`): the web task closes the extra
+  ones - the oldest observer first (close code 1008 "too many clients", black box link event 6), never the controller:
   `{mode, accepts, startsInMs?, gaitStarted?, posture?, height?, speedScale?, control?, battery,
   batteryMin?, batteryLow?, loopMs, overruns}`. mode: `menu` / `walkStarting` / `walk` / `calibration` /
   `servoTest`; `accepts` = the remote's sticks and STAND UP / LIE DOWN do something (walk mode, gait
@@ -98,7 +101,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 - Web app: two joysticks, STAND UP / LIE DOWN (`active`), max speed slider 20..160 mm/s (default 80,
   remembered), step height slider 10..40 mm (default 15, remembered; sends at most `maxStepHeight` and says
   so - the slider keeps the wish for a lower or higher body), compact layout for phones in landscape, status line (posture, height, battery; LOW in red). **Locked** (overlay with the reason,
-  sticks and button blocked, nothing sent) while not connected, no `robotState` for 1 s, or the robot is
+  sticks and button blocked, nothing sent) while not connected, no `robotState` for 1 s (3 s while it only observes), or the robot is
   not in walk mode ("pick Walk in the robot's menu", calibration running, ...). While locked the button
   goes to off; on unlocking it shows the robot's real posture - so a page opened or reloaded while the
   robot walks does not make it lie down.

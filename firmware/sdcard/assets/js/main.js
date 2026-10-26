@@ -6,8 +6,12 @@ let joyLeft = new JoyStick('joystickLeft', {title: 'canvasLeft'});
 let joyRight = new JoyStick('joystickRight', {title: 'canvasRight'});
 
 const GATEWAY = `ws://${window.location.hostname}/ws`;
-/** The robot is gone when its robotState is older than this (it sends every 200 ms), ms */
+/**
+ * The robot is gone when its robotState is older than this, ms: it sends every 200 ms to the remote that controls it,
+ * once a second to the others (observers - firmware web/network.cpp OBSERVER_STATE_EVERY)
+ */
 const STATE_TIMEOUT_MS = 1000;
+const OBSERVER_STATE_TIMEOUT_MS = 3000;
 /** Saved settings (localStorage) */
 const SPEED_KEY = 'hexapod.maxSpeed';
 const STEP_KEY = 'hexapod.stepHeight';
@@ -253,7 +257,8 @@ function lockReason() {
     if (!link.connected) {
         return ["No connection to the robot", "Connect to its Wi-Fi (H2S_HEX) - reconnecting..."];
     }
-    if (link.state === null || Date.now() - link.stateTime > STATE_TIMEOUT_MS) {
+    let timeout = link.token === 1 ? STATE_TIMEOUT_MS : OBSERVER_STATE_TIMEOUT_MS;
+    if (link.state === null || Date.now() - link.stateTime > timeout) {
         return ["The robot does not report its state", "Connection stalled - or the robot's firmware is older than this page"];
     }
     switch (link.state.mode) {

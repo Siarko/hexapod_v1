@@ -32,6 +32,9 @@ const uint32_t WEB_TASK_STACK = 10000;
 const UBaseType_t WEB_TASK_PRIORITY = 6;
 const BaseType_t WEB_TASK_CORE = 0;
 
+/** robotState to the observers every this many Control::STATE_PERIOD_MS (1 s) */
+const uint32_t OBSERVER_STATE_EVERY = 5;
+
 /** Client mode gives up and starts the hotspot after this */
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
 /** For now the robot always starts its own access point, the client mode config on the SD card is ignored */
@@ -288,10 +291,14 @@ void webLoop(){
     }
     lastStateMs = now;
     ws->cleanupClients();
+    Websocket::enforceClientLimit();
+    // the observers (neither controlling nor a simulator) once a second - less for the Wi-Fi to carry
+    static uint32_t stateCount = 0;
+    bool observersToo = stateCount++ % OBSERVER_STATE_EVERY == 0;
     Control::RobotState state;
     if((ws->count() > 0 || SerialLink::isActive()) && channels->states.read(state)){
         static char text[1536];
-        Websocket::sendLive(text, Remote::robotState(state, Websocket::controllerName(), text, sizeof(text)));
+        Websocket::sendLive(text, Remote::robotState(state, Websocket::controllerName(), text, sizeof(text)), observersToo);
     }
 }
 

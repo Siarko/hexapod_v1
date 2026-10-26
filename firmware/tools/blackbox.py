@@ -55,7 +55,7 @@ EVENT_IMU_STATES = ["upright", "tipped", "upsideDown"]
 IMU_LEVEL_REASONS = ["", "notLying", "moving", "notFlat", "noImu", "notSaved"]
 SERVOS_OFF = ["", "tipped over", "tilt not held"]
 LINK_EVENTS = ["", "WebSocket connected", "WebSocket disconnected", "WebSocket error", "Wi-Fi station joined",
-               "Wi-Fi station left"]
+               "Wi-Fi station left", "WebSocket closed (too many clients)"]
 USABLE_TILT = 60   # deg: roll / pitch (Euler angles) only up to this tilt (firmware imuFrame.h)
 
 

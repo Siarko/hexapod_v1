@@ -26,9 +26,18 @@ class Websocket{
     static void sendTo(uint32_t clientId, const char* text, size_t length);
     /**
      * Live data (robotState) to every client, the serial one too (once it has spoken) - a WebSocket client whose
-     * link falls behind misses it (keepsUp)
+     * link falls behind misses it (keepsUp). observersToo false: only the controller, the simulators and the serial link
      */
-    static void sendLive(const char* text, size_t length);
+    static void sendLive(const char* text, size_t length, bool observersToo = true);
+    /**
+     * At most this many WebSocket clients (2026-10-26, B32: each costs memory the Wi-Fi needs); the web task closes the
+     * extra ones (enforceClientLimit) - the oldest observer first, never the controller
+     */
+    static const int MAX_WS_CLIENTS = 3;
+    /** Closes the clients over MAX_WS_CLIENTS (the web task) */
+    static void enforceClientLimit();
+    /** The client controls the robot or is a simulator: it gets everything at the full rate (the others: observers) */
+    static bool isPrivileged(uint32_t clientId);
     /** Who holds the control token, to every client - each from its own point of view (1 = you, 0 = another, -1 = nobody) */
     static void sendTokenInfoToAll();
     /** The ranges the robot applies (Remote::limits) to one remote - on its hello (onConnect sends them itself) */
