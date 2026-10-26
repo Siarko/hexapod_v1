@@ -264,6 +264,29 @@ void test_slope_estimate(){
     TEST_ASSERT_EQUAL_FLOAT(0, r.level.slopePitch);
 }
 
+/** A leg in the air on four legs (hold): the rocking moves neither the correction nor the slope, HOLD_AFTER after too */
+void test_hold_while_a_leg_swings(){
+    Robot r;
+    r.slopeRoll = 6 * DEG;
+    r.run(5);
+    float correction = r.level.correctionRoll, slope = r.level.slopeRoll;
+    // the body tips 8 deg towards the lifted leg's corner (the robot, not the floor)
+    r.in.hold = true;
+    r.sagPitch = -8 * DEG;
+    r.run(0.4f);
+    TEST_ASSERT_EQUAL_FLOAT(correction, r.level.correctionRoll);
+    TEST_ASSERT_EQUAL_FLOAT(0, r.level.correctionPitch);
+    TEST_ASSERT_EQUAL_FLOAT(slope, r.level.slopeRoll);
+    // it landed and rocked back - still held for HOLD_AFTER, then levelling again
+    r.in.hold = false;
+    r.sagPitch = 0;
+    r.run(Control::BodyLevel::HOLD_AFTER - 0.05f);
+    TEST_ASSERT_EQUAL_FLOAT(0, r.level.correctionPitch);
+    r.sagPitch = 3 * DEG;   // a real sag now: corrected
+    r.run(3);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, -3, r.level.correctionPitch / DEG);
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_off_passes_the_stick);
@@ -277,5 +300,6 @@ int main(int, char**){
     RUN_TEST(test_levels_with_the_robots_lag);
     RUN_TEST(test_board_tilted_by_hand);
     RUN_TEST(test_slope_estimate);
+    RUN_TEST(test_hold_while_a_leg_swings);
     return UNITY_END();
 }

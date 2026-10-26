@@ -28,6 +28,11 @@ namespace Control {
          * while walking; the servos and the IMU lag the pose)
          */
         static constexpr float SLOPE_TIME = 0.5f;
+        /**
+         * After a hold (a leg in the air on four legs) the body still rocks back this long, s - the IMU's peaks came
+         * ~0.1-0.2 s after the commands' (00066)
+         */
+        static constexpr float HOLD_AFTER = 0.2f;
 
         struct Input{
             /** LEVEL on (the remote's toggle) */
@@ -45,6 +50,11 @@ namespace Control {
             /** The planner's limit: roll and pitch together at most this (GaitConfig::maxTilt) */
             float maxTilt = 0.34906585f;
             float dt = 0.02f;
+            /**
+             * A leg in the air on four legs: the body tips towards its corner and back (00072: 5-8 deg every step) - not
+             * the floor; the correction and the slope keep their values (and HOLD_AFTER after it)
+             */
+            bool hold = false;
         };
 
         /** The correction added to the wanted tilt (the slope's and the sag's opposite), rad */
@@ -77,7 +87,9 @@ namespace Control {
             }
             frozen = !in.imuUsable;
             bool blocked = false;
-            if(in.standing && in.imuUsable){
+            holdLeft = in.hold ? HOLD_AFTER : fmaxf(0.0f, holdLeft - in.dt);
+            bool holding = in.hold || holdLeft > 0;
+            if(in.standing && in.imuUsable && !holding){
                 // the floor relative to gravity = the body relative to gravity less the body relative to the floor
                 // (per axis: the tilts are small)
                 float k = fminf(1.0f, in.dt / SLOPE_TIME);
@@ -104,6 +116,8 @@ namespace Control {
     private:
         /** The last command (to see whether the planner follows it) */
         float commandRoll = 0, commandPitch = 0;
+        /** A hold's time left (Input::hold, HOLD_AFTER), s */
+        float holdLeft = 0;
 
         /**
          * One axis: the integrator's step for the error (wanted - measured) beyond the dead band - none where the planner

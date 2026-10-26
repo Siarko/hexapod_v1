@@ -155,6 +155,13 @@ namespace GaitDriver {
                 }
                 Control::BodyLevel::Input in;
                 in.on = levelOn && !dance;
+                // on four legs a leg in the air tips the body towards its corner - not the floor (00072)
+                in.hold = false;
+                if(planner.isQuadruped()){
+                    for(int i = 0; i < LEG_COUNT; i++){
+                        in.hold |= planner.getPhase(i) == Gait::GaitPlanner::SWING;
+                    }
+                }
                 Gait::GaitPlanner::Posture posture = planner.getPosture();
                 in.standing = posture == Gait::GaitPlanner::STANDING;
                 in.lying = posture == Gait::GaitPlanner::RESTING || posture == Gait::GaitPlanner::LYING_DOWN;
