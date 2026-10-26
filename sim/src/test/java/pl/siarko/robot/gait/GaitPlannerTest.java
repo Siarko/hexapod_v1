@@ -769,7 +769,10 @@ class GaitPlannerTest {
             float vx = (float) Math.sin(angle) * SPEED, vy = (float) Math.cos(angle) * SPEED;
             float[] moved = driveOnFour(20, vx, vy, 0);
             System.out.printf("on four at %.0f mm, %3d deg from forward: %.1f mm/s%n", planner.getPose().z, k % 8 * 45, moved[0] / 20);
-            assertTrue(moved[0] / 20 > 0.4f * SPEED, k % 8 * 45 + " deg at " + planner.getPose().z + " mm: walked only " + moved[0] + " mm");
+            // 0.4 until 2026-10-26: the crawl now waits for the body before each lift and keeps a 10 mm margin (stage A
+            // of the four legs fixes - stable first: the slowest way 13.9 mm/s); stage B (shifting during the swing) is to
+            // make it faster again
+            assertTrue(moved[0] / 20 > 0.33f * SPEED, k % 8 * 45 + " deg at " + planner.getPose().z + " mm: walked only " + moved[0] + " mm");
         }
         run(4, 0, 0, 0, 0);
         assertOnFour();

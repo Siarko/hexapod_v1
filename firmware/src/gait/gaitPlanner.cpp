@@ -131,6 +131,7 @@ namespace Gait {
     void GaitPlanner::tick(float dt, float vx, float vy, float vz, float yawRate){
         GAIT_PROFILE_SCOPE(TICK);
         lastDt = dt;
+        updateComOffset();
         bool standing = postures.posture == STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
@@ -286,13 +287,23 @@ namespace Gait {
         return *this;
     }
 
+    void GaitPlanner::updateComOffset(){
+        if(config.legMassShare == 0 || !hasRaisedLegs() || !postures.quad){
+            comOffsetX = comOffsetY = 0;
+            return;
+        }
+        neutralPoint(0, comScratch);   // the points (and the offset) for the body's height now
+        comOffsetX = neutral.quadComX;
+        comOffsetY = neutral.quadComY;
+    }
+
     void GaitPlanner::centreOfMass(const BodyPose& p, float* out) const {
-        if(slopeX == 0 && slopeY == 0){
+        if(slopeX == 0 && slopeY == 0 && comOffsetX == 0 && comOffsetY == 0){
             out[0] = p.x;
             out[1] = p.y;
             return;
         }
-        float dx = p.z * slopeX, dy = p.z * slopeY;
+        float dx = p.z * slopeX + comOffsetX, dy = p.z * slopeY + comOffsetY;
         float c, s;
         p.toWorldTrig(c, s);
         out[0] = p.x + dx * c - dy * s;

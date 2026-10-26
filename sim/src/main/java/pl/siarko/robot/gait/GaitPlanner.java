@@ -158,6 +158,12 @@ public class GaitPlanner {
      */
     float slopeX = 0, slopeY = 0;
     /**
+     * On four legs: the centre of mass's offset from the body origin (level body frame, mm) - the raised and turned
+     * legs moved their mass (updateComOffset); 0 on six legs (their stance is symmetric about the origin)
+     */
+    float comOffsetX = 0, comOffsetY = 0;
+    private final float[] comScratch = new float[3];
+    /**
      * The body's tilt (pose.roll / pitch) and a candidate pose's; the reach checks use poseTilt - the candidate's
      * inside isFeasible, the pose's everywhere else
      */
@@ -347,6 +353,7 @@ public class GaitPlanner {
      */
     public void tick(float dt, float vx, float vy, float vz, float yawRate) {
         lastDt = dt;
+        updateComOffset();
         boolean standing = postures.posture == Posture.STANDING;
         // the tilt first (it has priority), walking takes the reach left; the posture
         // transitions level the body first
@@ -1198,14 +1205,41 @@ public class GaitPlanner {
         return this;
     }
 
-    /** The centre of mass of a body at `p` projected along gravity onto the floor (setFloorSlope), world frame - into out */
+    /**
+     * With legs raised (four legs): each leg's mass taken at the middle of its mount and its foot - the mounts sum to 0
+     * and the six legs stance is symmetric, so the centre of mass is legMassShare x half the sum of the feet. The front
+     * legs up and forward put it ahead of the body origin: the crawl's lifts tipped the robot towards the lifted corner
+     * (00072, 2026-10-26). Taken for the nominal stance (NeutralPoints.centreQuadruped: the raised legs held, the four
+     * feet centred under it) - a constant while walking: from the feet now it moved with every swing, which the crawl's
+     * plan (the body still while a leg swings) did not foresee
+     */
+    private void updateComOffset() {
+        if (config.legMassShare == 0 || !hasRaisedLegs() || !postures.quad) {
+            comOffsetX = comOffsetY = 0;
+            return;
+        }
+        neutralPoint(0, comScratch);   // the points (and the offset) for the body's height now
+        comOffsetX = neutral.quadComX;
+        comOffsetY = neutral.quadComY;
+    }
+
+    /** The centre of mass's offset from the body origin, level body frame, mm (x, y) - into out (the simulator draws it) */
+    public void getComOffset(float[] out) {
+        out[0] = comOffsetX;
+        out[1] = comOffsetY;
+    }
+
+    /**
+     * The centre of mass of a body at `p` (its origin + the legs' offset, updateComOffset) projected along gravity onto
+     * the floor (setFloorSlope), world frame - into out
+     */
     void centreOfMass(BodyPose p, float[] out) {
-        if (slopeX == 0 && slopeY == 0) {
+        if (slopeX == 0 && slopeY == 0 && comOffsetX == 0 && comOffsetY == 0) {
             out[0] = p.x;
             out[1] = p.y;
             return;
         }
-        float dx = p.z * slopeX, dy = p.z * slopeY;
+        float dx = p.z * slopeX + comOffsetX, dy = p.z * slopeY + comOffsetY;
         float cos = (float) Math.cos(p.yaw), sin = (float) Math.sin(p.yaw);
         out[0] = p.x + dx * cos - dy * sin;
         out[1] = p.y + dx * sin + dy * cos;

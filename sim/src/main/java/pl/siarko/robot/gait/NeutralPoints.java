@@ -73,6 +73,9 @@ final class NeutralPoints {
     // --- scratch ---
     private final float[] range = new float[2];
     private final float[] range2 = new float[2];
+    private final float[] held = new float[3];
+    /** The four legs stance's centre of mass offset (body frame, mm): where centreQuadruped put the stance's centre */
+    float quadComX = 0, quadComY = 0;
 
     NeutralPoints(GaitPlanner planner, GaitConfig config, LegMount[] legs, int raiseMask) {
         this.planner = planner;
@@ -229,6 +232,25 @@ final class NeutralPoints {
         }
         cx /= n;
         cy /= n;
+        // the stance's centre under the centre of mass (GaitPlanner.updateComOffset's model): with the legs' share s,
+        // the raised feet's sum R and the four stance feet centred at t, the centre of mass is s/2 (R + 4 t) = t
+        if (config.legMassShare > 0) {
+            float rx = 0, ry = 0;
+            for (int k = 0; k < legCount; k++) {
+                if (!staysDown(k)) {
+                    planner.raised.heldFoot(k, held);
+                    rx += held[0];
+                    ry += held[1];
+                }
+            }
+            float share = config.legMassShare * 0.5f / (1 - 2 * config.legMassShare);
+            quadComX = share * rx;
+            quadComY = share * ry;
+            cx -= quadComX;
+            cy -= quadComY;
+        } else {
+            quadComX = quadComY = 0;
+        }
         float lo = 0, hi = 1;
         if (isQuadrupedShiftReachable(bodyHeight, cx, cy, tilt)) {
             lo = 1;

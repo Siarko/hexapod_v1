@@ -63,8 +63,10 @@ namespace Gait {
         float restHeight = 20.0f;
         /** At rest the feet are this far above the floor, mm */
         float restFootLift = 2.0f;
-        /** minStabilityMargin on four legs, mm (every lift there needs a body shift of about this much) */
-        float quadStabilityMargin = 5.0f;
+        /** minStabilityMargin on four legs, mm (5 until 2026-10-26: the robot tipped at every step) - see GaitConfig.java */
+        float quadStabilityMargin = 10.0f;
+        /** One leg's share of the robot's mass: the raised legs' centre of mass on four legs (0 = the body origin) - see GaitConfig.java */
+        float legMassShare = 0.0f;
         /**
          * Quadruped mode: the neutral points of the four legs left turn towards the front - the middle ones by
          * quadMiddleTurn, the rear ones by quadRearTurn - then move together so that their centre is under the
@@ -83,6 +85,8 @@ namespace Gait {
          * swings for swingDuration; every foot stays within quadStride of its neutral point - see GaitConfig.java
          */
         float quadShiftTime = 0.3f;
+        /** The crawl holds the body still this long after a shift before the leg lifts (the servos' lag), s - see GaitConfig.java */
+        float quadLiftDelay = 0.15f;
         float quadStride = 25.0f;
         /** The crawl shifts the body this much further into the triangle than the stability margin needs, mm */
         float quadSwayExtra = 0.0f;

@@ -16,10 +16,19 @@ public class GaitConfig {
     /** Required distance of the centre of mass from the support polygon edge, mm */
     public float minStabilityMargin = 10f;
     /**
-     * minStabilityMargin on four legs, mm - every lift there needs a body shift of about this much (10 made the
-     * body step back before every middle leg; the real centre of mass with the front legs up is not measured yet)
+     * minStabilityMargin on four legs, mm. 5 until 2026-10-26: the robot tipped 5-8 deg towards the lifted leg's corner
+     * at every step (00072 - the servos' slack, the legs' sag). The harness (quadsweep grid 40-75 mm, with
+     * quadLiftDelay): 10 - no pause over 3.7 s, 18 of 1368 cases leave a foot off its point idle; 12 - 50
      */
-    public float quadStabilityMargin = 5f;
+    public float quadStabilityMargin = 10f;
+    /**
+     * One leg's share of the whole robot's mass (the legs are equal - only the ratio matters): on four legs the raised
+     * legs move the centre of mass forward (GaitPlanner.updateComOffset) and the stance is centred under it
+     * (NeutralPoints.centreQuadruped). The weights say ~0.11 (18 servos are most of the 0.715 kg) = 28 mm forward, but
+     * with the stance moved that far the crawl jams (the harness 2026-10-26: 0.03 - 74 of 1368 grid cases, 0.05 - 144,
+     * 0.11 - jams of 14 s): 0 = the body origin, until the robot's IMU shows how far forward it really is
+     */
+    public float legMassShare = 0f;
     /**
      * A stance leg is lifted when it would run out of reach within this time, s.
      * Must be well over 2x swingDuration: a leg may first have to wait for a neighbour's whole swing,
@@ -142,6 +151,12 @@ public class GaitConfig {
      * little, 25 none from 40 to 80 mm high; straight 18-19 mm/s every way, turning in place 0.13 rad/s.
      */
     public float quadShiftTime = 0.3f;
+    /**
+     * The crawl holds the body still this long after a shift before the leg lifts, s: the robot lifted it the tick the
+     * shift ended while the real body, ~0.1-0.15 s behind the commands (the servos), was still on its way - it tipped
+     * 5-8 deg towards the lifted leg's corner every step (00072, 2026-10-26). 0 = lift at once (until 2026-10-26)
+     */
+    public float quadLiftDelay = 0.15f;
     public float quadStride = 25f;
     /**
      * The crawl shifts the body this much further into the triangle than the stability margin needs, mm: 3 (as the

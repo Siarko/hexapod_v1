@@ -158,6 +158,18 @@ namespace Gait {
                 GaitMath::clampf(config.raisedTibia + offset[2], l.center[2] - h2, l.center[2] + h2));
     }
 
+    void RaisedLegs::heldFoot(int i, float* out){
+        const LegMount& mount = legs[i];
+        const JointLimits& l = limits[i];
+        float side = mount.x < 0 ? -1 : 1;
+        float h0 = l.half[0] - Reach::SERVO_MARGIN, h1 = l.half[1] - Reach::SERVO_MARGIN, h2 = l.half[2] - Reach::SERVO_MARGIN;
+        heldPose.set(GaitMath::clampf(mount.coxaCenter + side * config.raisedCoxaTurn, l.center[0] - h0, l.center[0] + h0),
+                     GaitMath::clampf(-config.raisedFemur, l.center[1] - h1, l.center[1] + h1),
+                     GaitMath::clampf(config.raisedTibia, l.center[2] - h2, l.center[2] + h2));
+        kinematics.forward(heldPose, heldLeg);
+        Frames::legToBody(mount, heldLeg[0], heldLeg[1], heldLeg[2], out);
+    }
+
     void RaisedLegs::foot(int i, float* footBody, float* footLeg){
         const Raise& r = raises[i];
         Reach& reach = planner.reach;

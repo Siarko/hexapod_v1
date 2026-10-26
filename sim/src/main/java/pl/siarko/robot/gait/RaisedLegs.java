@@ -47,6 +47,8 @@ final class RaisedLegs {
     // --- scratch ---
     private final JointAngles angles = new JointAngles();
     private final JointAngles raisedPose = new JointAngles();
+    private final JointAngles heldPose = new JointAngles();
+    private final float[] heldLeg = new float[3];
     private final float[] point = new float[3];
     private final float[] foothold = new float[3];
 
@@ -223,6 +225,21 @@ final class RaisedLegs {
         out.set(l.clamp(0, mount.coxaCenter + side * config.raisedCoxaTurn + offset[0], Reach.SERVO_MARGIN),
                 l.clamp(1, -config.raisedFemur + offset[1], Reach.SERVO_MARGIN),
                 l.clamp(2, config.raisedTibia + offset[2], Reach.SERVO_MARGIN));
+    }
+
+    /**
+     * Leg i held up in the raised pose (no dance offset, the body level): its foot in the body frame - into out
+     * (NeutralPoints centres the four legs stance under the centre of mass with these legs up)
+     */
+    void heldFoot(int i, float[] out) {
+        LegMount mount = legs[i];
+        float side = mount.x < 0 ? -1 : 1;
+        JointLimits l = limits[i];
+        heldPose.set(l.clamp(0, mount.coxaCenter + side * config.raisedCoxaTurn, Reach.SERVO_MARGIN),
+                l.clamp(1, -config.raisedFemur, Reach.SERVO_MARGIN),
+                l.clamp(2, config.raisedTibia, Reach.SERVO_MARGIN));
+        kinematics.forward(heldPose, heldLeg);
+        Frames.legToBody(mount, heldLeg[0], heldLeg[1], heldLeg[2], out);
     }
 
     /** RAISED leg i: its foot in its real frame (footLeg) and in the level body frame (footBody) */

@@ -117,6 +117,15 @@ namespace Gait {
                 stage = PLAN;   // the body back to the nominal pose (standing still): done
                 return;
             }
+            // the real body follows the commands ~0.1-0.15 s late (the servos): it gets there before the leg lifts
+            if(arrived && config.quadLiftDelay > 0){
+                if(arrivedAt < 0){
+                    arrivedAt = shiftTime;
+                }
+                if(shiftTime - arrivedAt < config.quadLiftDelay){
+                    return;
+                }
+            }
             if(isStableWithout(stepLeg) && lift(stepLeg)){
                 stage = SWING_STAGE;
                 return;
@@ -183,13 +192,14 @@ namespace Gait {
         // a shorter advance until the stable pose is reachable
         for(float share = 1; share >= 0; share -= 0.25f){
             float nx = nominalX + (ax * cosYaw - ay * sinYaw) * share, ny = nominalY + (ax * sinYaw + ay * cosYaw) * share;
-            if(!stablePose(leg, nx, ny)){
+            float yaw = nominalYaw + dyaw * share;
+            if(!stablePose(leg, nx, ny, yaw)){
                 return false;   // the triangle can't hold the centre of mass at all
             }
             candidate = pose;
             candidate.x = projected[0];
             candidate.y = projected[1];
-            candidate.yaw = nominalYaw + dyaw * share;
+            candidate.yaw = yaw;
             if(planner.isFeasibleLifting(candidate, planner.stability.support(), leg)){
                 nominalX = nx;
                 nominalY = ny;
@@ -200,6 +210,7 @@ namespace Gait {
                 stepLeg = leg;
                 stage = SHIFT;
                 shiftTime = 0;
+                arrivedAt = -1;
                 return true;
             }
         }
@@ -262,11 +273,12 @@ namespace Gait {
     }
 
     /** The point nearest (nx, ny) where the other three feet's triangle holds the centre of mass with the margin */
-    bool Crawl::stablePose(int lifted, float nx, float ny){
-        return stablePose(lifted, nx, ny, planner.stability.required() + config.quadSwayExtra + AIM_IN);
+    bool Crawl::stablePose(int lifted, float nx, float ny, float yaw){
+        return stablePose(lifted, nx, ny, yaw, planner.stability.required() + config.quadSwayExtra + AIM_IN);
     }
 
-    bool Crawl::stablePose(int lifted, float nx, float ny, float margin){
+    /** yaw: the body's at (nx, ny) - the centre of mass's offset turns with it */
+    bool Crawl::stablePose(int lifted, float nx, float ny, float yaw, float margin){
         int n = 0;
         for(int i = 0; i < legCount && n < 3; i++){
             if(i != lifted && planner.phase[i] == GaitPlanner::STANCE){
@@ -296,8 +308,11 @@ namespace Gait {
             return false;   // the margin is more than the triangle's inradius
         }
         // the body position (nx, ny) -> its centre of mass (on a slope downhill of it - GaitPlanner::centreOfMass) and back
-        planner.centreOfMass(planner.getPose(), com);
-        float ox = com[0] - planner.getPose().x, oy = com[1] - planner.getPose().y;
+        const BodyPose& pose = planner.getPose();
+        comPose = pose;
+        comPose.yaw = yaw;
+        planner.centreOfMass(comPose, com);
+        float ox = com[0] - pose.x, oy = com[1] - pose.y;
         if(ox == 0 && oy == 0){
             nearestInShrunk(nx, ny);
         }else{
@@ -360,7 +375,7 @@ namespace Gait {
     /** The other stance feet hold the centre of mass now with the required margin (the body is still in a swing) */
     bool Crawl::isStableWithout(int lifted){
         const BodyPose& pose = planner.pose;
-        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, planner.stability.required()) && projectedInside;
+        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, pose.yaw, planner.stability.required()) && projectedInside;
     }
 
     /** Lift the step's leg to its foothold: two steps of its foot's motion ahead of its neutral point (at the nominal pose), clear */
@@ -449,6 +464,7 @@ namespace Gait {
         targetYaw = nominalYaw;
         stage = SHIFT;
         shiftTime = 0;
+        arrivedAt = -1;
     }
 
     // ---------------------------------------------------------------- order

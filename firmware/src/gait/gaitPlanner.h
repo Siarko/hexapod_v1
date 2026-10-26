@@ -235,6 +235,9 @@ namespace Gait {
          * body height, level frame (x right, y forward) - 0 = a level floor
          */
         float slopeX = 0, slopeY = 0;
+        /** On four legs: the centre of mass's offset from the body origin (level body frame, mm) - updateComOffset */
+        float comOffsetX = 0, comOffsetY = 0;
+        float comScratch[3];
         /** The body's tilt (pose.roll / pitch) and a candidate pose's (isFeasible) - the tilt every Reach query takes */
         Tilt poseTilt, candidateTilt;
         Tilt levelTilt;
@@ -283,6 +286,8 @@ namespace Gait {
         bool isFeasible(const BodyPose& candidatePose, const SupportPolygon& support);
         /** The centre of mass of a body at `p` projected along gravity onto the floor (setFloorSlope), world frame - into out */
         void centreOfMass(const BodyPose& p, float* out) const;
+        /** With legs raised: the nominal four legs stance's centre of mass (NeutralPoints::centreQuadruped) - see GaitPlanner.java */
+        void updateComOffset();
         /**
          * isFeasible, except that stance leg `lifted` (about to be lifted: the crawl's shift for its step) may go
          * beyond its comfort radius - its reach still counts

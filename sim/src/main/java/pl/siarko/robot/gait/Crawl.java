@@ -68,6 +68,8 @@ final class Crawl {
     /** The planned shift: the body's pose at its end (world x, y, yaw), its time so far; the command's share */
     private float targetX, targetY, targetYaw;
     private float shiftTime;
+    /** shiftTime when the shift arrived (-1 = not yet): the leg lifts quadLiftDelay later */
+    private float arrivedAt = -1;
     private float scale = 1;
     /** The nominal body pose (world x, y, yaw): the commanded advance without the sway; set when the crawl starts */
     private float nominalX, nominalY, nominalYaw;
@@ -91,6 +93,7 @@ final class Crawl {
     private final float[] com = new float[2];
     private final BodyPose candidate = new BodyPose();
     private final BodyPose nominal = new BodyPose();
+    private final BodyPose comPose = new BodyPose();
 
     Crawl(GaitPlanner planner, GaitConfig config, int legCount) {
         this.planner = planner;
@@ -197,6 +200,15 @@ final class Crawl {
                 stage = Stage.PLAN;   // the body back to the nominal pose (standing still): done
                 return;
             }
+            // the real body follows the commands ~0.1-0.15 s late (the servos): it gets there before the leg lifts
+            if (arrived && config.quadLiftDelay > 0) {
+                if (arrivedAt < 0) {
+                    arrivedAt = shiftTime;
+                }
+                if (shiftTime - arrivedAt < config.quadLiftDelay) {
+                    return;
+                }
+            }
             if (isStableWithout(stepLeg) && lift(stepLeg)) {
                 stage = Stage.SWING;
                 return;
@@ -263,10 +275,11 @@ final class Crawl {
         // a shorter advance until the stable pose is reachable
         for (float share = 1; share >= 0; share -= 0.25f) {
             float nx = nominalX + (ax * cos - ay * sin) * share, ny = nominalY + (ax * sin + ay * cos) * share;
-            if (!stablePose(leg, nx, ny)) {
+            float yaw = nominalYaw + dyaw * share;
+            if (!stablePose(leg, nx, ny, yaw)) {
                 return false;   // the triangle can't hold the centre of mass at all
             }
-            candidate.set(projected[0], projected[1], pose.z, nominalYaw + dyaw * share, pose.roll, pose.pitch);
+            candidate.set(projected[0], projected[1], pose.z, yaw, pose.roll, pose.pitch);
             if (planner.isFeasibleLifting(candidate, planner.stability.support(), leg)) {
                 nominalX = nx;
                 nominalY = ny;
@@ -277,6 +290,7 @@ final class Crawl {
                 stepLeg = leg;
                 stage = Stage.SHIFT;
                 shiftTime = 0;
+                arrivedAt = -1;
                 return true;
             }
         }
@@ -343,12 +357,12 @@ final class Crawl {
      * The point nearest (nx, ny) where the other three feet's triangle holds the centre of mass with the margin
      * (required + quadSwayExtra + AIM_IN) - into projected. False if that shrunk triangle is empty.
      */
-    private boolean stablePose(int lifted, float nx, float ny) {
-        return stablePose(lifted, nx, ny, planner.stability.required() + config.quadSwayExtra + AIM_IN);
+    private boolean stablePose(int lifted, float nx, float ny, float yaw) {
+        return stablePose(lifted, nx, ny, yaw, planner.stability.required() + config.quadSwayExtra + AIM_IN);
     }
 
-    /** stablePose with the given margin, mm */
-    private boolean stablePose(int lifted, float nx, float ny, float margin) {
+    /** stablePose with the given margin, mm; yaw: the body's at (nx, ny) - the centre of mass's offset turns with it */
+    private boolean stablePose(int lifted, float nx, float ny, float yaw, float margin) {
         int n = 0;
         for (int i = 0; i < legCount && n < 3; i++) {
             if (i != lifted && planner.phase[i] == GaitPlanner.Phase.STANCE) {
@@ -378,8 +392,10 @@ final class Crawl {
             return false;   // the margin is more than the triangle's inradius
         }
         // the body position (nx, ny) -> its centre of mass (on a slope downhill of it - GaitPlanner.centreOfMass) and back
-        planner.centreOfMass(planner.getPose(), com);
-        float ox = com[0] - planner.getPose().x, oy = com[1] - planner.getPose().y;
+        BodyPose pose = planner.getPose();
+        comPose.set(pose.x, pose.y, pose.z, yaw, pose.roll, pose.pitch);
+        planner.centreOfMass(comPose, com);
+        float ox = com[0] - pose.x, oy = com[1] - pose.y;
         if (ox == 0 && oy == 0) {
             nearestInShrunk(nx, ny);
         } else {
@@ -442,7 +458,7 @@ final class Crawl {
     /** The other stance feet hold the centre of mass now with the required margin (the body is still in a swing) */
     private boolean isStableWithout(int lifted) {
         BodyPose pose = planner.getPose();
-        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, planner.stability.required()) && projectedInside;
+        return lifted >= 0 && stablePose(lifted, pose.x, pose.y, pose.yaw, planner.stability.required()) && projectedInside;
     }
 
     /**
@@ -534,6 +550,7 @@ final class Crawl {
         targetYaw = nominalYaw;
         stage = Stage.SHIFT;
         shiftTime = 0;
+        arrivedAt = -1;
     }
 
     // ---------------------------------------------------------------- order

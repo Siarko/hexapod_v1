@@ -58,6 +58,8 @@ namespace Gait {
         /** The planned shift: the body's pose at its end (world x, y, yaw), its time so far; the command's share */
         float targetX = 0, targetY = 0, targetYaw = 0;
         float shiftTime = 0;
+        /** shiftTime when the shift arrived (-1 = not yet): the leg lifts quadLiftDelay later */
+        float arrivedAt = -1;
         float scale = 1;
         /** The nominal body pose (world x, y, yaw): the commanded advance without the sway */
         float nominalX = 0, nominalY = 0, nominalYaw = 0;
@@ -78,14 +80,15 @@ namespace Gait {
         bool projectedInside = false;
         float com[2];
         BodyPose candidate;
+        BodyPose comPose;
 
         void plan();
         bool planStep(int leg, bool moving);
         float commandShare(int leg);
         bool fits(int leg, float share);
         int shiftsUntilStep(int i, int leg) const;
-        bool stablePose(int lifted, float nx, float ny);
-        bool stablePose(int lifted, float nx, float ny, float margin);
+        bool stablePose(int lifted, float nx, float ny, float yaw);
+        bool stablePose(int lifted, float nx, float ny, float yaw, float margin);
         bool shrunkCorner(int a, int b, int c, float margin);
         void nearestInShrunk(float x, float y);
         bool isStableWithout(int lifted);

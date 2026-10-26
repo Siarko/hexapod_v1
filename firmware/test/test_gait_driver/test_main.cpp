@@ -308,7 +308,8 @@ void test_four_legs_with_the_real_calibration(void){
         drive(driver, now, 8, c);
         float moved = sqrtf((planner.getPose().x - x) * (planner.getPose().x - x) + (planner.getPose().y - y) * (planner.getPose().y - y));
         snprintf(message, sizeof(message), "direction %d deg: %.0f mm in 8 s", k * 45, moved);
-        TEST_ASSERT_TRUE_MESSAGE(moved > 0.4f * 40 * 8, message);
+        // 0.4 until 2026-10-26: the crawl waits for the body before each lift, a 10 mm margin (Java walksEveryWayOnFourLegs)
+        TEST_ASSERT_TRUE_MESSAGE(moved > 0.3f * 40 * 8, message);
         TEST_ASSERT_TRUE(planner.isQuadruped());
     }
     // DANCE with the right stick leaning right: valid commands every tick (the claws within this calibration's

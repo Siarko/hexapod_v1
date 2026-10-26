@@ -78,12 +78,18 @@ namespace Gait {
         // --- scratch ---
         JointAngles angles;
         JointAngles raisedPose;
+        JointAngles heldPose;
+        float heldLeg[3];
         float point[3];
         float foothold[3];
 
         void start(int i, const float* ground, int direction);
         bool hasOffset(int i) const;
         void pose(int i, JointAngles& out) const;
+    public:
+        /** Leg i held up in the raised pose (no dance offset, the body level): its foot in the body frame - see RaisedLegs.java */
+        void heldFoot(int i, float* out);
+    private:
     };
 }
 

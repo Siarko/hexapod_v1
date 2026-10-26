@@ -83,6 +83,7 @@ namespace Gait {
         float cachedHeight = NAN;
         float cachedRoll = NAN, cachedPitch = NAN;
         bool error = false;
+        float held[3];
 
         /** Leg i is not one the quadruped mode raises */
         bool staysDown(int i) const { return (raiseMask & (1 << i)) == 0; }
@@ -92,6 +93,10 @@ namespace Gait {
         bool update(float height, bool level);
         bool compute(int i, float bodyHeight, const Tilt& tilt, float* out);
         void centreQuadruped(float bodyHeight, const Tilt& tilt, float (*computed)[3]);
+    public:
+        /** The four legs stance's centre of mass offset (body frame, mm): where centreQuadruped put the stance's centre */
+        float quadComX = 0, quadComY = 0;
+    private:
         bool isQuadrupedShiftReachable(float bodyHeight, float (*computed)[3], float dx, float dy, const Tilt& tilt);
     };
 }

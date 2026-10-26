@@ -218,8 +218,8 @@ void test_failed_reset_changes_nothing(void){
         raised += planner->getPhase(i) == GaitPlanner::RAISED;
     }
     TEST_ASSERT_EQUAL_INT(2, raised);
-    // and it still walks on four
-    for(int t = 0; t < 100; t++){
+    // and it still walks on four (3 s: the crawl waits for the body before each lift since 2026-10-26)
+    for(int t = 0; t < 150; t++){
         planner->tick(DT, 0, 40, 0, 0);
     }
     TEST_ASSERT_TRUE(planner->isQuadruped());

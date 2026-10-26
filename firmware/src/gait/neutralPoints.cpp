@@ -164,6 +164,25 @@ namespace Gait {
         }
         cx /= n;
         cy /= n;
+        // the stance's centre under the centre of mass (GaitPlanner::updateComOffset's model): with the legs' share s,
+        // the raised feet's sum R and the four stance feet centred at t, the centre of mass is s/2 (R + 4 t) = t
+        if(config.legMassShare > 0){
+            float rx = 0, ry = 0;
+            for(int k = 0; k < legCount; k++){
+                if(!staysDown(k)){
+                    planner.raised.heldFoot(k, held);
+                    rx += held[0];
+                    ry += held[1];
+                }
+            }
+            float share = config.legMassShare * 0.5f / (1 - 2 * config.legMassShare);
+            quadComX = share * rx;
+            quadComY = share * ry;
+            cx -= quadComX;
+            cy -= quadComY;
+        }else{
+            quadComX = quadComY = 0;
+        }
         float lo = 0, hi = 1;
         if(isQuadrupedShiftReachable(bodyHeight, computed, cx, cy, tilt)){
             lo = 1;
