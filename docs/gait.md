@@ -335,8 +335,14 @@ legs behaviour is untouched (traces bit-identical) - everything below runs only 
     sequences only pause for ~3 s when the direction changes every 1-2 s (the feet are re-placed). Straight 18-19 mm/s
     every way, turning in place 0.13 rad/s (stride-limited: 25 mm). The six legs gait is untouched (`tools/trace_gate.py`).
   The simulator draws the step's leg's triangle (`getCrawlNext`, dashed light blue).
-  `quadStabilityMargin` 5 mm on four legs (minStabilityMargin 10 elsewhere - user: "I want to see what happens"; the
-  real centre of mass with the front legs up is not measured yet).
+  **Stability on the robot (2026-10-26, stage A of `docs/quadruped-plan.md` "Rocking")**: the robot tipped 5-8 deg
+  towards the lifted leg's corner at every step (00072, `tools/blackbox.py summary` "four legs" block - the IMU's tilt
+  per swing). Now: `quadLiftDelay` 0.15 s - after a shift the body holds still before the lift (the real body is
+  ~0.1-0.15 s behind the commands); `quadStabilityMargin` 5 -> 10 mm (minStabilityMargin 10 elsewhere); LEVEL holds
+  its correction and slope while a leg is in the air on four legs and 0.2 s after (`BodyLevel` `hold`).
+  `legMassShare` (one leg's share of the robot's mass; the raised legs' centre of mass, the stance centred under it)
+  exists but is 0: the weights say ~0.11 = 28 mm forward and the crawl jams with the stance moved that far - to
+  calibrate from the IMU. Walking on four is slower meanwhile (13.9-16 mm/s in the tests); stage B is to speed it up.
   Before (2026-10-22..24): a reactive crawl (the body walked continuously, a leg lifted when due, a shift for the next
   leg in a fixed order) - it jammed in 364 of 1710 grid cases and the feet did not settle in 651 (B28): the leading
   legs stepped on the spot while the trailing ones, out of room, could not be lifted.
