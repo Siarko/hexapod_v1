@@ -4,6 +4,7 @@
 #include <atomic>
 #include <esp_heap_caps.h>
 #include <memory>
+#include <sys/stat.h>
 #include <vfs_api.h>
 #include <esp_vfs_fat.h>
 #include <driver/sdspi_host.h>
@@ -168,6 +169,20 @@ namespace SdCard {
      * not load).
      */
     static const int SENDING_MAX = 2;
+    /**
+     * A file is opened for sending only with this much heap free (MALLOC_CAP_8BIT) and a block this big (2026-10-26):
+     * a sending response costs ~13 KB until its last ACK (the open file, the library's send buffer of 2 MSS, the
+     * unacknowledged TCP segments). With the web app's WebSocket open (control every 50 ms) one page load took
+     * the heap to a 1 KB largest block (00070, reproduced in the menu): the Wi-Fi driver could not take in the ACKs
+     * that would free the memory - every response stuck, the Wi-Fi dead until a reset ("no route to host").
+     * Waiting happens before the first byte only (polled every ~0.5 s): mid-file RESPONSE_TRY_AGAIN can stall for
+     * good (B31). Measured: ~26 KB free with the app connected - one file at a time; 5 page loads x 5 files with the
+     * WebSocket sending: 25 / 25, at most 0.5 s each, the largest block >= 12 KB.
+     */
+    static const size_t OPEN_MIN_FREE = 20 * 1024;
+    static const size_t OPEN_MIN_BLOCK = 8 * 1024;
+    /** The C library's buffer of a file being sent (the Arduino default 4 KB): the reads are 1-2 KB anyway */
+    static const size_t SEND_FILE_BUFFER = 512;
     /** Only files this big wait for LOW_HEAP (the recordings, B17 / B30); the web app's (17 KB at most) never do */
     static const size_t BRAKE_FROM_SIZE = 64 * 1024;
 
@@ -235,17 +250,12 @@ namespace SdCard {
     }
 
     AsyncWebServerResponse* fileResponse(AsyncWebServerRequest* request, const String& path, const char* contentType){
-        if(!fs().exists(path)){
-            return nullptr;   // open() would print the driver's error
+        // its size only (stat: no file opened - its buffers would cost what the page load is short of)
+        struct stat info;
+        if(stat((String(MOUNT_POINT) + path).c_str(), &info) != 0 || S_ISDIR(info.st_mode)){
+            return nullptr;
         }
-        size_t size;
-        {
-            File file = fs().open(path, FILE_READ);   // its size only - opened again when it is sent
-            if(!file || file.isDirectory()){
-                return nullptr;
-            }
-            size = file.size();
-        }
+        size_t size = info.st_size;
         auto stream = std::make_shared<FileStream>();
         stream->path = path;
         bool braked = size >= BRAKE_FROM_SIZE;
@@ -258,7 +268,11 @@ namespace SdCard {
                                       [stream, braked, size](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
             // asked again on the next ACK or poll (~0.5 s) after RESPONSE_TRY_AGAIN; AsyncTCP's task - one at a time
             if(!stream->slot){
-                if(sending >= SENDING_MAX){
+                if(sending >= SENDING_MAX || (index == 0 && (heap_caps_get_free_size(MALLOC_CAP_8BIT) < OPEN_MIN_FREE
+                        || heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < OPEN_MIN_BLOCK))){
+#ifdef CPU_PROFILE
+                    diagHeldBack++;
+#endif
                     return RESPONSE_TRY_AGAIN;
                 }
                 Guard guard;
@@ -267,6 +281,7 @@ namespace SdCard {
                     stream->file.close();
                     return 0;   // gone meanwhile: the response ends short
                 }
+                stream->file.setBufferSize(SEND_FILE_BUFFER);
                 sending++;
                 stream->slot = true;
             }

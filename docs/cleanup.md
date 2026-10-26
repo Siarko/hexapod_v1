@@ -380,6 +380,18 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   21.0 ms. **Closed 2026-10-25** (user): the powered robot only adds the body's real motion and the phone - the black box
   of normal use shows overruns (`summary`: "ticks over 20 ms", system "overruns"); reopen if they come back.
 
+- [x] **B32 Firmware: one page load killed the Wi-Fi until a reset (2026-10-26, user: "no route to host")**: 00070 - the
+  phone's app connected (WebSocket, control every 50 ms) in walk mode, then a page load: the heap 30 -> 2.7 KB in a
+  second, the largest block 1 KB, it never came back (58 KB free in the menu later, the largest block 4 KB, the PC's ARP
+  unanswered, serial answers cut mid-line). Reproduced in the menu (`curl` 5 files at once + a WebSocket client sending
+  like the app): each sending response holds ~13 KB until its last ACK (the open file, the library's 2 MSS send
+  buffer, the unacknowledged segments); two at ~26 KB free left nothing for the Wi-Fi driver to take in the ACKs that
+  would free it - every response stuck for good. Fixed (`SdCard::fileResponse`): a file is opened only with >= 20 KB
+  free and an 8 KB block (waiting before the first byte - B31's safe place), its C library buffer 512 B instead of
+  4 KB, the size from `stat` (no extra open). Tested: 5 page loads x 5 files with the WebSocket sending - 25 / 25, at most
+  0.9 s, the Wi-Fi alive; a recording alone 2.7 s, with the WebSocket 21 s (the brake). Still open (B31): a recording
+  downloaded while pages load stops (the Wi-Fi stays up now). Untested in walk mode (~30 KB free: one file at a time).
+
 - [x] **B31 Firmware: the web app did not load (2026-10-25, user: phone and PC)**: every file answered 200 with 0 bytes.
   Causes: (1) the gait bench's planner + kinematics were in every build (`GaitBench::planner`, `::kinematics` - with the IK
   cache 6.8 KB of static RAM): the heap at rest fell below B30's 28 KB brake, which then held every file for good - fixed:
