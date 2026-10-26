@@ -5,6 +5,7 @@
 #include "buttonEvents.h"
 #include "boardMode.h"
 #include "calibrationMode.h"
+#include "problemScreen.h"
 #ifdef SERVO_TEST_MODE
 #include "servoTest.h"
 #endif
@@ -30,6 +31,8 @@ public:
     bool requestMode(BoardMode::Mode mode, uint32_t nowMs){ return modes.requestMode(mode, nowMs); }
     /** WALK_STARTING / MANUAL_STARTING: time left before the legs move, ms */
     uint32_t walkStartsInMs(uint32_t nowMs) const { return modes.walkStartsInMs(nowMs); }
+    /** The problems popup: while it is open a short PRESS only closes it */
+    ProblemScreen& problems(){ return problemScreen; }
 
 private:
     Buttons::Poller buttons;
@@ -40,6 +43,7 @@ private:
     BoardMode::Logic modes = BoardMode::Logic(false);
 #endif
     CalibrationMode calibration;
+    ProblemScreen problemScreen;
     BoardMode::Mode lastMode = BoardMode::MENU;
 
     void changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t nowMs);

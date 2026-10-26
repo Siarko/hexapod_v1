@@ -642,6 +642,7 @@ void loop() {
   // fresh from the remote: its pose in manual, its command otherwise
   bool remoteFresh = mode == BoardMode::MANUAL ? poseFresh : fresh;
   healthCheck(mode, now);
+  boardUi.problems().update(health, now);
   postState(mode, remoteFresh, now);
   logBlackbox(mode, command, remoteFresh, now, sample);
 
@@ -653,12 +654,17 @@ void loop() {
   if(displayPager.startsFrame() && (elapsedUs < DISPLAY_DRAW_BEFORE_US || displayForced)){
     displayWaited = 0;
     since = micros();
-    if(mode == BoardMode::MANUAL || (mode == BoardMode::WALK && robotController.isManualActive())){
+    if(boardUi.problems().isOpen()){
+      boardUi.problems().draw(display, health);
+    }else if(mode == BoardMode::MANUAL || (mode == BoardMode::WALK && robotController.isManualActive())){
       WalkScreens::drawManual(display, poseFresh, robotController, controlLoop);
     }else if(mode == BoardMode::WALK){
       WalkScreens::drawWalk(display, command, fresh, gaitDriver, robotController, controlLoop);
     }else{
       boardUi.draw(now, display);
+    }
+    if(!boardUi.problems().isOpen()){
+      ProblemScreen::drawMarker(display, health, now);
     }
     lap(Control::PART_DRAW, since);
     displayPager.sendPiece(display);   // drawn: the pieces from the next tick on
