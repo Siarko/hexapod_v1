@@ -164,6 +164,66 @@ def read(path):
     return header, ticks, events, system
 
 
+def four_legs_swings(ticks):
+    """Walking on four legs (quadruped flag, a command): every swing of a stance leg - the leg, the IMU's tilt excursion
+    from the lift (max |delta roll|, |delta pitch| until it lands, deg; None without the IMU), the planner's margin at
+    the lift and its least during the swing (mm)"""
+    swings, open_ = [], {}
+    for a, b in zip(ticks, ticks[1:]):
+        quad = b["mode"] == 2 and b["flags"] & 64
+        if not quad:
+            open_.clear()
+            continue
+        for leg in range(LEGS):
+            bit = 1 << leg
+            if not a["swinging"] & bit and b["swinging"] & bit:
+                imu = a.get("imu")
+                open_[leg] = {"leg": leg, "ms": b["ms"], "lift_margin": b["margin"], "least_margin": b["margin"],
+                              "base": (imu["roll"], imu["pitch"]) if imu and imu["roll"] is not None else None,
+                              "roll": 0.0, "pitch": 0.0, "moving": commanded_speed(b) > 0 or abs(b["sticks"][0]) > 10}
+            elif leg in open_:
+                swing = open_[leg]
+                swing["least_margin"] = min(swing["least_margin"], b["margin"])
+                imu = b.get("imu")
+                if swing["base"] and imu and imu["roll"] is not None:
+                    swing["roll"] = max(swing["roll"], abs(imu["roll"] - swing["base"][0]))
+                    swing["pitch"] = max(swing["pitch"], abs(imu["pitch"] - swing["base"][1]))
+                if not b["swinging"] & bit:
+                    swings.append(open_.pop(leg))
+    return [w for w in swings if w["moving"]]
+
+
+def four_legs(ticks):
+    """The summary's four legs block: the walking speed and how much the robot rocks at each step (2026-10-26: the
+    periodic crawl tipped 5-8 deg towards the lifted leg's corner)"""
+    quad = [t for t in ticks if t["mode"] == 2 and t["flags"] & 64]
+    swings = four_legs_swings(ticks)
+    if not swings:
+        return
+    print("\nfour legs (walking):")
+    moving = [t for t in quad if commanded_speed(t) > 0]
+    if len(moving) > 1:
+        distance = sum(math.hypot(b["pose"][0] - a["pose"][0], b["pose"][1] - a["pose"][1])
+                       for a, b in zip(quad, quad[1:]) if commanded_speed(b) > 0)
+        asked = sum(commanded_speed(t) for t in moving) / len(moving)
+        seconds = len(moving) * PERIOD_US / 1e6
+        print(f"  speed {distance / seconds:.1f} mm/s over {seconds:.0f} s (commanded {asked:.0f} mm/s on average)")
+    print("  rocking per step - the IMU's tilt from the lift until the leg lands, deg (median / worst);"
+          " the margin at the lift / least, mm:")
+    for leg in range(LEGS):
+        mine = [w for w in swings if w["leg"] == leg]
+        if not mine:
+            continue
+        tilt = sorted(max(w["roll"], w["pitch"]) for w in mine if w["base"])
+        roll = sorted(w["roll"] for w in mine if w["base"])
+        pitch = sorted(w["pitch"] for w in mine if w["base"])
+        lift = sorted(w["lift_margin"] for w in mine)
+        least = min(w["least_margin"] for w in mine)
+        imu = (f"tilt {tilt[len(tilt) // 2]:4.1f} / {tilt[-1]:4.1f}  (roll {roll[len(roll) // 2]:.1f}, pitch"
+               f" {pitch[len(pitch) // 2]:.1f})" if tilt else "no IMU")
+        print(f"    {LEG_NAMES[leg]}: {len(mine):3d} steps  {imu}  margin {lift[len(lift) // 2]:.1f} / {least:.1f}")
+
+
 def commanded_speed(t):
     """Body speed asked for, mm/s - 0 when not fresh: version 4 the planner's own (after the governor and the
     acceleration limit); older from the sticks (a copy of firmware Gait::StickCommand, the stick mode TILT unknown)"""
@@ -316,6 +376,7 @@ def summary(path):
               f" last {battery[-1]['batteryV']:.2f} V")
     if not problems:
         print("  none")
+    four_legs(ticks)
     if system:
         print("\nsystem (once a second):")
         low = min(system, key=lambda s: s["heapFree"])
