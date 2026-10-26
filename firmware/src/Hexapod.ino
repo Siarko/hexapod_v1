@@ -34,6 +34,7 @@
 #include "blackbox/tickBuilder.h"
 #include "diagnostics/systemStats.h"
 #include "diagnostics/health.h"
+#include "diagnostics/restartNote.h"
 #include <WiFi.h>
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
@@ -69,7 +70,6 @@ const uint8_t STATS_FRAME_TICKS = 17;
 Config configManager;
 /** What is wrong now: the OLED's popup, robotState problems, the black box (diagnostics/health.h) */
 Health::Monitor health;
-Health::RestartReason restartReason();
 
 BoardUi boardUi;
 /** FreeRTOS priority of loop() - above the network tasks (AsyncTCP 10 is pinned to core 0 anyway) */
@@ -160,7 +160,7 @@ void setup() {
   CpuProfile::begin();
 #endif
 
-  health.begin(restartReason());
+  health.begin(RestartNote::take());
   Serial.print("==== MAIN SETUP COMPLETE ====\n");
 
   digitalWrite(Board::LED_YELLOW, HIGH);
@@ -250,16 +250,6 @@ void logBlackbox(BoardMode::Mode mode, const Control::Command& command, bool fre
 }
 
 
-/** Why this boot happened, when it was not a power on / the reset button - the health popup says it */
-Health::RestartReason restartReason(){
-  switch(esp_reset_reason()){
-    case ESP_RST_BROWNOUT: return Health::RESTART_BROWNOUT;
-    case ESP_RST_PANIC: return Health::RESTART_PANIC;
-    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return Health::RESTART_WATCHDOG;
-    default: return Health::RESTART_NONE;
-  }
-}
-
 /** Once a second: the health monitor's inputs; its problems' changes into the black box (and the remotes' log) */
 void healthCheck(BoardMode::Mode mode, uint32_t now){
   static uint32_t lastMs = 0;
@@ -288,7 +278,10 @@ void healthCheck(BoardMode::Mode mode, uint32_t now){
   in.controllerLost = Control::RobotController::isDriving(mode) && robotController.isControllerLost();
   in.servosOff = servosOff != 0;
   in.menu = mode == BoardMode::MENU;
-  health.update(in);
+  Health::Repair repair = health.update(in);
+  if(repair != Health::REPAIR_NONE){
+    channels.repair = repair;   // the web task owns the Wi-Fi (web/network.cpp)
+  }
   uint32_t changed = health.appearedNow() | health.clearedNow();
   for(int p = 0; p < Health::PROBLEM_COUNT; p++){
     if(changed & (1u << p)){

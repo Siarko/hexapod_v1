@@ -312,6 +312,27 @@ void Websocket::handleMessage(uint32_t clientId, const char* who, char* data){
     xSemaphoreGive(lock);
 }
 
+/** testHeapHog's blocks (512 B each - a full heap of them leaves no big block) */
+static void testHeapHog(int leaveKb){
+    static const int MAX_BLOCKS = 256;
+    static void* blocks[MAX_BLOCKS] = {};
+    static int count = 0;
+    while(count > 0){
+        free(blocks[--count]);
+    }
+    if(leaveKb > 0){
+        while(count < MAX_BLOCKS && heap_caps_get_free_size(MALLOC_CAP_8BIT) > (size_t)leaveKb * 1024 + 512){
+            void* b = heap_caps_malloc(512, MALLOC_CAP_8BIT);
+            if(b == nullptr){
+                break;
+            }
+            blocks[count++] = b;
+        }
+    }
+    Serial.printf("WEB -> testHeapHog: %d blocks held, %u B free, largest block %u B\n", count,
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+}
+
 void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* data){
     StaticJsonDocument<JSON_OBJECT_SIZE(40)> doc;
     DeserializationError err = deserializeJson(doc, data);
@@ -325,6 +346,16 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         return;
     }
     // a software reset to test the black box (menu only - no servo is driven); nothing is flushed first
+    // fills the heap to test the health monitor, its popup and the self-repair (menu only, as testReset):
+    // {"type":"testHeapHog","data":{"leaveKb":N}} - small blocks until N KB are left (fragmented, as B32); 0 frees all
+    if(doc["type"] == "testHeapHog"){
+        if(!Websocket::testResetAllowed){
+            Serial.print("WEB -> testHeapHog refused (only in the menu)\n");
+            return;
+        }
+        testHeapHog(doc["data"]["leaveKb"] | 0);
+        return;
+    }
     if(doc["type"] == "testReset"){
         if(Websocket::testResetAllowed){
             Serial.print("WEB -> test reset\n");

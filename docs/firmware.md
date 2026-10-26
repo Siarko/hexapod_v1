@@ -408,6 +408,39 @@ Joystick polled every tick (`buttonEvents.h`, host tested): 30 ms debounce, dire
 PRESS fires on release, holding PRESS 1.5 s = long press (no short press on release). U/D repeat while
 held in the calibration (after 0.5 s, every 0.1 s).
 
+## Problems on the OLED (2026-10-26, `diagnostics/health.h`, `problemScreen.*`)
+The robot says what is wrong itself (user: "potrzebujemy na samym robocie jakiejś informacji w przypadku kiedy
+występują problemy"; B32 - the Wi-Fi died of memory and nothing showed it). `Health::Monitor` (Arduino-free, host
+tested `test_health`) is fed once a second by the control loop; a problem counts after its condition held for its onset
+time and clears 3 s after it is gone:
+
+| code (robotState `problems`) | OLED line | when |
+|---|---|---|
+| lowMemory | MEMORY 9K blk 4K | heap (MALLOC_CAP_8BIT) < 12 KB or its largest block < 6 KB, 2 s |
+| wifiStarved | WIFI STUCK: NO MEMORY | largest block < 4 KB, 5 s - the Wi-Fi can't take in frames (B32) |
+| wifiDown | WIFI AP NOT RUNNING | the access point is not up, 10 s |
+| sdMissing / sdErrors / blackboxDropping | NO SD CARD / SD ERRORS n / BB DROPPED n | no card; the count grew in the last 10 s |
+| imu | IMU NOT FOUND / NOT LEVELLED | no sensor, or a failed calibration with no level reference, 10 s |
+| batteryLow | BATTERY LOW 6.61V | measured low, 2 s (no battery at all - USB only - is no problem) |
+| overruns | SLOW TICKS n/10s | >= 3 overruns within 10 s |
+| controllerLost / servosOff | CONTROLLER LOST / SERVOS OFF: TIPPED | at once |
+| restarted | RESTARTED: LOW POWER / CRASH / WATCHDOG / NO MEMORY | the first 60 s after such a boot |
+
+- **Popup**: a new problem replaces the screen with the list (up to 4 lines, "+k more"); a short PRESS closes it (and
+  does nothing else - no menu pick), it closes by itself after 8 s. While a problem is active every screen has a
+  **blinking `!n`** in its bottom right corner; **joystick RIGHT** (towards it) opens the list again - not in the
+  calibration / servo test, where RIGHT picks a joint / leg.
+- **The remotes**: robotState `problems` (codes, only when any) - the simulator's stats warnings ("ROBOT: ..."); the
+  black box event `EV_HEALTH` (15: a = problem, b = 1 appeared / 0 cleared, text = the OLED line) - `blackbox.py
+  summary` lists them, the simulator's log panel too.
+- **Self-repair, the menu only** (no servo is driven; walk / manual: only the popup): wifiStarved for 10 s -> the web
+  task restarts the access point (clients closed, `softAPdisconnect`, Wi-Fi off, `startHotspot`); still starved 20 s
+  later -> `esp_restart()` with a note in RTC memory (`restartNote.*`) -> after the boot "RESTARTED: NO MEMORY".
+- **Test hook** (menu only, like `testReset`): `{"type":"testHeapHog","data":{"leaveKb":N}}` fills the heap with 512 B
+  blocks until N KB are left (fragmented, as B32), 0 frees them. Tested 2026-10-26 over serial: leaveKb 10 -> lowMemory
+  in 2.6 s, freed -> cleared; leaveKb 2 -> lowMemory, wifiStarved, the Wi-Fi restarted at 10 s of starvation, the board
+  at 20 s more, "restarted: no memory" after the boot.
+
 ## Servo calibration (menu item, any build)
 For re-seated servo horns. All legs go to the reference pose computed with the calibration being edited
 (one leg every 0.4 s): **coxa straight out along its mount direction, femur level, tibia vertical**.

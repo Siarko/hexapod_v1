@@ -391,6 +391,8 @@ starts from the robot's lying pose; B8 - Manual, Ctrl / Alt + drag moves leg 1's
   4 KB, the size from `stat` (no extra open). Tested: 5 page loads x 5 files with the WebSocket sending - 25 / 25, at most
   0.9 s, the Wi-Fi alive; a recording alone 2.7 s, with the WebSocket 21 s (the brake). Still open (B31): a recording
   downloaded while pages load stops (the Wi-Fi stays up now). Untested in walk mode (~30 KB free: one file at a time).
+  Follow-ups (same day, user): at most 3 WebSocket clients, observers' robotState once a second; the robot shows its
+  problems on the OLED and repairs a starved Wi-Fi in the menu (`docs/firmware.md` Problems on the OLED).
 
 - [x] **B31 Firmware: the web app did not load (2026-10-25, user: phone and PC)**: every file answered 200 with 0 bytes.
   Causes: (1) the gait bench's planner + kinematics were in every build (`GaitBench::planner`, `::kinematics` - with the IK

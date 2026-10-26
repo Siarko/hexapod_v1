@@ -1,3 +1,4 @@
+#include "../diagnostics/restartNote.h"
 #include "network.h"
 #include <WiFi.h>
 #include <ESPAsyncWebServer.h>
@@ -268,10 +269,39 @@ void sendEvents(){
     }
 }
 
+/**
+ * The health monitor's self-repair (diagnostics/health.h, the menu only - no servo is driven): the Wi-Fi starved of
+ * memory (B32: a dead Wi-Fi that never came back) -> restart the access point (its clients and their buffers go);
+ * still starved -> restart the board, a note for the next boot's popup
+ */
+void selfRepair(){
+    uint8_t repair = channels->repair;
+    if(repair == Health::REPAIR_NONE){
+        return;
+    }
+    channels->repair = Health::REPAIR_NONE;
+    if(repair == Health::REPAIR_WIFI){
+        Serial.print("HEALTH -> the Wi-Fi is starved of memory: restarting it\n");
+        Blackbox::logEvent(Blackbox::EV_TEXT, millis(), 0, 0, "self-repair: Wi-Fi restarted (no memory)");
+        Websocket::getServer()->closeAll();
+        WiFi.softAPdisconnect(true);
+        WiFi.mode(WIFI_OFF);
+        vTaskDelay(pdMS_TO_TICKS(200));
+        startHotspot();
+    }else if(repair == Health::REPAIR_BOARD){
+        Serial.print("HEALTH -> still starved of memory: restarting the board\n");
+        Blackbox::logEvent(Blackbox::EV_TEXT, millis(), 0, 0, "self-repair: board restart (no memory)");
+        RestartNote::leave(Health::RESTART_NO_MEMORY);
+        Serial.flush();
+        esp_restart();
+    }
+}
+
 void webLoop(){
     static uint32_t lastStateMs = 0, lastTelemetryMs = 0, lastLimitsMs = 0;
     uint32_t now = millis();
     AsyncWebSocket* ws = Websocket::getServer();
+    selfRepair();
     SerialLink::poll();   // the serial remote: its messages, a file going out
     if(Websocket::takeTokenFreed()){
         Websocket::sendTokenInfoToAll();   // the lost controller's token (the control loop freed it)

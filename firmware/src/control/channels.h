@@ -36,6 +36,8 @@ namespace Control {
         Fifo<TelemetrySample> telemetry;
         /** Set by the web task: some client wants the telemetry */
         volatile bool telemetryWanted = false;
+        /** The health monitor's self-repair for the web task (Health::Repair; it sets it back to none) - the menu only */
+        volatile uint8_t repair = 0;
         /** The IMU while the servos are not driven (only while a client wants the telemetry) */
         Fifo<ImuSample> imuSamples;
         /** The black box's events, recorded or not (Blackbox::setEventListener), to the remotes ("event") */

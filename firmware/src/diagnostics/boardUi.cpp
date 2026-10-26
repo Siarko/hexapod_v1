@@ -24,6 +24,11 @@ BoardMode::Mode BoardUi::update(uint32_t now){
         problemScreen.close();   // only that: no menu pick behind the popup
         button = Buttons::NONE;
     }
+    // RIGHT, towards the "!n" marker: the problems again - where RIGHT means nothing else
+    bool rightFree = modes.getMode() != BoardMode::CALIBRATION && modes.getMode() != BoardMode::SERVO_TEST;
+    if(button == Buttons::RIGHT && rightFree && problemScreen.reopen(now)){
+        button = Buttons::NONE;
+    }
     if(button != Buttons::NONE && !modes.onButton(button, now)){
         // for the active mode
         if(modes.getMode() == BoardMode::CALIBRATION){
