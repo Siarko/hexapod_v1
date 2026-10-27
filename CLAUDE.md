@@ -24,13 +24,14 @@ cd sim && tools/simctl.py launch       # simulator with the control port: drive 
 # simctl.py: legs (JSON dump), pause / step N / reset (repeatable), camera yaw= pitch=, render PATH WxH --schematic
 cd sim && tools/robot.py state         # the robot from the CLI (serial; --wifi): mode walk|manual|menu, take/free, watch...
 cd sim && tools/robot.py ls / -h       # its SD card over either link: get/put/rm/mkdir/push/pull, blackbox list|pull
+cd sim && tools/robot.py press down press --screen out.png   # the on-board joystick + the OLED's picture (screen)
 cd sim && tools/gaitrun.py --quad vy=110,yaw=0.4,t=20   # the planner without a window: scenario -> summary / --csv
 cd sim && tools/quadsweep.py --list               # four legs: grid / random / black box replays -> jams, unsettled feet
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 164 tests)
+cd firmware && pio test -e native               # host unit tests (no board, 215 tests; the OLED screens drawn with U8g2)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)
@@ -188,6 +189,12 @@ Open (2026-10-19, in the proposed order):
 21. Firmware rewrite in Rust (user, 2026-10-25, after B31 - the web server's memory problems on the ESP32): on the list,
    to discuss first - the Arduino framework was the user's deliberate choice (2026-10-18); what Rust would and would not
    change (the ESP32's ~45 KB of heap, the Wi-Fi stack, the web server library) is part of that discussion.
+22. Settings on the robot (user, 2026-10-27): done 2026-10-27 - the OLED UI toolkit (`firmware/src/ui/`: screen stack,
+   list with a scrollbar, inline edit, checkbox, dialog, toast, busy, keyboard with all printable ASCII; host tested with
+   U8g2's own rendering), settings in NVS (`firmware/src/settings/`): Wi-Fi (hotspot / network, scan, QR code), battery
+   (2S / 3S, low threshold), display (brightness, sleep), Info, reset - `docs/firmware.md` OLED UI + Settings. Tested on
+   the board (servos unpowered); joining a real network not tried yet (needs the user's network). Later: remote editing
+   (robot.py / web app / simulator), more settings (controller lost timing, LEVEL default, black box, self-repair).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
@@ -230,6 +237,6 @@ The old card's recordings are in `firmware/blackbox/card1/`, the new card's (000
      robot-side checks of every command), logic shared in `calibrationLogic.h`.
 5. Done 2026-10-20: cleanup (item 10).
 
-Wi-Fi: the robot always starts its own access point `H2S_HEX` (user's decision 2026-10-18, `ALWAYS_HOTSPOT`
-in `firmware/src/web/network.cpp`); the client mode config on the SD card (`/config.cf`) is ignored. Client mode, if
-re-enabled, falls back to the hotspot after 20 s.
+Wi-Fi (since 2026-10-27): from the robot's settings (NVS, the OLED's Settings > Wi-Fi, `docs/firmware.md` Settings) -
+the hotspot `H2S_HEX` by default, or a network (the hotspot again when it can't be joined in 20 s). PRESS held at power on
+restores the default hotspot. The `/config.cf` on the SD card is gone.

@@ -640,6 +640,8 @@ Sizes: `GaitPlanner.java` 3131 lines (~140 methods, ~150 fields: 60+ state, 45 t
 
   Done 2026-10-23: everything above deleted; the IMU fields marked as kept in `imu.h`. The client Wi-Fi path
   (`connectToWifi`, `Config::saveConfig` / `/config.cf`) stays - user 2026-10-23: they will refine and implement it.
+  Done 2026-10-27: replaced by the settings in NVS (`settings/`, `web/link.h`, docs/firmware.md Settings) - `Config.h`,
+  `/config.cf` and `ALWAYS_HOTSPOT` deleted; joining a network works (non-blocking, the hotspot when it fails).
 - [x] **S-VIEWSTATE (high)**: "which gait is shown" rebuilt in 5 places (`Hex.draw`, `GaitControls.refresh`,
   `ConnectionControls.update` posture button, `ReplayControls.update`, `PlaneSelectionManager.isManual`), each with
   its own `connected && != REPLAY` rule. -> one `AppMode` / `ViewState` object (mode, walk gait, connected) deriving the

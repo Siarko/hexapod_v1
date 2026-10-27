@@ -42,7 +42,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 |---|---|
 | `Hexapod.ino` | setup (LEDs = init progress, SD config, IMU, web task on core 0, servo calibration), 50 Hz `loop()`: the inputs (`Control::Channels`), `RobotController`, servos, telemetry, robotState, black box, OLED |
 | `control/` | `command.h` (remote input, clamping, timeout - host tested), `channels.h` (loop <-> web side: command / mode / manual pose / robotState mailboxes, the telemetry FIFO), `commandMailbox.h`, `manualPose.h`, `controlLoop.h` (fixed rate + timing stats), `stateSnapshot.h` (robotState from the gait / battery), `robotController.h` (walk / manual / back from manual / controller lost - one tick in, servo commands, mode request and log events out; host tested), `controllerWatchdog.h` |
-| `hardware/displayPager.h` | sends the OLED buffer half an 8 px row per tick, drawing in a tick of its own |
+| `hardware/displayPager.h` | sends the OLED buffer half an 8 px row per tick, only the changed pieces, drawing in a tick of its own; walking a frame per 17 ticks, the menu / settings a frame per 2 ticks and up to 4 pieces a tick |
 | `hardware/boardConfig.h` | this robot (namespace `Board`, was `hardware.h` until 2026-10-24): pins, LEDs, servo pulses / PCA address, per leg (`LEGS`) channels + default offsets + `inverted`, leg positions `LEG_AT`, battery sense, body heights |
 | `hardware/servo.*` | 16 servos on PCA9685 (I2C 0x40) + 2 on ESP32 LEDC (servo 16 -> GPIO 25, 17 -> GPIO 26), 50 Hz |
 | `hardware/servoMath.h` | angle -> pulse -> 12-bit ticks; range check (host tested) |
@@ -54,11 +54,16 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `sdcard/` | contents of the robot's SD card (web app: `index.html`, `style.css`, `assets/js/main.js`, joy.js MIT) |
 | `tools/webapp_test.js` | the web app without a browser (stub DOM / WebSocket / joysticks): a scenario's checks; with another `main.js` as the argument, every sent command and shown text compared (`node tools/webapp_test.js`) |
 | `tools/sd.py` | SD card over Wi-Fi from the computer |
-| `util/Config.h` | Wi-Fi/hotspot config on SD (`/config.cf`), defaults: hotspot `H2S_HEX`. For now the robot **always** starts the hotspot (`ALWAYS_HOTSPOT` in `web/network.cpp`); client mode, when enabled, falls back to the hotspot after 20 s |
+| `settings/` | the robot's settings in NVS (`settings.h` values + validation, `settingsStore.*`) and their OLED screens (`settingsScreens.*`) - see Settings below; `util/Config.h` / `/config.cf` on the SD card are gone (2026-10-27) |
+| `ui/` | the OLED UI toolkit (2026-10-27): `Canvas` over U8g2's C API, a screen stack, list / dialog / busy / text screens, the keyboard, `FramePieces` (the display's changed pieces) - see OLED UI below |
+| `web/link.h` | the Wi-Fi link from the settings: hotspot or a network (the hotspot when it can't be joined), the scan, the state for the Info screen |
 | `hardware/legConfig.*` | servo channels per leg, current calibration (`Board::LEGS` defaults overridden by NVS) |
 | `diagnostics/` | on-board joystick + OLED: the menu (`boardUi`), servo calibration (every build), servo test (`servo-test` build), the walk / manual screens (`walkScreens`) |
 
 ### Protocol (WebSocket, JSON `{type, data}`)
+- `screen` (any client, 2026-10-27): the answer `{type:"screen", data:{w:128, h:64, bits}}` - bits: base64 of the
+  OLED's buffer (8 rows of 128 bytes, bit 0 = the top pixel), copied after the next frame is drawn (`web/screenShot.*`).
+- `button` `{button: up|down|left|right|press|longPress}` (controlling client): as the on-board joystick, one a tick.
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time, tilt}` (axes -100..100, clamped on arrival;
   `active` = stand up / lie down, missing = lie down;
   `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160;
@@ -399,7 +404,8 @@ whether a pose arrives. The web app is locked meanwhile.
 ## Start menu and on-board joystick (`diagnostics/boardUi.*`, `boardMode.h`)
 **After power-on nothing is sent to the servos** - the OLED shows a menu (selected item inverted):
 U/D select, PRESS picks. **Walk**: 1 s countdown, then the gait poses the legs and follows the remote.
-**Servo calibration**. **Servo test** (`servo-test` build only). **Holding PRESS 1.5 s returns to the
+**Servo calibration**. **Settings** (mode `settings`, 7 - no servo signal; LEFT on its first screen = the menu; the
+remote can't enter or leave it). **Servo test** (`servo-test` build only). **Holding PRESS 1.5 s returns to the
 menu** from every mode; leaving a mode stops the servo commands (servos keep their last position).
 Mode logic in `boardMode.h` (host tested); only in WALK does `loop()` send leg poses, and it restarts
 the gait (start pose, current calibration) every time WALK is entered.
@@ -407,6 +413,59 @@ the gait (start pose, current calibration) every time WALK is entered.
 Joystick polled every tick (`buttonEvents.h`, host tested): 30 ms debounce, directions fire on press,
 PRESS fires on release, holding PRESS 1.5 s = long press (no short press on release). U/D repeat while
 held in the calibration (after 0.5 s, every 0.1 s).
+
+## OLED UI (2026-10-27, `ui/`)
+User: "dla oleda przydało by się zaimplementowanie kilku funkcjonalności, żeby architektura była solidna" - a keyboard,
+a scrolled list with a scrollbar, checkboxes. Arduino-free, host tested (`test_ui`, `test_settings_screens`): the native
+env builds U8g2's C core (`tools/u8g2_host.py`, a pre-script; the Arduino `U8g2lib.cpp` is `lib_ignore`d) and
+`test/ui_test_canvas.h` sets up the SH1106's full buffer with dummy callbacks - the tests draw with the robot's fonts
+and compare pixels (`HEXAPOD_UI_PRINT=1 pio test -e native -f test_ui -v` prints the screens as ASCII art).
+- **Controls everywhere**: UP / DOWN move, PRESS picks / toggles / edits, RIGHT opens a submenu, LEFT goes back, holding
+  PRESS = the menu. RIGHT opens the problems list only where it means nothing else.
+- **Screens** (`screen.h`, `screenStack.h`): static objects on a stack of 8 (push / back / replace / root), overlays
+  (dialogs) drawn over the screen below, a **toast** (1.5 s) over everything; `Result::toast` from any screen.
+- **ListScreen**: the title, 4 rows of 12 px, the selected one inverted, the value right-aligned (cut with "..."), a
+  scrollbar when it doesn't fit, wrapping UP / DOWN. Rows: submenu `>`, checkbox, choice / number (PRESS edits inline:
+  the value with `< >` drawn the other way round, UP / DOWN change, PRESS keeps, LEFT restores), text (opens the
+  keyboard), secret (`********`, never its length), action, info.
+- **Dialog** (up to 3 answers, the first selected - put the safe one first; LEFT cancels), **BusyScreen** (a spinner
+  polling its task, LEFT cancels), **TextScreen** (read-only lines, scrolled).
+- **Keyboard** (`keyboard.*`): the text's end with a blinking cursor (`<` when cut, the title while empty) and its
+  length; 3 x 10 keys; a function row `Aa` (shift) `#1` (the next layer) `spc` `Del` `Esc` `OK`. Four layers hold all
+  95 printable ASCII characters. The cursor wraps, repeats while held, comes back to the grid column it left. Max / min
+  length and the owner's `check()` (a toast, the keyboard stays open).
+- **Display pace**: only the changed 64 x 8 px pieces are sent (`FramePieces`) - a cursor move shows in ~40 ms.
+- **From a computer**: `robot.py screen [PNG]` (the OLED's buffer: the `screen` message) and `robot.py press up down
+  press ... [--screen [PNG]]` (the `button` command) - the screens checked without seeing the board.
+
+## Settings (2026-10-27, `settings/`, `web/link.h`)
+User: "warstwa ustawień które możemy zmieniać w samym robocie za pomocą joysticka i oled" - Wi-Fi first. In NVS
+(namespace `hexset`, a key per setting, every write read back), not on the SD card: the Wi-Fi works without the card. A
+setting missing / invalid in NVS = its default (adding one never breaks the others); `SettingsStore` keeps the current
+values for every task (a copy under a lock + a version number). Changes go to the serial log and the black box
+(`EV_TEXT` "setting key = value", a password only "changed").
+
+| Screen | Settings | Applied |
+|---|---|---|
+| Wi-Fi | Mode: hotspot / network; Apply; Now (the link's state) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
+| Wi-Fi > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
+| Wi-Fi > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
+| Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |
+| Display | Brightness low / medium / high, Sleep after never / 1 / 5 / 10 min (menu / settings only; a button only wakes it) | at once |
+| Info | Wi-Fi state, name, IP, MAC, devices / clients, firmware (`git describe`, `tools/version.py`), build date, uptime, heap, battery, SD | - |
+| Reset settings | a dialog, then every setting's default + the Wi-Fi restarted | |
+
+- **The link** (`web/network.cpp`, the web task): the hotspot (defaults `H2S_HEX` / `36496481`, channel 1 - as before),
+  or joining the network without blocking; not joined in 20 s -> the hotspot (`fallback hotspot`), a lost network is
+  joined again. The health monitor's Wi-Fi repair restarts it the same way.
+- **Scan**: async, the station side on for it (one radio: the hotspot's clients notice a hiccup); ~7.5 s with the
+  hotspot running, so 600 ms per channel (the library gives up after 20x that - 300 ms failed). Up to 12 names, the
+  strongest first, signal as % (`*` = secured); picking one asks for its password.
+- **QR code** (`ricmoo/QRCode`): `WIFI:T:WPA;S:<name>;P:<password>;;` (`\ ; , : "` escaped) in the smallest version
+  that holds it (the library doesn't check the capacity), 2 px a module up to version 3. The default hotspot's code,
+  taken with `robot.py screen`, decodes with `zbarimg`.
+- **Recovery**: PRESS held while powering on -> the Wi-Fi settings back to the defaults (toast "Wi-Fi: hotspot again").
+- In network mode the robot's address is on the Info screen: `robot.py --wifi IP`, the simulator's address field.
 
 ## Problems on the OLED (2026-10-26, `diagnostics/health.h`, `problemScreen.*`)
 The robot says what is wrong itself (user: "potrzebujemy na samym robocie jakiejś informacji w przypadku kiedy
@@ -484,7 +543,7 @@ No card swapping during development: connect to `H2S_HEX`, then from `firmware/`
 tools/sd.py tree                 # list everything
 tools/sd.py push sdcard          # upload the web app from the repo
 tools/sd.py put sdcard/assets/js/main.js /assets/js/main.js
-tools/sd.py pull / sdcard        # download the card (config.cf is git-ignored)
+tools/sd.py pull / sdcard        # download the card
 tools/sd.py get|rm|mkdir <path>
 ```
 API (`web/fileApi.*`, registered before the catch-all static handler): `GET /api/ls?path=`,
