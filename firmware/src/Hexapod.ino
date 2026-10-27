@@ -40,6 +40,7 @@
 #include "diagnostics/restartNote.h"
 #include "gamepad/bluetoothPad.h"
 #include "gamepad/padMapping.h"
+#include "gamepad/padProfiles.h"
 #include <WiFi.h>
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
@@ -135,8 +136,15 @@ void gamepadTick(BoardMode::Mode mode, uint32_t now){
   static uint32_t lastConnection = 0;
   static bool connected = false;
   static uint32_t modeSeq = 0x80000000u;   // apart from the web side's numbers
+  static uint32_t bindingsRevision = 0;
   if(!BluetoothPad::isRunning()){
     return;
+  }
+  // the paired pad's buttons (its profile; rebound on the OLED's Gamepad > Buttons)
+  PadProfiles::use(BluetoothPad::status().name);
+  if(bindingsRevision != PadProfiles::revision()){
+    bindingsRevision = PadProfiles::revision();
+    mapper.setBindings(PadProfiles::bindings());
   }
   Pad::State pad;
   uint32_t connection;
