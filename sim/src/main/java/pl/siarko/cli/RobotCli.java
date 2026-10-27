@@ -36,6 +36,11 @@ public class RobotCli {
               limits [FILE]             the servo travel the robot plans with (servoLimits JSON) - for
                                         tools/gaitrun.py --limits FILE
               screen [PNG]              what the OLED shows (on the terminal; PNG: a 4x picture)
+              settings [--show]         the robot's settings (Wi-Fi, battery, display) and its link; --show:
+                                        the passwords (takes the control token)
+              settings set KEY=VALUE... change them (keys as listed; takes the token; the robot in the menu or
+                                        lying in walk mode; a Wi-Fi key restarts its Wi-Fi)
+              settings scan             the Wi-Fi networks around the robot (~8 s)
               press BUTTON... [--screen [PNG]]
                                         the on-board joystick: up down left right press longPress (takes the
                                         control token); --screen: the OLED after the presses
@@ -85,6 +90,8 @@ public class RobotCli {
             } else if (a.equals("--help") || a.equals("-h") && (rest.isEmpty() || !FileCommands.COMMANDS.contains(rest.get(0)))) {
                 OUT.print(USAGE);
                 return 0;
+            } else if (a.equals("--show") && !rest.isEmpty() && rest.get(0).equals("settings")) {
+                rest.add(a);   // settings' own option
             } else if (a.equals("--screen") && !rest.isEmpty() && rest.get(0).equals("press")) {
                 rest.add(a);   // press's own option
             } else if (a.startsWith("--")) {

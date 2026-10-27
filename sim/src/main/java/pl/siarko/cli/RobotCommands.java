@@ -46,6 +46,7 @@ class RobotCommands {
             case "send" -> send(args);
             case "limits" -> limits(args);
             case "screen" -> screen(args.isEmpty() ? null : args.get(0));
+            case "settings" -> settings(args);
             case "press" -> press(args);
             default -> throw new CliException(1, "unknown command: " + command + " (-h for the list)");
         }
@@ -110,6 +111,120 @@ class RobotCommands {
         }
         session.send("{\"type\":\"testReset\"}");
         RobotCli.OUT.println("restarting");
+    }
+
+    /** A Wi-Fi scan takes ~8 s with the hotspot running, ms */
+    private static final long SCAN_MS = 20000;
+
+    /**
+     * settings [--show] | settings set KEY=VALUE... | settings scan: the robot's settings (docs/firmware.md Settings) -
+     * the passwords only with the control token (taken for --show, set and scan)
+     */
+    private void settings(List<String> args) throws CliException {
+        String sub = args.isEmpty() || args.get(0).equals("--show") ? "get" : args.get(0);
+        boolean show = args.contains("--show");
+        boolean needToken = show || !sub.equals("get");
+        boolean took = needToken && take();
+        try {
+            switch (sub) {
+                case "get" -> printSettings(fetchSettings(), show);
+                case "set" -> setSettings(args.subList(1, args.size()));
+                case "scan" -> scan();
+                default -> throw new CliException(1, "settings [--show] | settings set KEY=VALUE... | settings scan");
+            }
+        } finally {
+            if (took && !keep) {
+                robot.freeControl();
+            }
+        }
+    }
+
+    private pl.siarko.sketch.io.RobotSettings fetchSettings() throws CliException {
+        session.clearReceived();
+        session.send(pl.siarko.sketch.io.RobotProtocol.settingsGet());
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settings"), ANSWER_MS);
+        if (m == null) {
+            throw new CliException(1, "no settings from the robot (firmware before 2026-10-27?)");
+        }
+        return pl.siarko.sketch.io.RobotSettings.of(m.getJSONObject("data"));
+    }
+
+    private static void printSettings(pl.siarko.sketch.io.RobotSettings s, boolean show) {
+        for (pl.siarko.sketch.io.RobotSettings.Field f : pl.siarko.sketch.io.RobotSettings.Field.values()) {
+            String v = s.get(f);
+            String shown = v == null ? "(needs the control token: --show)" : f.secret && !show ? "*".repeat(v.length()) : v;
+            RobotCli.OUT.printf("%-10s %s%n", f.key, shown);
+        }
+        RobotCli.OUT.println("link       " + s.linkState + " " + s.linkName + " " + s.linkIp
+                + (s.linkHost.isEmpty() ? "" : " (" + s.linkHost + ")") + (s.linkState.equals("connected") ? " " + s.linkRssi + " dBm" : ""));
+        RobotCli.OUT.println("changes    " + (s.editable ? "accepted now" : "refused now: " + s.reason));
+    }
+
+    private void setSettings(List<String> pairs) throws CliException {
+        if (pairs.isEmpty()) {
+            throw new CliException(1, "settings set KEY=VALUE... (keys: robot.py settings)");
+        }
+        JSONObject values = new JSONObject();
+        for (String pair : pairs) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) {
+                throw new CliException(1, "not KEY=VALUE: " + pair);
+            }
+            String key = pair.substring(0, eq), value = pair.substring(eq + 1);
+            pl.siarko.sketch.io.RobotSettings.Field field = null;
+            for (pl.siarko.sketch.io.RobotSettings.Field f : pl.siarko.sketch.io.RobotSettings.Field.values()) {
+                if (f.key.equals(key)) {
+                    field = f;
+                }
+            }
+            if (field == null) {
+                throw new CliException(1, "unknown setting: " + key + " (keys: robot.py settings)");
+            }
+            String problem = pl.siarko.sketch.io.RobotSettings.check(field, value);
+            if (problem != null) {
+                throw new CliException(1, key + ": " + problem);
+            }
+            if (field.text) {
+                values.setString(key, value);
+            } else {
+                values.setInt(key, Integer.parseInt(value));
+            }
+        }
+        session.clearReceived();
+        session.send(pl.siarko.sketch.io.RobotProtocol.settingsSet(values));
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsResult"), ANSWER_MS);
+        if (m == null) {
+            throw new CliException(1, "no answer from the robot");
+        }
+        JSONObject r = m.getJSONObject("data");
+        if (!r.getBoolean("ok", false)) {
+            String key = r.getString("key", "");
+            throw new CliException(1, "refused: " + (key.isEmpty() ? "" : key + ": ") + r.getString("error", ""));
+        }
+        RobotCli.OUT.println(r.getBoolean("wifiRestart", false) ? "saved - the robot's Wi-Fi restarts" : "saved");
+    }
+
+    private void scan() throws CliException {
+        session.clearReceived();
+        session.send(pl.siarko.sketch.io.RobotProtocol.wifiScan());
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("wifiScan")
+                || x.getString("type", "").equals("settingsResult"), SCAN_MS);
+        if (m == null) {
+            throw new CliException(1, "no scan results");
+        }
+        JSONObject d = m.getJSONObject("data");
+        if (m.getString("type").equals("settingsResult")) {
+            throw new CliException(1, "refused: " + d.getString("error", ""));
+        }
+        if (!d.getString("state", "").equals("done")) {
+            throw new CliException(1, "the scan failed");
+        }
+        processing.data.JSONArray networks = d.getJSONArray("networks");
+        for (int i = 0; i < networks.size(); i++) {
+            JSONObject n = networks.getJSONObject(i);
+            RobotCli.OUT.printf("%4d dBm %s %s%n", n.getInt("rssi"), n.getBoolean("secured") ? "*" : " ", n.getString("name"));
+        }
+        RobotCli.OUT.println(networks.size() + " networks (* = secured)");
     }
 
     private static final Set<String> BUTTONS = Set.of("up", "down", "left", "right", "press", "longPress");
