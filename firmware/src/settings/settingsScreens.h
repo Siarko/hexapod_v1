@@ -3,6 +3,7 @@
 
 #include "settings.h"
 #include "../web/link.h"
+#include "../gamepad/padLink.h"
 #include "../ui/listScreen.h"
 #include "../ui/textScreen.h"
 #include "../ui/dialog.h"
@@ -15,7 +16,9 @@
  *
  *   Settings: Connection >, Battery >, Display >, Info >, LED guide >, Reset settings
  *   Connection: Mode (hotspot / wifi / bluetooth / disabled), then the mode's rows: Hotspot >, Network > (the Wi-Fi
- *     modes); then Apply, Status > (the link's state, its details). A change to or from bluetooth restarts the board
+ *     modes), Gamepad > (bluetooth); then Apply, Status > (the link's state, its details). A change to or from
+ *     bluetooth restarts the board
+ *   Connection>Gamepad: the pad's state, Pair new (a scan, the list, pairing), Forget
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
  *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Saver after (the screen saver)
@@ -36,6 +39,13 @@ namespace SettingsUi {
         virtual Link::Status linkStatus() = 0;
         virtual void startScan() = 0;
         virtual Link::ScanResults scanResults() = 0;
+        /** The Bluetooth gamepad (bluetooth mode, gamepad/bluetoothPad.h) */
+        virtual PadLink::Status padStatus() = 0;
+        virtual void startPadScan() = 0;
+        virtual PadLink::ScanResults padScanResults() = 0;
+        virtual void pairPad(const PadLink::Found& pad) = 0;
+        virtual PadLink::PairState padPairState() = 0;
+        virtual void forgetPad() = 0;
         /** The Info screen's lines */
         virtual int infoCount() = 0;
         virtual void infoLine(int i, char* out, int size) = 0;
@@ -69,7 +79,7 @@ namespace SettingsUi {
     class ConnectionScreen : public SettingsList, public Ui::DialogListener{
     public:
         /** The rows there can be; which are shown follows the draft's mode (rowIds) */
-        enum RowId { ROW_MODE, ROW_HOTSPOT, ROW_NETWORK, ROW_APPLY, ROW_STATUS, ROW_ID_COUNT };
+        enum RowId { ROW_MODE, ROW_HOTSPOT, ROW_NETWORK, ROW_GAMEPAD, ROW_APPLY, ROW_STATUS, ROW_ID_COUNT };
         /** The rows shown now, in order. @return how many */
         int rowIds(RowId* ids);
     protected:
@@ -137,6 +147,41 @@ namespace SettingsUi {
         friend class Screens;
     };
 
+    /** Connection>Gamepad: the paired pad, pairing a new one, forgetting it */
+    class GamepadScreen : public SettingsList, public Ui::BusyTask, public Ui::DialogListener{
+    public:
+        enum BusyId { BUSY_SCAN, BUSY_PAIR };
+        /** A scan gives up after this, ms (it runs ~8 s) */
+        static const uint32_t SCAN_TIMEOUT_MS = 15000;
+        /** Pairing gives up after this, ms (three tries of 3 s, the set-up) */
+        static const uint32_t PAIR_TIMEOUT_MS = 30000;
+        Ui::Result busyUpdate(int id, uint32_t nowMs) override;
+        void busyCancelled(int id) override { (void)id; }
+        void onDialog(int id, int choice, uint32_t nowMs) override;
+        /** The pad picked from the scan's list: pairing starts, the busy screen waits for it */
+        Ui::Result pair(const PadLink::Found& pad, uint32_t nowMs);
+    protected:
+        const char* title() override { return "Conn.>Gamepad"; }
+        int rowCount() override { return 4; }
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+    private:
+        uint32_t busySinceMs = 0;
+    };
+
+    /** The gamepads the scan found */
+    class PadScanScreen : public SettingsList{
+    protected:
+        const char* title() override { return "Gamepads"; }
+        int rowCount() override;
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+        void onShow(uint32_t nowMs) override;
+    private:
+        PadLink::ScanResults results;
+        friend class Screens;
+    };
+
     class BatteryScreen : public SettingsList{
     protected:
         const char* title() override { return "Settings>Battery"; }
@@ -195,6 +240,7 @@ namespace SettingsUi {
         int lineCount() override;
         void line(int i, char* out, int size) override;
     private:
+        int padLines();
         Screens* screens = nullptr;
         char lines[MAX_LINES][34] = {};
         int count = 0;
@@ -229,7 +275,7 @@ namespace SettingsUi {
     class Screens{
     public:
         enum TextId { TEXT_HOTSPOT_NAME, TEXT_HOTSPOT_PASSWORD, TEXT_NETWORK_NAME, TEXT_NETWORK_PASSWORD, TEXT_HOSTNAME };
-        enum DialogId { DIALOG_RESET, DIALOG_LEAVE_WIFI, DIALOG_RESTART, DIALOG_LEAVE_RESTART };
+        enum DialogId { DIALOG_RESET, DIALOG_LEAVE_WIFI, DIALOG_RESTART, DIALOG_LEAVE_RESTART, DIALOG_FORGET_PAD };
 
         void begin(Platform* platform);
         /** The first settings screen (opened over the menu) */
@@ -247,6 +293,8 @@ namespace SettingsUi {
         HotspotScreen hotspotScreen;
         NetworkScreen networkScreen;
         ScanScreen scanScreen;
+        GamepadScreen gamepadScreen;
+        PadScanScreen padScanScreen;
         BatteryScreen batteryScreen;
         DisplayScreen displayScreen;
         InfoScreen infoScreen;

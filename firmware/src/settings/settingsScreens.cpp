@@ -81,6 +81,8 @@ namespace SettingsUi {
         if(mode == Settings::WIFI_HOTSPOT || mode == Settings::WIFI_NETWORK){
             ids[n++] = ROW_HOTSPOT;
             ids[n++] = ROW_NETWORK;
+        }else if(mode == Settings::WIFI_BLUETOOTH){
+            ids[n++] = ROW_GAMEPAD;
         }
         ids[n++] = ROW_APPLY;
         ids[n++] = ROW_STATUS;
@@ -109,6 +111,15 @@ namespace SettingsUi {
                 break;
             case ROW_NETWORK:
                 text(r, "Network", Ui::ROW_SUBMENU, "");
+                break;
+            case ROW_GAMEPAD:
+                if(screens->platform->stored().wifiMode != Settings::WIFI_BLUETOOTH){
+                    text(r, "Gamepad", Ui::ROW_SUBMENU, "");
+                    r.disabledWhy = "Apply first (restart)";
+                }else{
+                    PadLink::Status pad = screens->platform->padStatus();
+                    text(r, "Gamepad", Ui::ROW_SUBMENU, pad.name[0] != 0 ? PadLink::stateName(pad.state) : "none");
+                }
                 break;
             case ROW_APPLY:
                 text(r, "Apply", Ui::ROW_ACTION, !screens->wifiChanged() ? "" : screens->restartNeeded() ? "restart" : "changed");
@@ -145,6 +156,7 @@ namespace SettingsUi {
         switch(rowId(i)){
             case ROW_HOTSPOT: return Result::push(&screens->hotspotScreen);
             case ROW_NETWORK: return Result::push(&screens->networkScreen);
+            case ROW_GAMEPAD: return Result::push(&screens->gamepadScreen);
             case ROW_STATUS: return Result::push(&screens->linkScreen);
             case ROW_APPLY:
                 if(!screens->wifiChanged()){
@@ -395,6 +407,106 @@ namespace SettingsUi {
         return Result::push(&screens->keyboard);
     }
 
+    // --- Connection > Gamepad ---
+
+    void GamepadScreen::row(int i, Row& r){
+        PadLink::Status pad = screens->platform->padStatus();
+        switch(i){
+            case 0:
+                text(r, "State", Ui::ROW_INFO, PadLink::stateName(pad.state));
+                if(pad.state == PadLink::CONNECTED && pad.battery >= 0){
+                    snprintf(r.value, sizeof(r.value), "on, %d%%", pad.battery);
+                }
+                break;
+            case 1: text(r, "Pad", Ui::ROW_INFO, pad.name[0] != 0 ? pad.name : "none"); break;
+            case 2: text(r, "Pair new", Ui::ROW_ACTION, ""); break;
+            default:
+                text(r, "Forget", Ui::ROW_ACTION, "");
+                r.disabledWhy = pad.name[0] != 0 ? nullptr : "No pad paired";
+                break;
+        }
+    }
+
+    Result GamepadScreen::activate(int i, uint32_t nowMs){
+        if(i == 2){
+            screens->platform->startPadScan();
+            busySinceMs = nowMs;
+            screens->busy.setup(this, BUSY_SCAN, "Pad: pairing mode");
+            return Result::push(&screens->busy);
+        }
+        if(i == 3){
+            static const char* const OPTIONS[] = {"No", "Forget"};
+            screens->dialog.setup(this, Screens::DIALOG_FORGET_PAD, "Forget the pad?", OPTIONS, 2);
+            return Result::push(&screens->dialog);
+        }
+        return Result::none();
+    }
+
+    void GamepadScreen::onDialog(int id, int choice, uint32_t nowMs){
+        (void)nowMs;
+        if(id == Screens::DIALOG_FORGET_PAD && choice == 1){
+            screens->platform->forgetPad();
+            message = "Forgotten";
+        }
+    }
+
+    Result GamepadScreen::pair(const PadLink::Found& pad, uint32_t nowMs){
+        screens->platform->pairPad(pad);
+        busySinceMs = nowMs;
+        screens->busy.setup(this, BUSY_PAIR, "Pairing...");
+        return Result::replace(&screens->busy);
+    }
+
+    Result GamepadScreen::busyUpdate(int id, uint32_t nowMs){
+        if(id == BUSY_SCAN){
+            PadLink::ScanResults results = screens->platform->padScanResults();
+            if(results.state == PadLink::SCAN_DONE){
+                return Result::replace(&screens->padScanScreen);
+            }
+            if(results.state == PadLink::SCAN_FAILED){
+                return Result::back().toast("Scan failed");
+            }
+            return nowMs - busySinceMs >= SCAN_TIMEOUT_MS ? Result::back().toast("No scan results") : Result::none();
+        }
+        PadLink::PairState state = screens->platform->padPairState();
+        if(state == PadLink::PAIR_DONE){
+            return Result::back().toast("Paired");
+        }
+        if(state == PadLink::PAIR_FAILED){
+            PadLink::Status pad = screens->platform->padStatus();
+            return Result::back().toast(pad.error[0] != 0 ? pad.error : "Pairing failed");
+        }
+        return nowMs - busySinceMs >= PAIR_TIMEOUT_MS ? Result::back().toast("Pairing failed") : Result::none();
+    }
+
+    void PadScanScreen::onShow(uint32_t nowMs){
+        results = screens->platform->padScanResults();
+        select(0);
+        ListScreen::onShow(nowMs);
+    }
+
+    int PadScanScreen::rowCount(){
+        return results.count > 0 ? results.count : 1;
+    }
+
+    void PadScanScreen::row(int i, Row& r){
+        if(results.count == 0){
+            text(r, "No gamepads found", Ui::ROW_INFO, "");
+            return;
+        }
+        const PadLink::Found& f = results.found[i];
+        r.label = f.name;
+        r.kind = Ui::ROW_ACTION;
+        snprintf(r.value, sizeof(r.value), "%d%%", Link::signalPercent(f.rssi));
+    }
+
+    Result PadScanScreen::activate(int i, uint32_t nowMs){
+        if(results.count == 0){
+            return Result::none();
+        }
+        return screens->gamepadScreen.pair(results.found[i], nowMs);
+    }
+
     // --- Battery ---
 
     void BatteryScreen::row(int i, Row& r){
@@ -509,6 +621,9 @@ namespace SettingsUi {
         "Grn1 double flash:",
         "  fallback hotspot",
         "Grn1 off: no Wi-Fi",
+        "Bluetooth mode, Grn1",
+        "  = the gamepad: on,",
+        "  2/s: waiting",
         "Grn2 on: controlled",
         "Grn2 1/s: control,",
         "  no commands",
@@ -558,6 +673,9 @@ namespace SettingsUi {
     int LinkScreen::lineCount(){
         Link::Status st = screens->platform->linkStatus();
         Settings::Values v = screens->platform->stored();
+        if(v.wifiMode == Settings::WIFI_BLUETOOTH){
+            return padLines();
+        }
         char since[16];
         duration(st.seconds, since, sizeof(since));
         count = 0;
@@ -614,6 +732,40 @@ namespace SettingsUi {
         add("Clients %s%s", number, "");
         if(st.mac[0] != 0){
             add("MAC %s%s", st.mac, "");
+        }
+        return count;
+    }
+
+    /** Bluetooth mode: the gamepad's link */
+    int LinkScreen::padLines(){
+        PadLink::Status pad = screens->platform->padStatus();
+        char since[16], number[24];
+        duration(pad.seconds, since, sizeof(since));
+        count = 0;
+        auto add = [this](const char* format, const char* a, const char* b){
+            if(count < MAX_LINES){
+                snprintf(lines[count++], sizeof(lines[0]), format, a, b);
+            }
+        };
+        add("Bluetooth, Wi-Fi off%s%s", "", "");
+        add("Pad %s%s", pad.name[0] != 0 ? pad.name : "none paired", "");
+        add("%s, %s", PadLink::stateName(pad.state), since);
+        if(pad.state == PadLink::CONNECTED){
+            add("Type %s%s", Pad::kindName(pad.kind), "");
+            if(pad.battery >= 0){
+                snprintf(number, sizeof(number), "%d%%", pad.battery);
+                add("Battery %s%s", number, "");
+            }
+            snprintf(number, sizeof(number), "%d dBm", pad.rssi);
+            add("Signal %s%s", number, "");
+            snprintf(number, sizeof(number), "%lu", (unsigned long)pad.reports);
+            add("Reports %s%s", number, "");
+        }
+        if(pad.address[0] != 0){
+            add("%s%s", pad.address, "");
+        }
+        if(pad.error[0] != 0){
+            add("Last: %s%s", pad.error, "");
         }
         return count;
     }
@@ -711,6 +863,8 @@ namespace SettingsUi {
         hotspotScreen.screens = this;
         networkScreen.screens = this;
         scanScreen.screens = this;
+        gamepadScreen.screens = this;
+        padScanScreen.screens = this;
         batteryScreen.screens = this;
         displayScreen.screens = this;
         infoScreen.screens = this;

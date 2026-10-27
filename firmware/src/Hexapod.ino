@@ -38,6 +38,8 @@
 #include "diagnostics/systemStats.h"
 #include "diagnostics/health.h"
 #include "diagnostics/restartNote.h"
+#include "gamepad/bluetoothPad.h"
+#include "gamepad/padMapping.h"
 #include <WiFi.h>
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
@@ -122,6 +124,51 @@ bool probeI2c(){
 }
 
 /** The LEDs once per tick - only the changed ones written */
+/**
+ * Bluetooth mode: the gamepad (gamepad/padMapping.h) like a remote - its command goes into the mailbox controlUpdate
+ * uses while it holds the token, Menu held = a mode request (the remote's path: the tipped check, the black box). Nothing
+ * while it is not connected: the commands time out (Control::TIMEOUT_MS), the controller-lost handling takes over.
+ * @param mode the last tick's
+ */
+void gamepadTick(BoardMode::Mode mode, uint32_t now){
+  static Pad::Mapper mapper;
+  static uint32_t lastConnection = 0;
+  static bool connected = false;
+  static uint32_t modeSeq = 0x80000000u;   // apart from the web side's numbers
+  if(!BluetoothPad::isRunning()){
+    return;
+  }
+  Pad::State pad;
+  uint32_t connection;
+  if(!BluetoothPad::read(pad, connection)){
+    if(connected){
+      connected = false;
+      Websocket::gamepadFreesToken();
+    }
+    return;
+  }
+  if(!connected || connection != lastConnection){
+    mapper.connected();   // buttons held while connecting count only after a release
+    lastConnection = connection;
+    connected = true;
+  }
+  Pad::Robot robot;
+  robot.mode = mode;
+  if(gaitDriver.isStarted()){
+    Gait::GaitPlanner::Posture posture = gaitDriver.getPlanner().getPosture();
+    robot.up = posture == Gait::GaitPlanner::STANDING || posture == Gait::GaitPlanner::STANDING_UP
+        || posture == Gait::GaitPlanner::RAISING_LEGS || posture == Gait::GaitPlanner::LOWERING_LEGS;
+    robot.quadruped = gaitDriver.getPlanner().isQuadruped();
+  }
+  Pad::Output out = mapper.update(pad, robot, now);
+  if(out.modeWanted && Websocket::gamepadTakesToken()){
+    channels.modes.post({out.mode, ++modeSeq});
+  }
+  if(out.send && Websocket::gamepadTakesToken()){
+    channels.commands.post(out.command);
+  }
+}
+
 void updateStatusLeds(BoardMode::Mode mode, bool remoteFresh, uint32_t now){
   static const uint8_t PINS[StatusLeds::COUNT] = {Board::LED_RED, Board::LED_GREEN_1, Board::LED_GREEN_2, Board::LED_YELLOW};
   static bool shown[StatusLeds::COUNT] = {true, true, true, true};
@@ -129,6 +176,12 @@ void updateStatusLeds(BoardMode::Mode mode, bool remoteFresh, uint32_t now){
   in.servosDriven = mode == BoardMode::WALK || mode == BoardMode::MANUAL || mode == BoardMode::CALIBRATION
       || mode == BoardMode::SERVO_TEST;
   in.link = Link::status().state;
+  if(BluetoothPad::isRunning()){
+    // bluetooth mode: green 1 is the pad - on = connected, 2 Hz = waiting for it / connecting, off = none paired
+    PadLink::State pad = BluetoothPad::status().state;
+    in.link = pad == PadLink::CONNECTED ? Link::CONNECTED
+        : pad == PadLink::SEARCHING || pad == PadLink::CONNECTING ? Link::CONNECTING : Link::OFF;
+  }
   in.controllerHolds = strcmp(Websocket::controllerName(), "none") != 0;
   in.controllerFresh = remoteFresh;
   in.anyProblem = health.count() > 0;
@@ -189,6 +242,10 @@ void setup() {
     wifiRecovered = true;
     Serial.print("Settings -> PRESS held at power on: the Wi-Fi settings back to the defaults\n");
   }
+  bool bluetooth = SettingsStore::get().wifiMode == Settings::WIFI_BLUETOOTH;
+  if(!bluetooth){
+    BluetoothPad::releaseMemory();
+  }
   sdAvailable = SdCard::begin(Blackbox::SD_SPI_HZ);
   Serial.print(sdAvailable ? "SD card -> OK\n" : "SD card -> Error\n");
   imuLevel = ImuLevelStore::load();
@@ -204,6 +261,9 @@ void setup() {
   Network::start(sdAvailable, channels);
 
   Settings::Values settings = SettingsStore::get();
+  if(bluetooth){
+    BluetoothPad::begin();
+  }
   BatterySense::begin(settings.batteryCells, settings.lowCellMv / 1000.0f);
 
   Servo::setPCA(&pwm);
@@ -633,6 +693,8 @@ void loop() {
   lap(Control::PART_IMU, since);
   partUs[Control::PART_IMU] = max(partUs[Control::PART_IMU], imuReadUs);   // the task's read (core 0), not the loop's
 
+  static BoardMode::Mode lastLoopMode = BoardMode::MENU;
+  gamepadTick(lastLoopMode, now);
   Control::Command latest;
   bool received = channels.commands.read(latest);
   Control::Command command = Control::effective(received ? &latest : nullptr, now);
@@ -753,6 +815,7 @@ void loop() {
   updateStatusLeds(mode, remoteFresh, now);
   postState(mode, remoteFresh, now);
   logBlackbox(mode, command, remoteFresh, now, sample);
+  lastLoopMode = mode;
 
   // the OLED only with time left in the tick (a frame's drawing up to ~6 ms, a piece's I2C send ~2.5): walking fast /
   // tilted the planner takes up to ~18 ms - the display then refreshes later instead of the tick overrunning

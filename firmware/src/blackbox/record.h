@@ -117,7 +117,7 @@ namespace Blackbox {
     /** Once a second while recording: how the board is doing (diagnostics/systemStats.h) */
     struct __attribute__((packed)) System{
         uint8_t type = SYSTEM;
-        uint8_t controller = 0;     // who holds the control token: 0 none, 1 serial, 2 simulator, 3 app
+        uint8_t controller = 0;     // who holds the control token: 0 none, 1 serial, 2 simulator, 3 app, 4 gamepad
         uint8_t wifiClients = 0;    // stations on the hotspot
         uint8_t reserved0 = 0;
         uint32_t ms = 0;

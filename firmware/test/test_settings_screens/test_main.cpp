@@ -35,6 +35,17 @@ public:
     Link::Status linkStatus() override { return link; }
     void startScan() override { scans++; scan.state = Link::SCAN_RUNNING; }
     Link::ScanResults scanResults() override { return scan; }
+    PadLink::Status pad;
+    PadLink::ScanResults padScan;
+    PadLink::PairState pairing = PadLink::PAIR_IDLE;
+    PadLink::Found paired = {};
+    int padScans = 0, forgets = 0;
+    PadLink::Status padStatus() override { return pad; }
+    void startPadScan() override { padScans++; padScan.state = PadLink::SCAN_RUNNING; }
+    PadLink::ScanResults padScanResults() override { return padScan; }
+    void pairPad(const PadLink::Found& f) override { paired = f; pairing = PadLink::PAIR_RUNNING; }
+    PadLink::PairState padPairState() override { return pairing; }
+    void forgetPad() override { forgets++; pad.name[0] = 0; }
     int infoCount() override { return 7; }
     void infoLine(int i, char* out, int size) override { snprintf(out, size, "info %d", i); }
 };
@@ -225,7 +236,7 @@ void test_leaving_wifi_with_changes_asks(void){
 static std::string rowsShown(Fixture& f){
     SettingsUi::ConnectionScreen::RowId ids[SettingsUi::ConnectionScreen::ROW_ID_COUNT];
     int n = f.screens.connectionScreen.rowIds(ids);
-    static const char* const NAMES[] = {"Mode", "Hotspot", "Network", "Apply", "Status"};
+    static const char* const NAMES[] = {"Mode", "Hotspot", "Network", "Gamepad", "Apply", "Status"};
     std::string out;
     for(int i = 0; i < n; i++){
         out += std::string(i > 0 ? " " : "") + NAMES[ids[i]];
@@ -240,8 +251,8 @@ void test_connection_rows_follow_the_mode(void){
     f.press(PRESS);
     f.press(RIGHT);                                   // wifi
     TEST_ASSERT_EQUAL_STRING("Mode Hotspot Network Apply Status", rowsShown(f).c_str());
-    f.press(RIGHT);                                   // bluetooth: no network rows (seen while still choosing)
-    TEST_ASSERT_EQUAL_STRING("Mode Apply Status", rowsShown(f).c_str());
+    f.press(RIGHT);                                   // bluetooth: the gamepad, no network rows (seen while still choosing)
+    TEST_ASSERT_EQUAL_STRING("Mode Gamepad Apply Status", rowsShown(f).c_str());
     TestDisplay d;
     f.stack.draw(d.get(), 0);
     show(d, "connection, bluetooth");
@@ -263,7 +274,7 @@ void test_bluetooth_asks_before_the_restart(void){
     f.press(RIGHT);
     f.press(PRESS);                                   // bluetooth
     TEST_ASSERT_TRUE(f.screens.restartNeeded());
-    f.go(1);
+    f.go(2);
     f.press(PRESS);                                   // Apply -> the confirmation
     TEST_ASSERT_EQUAL_PTR(&f.screens.dialog, f.stack.top());
     TestDisplay d;
@@ -294,6 +305,75 @@ void test_bluetooth_asks_before_the_restart(void){
     f.press(PRESS);                                   // Discard
     TEST_ASSERT_EQUAL_PTR(f.screens.root(), f.stack.top());
     TEST_ASSERT_EQUAL(Settings::WIFI_BLUETOOTH, f.platform.values.wifiMode);
+}
+
+void test_gamepad_pairing(void){
+    Fixture f;
+    f.platform.values.wifiMode = Settings::WIFI_BLUETOOTH;   // booted in bluetooth mode
+    f.screens.draft = f.platform.values;
+    f.platform.pad.state = PadLink::NO_PAD;
+    f.press(RIGHT);                                   // Connection
+    TEST_ASSERT_EQUAL_STRING("Mode Gamepad Apply Status", rowsShown(f).c_str());
+    f.go(1);
+    f.press(RIGHT);                                   // Gamepad
+    TEST_ASSERT_EQUAL_PTR(&f.screens.gamepadScreen, f.stack.top());
+    f.go(3);
+    f.press(PRESS);                                   // Forget: none paired
+    TEST_ASSERT_EQUAL_STRING("No pad paired", f.stack.toastShown());
+    f.go(2);
+    f.press(PRESS);                                   // Pair new: the scan
+    TEST_ASSERT_EQUAL(1, f.platform.padScans);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.busy, f.stack.top());
+    f.platform.padScan.state = PadLink::SCAN_DONE;
+    f.platform.padScan.count = 2;
+    f.platform.padScan.found[0] = {"Xbox Wireless Controller", "0c:35:26:3e:b8:b9", 0, -55};
+    f.platform.padScan.found[1] = {"Steam Controller", "aa:bb:cc:dd:ee:ff", 1, -70};
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padScanScreen, f.stack.top());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "gamepads found");
+    f.press(DOWN);
+    f.press(PRESS);                                   // the Steam Controller
+    TEST_ASSERT_EQUAL_STRING("aa:bb:cc:dd:ee:ff", f.platform.paired.address);
+    TEST_ASSERT_EQUAL(1, f.platform.paired.addressType);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.busy, f.stack.top());
+    f.tick(1000);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.busy, f.stack.top());
+    f.platform.pairing = PadLink::PAIR_DONE;
+    strcpy(f.platform.pad.name, "Steam Controller");
+    f.platform.pad.state = PadLink::CONNECTED;
+    f.platform.pad.battery = 80;
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.gamepadScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("Paired", f.stack.toastShown());
+    f.stack.draw(d.get(), 0);
+    show(d, "gamepad paired");
+    f.go(3);
+    f.press(PRESS);                                   // Forget -> dialog -> Forget
+    f.press(DOWN);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL(1, f.platform.forgets);
+    // the Status screen's lines in bluetooth mode
+    f.press(LEFT);
+    f.go(3);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.linkScreen, f.stack.top());
+    f.stack.draw(d.get(), 0);
+    show(d, "bluetooth status");
+}
+
+void test_gamepad_needs_the_restart_first(void){
+    Fixture f;                                        // booted with the hotspot
+    f.press(RIGHT);
+    f.press(PRESS);
+    f.press(RIGHT);
+    f.press(RIGHT);
+    f.press(PRESS);                                   // bluetooth picked, not applied
+    f.go(1);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.connectionScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("Apply first (restart)", f.stack.toastShown());
 }
 
 void test_scan_pick_a_network_type_its_password(void){
@@ -555,6 +635,8 @@ int main(int, char**){
     RUN_TEST(test_leaving_wifi_with_changes_asks);
     RUN_TEST(test_connection_rows_follow_the_mode);
     RUN_TEST(test_bluetooth_asks_before_the_restart);
+    RUN_TEST(test_gamepad_pairing);
+    RUN_TEST(test_gamepad_needs_the_restart_first);
     RUN_TEST(test_scan_pick_a_network_type_its_password);
     RUN_TEST(test_scan_timeout_and_cancel);
     RUN_TEST(test_hostname_is_checked);

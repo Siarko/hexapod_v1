@@ -27,9 +27,13 @@ namespace SystemStats {
         return (uint16_t)(p > 1000 ? 1000 : p);
     }
 
-    /** Who holds the control token (Websocket::controllerName) -> Blackbox::System.controller: 0 none, 1 serial, 2 simulator, 3 app */
+    /**
+     * Who holds the control token (Websocket::controllerName) -> Blackbox::System.controller: 0 none, 1 serial,
+     * 2 simulator, 3 app, 4 gamepad (Bluetooth)
+     */
     inline uint8_t controllerCode(const char* name){
-        return strcmp(name, "serial") == 0 ? 1 : strcmp(name, "simulator") == 0 ? 2 : strcmp(name, "app") == 0 ? 3 : 0;
+        return strcmp(name, "serial") == 0 ? 1 : strcmp(name, "simulator") == 0 ? 2 : strcmp(name, "app") == 0 ? 3
+             : strcmp(name, "gamepad") == 0 ? 4 : 0;
     }
 
     /** The idle hooks and the 1 Hz task (core 0, low priority) - after Blackbox::begin */

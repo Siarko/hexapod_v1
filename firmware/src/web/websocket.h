@@ -15,6 +15,12 @@ class Websocket{
 
     /** The serial port as a client (web/serialLink.h) - AsyncWebSocket counts its clients from 1 up */
     static const uint32_t SERIAL_CLIENT = 0x80000000u;
+    /** The Bluetooth gamepad's id for the token (gamepad/bluetoothPad.h) - an app's level */
+    static const uint32_t GAMEPAD_CLIENT = 0x80000001u;
+    /** The gamepad's command (the control loop): takes the token if free. @return true if it holds it */
+    static bool gamepadTakesToken();
+    /** The gamepad gone: its token freed */
+    static void gamepadFreesToken();
 
     /**
      * A message from a client - a WebSocket text frame or a serial line, the same handling (control token,
@@ -60,7 +66,10 @@ class Websocket{
      * atomic, the clients hear of it from the web task (takeTokenFreed)
      */
     static void freeTokenOfLostController();
-    /** The token was freed by freeTokenOfLostController since the last call - tell the clients (web task) */
+    /**
+     * The control loop changed the token since the last call (freeTokenOfLostController, the gamepad took / freed it) -
+     * tell the clients (web task)
+     */
     static bool takeTokenFreed(){ return tokenFreed.exchange(false); }
 
     /**

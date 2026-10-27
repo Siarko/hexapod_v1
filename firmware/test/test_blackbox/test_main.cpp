@@ -350,6 +350,7 @@ void test_system_values(){
     TEST_ASSERT_EQUAL(1, SystemStats::controllerCode("serial"));
     TEST_ASSERT_EQUAL(2, SystemStats::controllerCode("simulator"));
     TEST_ASSERT_EQUAL(3, SystemStats::controllerCode("app"));
+    TEST_ASSERT_EQUAL(4, SystemStats::controllerCode("gamepad"));
 }
 
 int main(int argc, char** argv){

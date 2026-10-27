@@ -77,6 +77,9 @@ const char* Websocket::controllerName(){
     if(holder == 0){
         return "none";
     }
+    if(holder == GAMEPAD_CLIENT){
+        return "gamepad";
+    }
     switch(levelOf(holder)){
         case ControlToken::SERIAL_LINK: return "serial";
         case ControlToken::SIMULATOR: return "simulator";
@@ -143,6 +146,22 @@ void Websocket::sendTokenInfo(AsyncWebSocketClient* client){
 void Websocket::sendLimits(uint32_t clientId){
     char text[320];   // on the stack: the AsyncTCP task (a WebSocket hello) and the web task (the serial one)
     sendTo(clientId, text, Remote::limits(text, sizeof(text)));
+}
+bool Websocket::gamepadTakesToken(){
+    if(token.isOwner(GAMEPAD_CLIENT)){
+        return true;
+    }
+    if(!token.takeIfFree(GAMEPAD_CLIENT)){
+        return false;
+    }
+    tokenFreed = true;   // the web task tells the clients who holds it now
+    Serial.print("PAD -> control token taken by the gamepad\n");
+    return true;
+}
+void Websocket::gamepadFreesToken(){
+    if(token.release(GAMEPAD_CLIENT)){
+        tokenFreed = true;
+    }
 }
 void Websocket::freeTokenOfLostController(){
     uint32_t holder = token.holder();

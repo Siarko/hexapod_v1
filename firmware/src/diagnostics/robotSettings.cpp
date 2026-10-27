@@ -5,6 +5,7 @@
 #include "systemStats.h"
 #include "../settings/settingsStore.h"
 #include "../hardware/battery.h"
+#include "../gamepad/bluetoothPad.h"
 
 Settings::Values RobotSettings::stored(){
     return SettingsStore::get();
@@ -30,6 +31,30 @@ Link::ScanResults RobotSettings::scanResults(){
     return Link::scanResults();
 }
 
+PadLink::Status RobotSettings::padStatus(){
+    return BluetoothPad::status();
+}
+
+void RobotSettings::startPadScan(){
+    BluetoothPad::startScan();
+}
+
+PadLink::ScanResults RobotSettings::padScanResults(){
+    return BluetoothPad::scanResults();
+}
+
+void RobotSettings::pairPad(const PadLink::Found& pad){
+    BluetoothPad::pair(pad);
+}
+
+PadLink::PairState RobotSettings::padPairState(){
+    return BluetoothPad::pairState();
+}
+
+void RobotSettings::forgetPad(){
+    BluetoothPad::forget();
+}
+
 /** The Info screen's lines - cheap values only (redrawn every frame) */
 enum InfoLine { INFO_WIFI, INFO_NAME, INFO_IP, INFO_MAC, INFO_CLIENTS, INFO_FIRMWARE, INFO_BUILT, INFO_UPTIME, INFO_HEAP,
                 INFO_BATTERY, INFO_SD, INFO_COUNT };
@@ -42,7 +67,9 @@ void RobotSettings::infoLine(int i, char* out, int size){
     Link::Status link = Link::status();
     switch(i){
         case INFO_WIFI:
-            if(link.state == Link::CONNECTED){
+            if(BluetoothPad::isRunning()){
+                snprintf(out, size, "Pad %s", PadLink::stateName(BluetoothPad::status().state));
+            }else if(link.state == Link::CONNECTED){
                 snprintf(out, size, "Wi-Fi %s %d dBm", Link::stateName(link.state), link.rssi);
             }else{
                 snprintf(out, size, "Wi-Fi %s", Link::stateName(link.state));

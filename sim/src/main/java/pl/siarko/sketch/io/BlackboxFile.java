@@ -58,7 +58,7 @@ public class BlackboxFile {
     /** Tick flags2 (record.h TickFlag2, version 4) */
     public static final int FLAG2_TILT = 1, FLAG2_IMU = 2, FLAG2_IMU_UP = 4, FLAG2_IMU_DOWN = 8, FLAG2_LEVEL = 16;
     /** SystemRecord.controller (record.h System) */
-    public static final String[] CONTROLLERS = {"none", "serial", "simulator", "app"};
+    public static final String[] CONTROLLERS = {"none", "serial", "simulator", "app", "gamepad"};
 
     /** Walk or manual: the gait's posture means something */
     public static boolean isGaitMode(int mode) {

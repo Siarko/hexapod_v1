@@ -3,7 +3,7 @@
 
 #include "../settings/settingsScreens.h"
 
-/** The settings screens' Platform on the robot: SettingsStore (NVS), the Wi-Fi link, the Info screen's values */
+/** The settings screens' Platform on the robot: SettingsStore (NVS), the Wi-Fi link, the gamepad, the Info screen's values */
 class RobotSettings : public SettingsUi::Platform{
 public:
     Settings::Values stored() override;
@@ -12,6 +12,12 @@ public:
     Link::Status linkStatus() override;
     void startScan() override;
     Link::ScanResults scanResults() override;
+    PadLink::Status padStatus() override;
+    void startPadScan() override;
+    PadLink::ScanResults padScanResults() override;
+    void pairPad(const PadLink::Found& pad) override;
+    PadLink::PairState padPairState() override;
+    void forgetPad() override;
     int infoCount() override;
     void infoLine(int i, char* out, int size) override;
     /** The SD card answered at boot */
