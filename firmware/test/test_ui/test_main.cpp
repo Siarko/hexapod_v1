@@ -1,10 +1,73 @@
 #include <unity.h>
+#include <stdio.h>
+#include <string.h>
 #include "../ui_test_canvas.h"
+#include "../../src/ui/screenStack.h"
+#include "../../src/ui/listScreen.h"
+#include "../../src/ui/textScreen.h"
+#include "../../src/ui/dialog.h"
+#include "../../src/ui/busyScreen.h"
 
 using namespace Ui;
+using Buttons::UP;
+using Buttons::DOWN;
+using Buttons::LEFT;
+using Buttons::RIGHT;
+using Buttons::PRESS;
 
 void setUp(void){}
 void tearDown(void){}
+
+/** HEXAPOD_UI_PRINT=1 pio test -e native -f test_ui -v: the screens as ASCII art */
+static void show(TestDisplay& d, const char* name){
+    if(getenv("HEXAPOD_UI_PRINT") != nullptr){
+        printf("--- %s\n%s", name, d.ascii().c_str());
+    }
+}
+
+/** A screen that only counts what happens to it */
+class Probe : public Screen{
+public:
+    int shown = 0;
+    int buttons = 0;
+    Result next = Result::none();
+    bool overlay = false;
+    Result onButton(Button, uint32_t) override { buttons++; Result r = next; next = Result::none(); return r; }
+    void draw(Canvas& c, uint32_t) override { if(!overlay){ c.clear(); } c.color(LIGHT); c.box(overlay ? 60 : 0, 0, 4, 4); }
+    void onShow(uint32_t) override { shown++; }
+    bool isOverlay() const override { return overlay; }
+};
+
+/** A list of every row kind with values the test can watch */
+class Rows : public ListScreen{
+public:
+    int count = 6;
+    bool on = false;
+    int number = 5;
+    int kept = 0;
+    int activated = -1;
+    char name[34] = "H2S_HEX";
+    Probe sub;
+    const char* title() override { return "Settings>Wi-Fi"; }
+    int rowCount() override { return count; }
+    void row(int i, Row& r) override {
+        static const char* LABELS[] = {"Hotspot", "Enabled", "Channel", "Name", "Password", "Apply", "Info", "Extra"};
+        static const RowKind KINDS[] = {ROW_SUBMENU, ROW_CHECKBOX, ROW_NUMBER, ROW_TEXT, ROW_SECRET, ROW_ACTION, ROW_INFO, ROW_INFO};
+        r.label = LABELS[i % 8];
+        r.kind = KINDS[i % 8];
+        r.checked = on;
+        if(r.kind == ROW_NUMBER){
+            snprintf(r.value, sizeof(r.value), "%d", number);
+        }else if(r.kind == ROW_TEXT || r.kind == ROW_SECRET){
+            snprintf(r.value, sizeof(r.value), "%s", name);
+        }
+    }
+    Result activate(int i, uint32_t) override { activated = i; return i == 0 ? Result::push(&sub) : Result::none(); }
+    void toggle(int) override { on = !on; }
+    void adjust(int, int d) override { number += d; }
+    void editStarted(int) override { kept = number; }
+    void editEnded(int, bool keep) override { if(!keep){ number = kept; } }
+};
 
 void test_canvas_draws_with_the_robots_font(void){
     TestDisplay d;
@@ -20,8 +83,255 @@ void test_canvas_draws_with_the_robots_font(void){
         "#...#..###....\n", d.ascii(0, 2, 13, 8).c_str());
 }
 
+void test_stack_push_back_root_and_the_root_stays(void){
+    ScreenStack stack;
+    Probe root, a, b;
+    stack.reset(&root, 0);
+    TEST_ASSERT_EQUAL(1, root.shown);
+    root.next = Result::push(&a);
+    stack.onButton(PRESS, 0);
+    TEST_ASSERT_EQUAL_PTR(&a, stack.top());
+    a.next = Result::push(&b);
+    stack.onButton(PRESS, 0);
+    TEST_ASSERT_EQUAL(3, stack.depth());
+    b.next = Result::back();
+    stack.onButton(LEFT, 0);
+    TEST_ASSERT_EQUAL_PTR(&a, stack.top());
+    TEST_ASSERT_EQUAL(2, a.shown);   // pushed, then uncovered
+    a.next = Result::root();
+    stack.onButton(LEFT, 0);
+    TEST_ASSERT_EQUAL_PTR(&root, stack.top());
+    root.next = Result::back();
+    stack.onButton(LEFT, 0);
+    TEST_ASSERT_EQUAL_PTR(&root, stack.top());   // never closed
+}
+
+void test_stack_replace_and_overlay_drawing(void){
+    ScreenStack stack;
+    Probe root, busy, results, dialog;
+    dialog.overlay = true;
+    stack.reset(&root, 0);
+    stack.apply(Result::push(&busy), 0);
+    stack.apply(Result::replace(&results), 0);
+    TEST_ASSERT_EQUAL(2, stack.depth());
+    TEST_ASSERT_EQUAL_PTR(&results, stack.top());
+    stack.apply(Result::push(&dialog), 0);
+    TestDisplay d;
+    stack.draw(d.get(), 0);
+    TEST_ASSERT_TRUE(d.lit(0, 0));    // the screen below the dialog
+    TEST_ASSERT_TRUE(d.lit(60, 0));   // the dialog
+}
+
+void test_toast_shows_then_goes(void){
+    ScreenStack stack;
+    Probe root;
+    stack.reset(&root, 0);
+    root.next = Result::none().toast("Saved");
+    stack.onButton(PRESS, 100);
+    TEST_ASSERT_EQUAL_STRING("Saved", stack.toastShown());
+    TestDisplay d;
+    stack.draw(d.get(), 200);
+    show(d, "toast");
+    TEST_ASSERT_TRUE(d.count(40, 38, 90, 51) > 100);
+    stack.update(100 + ScreenStack::TOAST_MS);
+    TEST_ASSERT_EQUAL_STRING("", stack.toastShown());
+}
+
+void test_list_moves_with_wrap_and_scrolls(void){
+    Rows list;
+    list.count = 8;
+    list.onShow(0);
+    list.onButton(UP, 0);
+    TEST_ASSERT_EQUAL(7, list.selected());
+    list.onButton(DOWN, 0);
+    TEST_ASSERT_EQUAL(0, list.selected());
+    TestDisplay d;
+    list.select(5);
+    list.draw(d.get(), 0);
+    show(d, "list scrolled to row 5");
+    // the scrollbar: the track at the right edge, the thumb half of it (4 of 8 rows), half way down (2 of 4)
+    TEST_ASSERT_TRUE(d.lit(126, 14));
+    TEST_ASSERT_FALSE(d.lit(125, 24));
+    TEST_ASSERT_EQUAL(24 * 3, d.count(125, 13, 127, 60) - (48 - 24));
+    // row 5 is the last visible one: inverted (lit background)
+    TEST_ASSERT_TRUE(d.count(0, 13 + 3 * 12, 120, 13 + 4 * 12 - 1) > 600);
+}
+
+void test_list_without_scrollbar_when_it_fits(void){
+    Rows list;
+    list.count = 3;
+    list.onShow(0);
+    TestDisplay d;
+    list.draw(d.get(), 0);
+    TEST_ASSERT_FALSE(d.lit(126, 40));
+}
+
+void test_list_row_kinds(void){
+    Rows list;
+    ScreenStack stack;
+    stack.reset(&list, 0);
+    // submenu: RIGHT and PRESS open it, LEFT returns
+    stack.onButton(RIGHT, 0);
+    TEST_ASSERT_EQUAL_PTR(&list.sub, stack.top());
+    list.sub.next = Result::back();
+    stack.onButton(LEFT, 0);
+    TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+    TEST_ASSERT_FALSE(list.isRightFree());
+    // checkbox
+    stack.onButton(DOWN, 0);
+    TEST_ASSERT_TRUE(list.isRightFree());
+    stack.onButton(PRESS, 0);
+    TEST_ASSERT_TRUE(list.on);
+    // number: edited inline, kept with PRESS, restored with LEFT
+    stack.onButton(DOWN, 0);
+    stack.onButton(PRESS, 0);
+    TEST_ASSERT_EQUAL(2, list.editing());
+    TEST_ASSERT_FALSE(list.isRightFree());
+    stack.onButton(UP, 0);
+    stack.onButton(UP, 0);
+    TestDisplay d;
+    list.draw(d.get(), 0);
+    show(d, "list editing a number");
+    stack.onButton(PRESS, 0);
+    TEST_ASSERT_EQUAL(7, list.number);
+    TEST_ASSERT_EQUAL(-1, list.editing());
+    stack.onButton(PRESS, 0);
+    stack.onButton(DOWN, 0);
+    stack.onButton(LEFT, 0);   // cancels the edit, doesn't leave
+    TEST_ASSERT_EQUAL(7, list.number);
+    TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+    // text / secret / action: activate; info: nothing
+    for(int i = 3; i <= 5; i++){
+        list.select(i);
+        stack.onButton(PRESS, 0);
+        TEST_ASSERT_EQUAL(i, list.activated);
+    }
+    list.activated = -1;
+    list.count = 7;
+    list.select(6);
+    stack.onButton(PRESS, 0);
+    TEST_ASSERT_EQUAL(-1, list.activated);
+}
+
+void test_list_secret_never_shows_the_text(void){
+    Rows list;
+    strcpy(list.name, "WWWWWWWW");
+    list.select(4);
+    TestDisplay withSecret;
+    list.draw(withSecret.get(), 0);
+    strcpy(list.name, "iiiiiiii");
+    TestDisplay other;
+    list.draw(other.get(), 0);
+    TEST_ASSERT_EQUAL_STRING(withSecret.ascii(0, 13, 127, 63).c_str(), other.ascii(0, 13, 127, 63).c_str());
+}
+
+void test_fit_text_cuts_with_dots(void){
+    TestDisplay d;
+    d.get().font(FONT_TEXT);
+    char out[40];
+    fitText(d.get(), "short", 60, out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("short", out);
+    fitText(d.get(), "a very long network name", 60, out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("a very...", out);
+}
+
+class Lines : public TextScreen{
+public:
+    const char* title() override { return "Info"; }
+    int lineCount() override { return 8; }
+    void line(int i, char* out, int size) override { snprintf(out, size, "line %d", i); }
+};
+
+void test_text_screen_scrolls_within_its_lines(void){
+    Lines t;
+    t.onShow(0);
+    TestDisplay d;
+    for(int i = 0; i < 10; i++){
+        t.onButton(DOWN, 0);
+    }
+    t.draw(d.get(), 0);
+    show(d, "text screen at its end");
+    TestDisplay last;
+    last.get().font(FONT_TEXT);
+    last.get().text(0, 62, "line 7");
+    TEST_ASSERT_EQUAL_STRING(last.ascii(0, 53, 60, 63).c_str(), d.ascii(0, 53, 60, 63).c_str());
+    TEST_ASSERT_EQUAL(Result::BACK, t.onButton(LEFT, 0).kind);
+}
+
+class Answers : public DialogListener{
+public:
+    int id = 0, choice = -2;
+    void onDialog(int i, int c, uint32_t) override { id = i; choice = c; }
+};
+
+void test_dialog_answers_and_cancels(void){
+    static const char* const OPTIONS[] = {"Discard", "Apply", "Stay"};
+    Answers answers;
+    Dialog dialog;
+    Rows list;
+    ScreenStack stack;
+    stack.reset(&list, 0);
+    dialog.setup(&answers, 4, "Apply Wi-Fi changes?", OPTIONS, 3);
+    stack.apply(Result::push(&dialog), 0);
+    stack.onButton(UP, 0);
+    TestDisplay d;
+    stack.draw(d.get(), 0);
+    show(d, "dialog over a list");
+    stack.onButton(PRESS, 0);
+    TEST_ASSERT_EQUAL(4, answers.id);
+    TEST_ASSERT_EQUAL(2, answers.choice);   // up from the first wraps to the last
+    TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+    stack.apply(Result::push(&dialog), 0);
+    stack.onButton(LEFT, 0);
+    TEST_ASSERT_EQUAL(-1, answers.choice);
+    TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+}
+
+class Task : public BusyTask{
+public:
+    bool done = false, cancelled = false;
+    Screen* results = nullptr;
+    Result busyUpdate(int, uint32_t) override { return done ? Result::replace(results) : Result::none(); }
+    void busyCancelled(int) override { cancelled = true; }
+};
+
+void test_busy_screen_waits_then_shows_the_results(void){
+    Probe root, results;
+    Task task;
+    task.results = &results;
+    BusyScreen busy;
+    busy.setup(&task, 1, "Scanning...");
+    ScreenStack stack;
+    stack.reset(&root, 0);
+    stack.apply(Result::push(&busy), 0);
+    stack.update(10);
+    TEST_ASSERT_EQUAL_PTR(&busy, stack.top());
+    TestDisplay d;
+    stack.draw(d.get(), 300);
+    show(d, "busy");
+    task.done = true;
+    stack.update(20);
+    TEST_ASSERT_EQUAL_PTR(&results, stack.top());
+    TEST_ASSERT_EQUAL(2, stack.depth());
+    stack.apply(Result::push(&busy), 0);
+    stack.onButton(LEFT, 0);
+    TEST_ASSERT_TRUE(task.cancelled);
+    TEST_ASSERT_EQUAL_PTR(&results, stack.top());
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_canvas_draws_with_the_robots_font);
+    RUN_TEST(test_stack_push_back_root_and_the_root_stays);
+    RUN_TEST(test_stack_replace_and_overlay_drawing);
+    RUN_TEST(test_toast_shows_then_goes);
+    RUN_TEST(test_list_moves_with_wrap_and_scrolls);
+    RUN_TEST(test_list_without_scrollbar_when_it_fits);
+    RUN_TEST(test_list_row_kinds);
+    RUN_TEST(test_list_secret_never_shows_the_text);
+    RUN_TEST(test_fit_text_cuts_with_dots);
+    RUN_TEST(test_text_screen_scrolls_within_its_lines);
+    RUN_TEST(test_dialog_answers_and_cancels);
+    RUN_TEST(test_busy_screen_waits_then_shows_the_results);
     return UNITY_END();
 }

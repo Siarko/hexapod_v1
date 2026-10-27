@@ -1,0 +1,206 @@
+#include "listScreen.h"
+#include <stdio.h>
+#include <string.h>
+
+namespace Ui {
+
+    void fitText(Canvas& canvas, const char* src, int maxWidth, char* out, int size){
+        strncpy(out, src, size - 1);
+        out[size - 1] = 0;
+        if(canvas.textWidth(out) <= maxWidth){
+            return;
+        }
+        int dots = canvas.textWidth("...");
+        int n = strlen(out);
+        while(n > 0){
+            out[--n] = 0;
+            if(canvas.textWidth(out) + dots <= maxWidth){
+                break;
+            }
+        }
+        while(n > 0 && out[n - 1] == ' '){
+            out[--n] = 0;
+        }
+        strncat(out, "...", size - 1 - strlen(out));
+    }
+
+    void drawTitle(Canvas& canvas, const char* title, const char* right){
+        canvas.font(FONT_TEXT);
+        canvas.color(LIGHT);
+        int rightWidth = right[0] != 0 ? canvas.textWidth(right) + 4 : 0;
+        char cut[32];
+        fitText(canvas, title, canvas.width() - rightWidth, cut, sizeof(cut));
+        canvas.text(0, 9, cut);
+        if(right[0] != 0){
+            canvas.text(canvas.width() - canvas.textWidth(right), 9, right);
+        }
+        canvas.hLine(0, 11, canvas.width());
+    }
+
+    void drawScrollbar(Canvas& canvas, int y, int h, int first, int shown, int total){
+        if(total <= shown){
+            return;
+        }
+        int x = canvas.width() - 3;
+        canvas.color(LIGHT);
+        canvas.vLine(x + 1, y, h);
+        int thumb = h * shown / total;
+        if(thumb < 4){
+            thumb = 4;
+        }
+        int top = y + (h - thumb) * first / (total - shown);
+        canvas.box(x, top, 3, thumb);
+    }
+
+    RowKind ListScreen::kindOf(int i){
+        Row r = {};
+        row(i, r);
+        return r.kind;
+    }
+
+    void ListScreen::select(int i){
+        int n = rowCount();
+        sel = n > 0 ? (i % n + n) % n : 0;
+        scrollTo(sel);
+    }
+
+    void ListScreen::scrollTo(int i){
+        if(i < first){
+            first = i;
+        }else if(i >= first + ROWS){
+            first = i - ROWS + 1;
+        }
+        int n = rowCount();
+        if(first > n - ROWS){
+            first = n - ROWS;
+        }
+        if(first < 0){
+            first = 0;
+        }
+    }
+
+    void ListScreen::onShow(uint32_t nowMs){
+        (void)nowMs;
+        edited = -1;
+        select(sel);   // the rows may have changed (a scan's results)
+    }
+
+    bool ListScreen::isRightFree() const {
+        ListScreen* self = const_cast<ListScreen*>(this);
+        return self->rowCount() == 0 || (edited < 0 && self->kindOf(sel) != ROW_SUBMENU);
+    }
+
+    Result ListScreen::onButton(Button button, uint32_t nowMs){
+        int n = rowCount();
+        if(edited >= 0){
+            switch(button){
+                case Buttons::UP: adjust(edited, +1); break;
+                case Buttons::DOWN: adjust(edited, -1); break;
+                case Buttons::PRESS: editEnded(edited, true); edited = -1; break;
+                case Buttons::LEFT: editEnded(edited, false); edited = -1; break;
+                default: break;
+            }
+            return Result::none();
+        }
+        if(button == Buttons::LEFT){
+            return back(nowMs);
+        }
+        if(n == 0){
+            return Result::none();
+        }
+        switch(button){
+            case Buttons::UP:
+                select(sel - 1);
+                return Result::none();
+            case Buttons::DOWN:
+                select(sel + 1);
+                return Result::none();
+            case Buttons::RIGHT:
+                return kindOf(sel) == ROW_SUBMENU ? activate(sel, nowMs) : Result::none();
+            case Buttons::PRESS:
+                switch(kindOf(sel)){
+                    case ROW_CHECKBOX:
+                        toggle(sel);
+                        return Result::none();
+                    case ROW_CHOICE:
+                    case ROW_NUMBER:
+                        edited = sel;
+                        editStarted(sel);
+                        return Result::none();
+                    case ROW_INFO:
+                        return Result::none();
+                    default:
+                        return activate(sel, nowMs);
+                }
+            default:
+                return Result::none();
+        }
+    }
+
+    void ListScreen::draw(Canvas& canvas, uint32_t nowMs){
+        (void)nowMs;
+        char right[24];
+        titleRight(right, sizeof(right));
+        canvas.clear();
+        drawTitle(canvas, title(), right);
+        int n = rowCount();
+        int width = n > ROWS ? canvas.width() - 4 : canvas.width();
+        char shown[40];
+        for(int k = 0; k < ROWS && first + k < n; k++){
+            int i = first + k;
+            Row r = {};
+            row(i, r);
+            int top = TOP + k * ROW_HEIGHT, base = top + ROW_HEIGHT - 3;
+            bool on = i == sel;
+            canvas.color(LIGHT);
+            if(on){
+                canvas.box(0, top, width, ROW_HEIGHT);
+            }
+            Color ink = on ? DARK : LIGHT;
+            canvas.color(ink);
+            int labelWidth = canvas.text(2, base, r.label);
+            int valueRight = width - 2;
+            int room = valueRight - (2 + labelWidth + 6);
+            switch(r.kind){
+                case ROW_SUBMENU:
+                    canvas.text(valueRight - canvas.textWidth(">"), base, ">");
+                    break;
+                case ROW_CHECKBOX: {
+                    int x = valueRight - 8, y = top + 2;
+                    canvas.frame(x, y, 8, 8);
+                    if(r.checked){
+                        canvas.box(x + 2, y + 2, 4, 4);
+                    }
+                    break;
+                }
+                case ROW_SECRET:
+                    if(r.value[0] != 0){
+                        canvas.text(valueRight - canvas.textWidth("********"), base, "********");
+                    }else{
+                        canvas.text(valueRight - canvas.textWidth("-"), base, "-");
+                    }
+                    break;
+                case ROW_CHOICE:
+                case ROW_NUMBER:
+                    if(i == edited){
+                        // the value being changed: arrows, and drawn the other way round than its row
+                        char arrows[40];
+                        fitText(canvas, r.value, room - canvas.textWidth("<>") - 4, shown, sizeof(shown));
+                        snprintf(arrows, sizeof(arrows), "<%s>", shown);
+                        int w = canvas.textWidth(arrows);
+                        canvas.box(valueRight - w - 2, top + 1, w + 4, ROW_HEIGHT - 2);
+                        canvas.color(on ? LIGHT : DARK);
+                        canvas.text(valueRight - w, base, arrows);
+                        break;
+                    }
+                    // fall through
+                default:
+                    fitText(canvas, r.value, room, shown, sizeof(shown));
+                    canvas.text(valueRight - canvas.textWidth(shown), base, shown);
+                    break;
+            }
+        }
+        canvas.color(LIGHT);
+        drawScrollbar(canvas, TOP, ROWS * ROW_HEIGHT, first, ROWS, n);
+    }
+}
