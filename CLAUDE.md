@@ -197,8 +197,9 @@ Open (2026-10-19, in the proposed order):
    the link's details, a screen saver (a turning hexagon). Remote editing done 2026-10-27: the simulator's Robot settings
    panel (`docs/simulator.md`), `robot.py settings [--show] | set KEY=VALUE | scan`, protocol `settings*` / `wifiScan`
    (passwords only to the token holder). Later: the web app, more settings (controller lost timing, LEVEL default, black
-   box, self-repair), live status LEDs (today they only show the boot's progress: red setup, green 1 SD, green 2 web
-   task, yellow done).
+   box, self-repair). Status LEDs done 2026-10-27 (`docs/firmware.md` Status LEDs): the boot's stages (red setup, green 1
+   I2C, green 2 storage, yellow the rest; a fault blinks 4 Hz) for 2 s, then live (yellow pulse / servos driven, green 1
+   Wi-Fi, green 2 the controller, red problems).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 

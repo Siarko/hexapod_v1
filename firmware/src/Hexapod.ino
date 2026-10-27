@@ -23,6 +23,7 @@
 #include <driver/uart.h>
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
+#include "diagnostics/statusLeds.h"
 #include "web/screenShot.h"
 #include "diagnostics/walkScreens.h"
 #include "diagnostics/gaitBench.h"
@@ -100,6 +101,49 @@ Manual::Driver manualDriver(LegConfig::SERVO_IDS, LegConfig::calibration, LegCon
 Control::RobotController robotController(gaitDriver, manualDriver, ControlLoop::PERIOD_MS / 1000.0f);
 
 
+/** The board's LEDs: the boot's stages, then the live status (diagnostics/statusLeds.h, docs/firmware.md Status LEDs) */
+StatusLeds::Logic statusLeds;
+
+/** The I2C devices answer at their addresses (logged). @return all of them did */
+bool probeI2c(){
+  struct Device { const char* name; uint8_t address; };
+  const Device DEVICES[] = {{"OLED", 0x3C}, {"PCA9685", Board::PCA_ADDRESS}, {"IMU", 0x68}};
+  bool all = true;
+  char line[96];
+  int n = snprintf(line, sizeof(line), "I2C ->");
+  for(const Device& d : DEVICES){
+    Wire.beginTransmission(d.address);
+    bool found = Wire.endTransmission() == 0;
+    all &= found;
+    n += snprintf(line + n, sizeof(line) - n, " %s %s", d.name, found ? "ok" : "MISSING");
+  }
+  Serial.printf("%s\n", line);
+  return all;
+}
+
+/** The LEDs once per tick - only the changed ones written */
+void updateStatusLeds(BoardMode::Mode mode, bool remoteFresh, uint32_t now){
+  static const uint8_t PINS[StatusLeds::COUNT] = {Board::LED_RED, Board::LED_GREEN_1, Board::LED_GREEN_2, Board::LED_YELLOW};
+  static bool shown[StatusLeds::COUNT] = {true, true, true, true};
+  StatusLeds::Inputs in;
+  in.servosDriven = mode == BoardMode::WALK || mode == BoardMode::MANUAL || mode == BoardMode::CALIBRATION
+      || mode == BoardMode::SERVO_TEST;
+  in.link = Link::status().state;
+  in.controllerHolds = strcmp(Websocket::controllerName(), "none") != 0;
+  in.controllerFresh = remoteFresh;
+  in.anyProblem = health.count() > 0;
+  in.criticalProblem = health.isActive(Health::BATTERY_LOW) || health.isActive(Health::SERVOS_OFF)
+      || health.isActive(Health::CONTROLLER_LOST) || health.isActive(Health::WIFI_STARVED);
+  bool out[StatusLeds::COUNT];
+  statusLeds.update(in, now, out);
+  for(int i = 0; i < StatusLeds::COUNT; i++){
+    if(out[i] != shown[i]){
+      shown[i] = out[i];
+      digitalWrite(PINS[i], out[i] ? HIGH : LOW);
+    }
+  }
+}
+
 // the setup function runs once when you press reset or power the board
 void setup() {
   // a log line is copied into the buffer instead of waiting for the UART (~9 ms per line at 115200 Bd,
@@ -108,18 +152,33 @@ void setup() {
   Serial.setRxBufferSize(SerialLink::RX_BUFFER);
   Serial.begin(SerialLink::BAUD);   // the remote protocol over USB too (web/serialLink.h)
   uart_set_rx_full_threshold(UART_NUM_0, SerialLink::RX_FIFO_THRESHOLD);
-  // initialize digital pin LED_BUILTIN as an output.
-  display.begin();
-  Serial.print("==== HEX INIT ====\n");
-  
-  pinMode(Board::LED_RED, OUTPUT);
-  pinMode(Board::LED_GREEN_1, OUTPUT);
-  pinMode(Board::LED_GREEN_2, OUTPUT);
-  pinMode(Board::LED_YELLOW, OUTPUT);
-
-
+  // the status LEDs first (diagnostics/statusLeds.h): red = setup() started - before the display, whose I2C bus is the
+  // likeliest place to hang
+  const uint8_t LED_PINS[StatusLeds::COUNT] = {Board::LED_RED, Board::LED_GREEN_1, Board::LED_GREEN_2, Board::LED_YELLOW};
+  for(int i = 0; i < StatusLeds::COUNT; i++){
+    pinMode(LED_PINS[i], OUTPUT);
+    digitalWrite(LED_PINS[i], LOW);
+  }
+  StatusLeds::Stage stages[StatusLeds::COUNT] = {StatusLeds::OK, StatusLeds::PENDING, StatusLeds::PENDING, StatusLeds::PENDING};
   digitalWrite(Board::LED_RED, HIGH);
+  Serial.print("==== HEX INIT ====\n");
 
+  // green 1: the I2C bus - the display, the IMU, the PCA9685 started, each answering at its address
+  display.begin();
+  Serial.print(imu.begin() ? "[IMU]...OK\n" : "[IMU]...ERR\n");
+  pwm.begin();
+  pwm.setPWMFreq(Board::SERVO_FREQUENCY_HZ);
+  stages[StatusLeds::GREEN_1] = probeI2c() ? StatusLeds::OK : StatusLeds::FAILED;
+  digitalWrite(Board::LED_GREEN_1, HIGH);
+#ifndef IMU_PROBE
+  // from now on the task reads it (the probe build reads the raw registers in the loop too) - after the probes: the bus
+  // is not shared yet
+  if(imu.isAvailable() && !ImuTask::begin(imu)){
+    Serial.print("[IMU] read task not started (no memory) - read in the loop\n");
+  }
+#endif
+
+  // green 2: storage - the settings, the calibrations (NVS), the SD card, the black box
   SettingsStore::begin();
   pinMode(Board::JOY_PRESS, INPUT);   // pulled down on the board
   if(digitalRead(Board::JOY_PRESS) == HIGH){
@@ -130,44 +189,23 @@ void setup() {
     wifiRecovered = true;
     Serial.print("Settings -> PRESS held at power on: the Wi-Fi settings back to the defaults\n");
   }
-
-  if(SdCard::begin(Blackbox::SD_SPI_HZ)){
-    sdAvailable = true;
-    digitalWrite(Board::LED_GREEN_1, HIGH);
-    Serial.print("SD card -> OK\n");
-  }else{
-    sdAvailable = false;
-    digitalWrite(Board::LED_GREEN_1, LOW);
-    Serial.print("SD card -> Error\n");
-  }
-
-  Serial.print(imu.begin() ? "[IMU]...OK\n" : "[IMU]...ERR\n");
-#ifndef IMU_PROBE
-  // from now on the task reads it (the probe build reads the raw registers in the loop too)
-  if(imu.isAvailable() && !ImuTask::begin(imu)){
-    Serial.print("[IMU] read task not started (no memory) - read in the loop\n");
-  }
-#endif
+  sdAvailable = SdCard::begin(Blackbox::SD_SPI_HZ);
+  Serial.print(sdAvailable ? "SD card -> OK\n" : "SD card -> Error\n");
   imuLevel = ImuLevelStore::load();
   Serial.printf("[IMU] level reference: %s\n", imuLevel.valid ? "saved (NVS)" : "none - imuLevel calibrates it");
-
- 
-  Serial.print("WEB -> Registering web thread\n");
-
+  Serial.printf("Servo calibration -> %s\n", LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (boardConfig.h)");
   Blackbox::begin(sdAvailable);
-  SystemStats::begin();
-  Network::start(sdAvailable, channels);
+  stages[StatusLeds::GREEN_2] = sdAvailable ? StatusLeds::OK : StatusLeds::FAILED;
   digitalWrite(Board::LED_GREEN_2, HIGH);
 
-
+  // yellow: the rest - the web task, the battery, the servos, the menu
+  Serial.print("WEB -> Registering web thread\n");
+  SystemStats::begin();
+  Network::start(sdAvailable, channels);
 
   Settings::Values settings = SettingsStore::get();
   BatterySense::begin(settings.batteryCells, settings.lowCellMv / 1000.0f);
 
-  Serial.printf("Servo calibration -> %s\n", LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (boardConfig.h)");
-
-  pwm.begin();
-  pwm.setPWMFreq(Board::SERVO_FREQUENCY_HZ);
   Servo::setPCA(&pwm);
   Servo::setInternalPWMFreq(Board::SERVO_FREQUENCY_HZ);
   for(int i = 0; i < Board::INTERNAL_PWM_COUNT; i++){
@@ -189,7 +227,9 @@ void setup() {
   health.begin(RestartNote::take());
   Serial.print("==== MAIN SETUP COMPLETE ====\n");
 
+  stages[StatusLeds::YELLOW] = StatusLeds::OK;
   digitalWrite(Board::LED_YELLOW, HIGH);
+  statusLeds.bootDone(stages, millis());
 
   // the control loop before anything else on core 1 (Arduino starts it at priority 1); it blocks in
   // ControlLoop::waitForNextTick for the rest of every 20 ms period
@@ -710,6 +750,7 @@ void loop() {
   bool remoteFresh = mode == BoardMode::MANUAL ? poseFresh : fresh;
   healthCheck(mode, now);
   boardUi.problems().update(health, now);
+  updateStatusLeds(mode, remoteFresh, now);
   postState(mode, remoteFresh, now);
   logBlackbox(mode, command, remoteFresh, now, sample);
 

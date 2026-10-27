@@ -13,7 +13,9 @@ namespace Board {
     // --- the on-board joystick (diagnostics/boardUi) ---
     const uint8_t JOY_UP = 36, JOY_DOWN = 32, JOY_LEFT = 39, JOY_RIGHT = 35, JOY_PRESS = 34;
 
-    // --- status LEDs (init progress: red = power, green 1 = SD card, green 2 = web task, yellow = setup done) ---
+    // --- status LEDs (diagnostics/statusLeds.h, docs/firmware.md Status LEDs): the boot's stages (red setup started,
+    // green 1 the I2C bus, green 2 storage, yellow the rest; a fault blinks 4 Hz) for 2 s, then the live status (yellow
+    // pulse / servos driven, green 1 Wi-Fi, green 2 the controller, red problems) ---
     const uint8_t LED_RED = 2, LED_GREEN_1 = 4, LED_GREEN_2 = 16, LED_YELLOW = 17;
 
     // --- servos: pulses 750 - 2250 us over 145 deg at 50 Hz (HD-1810MG) ---

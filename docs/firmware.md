@@ -487,6 +487,29 @@ values for every task (a copy under a lock + a version number). Changes go to th
   Avahi daemon - a raw query got `192.168.1.47` back). Free heap with it on the network: 65 KB, largest block 21 KB.
 - In network mode the robot's address is on Wi-Fi > Status and Info: `robot.py --wifi IP`, the simulator's address field.
 
+## Status LEDs (2026-10-27, `diagnostics/statusLeds.h`)
+User: the boot LEDs stay ("w razie czego będę wiedział co się wysypało przy starcie"), with telling stages, then the live
+status. Red IO2, green 1 IO4, green 2 IO16, yellow IO17.
+
+**Boot** - each lit when its stage is done, so a hang leaves the last one as the clue; a stage done with a fault blinks
+4x a second (from `loop()`: `setup()` has no loop). Shown 2 s after `setup()`, then all off for 0.3 s, then live.
+
+| LED | Lit after | Hung before it | Blinks |
+|---|---|---|---|
+| red | the first lines of `setup()` (before the display) | no power / the firmware didn't start | - |
+| green 1 | the I2C bus: the OLED, the IMU, the PCA9685 started and probed (OLED 0x3C, PCA9685 0x40, MPU6050 0x68; the log: `I2C -> OLED ok PCA9685 ok IMU ok`) | the I2C bus (cables, a device holding the line) | a device didn't answer |
+| green 2 | storage: the settings, the IMU level, the servo calibration (NVS), the SD card, the black box | NVS / the SD card | no SD card |
+| yellow | the rest: the web task, the battery, the servos, the menu, the health monitor | the network / the tasks | - |
+
+**Live**
+
+| LED | Meaning |
+|---|---|
+| yellow | the pulse: a 100 ms flash every second; servos driven (walk, manual, the calibration, the servo test): on with a 100 ms dip every second. Not changing = the control loop is stuck |
+| green 1 | Wi-Fi: on = hotspot / connected, 2 Hz = joining a network, a double flash every second = the fallback hotspot, off = off |
+| green 2 | the controller: on = a remote holds the control token and its commands are fresh, 1 Hz = it holds it but nothing fresh comes, off = nobody |
+| red | the OLED's problems: on = any, 4 Hz = a critical one (battery low, servos off, controller lost, Wi-Fi starved of memory) |
+
 ## Problems on the OLED (2026-10-26, `diagnostics/health.h`, `problemScreen.*`)
 The robot says what is wrong itself (user: "potrzebujemy na samym robocie jakiejś informacji w przypadku kiedy
 występują problemy"; B32 - the Wi-Fi died of memory and nothing showed it). `Health::Monitor` (Arduino-free, host
