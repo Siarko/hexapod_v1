@@ -1,12 +1,14 @@
 #include <unity.h>
 #include <stdio.h>
 #include <string.h>
+#include <set>
 #include "../ui_test_canvas.h"
 #include "../../src/ui/screenStack.h"
 #include "../../src/ui/listScreen.h"
 #include "../../src/ui/textScreen.h"
 #include "../../src/ui/dialog.h"
 #include "../../src/ui/busyScreen.h"
+#include "../../src/ui/keyboard.h"
 
 using namespace Ui;
 using Buttons::UP;
@@ -319,6 +321,151 @@ void test_busy_screen_waits_then_shows_the_results(void){
     TEST_ASSERT_EQUAL_PTR(&results, stack.top());
 }
 
+class Typed : public TextListener{
+public:
+    char text[80] = "";
+    int id = -1;
+    void onText(int i, const char* t, uint32_t) override { id = i; strcpy(text, t); }
+};
+
+/** Moves the keyboard's cursor to a grid key / function key and presses it */
+static void typeKey(ScreenStack& stack, Keyboard& k, int row, int column){
+    while(k.cursorRow() != row){
+        stack.onButton(DOWN, 0);
+    }
+    while(k.cursorColumn() != column){
+        stack.onButton(RIGHT, 0);
+    }
+    stack.onButton(PRESS, 0);
+}
+
+static void typeChar(ScreenStack& stack, Keyboard& k, char c){
+    for(int layer = 0; layer < Keyboard::LAYERS; layer++){
+        for(int r = 0; r < Keyboard::GRID_ROWS; r++){
+            for(int col = 0; col < Keyboard::COLUMNS; col++){
+                if(Keyboard::keyAt(layer, r, col) == c){
+                    while(k.layer() != layer){
+                        typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_LAYER);
+                    }
+                    typeKey(stack, k, r, col);
+                    return;
+                }
+            }
+        }
+    }
+    TEST_FAIL_MESSAGE("no key");
+}
+
+void test_keyboard_has_every_printable_character(void){
+    std::set<char> keys = {' '};
+    for(int layer = 0; layer < Keyboard::LAYERS; layer++){
+        for(int r = 0; r < Keyboard::GRID_ROWS; r++){
+            for(int c = 0; c < Keyboard::COLUMNS; c++){
+                keys.insert(Keyboard::keyAt(layer, r, c));
+            }
+        }
+    }
+    for(char c = 32; c < 127; c++){
+        char message[16];
+        snprintf(message, sizeof(message), "missing '%c'", c);
+        TEST_ASSERT_TRUE_MESSAGE(keys.count(c) == 1, message);
+    }
+    TEST_ASSERT_EQUAL(95, (int)keys.size());
+}
+
+void test_keyboard_navigation_wraps_and_remembers_the_column(void){
+    Keyboard k;
+    k.setup(nullptr, 0, "Name", "", 32, 0);
+    k.onButton(LEFT, 0);
+    TEST_ASSERT_EQUAL(9, k.cursorColumn());
+    k.onButton(RIGHT, 0);
+    TEST_ASSERT_EQUAL(0, k.cursorColumn());
+    for(int i = 0; i < 7; i++){
+        k.onButton(RIGHT, 0);
+    }
+    k.onButton(UP, 0);   // row 0 -> the function row
+    TEST_ASSERT_EQUAL(Keyboard::GRID_ROWS, k.cursorRow());
+    TEST_ASSERT_EQUAL(7 * Keyboard::FUNCTION_KEYS / Keyboard::COLUMNS, k.cursorColumn());
+    k.onButton(RIGHT, 0);
+    k.onButton(UP, 0);   // back to the bottom grid row, column 7
+    TEST_ASSERT_EQUAL(Keyboard::GRID_ROWS - 1, k.cursorRow());
+    TEST_ASSERT_EQUAL(7, k.cursorColumn());
+    k.onButton(DOWN, 0);
+    k.onButton(DOWN, 0);   // the function row -> the top grid row
+    TEST_ASSERT_EQUAL(0, k.cursorRow());
+    TEST_ASSERT_EQUAL(7, k.cursorColumn());
+}
+
+void test_keyboard_types_a_password_and_returns_it(void){
+    Typed typed;
+    Keyboard k;
+    Rows list;
+    ScreenStack stack;
+    stack.reset(&list, 0);
+    k.setup(&typed, 3, "Password", "", 63, 8);
+    stack.apply(Result::push(&k), 0);
+    const char* password = "Ab3 [x]~\"q";
+    for(const char* p = password; *p; p++){
+        bool lower = *p >= 'a' && *p <= 'z', upper = *p >= 'A' && *p <= 'Z';
+        if(*p == ' '){
+            typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_SPACE);
+        }else if(lower || upper){
+            int target = upper ? 1 : 0;
+            while(k.layer() != target){
+                typeKey(stack, k, Keyboard::GRID_ROWS, k.layer() > 1 ? Keyboard::KEY_LAYER : Keyboard::KEY_SHIFT);
+            }
+            int at = *p - (upper ? 'A' : 'a');
+            typeKey(stack, k, at / Keyboard::COLUMNS, at % Keyboard::COLUMNS);
+        }else{
+            typeChar(stack, k, *p);
+        }
+    }
+    TEST_ASSERT_EQUAL_STRING(password, k.text());
+    TestDisplay d;
+    stack.draw(d.get(), 0);
+    show(d, "keyboard");
+    typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_OK);
+    TEST_ASSERT_EQUAL(3, typed.id);
+    TEST_ASSERT_EQUAL_STRING(password, typed.text);
+    TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+}
+
+void test_keyboard_limits_and_cancel(void){
+    Typed typed;
+    Keyboard k;
+    Rows list;
+    ScreenStack stack;
+    stack.reset(&list, 0);
+    k.setup(&typed, 1, "Password", "abc", 4, 8);
+    stack.apply(Result::push(&k), 0);
+    stack.onButton(PRESS, 0);   // 'a'
+    stack.onButton(PRESS, 0);   // over the max length
+    TEST_ASSERT_EQUAL_STRING("abca", k.text());
+    TEST_ASSERT_EQUAL_STRING("max 4 chars", stack.toastShown());
+    typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_DELETE);
+    TEST_ASSERT_EQUAL_STRING("abc", k.text());
+    typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_OK);   // below the min length: stays
+    TEST_ASSERT_EQUAL_STRING("min 8 chars", stack.toastShown());
+    TEST_ASSERT_EQUAL_PTR(&k, stack.top());
+    typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_CANCEL);
+    TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+    TEST_ASSERT_EQUAL(-1, typed.id);
+}
+
+void test_keyboard_preview_shows_the_end_of_a_long_text(void){
+    Keyboard k;
+    k.setup(nullptr, 0, "Name", "0123456789abcdefghijklmnopqrstuv", 32, 0);
+    TestDisplay d;
+    k.draw(d.get(), 600);   // the cursor off
+    show(d, "keyboard, long text");
+    TestDisplay expected;
+    expected.get().font(FONT_TEXT);
+    expected.get().text(0, 9, "<");
+    int x = expected.get().text(6, 9, "lmnopqrstuv");
+    (void)x;
+    TEST_ASSERT_EQUAL_STRING(expected.ascii(0, 0, 80, 10).c_str(), d.ascii(0, 0, 80, 10).c_str());
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_canvas_draws_with_the_robots_font);
@@ -333,5 +480,10 @@ int main(int, char**){
     RUN_TEST(test_text_screen_scrolls_within_its_lines);
     RUN_TEST(test_dialog_answers_and_cancels);
     RUN_TEST(test_busy_screen_waits_then_shows_the_results);
+    RUN_TEST(test_keyboard_has_every_printable_character);
+    RUN_TEST(test_keyboard_navigation_wraps_and_remembers_the_column);
+    RUN_TEST(test_keyboard_types_a_password_and_returns_it);
+    RUN_TEST(test_keyboard_limits_and_cancel);
+    RUN_TEST(test_keyboard_preview_shows_the_end_of_a_long_text);
     return UNITY_END();
 }
