@@ -419,7 +419,11 @@ namespace SettingsUi {
                 }
                 break;
             case 1: text(r, "Pad", Ui::ROW_INFO, pad.name[0] != 0 ? pad.name : "none"); break;
-            case 2: text(r, "Pair new", Ui::ROW_ACTION, ""); break;
+            case 2:
+                text(r, "Input", Ui::ROW_SUBMENU, "");
+                r.disabledWhy = pad.state == PadLink::CONNECTED ? nullptr : "No pad connected";
+                break;
+            case 3: text(r, "Pair new", Ui::ROW_ACTION, ""); break;
             default:
                 text(r, "Forget", Ui::ROW_ACTION, "");
                 r.disabledWhy = pad.name[0] != 0 ? nullptr : "No pad paired";
@@ -428,11 +432,15 @@ namespace SettingsUi {
     }
 
     Result GamepadScreen::activate(int i, uint32_t nowMs){
+        (void)nowMs;
         if(i == 2){
+            return Result::push(&screens->padInputScreen);
+        }
+        if(i == 3){
             screens->platform->startPadScan();
             return Result::push(&screens->padScanScreen);
         }
-        if(i == 3){
+        if(i == 4){
             static const char* const OPTIONS[] = {"No", "Forget"};
             screens->dialog.setup(this, Screens::DIALOG_FORGET_PAD, "Forget the pad?", OPTIONS, 2);
             return Result::push(&screens->dialog);
@@ -517,6 +525,107 @@ namespace SettingsUi {
             return Result::none();
         }
         return screens->gamepadScreen.pair(results.found[i], nowMs);
+    }
+
+    // --- Connection > Gamepad > Input ---
+
+    void PadInputScreen::onShow(uint32_t nowMs){
+        (void)nowMs;
+        events = 0;
+        haveLast = false;
+        connected = false;
+    }
+
+    Result PadInputScreen::onButton(Ui::Button button, uint32_t nowMs){
+        (void)nowMs;
+        return button == Buttons::LEFT || button == Buttons::PRESS ? Result::back() : Result::none();
+    }
+
+    void PadInputScreen::addEvent(int button, bool down){
+        for(int i = EVENTS - 1; i > 0; i--){
+            log[i] = log[i - 1];
+        }
+        log[0] = {(int8_t)button, down};
+        if(events < EVENTS){
+            events++;
+        }
+    }
+
+    void PadInputScreen::eventText(int i, char* out, int size) const{
+        snprintf(out, size, "%s %s", Pad::buttonName(log[i].button), log[i].down ? "down" : "up");
+    }
+
+    Result PadInputScreen::update(uint32_t nowMs){
+        (void)nowMs;
+        connected = screens->platform->padInput(state);
+        if(!connected){
+            haveLast = false;   // a reconnection: no events for what is held then
+            return Result::none();
+        }
+        if(haveLast){
+            uint32_t changed = state.buttons ^ lastButtons;
+            for(int i = 0; i < Pad::BUTTON_COUNT; i++){
+                if(changed & (1u << i)){
+                    addEvent(i, (state.buttons >> i) & 1);
+                }
+            }
+        }
+        lastButtons = state.buttons;
+        haveLast = true;
+        return Result::none();
+    }
+
+    /** A stick: a square, its centre marked, the position as a 3 x 3 dot */
+    static void drawStick(Ui::Canvas& canvas, int x, int y, int size, int sx, int sy){
+        canvas.frame(x, y, size, size);
+        int c = size / 2;
+        canvas.pixel(x + c, y + c);
+        int px = x + c + sx * (c - 2) / 100, py = y + c - sy * (c - 2) / 100;
+        canvas.box(px - 1, py - 1, 3, 3);
+    }
+
+    /** A trigger: a bar filling from the left */
+    static void drawTrigger(Ui::Canvas& canvas, int x, int y, int w, int value){
+        canvas.frame(x, y, w, 4);
+        canvas.box(x, y, w * value / 100, 4);
+    }
+
+    void PadInputScreen::draw(Ui::Canvas& canvas, uint32_t nowMs){
+        (void)nowMs;
+        canvas.clear();
+        Ui::drawTitle(canvas, "Gamepad>Input", "");
+        if(!connected){
+            canvas.text(0, 34, "No pad connected");
+            return;
+        }
+        const int STICK = 25, TOP = 14;
+        drawStick(canvas, 0, TOP, STICK, state.lx, state.ly);
+        drawStick(canvas, STICK + 4, TOP, STICK, state.rx, state.ry);
+        drawTrigger(canvas, 0, TOP + STICK + 2, STICK, state.lt);
+        drawTrigger(canvas, STICK + 4, TOP + STICK + 2, STICK, state.rt);
+        // the buttons held, under the sticks
+        canvas.font(Ui::FONT_SMALL);
+        char held[40] = "";
+        for(int i = 0; i < Pad::BUTTON_COUNT; i++){
+            if(state.buttons & (1u << i)){
+                if(held[0] != 0){
+                    strncat(held, " ", sizeof(held) - strlen(held) - 1);
+                }
+                strncat(held, Pad::buttonName(i), sizeof(held) - strlen(held) - 1);
+            }
+        }
+        char shown[40];
+        Ui::fitText(canvas, held, 2 * STICK + 4, shown, sizeof(shown));
+        canvas.text(0, 63, shown);
+        // the events, newest first, right of a line
+        int x = 2 * STICK + 8;
+        canvas.vLine(x - 3, TOP, 64 - TOP);
+        for(int i = 0; i < events; i++){
+            char line[16];
+            eventText(i, line, sizeof(line));
+            canvas.text(x, TOP + 7 + i * 8, line);
+        }
+        canvas.font(Ui::FONT_TEXT);
     }
 
     // --- Battery ---
@@ -877,6 +986,7 @@ namespace SettingsUi {
         scanScreen.screens = this;
         gamepadScreen.screens = this;
         padScanScreen.screens = this;
+        padInputScreen.screens = this;
         batteryScreen.screens = this;
         displayScreen.screens = this;
         infoScreen.screens = this;

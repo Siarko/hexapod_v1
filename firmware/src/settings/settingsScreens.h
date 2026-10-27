@@ -18,7 +18,7 @@
  *   Connection: Mode (hotspot / wifi / bluetooth / disabled), then the mode's rows: Hotspot >, Network > (the Wi-Fi
  *     modes), Gamepad > (bluetooth); then Apply, Status > (the link's state, its details). A change to or from
  *     bluetooth restarts the board
- *   Connection>Gamepad: the pad's state, Pair new (the list filled live by the scan, pairing), Forget
+ *   Connection>Gamepad: the pad's state, Input (what it sends), Pair new (the list filled live by the scan, pairing), Forget
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
  *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Saver after (the screen saver)
@@ -47,6 +47,8 @@ namespace SettingsUi {
         virtual void pairPad(const PadLink::Found& pad) = 0;
         virtual PadLink::PairState padPairState() = 0;
         virtual void forgetPad() = 0;
+        /** The pad's latest input. @return false: not connected (or no report yet) */
+        virtual bool padInput(Pad::State& out) = 0;
         /** The Info screen's lines */
         virtual int infoCount() = 0;
         virtual void infoLine(int i, char* out, int size) = 0;
@@ -161,7 +163,7 @@ namespace SettingsUi {
         Ui::Result pair(const PadLink::Found& pad, uint32_t nowMs);
     protected:
         const char* title() override { return "Conn.>Gamepad"; }
-        int rowCount() override { return 4; }
+        int rowCount() override { return 5; }
         void row(int i, Ui::Row& r) override;
         Ui::Result activate(int i, uint32_t nowMs) override;
     private:
@@ -182,6 +184,35 @@ namespace SettingsUi {
     private:
         PadLink::ScanResults results;
         uint32_t lastMs = 0;
+        friend class Screens;
+    };
+
+    /**
+     * Connection>Gamepad>Input: what the pad sends - the sticks (a dot in a square), the triggers (bars), the buttons held
+     * and the last button events (newest first). LEFT / PRESS: back (the pad drives nothing here: settings mode)
+     */
+    class PadInputScreen : public Ui::Screen{
+    public:
+        static const int EVENTS = 6;
+        Ui::Result onButton(Ui::Button button, uint32_t nowMs) override;
+        Ui::Result update(uint32_t nowMs) override;
+        void draw(Ui::Canvas& canvas, uint32_t nowMs) override;
+        void onShow(uint32_t nowMs) override;
+        int eventCount() const { return events; }
+        /** Event i (0 = the newest) as shown: "A down" */
+        void eventText(int i, char* out, int size) const;
+    private:
+        Screens* screens = nullptr;
+        bool connected = false;
+        Pad::State state;
+        /** The buttons at the last update (the events: what changed) */
+        uint32_t lastButtons = 0;
+        bool haveLast = false;
+        struct Event{ int8_t button; bool down; };
+        /** [0] = the newest */
+        Event log[EVENTS] = {};
+        int events = 0;
+        void addEvent(int button, bool down);
         friend class Screens;
     };
 
@@ -298,6 +329,7 @@ namespace SettingsUi {
         ScanScreen scanScreen;
         GamepadScreen gamepadScreen;
         PadScanScreen padScanScreen;
+        PadInputScreen padInputScreen;
         BatteryScreen batteryScreen;
         DisplayScreen displayScreen;
         InfoScreen infoScreen;

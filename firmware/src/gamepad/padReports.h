@@ -34,6 +34,15 @@ namespace Pad {
         BTN_HOME = 1u << 14,
     };
 
+    const int BUTTON_COUNT = 15;
+
+    /** A button's short name (Button bit i, 0..BUTTON_COUNT-1; the pad input screen's events) */
+    inline const char* buttonName(int i){
+        static const char* const NAMES[BUTTON_COUNT] = {"A", "B", "X", "Y", "LB", "RB", "View", "Menu", "L3", "R3",
+                                                        "Up", "Down", "Left", "Right", "Home"};
+        return i >= 0 && i < BUTTON_COUNT ? NAMES[i] : "?";
+    }
+
     /** USB vendor ids (the Device Information service's PnP ID) */
     const uint16_t VENDOR_MICROSOFT = 0x045E, VENDOR_VALVE = 0x28DE;
 

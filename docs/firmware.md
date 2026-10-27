@@ -460,7 +460,7 @@ values for every task (a copy under a lock + a version number). Changes go to th
 | Screen | Settings | Applied |
 |---|---|---|
 | Connection | Mode: hotspot / wifi / bluetooth / disabled (no Wi-Fi at all: USB and the screen only, not a problem) - the rows follow the mode picked: Hotspot >, Network > (hotspot, wifi), Gamepad > (bluetooth); Apply (to or from bluetooth: "Restart the robot?" first); Status > (the state; inside: hotspot / joining with the seconds left / connected for how long, the network, IP, gateway, signal dBm + %, channel, devices, clients, MAC; not joined: which network and why - wrong password? / network not found / no answer in 20 s) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
-| Connection > Gamepad | the pad's state (+ battery), its name, Pair new (the list at once, the pads in pairing mode added live while the scan runs, pairing), Forget (a dialog) - Gamepad below | at once |
+| Connection > Gamepad | the pad's state (+ battery), its name, Input (connected only: the sticks as dots in squares, the triggers as bars, the buttons held, the last 6 button events newest first - the pad drives nothing there, settings mode), Pair new (the list at once, the pads in pairing mode added live while the scan runs, pairing), Forget (a dialog) - Gamepad below | at once |
 | Connection > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
 | Connection > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
 | Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |

@@ -47,6 +47,9 @@ public:
     void pairPad(const PadLink::Found& f) override { paired = f; pairing = PadLink::PAIR_RUNNING; }
     PadLink::PairState padPairState() override { return pairing; }
     void forgetPad() override { forgets++; pad.name[0] = 0; }
+    Pad::State padNow;
+    bool padOn = false;
+    bool padInput(Pad::State& out) override { out = padNow; return padOn; }
     int infoCount() override { return 7; }
     void infoLine(int i, char* out, int size) override { snprintf(out, size, "info %d", i); }
 };
@@ -321,10 +324,10 @@ void test_gamepad_pairing(void){
     f.go(1);
     f.press(RIGHT);                                   // Gamepad
     TEST_ASSERT_EQUAL_PTR(&f.screens.gamepadScreen, f.stack.top());
-    f.go(3);
+    f.go(4);
     f.press(PRESS);                                   // Forget: none paired
     TEST_ASSERT_EQUAL_STRING("No pad paired", f.stack.toastShown());
-    f.go(2);
+    f.go(3);
     f.press(PRESS);                                   // Pair new: the list at once, the scan running
     TEST_ASSERT_EQUAL(1, f.platform.padScans);
     TEST_ASSERT_EQUAL_PTR(&f.screens.padScanScreen, f.stack.top());
@@ -361,7 +364,33 @@ void test_gamepad_pairing(void){
     TEST_ASSERT_EQUAL_STRING("Paired", f.stack.toastShown());
     f.stack.draw(d.get(), 0);
     show(d, "gamepad paired");
-    f.go(3);
+    // Input: the sticks, the triggers, the button events newest first
+    f.go(2);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padInputScreen, f.stack.top());
+    f.platform.padOn = true;
+    f.tick(20);
+    f.platform.padNow.buttons = Pad::BTN_A;
+    f.platform.padNow.lx = 100;
+    f.platform.padNow.ry = -50;
+    f.platform.padNow.rt = 60;
+    f.tick(20);
+    f.platform.padNow.buttons = Pad::BTN_A | Pad::BTN_RIGHT;
+    f.tick(20);
+    f.platform.padNow.buttons = Pad::BTN_RIGHT;
+    f.tick(20);
+    char event[16];
+    TEST_ASSERT_EQUAL(3, f.screens.padInputScreen.eventCount());
+    f.screens.padInputScreen.eventText(0, event, sizeof(event));
+    TEST_ASSERT_EQUAL_STRING("A up", event);
+    f.screens.padInputScreen.eventText(2, event, sizeof(event));
+    TEST_ASSERT_EQUAL_STRING("A down", event);
+    f.stack.draw(d.get(), 0);
+    show(d, "gamepad input");
+    TEST_ASSERT_TRUE(d.lit(24, 14 + 12));                     // the left stick's dot at the right edge
+    f.press(LEFT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.gamepadScreen, f.stack.top());
+    f.go(4);
     f.press(PRESS);                                   // Forget -> dialog -> Forget
     f.press(DOWN);
     f.press(PRESS);
