@@ -63,6 +63,7 @@ namespace Ui {
 
         int repeatMask() const { return count > 0 ? top()->repeatMask() : 0; }
         bool isRightFree() const { return count > 0 && top()->isRightFree(); }
+        bool keepsAwake() const { return count > 0 && top()->keepsAwake(); }
         bool wantsLongPress() const { return count > 0 && top()->wantsLongPress(); }
         /** PRESS held towards a long press, 0..1 - the top screen shows it */
         void setHold(float progress){

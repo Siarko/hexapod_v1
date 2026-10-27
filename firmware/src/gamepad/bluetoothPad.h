@@ -46,6 +46,11 @@ namespace BluetoothPad {
      * at connect"). @return true while connected and at least one report came
      */
     bool read(Pad::State& out, uint32_t& connection);
+    /**
+     * For showing it: the pad's latest input (all released before its first report - the Xbox pad reports only changes).
+     * @return true while connected
+     */
+    bool peek(Pad::State& out);
 }
 
 #endif

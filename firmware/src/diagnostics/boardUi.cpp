@@ -96,6 +96,9 @@ BoardMode::Mode BoardUi::update(uint32_t now){
     stack.setHold(mode == BoardMode::SETTINGS ? buttons.pressHeldMs(now) / (float)Buttons::LONG_PRESS_MS : 0);
     // the screen saver: not in the modes run with the joystick and the screen (calibration, servo test)
     bool saverAllowed = mode != BoardMode::CALIBRATION && mode != BoardMode::SERVO_TEST;
+    if(stack.keepsAwake()){
+        lastButtonMs = now;   // a live view (the pad's input) counts as being used
+    }
     if(problemScreen.isOpen() || !saverAllowed){
         asleep = false;   // a new problem
     }else if(!asleep && sleepMinutes > 0 && now - lastButtonMs >= sleepMinutes * 60000u){

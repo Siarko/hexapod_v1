@@ -44,8 +44,7 @@ void RobotSettings::stopPadScan(){
 }
 
 bool RobotSettings::padInput(Pad::State& out){
-    uint32_t connection;
-    return BluetoothPad::read(out, connection);
+    return BluetoothPad::peek(out);
 }
 
 PadLink::ScanResults RobotSettings::padScanResults(){

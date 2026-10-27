@@ -47,7 +47,7 @@ namespace SettingsUi {
         virtual void pairPad(const PadLink::Found& pad) = 0;
         virtual PadLink::PairState padPairState() = 0;
         virtual void forgetPad() = 0;
-        /** The pad's latest input. @return false: not connected (or no report yet) */
+        /** The pad's latest input (all released before its first report). @return false: not connected */
         virtual bool padInput(Pad::State& out) = 0;
         /** The Info screen's lines */
         virtual int infoCount() = 0;
@@ -198,6 +198,7 @@ namespace SettingsUi {
         Ui::Result update(uint32_t nowMs) override;
         void draw(Ui::Canvas& canvas, uint32_t nowMs) override;
         void onShow(uint32_t nowMs) override;
+        bool keepsAwake() const override { return true; }
         int eventCount() const { return events; }
         /** Event i (0 = the newest) as shown: "A down" */
         void eventText(int i, char* out, int size) const;

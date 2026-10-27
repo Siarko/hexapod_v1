@@ -368,6 +368,7 @@ void test_gamepad_pairing(void){
     f.go(2);
     f.press(RIGHT);
     TEST_ASSERT_EQUAL_PTR(&f.screens.padInputScreen, f.stack.top());
+    TEST_ASSERT_TRUE(f.stack.keepsAwake());           // watched, no buttons touched: no screen saver
     f.platform.padOn = true;
     f.tick(20);
     f.platform.padNow.buttons = Pad::BTN_A;

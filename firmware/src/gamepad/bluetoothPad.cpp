@@ -289,6 +289,7 @@ namespace BluetoothPad {
             // interrupt watchdog restarted the board)
             int8_t rssi = (int8_t)client->getRssi();
             portENTER_CRITICAL(&lock);
+            input = Pad::State();   // nothing from the last connection
             connectionNumber++;
             st.reports = 0;
             st.kind = connectedKind;
@@ -480,6 +481,14 @@ namespace BluetoothPad {
 
     void forget(){
         forgetWanted = true;
+    }
+
+    bool peek(Pad::State& out){
+        portENTER_CRITICAL(&lock);
+        bool ok = st.state == PadLink::CONNECTED;
+        out = input;
+        portEXIT_CRITICAL(&lock);
+        return ok;
     }
 
     bool read(Pad::State& out, uint32_t& connection){
