@@ -1,0 +1,569 @@
+#include "settingsScreens.h"
+#include <stdio.h>
+#include <string.h>
+#include <qrcode.h>
+
+using Ui::Result;
+using Ui::Row;
+
+namespace SettingsUi {
+
+    static const char* const BRIGHTNESS_NAMES[Settings::BRIGHTNESS_LEVELS] = {"low", "medium", "high"};
+
+    static void text(Row& r, const char* label, Ui::RowKind kind, const char* value){
+        r.label = label;
+        r.kind = kind;
+        snprintf(r.value, sizeof(r.value), "%s", value);
+    }
+
+    /** The settings lists' common end: a toast or leaving asked for while something else was on top */
+    Result SettingsList::update(uint32_t nowMs){
+        (void)nowMs;
+        Result r = leave ? Result::back() : Result::none();
+        leave = false;
+        if(message != nullptr){
+            r = r.toast(message);
+            message = nullptr;
+        }
+        return r;
+    }
+
+    // --- Settings ---
+
+    void RootScreen::row(int i, Row& r){
+        static const char* const LABELS[] = {"Wi-Fi", "Battery", "Display", "Info"};
+        if(i < 4){
+            text(r, LABELS[i], Ui::ROW_SUBMENU, "");
+        }else{
+            text(r, "Reset settings", Ui::ROW_ACTION, "");
+        }
+    }
+
+    void RootScreen::onShow(uint32_t nowMs){
+        ListScreen::onShow(nowMs);
+        // the settings in use: the Wi-Fi screen applied / discarded its draft before coming back here
+        screens->draft = screens->platform->stored();
+    }
+
+    Result RootScreen::activate(int i, uint32_t nowMs){
+        (void)nowMs;
+        switch(i){
+            case 0: return Result::push(&screens->wifiScreen);
+            case 1: return Result::push(&screens->batteryScreen);
+            case 2: return Result::push(&screens->displayScreen);
+            case 3: return Result::push(&screens->infoScreen);
+            default: {
+                static const char* const OPTIONS[] = {"No", "Reset all"};
+                screens->dialog.setup(this, Screens::DIALOG_RESET, "Reset settings?", OPTIONS, 2);
+                return Result::push(&screens->dialog);
+            }
+        }
+    }
+
+    void RootScreen::onDialog(int id, int choice, uint32_t nowMs){
+        (void)nowMs;
+        if(id != Screens::DIALOG_RESET || choice != 1){
+            return;
+        }
+        Settings::Values defaults;
+        bool saved = screens->platform->save(defaults);
+        screens->platform->restartWifi();
+        screens->draft = defaults;
+        message = saved ? "Defaults restored" : "Save failed";
+    }
+
+    // --- Wi-Fi ---
+
+    void WifiScreen::row(int i, Row& r){
+        Settings::Values& d = screens->draft;
+        switch(i){
+            case 0:
+                text(r, "Mode", Ui::ROW_CHOICE, d.wifiMode == Settings::WIFI_NETWORK ? "network" : "hotspot");
+                break;
+            case 1:
+                text(r, "Hotspot", Ui::ROW_SUBMENU, "");
+                break;
+            case 2:
+                text(r, "Network", Ui::ROW_SUBMENU, "");
+                break;
+            case 3:
+                text(r, "Apply", Ui::ROW_ACTION, screens->wifiChanged() ? "changed" : "");
+                break;
+            default:
+                text(r, "Now", Ui::ROW_INFO, Link::stateName(screens->platform->linkStatus().state));
+                break;
+        }
+    }
+
+    Result WifiScreen::activate(int i, uint32_t nowMs){
+        (void)nowMs;
+        switch(i){
+            case 1: return Result::push(&screens->hotspotScreen);
+            case 2: return Result::push(&screens->networkScreen);
+            case 3:
+                if(!screens->wifiChanged()){
+                    return Result::none().toast("Nothing changed");
+                }
+                if(screens->draft.wifiMode == Settings::WIFI_NETWORK && screens->draft.networkName[0] == 0){
+                    return Result::none().toast("No network chosen");
+                }
+                screens->applyWifi();
+                return Result::none().toast("Wi-Fi restarting");
+            default:
+                return Result::none();
+        }
+    }
+
+    void WifiScreen::adjust(int i, int delta){
+        (void)delta;
+        if(i == 0){
+            screens->draft.wifiMode = screens->draft.wifiMode == Settings::WIFI_NETWORK ? Settings::WIFI_HOTSPOT : Settings::WIFI_NETWORK;
+        }
+    }
+
+    void WifiScreen::editStarted(int i){
+        (void)i;
+        keptMode = screens->draft.wifiMode;
+    }
+
+    void WifiScreen::editEnded(int i, bool keep){
+        (void)i;
+        if(!keep){
+            screens->draft.wifiMode = keptMode;
+        }
+    }
+
+    Result WifiScreen::back(uint32_t nowMs){
+        (void)nowMs;
+        if(!screens->wifiChanged()){
+            return Result::back();
+        }
+        static const char* const OPTIONS[] = {"Discard", "Apply"};
+        screens->dialog.setup(this, Screens::DIALOG_LEAVE_WIFI, "Apply the changes?", OPTIONS, 2);
+        return Result::push(&screens->dialog);
+    }
+
+    void WifiScreen::onDialog(int id, int choice, uint32_t nowMs){
+        (void)nowMs;
+        if(id != Screens::DIALOG_LEAVE_WIFI || choice < 0){
+            return;   // LEFT: stay
+        }
+        if(choice == 1){
+            if(screens->draft.wifiMode == Settings::WIFI_NETWORK && screens->draft.networkName[0] == 0){
+                message = "No network chosen";
+                return;
+            }
+            screens->applyWifi();
+            message = "Wi-Fi restarting";
+        }else{
+            screens->discardWifi();
+        }
+        leave = true;
+    }
+
+    // --- Wi-Fi > Hotspot ---
+
+    void HotspotScreen::row(int i, Row& r){
+        Settings::Values& d = screens->draft;
+        switch(i){
+            case 0: text(r, "Name", Ui::ROW_TEXT, d.hotspotName); break;
+            case 1: text(r, "Password", Ui::ROW_SECRET, d.hotspotPassword); break;
+            case 2:
+                text(r, "Channel", Ui::ROW_NUMBER, "");
+                snprintf(r.value, sizeof(r.value), "%d", d.hotspotChannel);
+                break;
+            default: text(r, "QR code", Ui::ROW_SUBMENU, ""); break;
+        }
+    }
+
+    Result HotspotScreen::activate(int i, uint32_t nowMs){
+        (void)nowMs;
+        Settings::Values& d = screens->draft;
+        switch(i){
+            case 0:
+                screens->keyboard.setup(this, Screens::TEXT_HOTSPOT_NAME, "Hotspot name", d.hotspotName, Settings::WIFI_NAME_MAX, 1);
+                return Result::push(&screens->keyboard);
+            case 1:
+                screens->keyboard.setup(this, Screens::TEXT_HOTSPOT_PASSWORD, "Hotspot password", d.hotspotPassword,
+                                        Settings::WIFI_PASSWORD_MAX, Settings::WIFI_PASSWORD_MIN);
+                return Result::push(&screens->keyboard);
+            case 3:
+                return Result::push(&screens->qrScreen);
+            default:
+                return Result::none();
+        }
+    }
+
+    void HotspotScreen::adjust(int i, int delta){
+        if(i == 2){
+            int c = screens->draft.hotspotChannel - 1 + delta;
+            screens->draft.hotspotChannel = (c + Settings::CHANNEL_MAX) % Settings::CHANNEL_MAX + 1;
+        }
+    }
+
+    void HotspotScreen::editStarted(int i){
+        (void)i;
+        keptChannel = screens->draft.hotspotChannel;
+    }
+
+    void HotspotScreen::editEnded(int i, bool keep){
+        (void)i;
+        if(!keep){
+            screens->draft.hotspotChannel = keptChannel;
+        }
+    }
+
+    void HotspotScreen::onText(int id, const char* value, uint32_t nowMs){
+        (void)nowMs;
+        Settings::Values& d = screens->draft;
+        char* field = id == Screens::TEXT_HOTSPOT_NAME ? d.hotspotName : d.hotspotPassword;
+        size_t size = id == Screens::TEXT_HOTSPOT_NAME ? sizeof(d.hotspotName) : sizeof(d.hotspotPassword);
+        snprintf(field, size, "%s", value);
+    }
+
+    const char* HotspotScreen::check(int id, const char* value){
+        if(id == Screens::TEXT_HOTSPOT_NAME){
+            return Settings::validName(value) ? nullptr : "Not a valid name";
+        }
+        return Settings::validPassword(value, false) ? nullptr : "8-63 characters";
+    }
+
+    // --- Wi-Fi > Network ---
+
+    void NetworkScreen::row(int i, Row& r){
+        Settings::Values& d = screens->draft;
+        switch(i){
+            case 0: text(r, "Scan networks", Ui::ROW_ACTION, ""); break;
+            case 1: text(r, "Name", Ui::ROW_TEXT, d.networkName[0] != 0 ? d.networkName : "-"); break;
+            case 2: text(r, "Password", Ui::ROW_SECRET, d.networkPassword); break;
+            default: text(r, "Robot name", Ui::ROW_TEXT, d.hostname); break;
+        }
+    }
+
+    Result NetworkScreen::activate(int i, uint32_t nowMs){
+        Settings::Values& d = screens->draft;
+        switch(i){
+            case 0:
+                screens->platform->startScan();
+                scanStartMs = nowMs;
+                screens->busy.setup(this, 0, "Scanning...");
+                return Result::push(&screens->busy);
+            case 1:
+                screens->keyboard.setup(this, Screens::TEXT_NETWORK_NAME, "Network name", d.networkName, Settings::WIFI_NAME_MAX, 1);
+                return Result::push(&screens->keyboard);
+            case 2:
+                screens->keyboard.setup(this, Screens::TEXT_NETWORK_PASSWORD, "Password (none: open)", d.networkPassword,
+                                        Settings::WIFI_PASSWORD_MAX, 0);
+                return Result::push(&screens->keyboard);
+            default:
+                screens->keyboard.setup(this, Screens::TEXT_HOSTNAME, "Robot name", d.hostname, Settings::HOSTNAME_MAX, 1);
+                return Result::push(&screens->keyboard);
+        }
+    }
+
+    void NetworkScreen::onText(int id, const char* value, uint32_t nowMs){
+        (void)nowMs;
+        Settings::Values& d = screens->draft;
+        switch(id){
+            case Screens::TEXT_NETWORK_NAME: snprintf(d.networkName, sizeof(d.networkName), "%s", value); break;
+            case Screens::TEXT_NETWORK_PASSWORD: snprintf(d.networkPassword, sizeof(d.networkPassword), "%s", value); break;
+            default: snprintf(d.hostname, sizeof(d.hostname), "%s", value); break;
+        }
+    }
+
+    const char* NetworkScreen::check(int id, const char* value){
+        switch(id){
+            case Screens::TEXT_NETWORK_NAME: return Settings::validName(value) ? nullptr : "Not a valid name";
+            case Screens::TEXT_NETWORK_PASSWORD: return Settings::validPassword(value, true) ? nullptr : "None or 8-63 chars";
+            default: return Settings::validHostname(value) ? nullptr : "a-z 0-9 - only";
+        }
+    }
+
+    Result NetworkScreen::busyUpdate(int id, uint32_t nowMs){
+        (void)id;
+        Link::ScanResults results = screens->platform->scanResults();
+        if(results.state == Link::SCAN_DONE){
+            return Result::replace(&screens->scanScreen);
+        }
+        if(results.state == Link::SCAN_FAILED){
+            return Result::back().toast("Scan failed");
+        }
+        if(nowMs - scanStartMs >= SCAN_TIMEOUT_MS){
+            return Result::back().toast("No scan results");
+        }
+        return Result::none();
+    }
+
+    // --- the scan's results ---
+
+    void ScanScreen::onShow(uint32_t nowMs){
+        if(picked){
+            picked = false;
+            leave = true;   // the password typed (or not): back to the network screen
+            return;
+        }
+        results = screens->platform->scanResults();
+        select(0);
+        ListScreen::onShow(nowMs);
+    }
+
+    int ScanScreen::rowCount(){
+        return results.count > 0 ? results.count : 1;
+    }
+
+    void ScanScreen::row(int i, Row& r){
+        if(results.count == 0){
+            text(r, "No networks found", Ui::ROW_INFO, "");
+            return;
+        }
+        const Link::Network& n = results.networks[i];
+        // the signal as a quality: -100 dBm = 0 %, -50 dBm and better = 100 %
+        int quality = 2 * (n.rssi + 100);
+        quality = quality < 0 ? 0 : quality > 100 ? 100 : quality;
+        r.label = n.name;
+        r.kind = Ui::ROW_ACTION;
+        snprintf(r.value, sizeof(r.value), "%d%%%s", quality, n.secured ? "*" : "");
+    }
+
+    Result ScanScreen::activate(int i, uint32_t nowMs){
+        (void)nowMs;
+        if(results.count == 0){
+            return Result::none();
+        }
+        const Link::Network& n = results.networks[i];
+        Settings::Values& d = screens->draft;
+        snprintf(d.networkName, sizeof(d.networkName), "%s", n.name);
+        if(!n.secured){
+            d.networkPassword[0] = 0;
+            return Result::back();
+        }
+        picked = true;
+        screens->keyboard.setup(&screens->networkScreen, Screens::TEXT_NETWORK_PASSWORD, "Network password", "",
+                                Settings::WIFI_PASSWORD_MAX, Settings::WIFI_PASSWORD_MIN);
+        return Result::push(&screens->keyboard);
+    }
+
+    // --- Battery ---
+
+    void BatteryScreen::row(int i, Row& r){
+        Settings::Values& d = screens->draft;
+        if(i == 0){
+            // the voltage divider was calibrated at 2S only (hardware/boardConfig.h)
+            text(r, "Cells", Ui::ROW_CHOICE, d.batteryCells == 3 ? "3S uncal." : "2S");
+        }else{
+            text(r, "Low per cell", Ui::ROW_NUMBER, "");
+            snprintf(r.value, sizeof(r.value), "%d.%02d V", d.lowCellMv / 1000, d.lowCellMv % 1000 / 10);
+        }
+    }
+
+    void BatteryScreen::adjust(int i, int delta){
+        Settings::Values& d = screens->draft;
+        if(i == 0){
+            d.batteryCells = d.batteryCells == 2 ? 3 : 2;
+            return;
+        }
+        int mv = d.lowCellMv + delta * Settings::LOW_CELL_STEP_MV;
+        if(mv >= Settings::LOW_CELL_MIN_MV && mv <= Settings::LOW_CELL_MAX_MV){
+            d.lowCellMv = mv;
+        }
+    }
+
+    void BatteryScreen::editStarted(int i){
+        (void)i;
+        kept = screens->draft;
+    }
+
+    void BatteryScreen::editEnded(int i, bool keep){
+        Settings::Field field = i == 0 ? Settings::BATTERY_CELLS : Settings::LOW_CELL_MV;
+        if(!keep){
+            screens->draft = kept;
+        }else if(!Settings::same(screens->draft, kept, field) && !screens->saveNow(field)){
+            message = "Save failed";
+        }
+    }
+
+    // --- Display ---
+
+    void DisplayScreen::row(int i, Row& r){
+        Settings::Values& d = screens->draft;
+        if(i == 0){
+            text(r, "Brightness", Ui::ROW_CHOICE, BRIGHTNESS_NAMES[d.brightness]);
+        }else{
+            text(r, "Sleep after", Ui::ROW_CHOICE, "");
+            if(d.sleepMinutes == 0){
+                snprintf(r.value, sizeof(r.value), "never");
+            }else{
+                snprintf(r.value, sizeof(r.value), "%d min", d.sleepMinutes);
+            }
+        }
+    }
+
+    void DisplayScreen::adjust(int i, int delta){
+        Settings::Values& d = screens->draft;
+        if(i == 0){
+            int b = d.brightness + delta;
+            d.brightness = b < 0 ? 0 : b >= Settings::BRIGHTNESS_LEVELS ? Settings::BRIGHTNESS_LEVELS - 1 : b;
+            return;
+        }
+        int at = 0;
+        for(int k = 0; k < Settings::SLEEP_CHOICE_COUNT; k++){
+            if(Settings::SLEEP_CHOICES[k] == d.sleepMinutes){
+                at = k;
+            }
+        }
+        at += delta;
+        at = at < 0 ? 0 : at >= Settings::SLEEP_CHOICE_COUNT ? Settings::SLEEP_CHOICE_COUNT - 1 : at;
+        d.sleepMinutes = Settings::SLEEP_CHOICES[at];
+    }
+
+    void DisplayScreen::editStarted(int i){
+        (void)i;
+        kept = screens->draft;
+    }
+
+    void DisplayScreen::editEnded(int i, bool keep){
+        Settings::Field field = i == 0 ? Settings::BRIGHTNESS : Settings::SLEEP_MINUTES;
+        if(!keep){
+            screens->draft = kept;
+        }else if(!Settings::same(screens->draft, kept, field) && !screens->saveNow(field)){
+            message = "Save failed";
+        }
+    }
+
+    // --- Info ---
+
+    int InfoScreen::lineCount(){
+        return screens->platform->infoCount();
+    }
+
+    void InfoScreen::line(int i, char* out, int size){
+        screens->platform->infoLine(i, out, size);
+    }
+
+    // --- QR code ---
+
+    int wifiQrText(const char* name, const char* password, char* out, int size){
+        int n = snprintf(out, size, "WIFI:T:WPA;S:");
+        for(int part = 0; part < 2; part++){
+            for(const char* c = part == 0 ? name : password; *c && n < size - 4; c++){
+                if(strchr("\\;,:\"", *c) != nullptr){
+                    out[n++] = '\\';
+                }
+                out[n++] = *c;
+            }
+            n += snprintf(out + n, size - n, part == 0 ? ";P:" : ";;");
+        }
+        return n;
+    }
+
+    Result QrScreen::onButton(Ui::Button button, uint32_t nowMs){
+        (void)nowMs;
+        return button == Buttons::LEFT || button == Buttons::PRESS ? Result::back() : Result::none();
+    }
+
+    void QrScreen::draw(Ui::Canvas& canvas, uint32_t nowMs){
+        (void)nowMs;
+        // what works now: the settings in use, not the draft
+        Settings::Values v = screens->platform->stored();
+        char content[160];
+        wifiQrText(v.hotspotName, v.hotspotPassword, content, sizeof(content));
+        canvas.clear();
+        canvas.color(Ui::LIGHT);
+        // the smallest version that holds it (byte mode, ECC low - the library does not check the capacity itself):
+        // 2 px a module up to version 3 (29 modules = 58 px), 1 px above
+        static const uint16_t CAPACITY[11] = {0, 17, 32, 53, 78, 106, 134, 154, 192, 230, 271};
+        static uint8_t modules[512];   // qrcode_getBufferSize(10) = 407
+        QRCode qr;
+        int length = strlen(content);
+        int version = 1;
+        while(version <= 10 && CAPACITY[version] < length){
+            version++;
+        }
+        if(version <= 10 && qrcode_initText(&qr, modules, version, ECC_LOW, content) != 0){
+            version = 11;
+        }
+        if(version <= 10){
+            int scale = qr.size * 2 <= canvas.height() - 4 ? 2 : 1;
+            int side = qr.size * scale;
+            // a light quiet zone around the dark modules (the OLED: lit = light) - as wide as the screen's height allows
+            int quiet = (canvas.height() - side) / 2;
+            quiet = quiet > 4 * scale ? 4 * scale : quiet;
+            int x0 = quiet, y0 = (canvas.height() - side) / 2;
+            canvas.box(x0 - quiet, y0 - quiet, side + 2 * quiet, side + 2 * quiet);
+            canvas.color(Ui::DARK);
+            for(int y = 0; y < qr.size; y++){
+                for(int x = 0; x < qr.size; x++){
+                    if(qrcode_getModule(&qr, x, y)){
+                        canvas.box(x0 + x * scale, y0 + y * scale, scale, scale);
+                    }
+                }
+            }
+            canvas.color(Ui::LIGHT);
+        }
+        int textX = 72;
+        char shown[40];
+        canvas.font(Ui::FONT_SMALL);
+        canvas.text(textX, 8, "Hotspot");
+        Ui::fitText(canvas, v.hotspotName, canvas.width() - textX, shown, sizeof(shown));
+        canvas.text(textX, 18, shown);
+        canvas.text(textX, 32, "Password");
+        // the password in two lines if it is long (5 px characters: 11 a line)
+        char first[16];
+        snprintf(first, sizeof(first), "%.11s", v.hotspotPassword);
+        canvas.text(textX, 42, first);
+        if(strlen(v.hotspotPassword) > 11){
+            Ui::fitText(canvas, v.hotspotPassword + 11, canvas.width() - textX, shown, sizeof(shown));
+            canvas.text(textX, 50, shown);
+        }
+        canvas.text(textX, 63, "L: back");
+        canvas.font(Ui::FONT_TEXT);
+    }
+
+    // --- the shared state ---
+
+    void Screens::begin(Platform* p){
+        platform = p;
+        draft = p->stored();
+        rootScreen.screens = this;
+        wifiScreen.screens = this;
+        hotspotScreen.screens = this;
+        networkScreen.screens = this;
+        scanScreen.screens = this;
+        batteryScreen.screens = this;
+        displayScreen.screens = this;
+        infoScreen.screens = this;
+        qrScreen.screens = this;
+    }
+
+    bool Screens::wifiChanged(){
+        return Settings::differ(draft, platform->stored(), Settings::APPLY_WIFI);
+    }
+
+    void Screens::applyWifi(){
+        Settings::Values v = platform->stored();
+        for(int f = 0; f < Settings::FIELD_COUNT; f++){
+            if(Settings::spec((Settings::Field)f).apply == Settings::APPLY_WIFI){
+                memcpy(Settings::fieldOf(v, (Settings::Field)f), Settings::fieldOf(draft, (Settings::Field)f),
+                       Settings::spec((Settings::Field)f).size);
+            }
+        }
+        platform->save(v);
+        platform->restartWifi();
+    }
+
+    void Screens::discardWifi(){
+        Settings::Values stored = platform->stored();
+        for(int f = 0; f < Settings::FIELD_COUNT; f++){
+            if(Settings::spec((Settings::Field)f).apply == Settings::APPLY_WIFI){
+                memcpy(Settings::fieldOf(draft, (Settings::Field)f), Settings::fieldOf(stored, (Settings::Field)f),
+                       Settings::spec((Settings::Field)f).size);
+            }
+        }
+    }
+
+    bool Screens::saveNow(Settings::Field field){
+        Settings::Values v = platform->stored();
+        memcpy(Settings::fieldOf(v, field), Settings::fieldOf(draft, field), Settings::spec(field).size);
+        return platform->save(v);
+    }
+}

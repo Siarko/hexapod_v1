@@ -1,0 +1,215 @@
+#ifndef SETTINGS_SCREENS_H2S_H
+#define SETTINGS_SCREENS_H2S_H
+
+#include "settings.h"
+#include "../web/link.h"
+#include "../ui/listScreen.h"
+#include "../ui/textScreen.h"
+#include "../ui/dialog.h"
+#include "../ui/busyScreen.h"
+#include "../ui/keyboard.h"
+
+/*
+ * The settings on the OLED (docs/firmware.md Settings):
+ *
+ *   Settings: Wi-Fi >, Battery >, Display >, Info >, Reset settings
+ *   Wi-Fi: Mode (hotspot / network), Hotspot >, Network >, Apply, Now (the link's state)
+ *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
+ *   Wi-Fi>Network: Scan..., Name, Password, Robot name
+ *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Sleep after
+ *
+ * The Wi-Fi fields are edited in a draft and applied together (Apply, or the dialog on leaving the Wi-Fi screen) - the
+ * Wi-Fi restarts then; the others are saved as soon as they change. What the robot does is behind Platform, so the
+ * screens run in the host tests too (test_settings_screens).
+ */
+namespace SettingsUi {
+
+    class Platform{
+    public:
+        /** The settings in use */
+        virtual Settings::Values stored() = 0;
+        /** @return false: not saved (used until reboot) */
+        virtual bool save(const Settings::Values& values) = 0;
+        virtual void restartWifi() = 0;
+        virtual Link::Status linkStatus() = 0;
+        virtual void startScan() = 0;
+        virtual Link::ScanResults scanResults() = 0;
+        /** The Info screen's lines */
+        virtual int infoCount() = 0;
+        virtual void infoLine(int i, char* out, int size) = 0;
+    };
+
+    class Screens;
+
+    /** A list screen of the settings - all share the draft, the keyboard, the dialog through Screens */
+    class SettingsList : public Ui::ListScreen{
+    protected:
+        Screens* screens = nullptr;
+        /** A toast to show from the next update() (a dialog's answer can't return one) */
+        const char* message = nullptr;
+        /** Close this screen at the next update() */
+        bool leave = false;
+        Ui::Result update(uint32_t nowMs) override;
+        friend class Screens;
+    };
+
+    class RootScreen : public SettingsList, public Ui::DialogListener{
+    protected:
+        const char* title() override { return "Settings"; }
+        int rowCount() override { return 5; }
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+        void onShow(uint32_t nowMs) override;
+    public:
+        void onDialog(int id, int choice, uint32_t nowMs) override;
+    };
+
+    class WifiScreen : public SettingsList, public Ui::DialogListener{
+    protected:
+        const char* title() override { return "Settings>Wi-Fi"; }
+        int rowCount() override { return 5; }
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+        void adjust(int i, int delta) override;
+        void editStarted(int i) override;
+        void editEnded(int i, bool keep) override;
+        Ui::Result back(uint32_t nowMs) override;
+    public:
+        void onDialog(int id, int choice, uint32_t nowMs) override;
+    private:
+        uint8_t keptMode = 0;
+    };
+
+    class HotspotScreen : public SettingsList, public Ui::TextListener{
+    protected:
+        const char* title() override { return "Wi-Fi>Hotspot"; }
+        int rowCount() override { return 4; }
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+        void adjust(int i, int delta) override;
+        void editStarted(int i) override;
+        void editEnded(int i, bool keep) override;
+    public:
+        void onText(int id, const char* text, uint32_t nowMs) override;
+        const char* check(int id, const char* text) override;
+    private:
+        uint8_t keptChannel = 1;
+    };
+
+    class NetworkScreen : public SettingsList, public Ui::TextListener, public Ui::BusyTask{
+    public:
+        /** A scan gives up after this, ms */
+        static const uint32_t SCAN_TIMEOUT_MS = 15000;
+        void onText(int id, const char* text, uint32_t nowMs) override;
+        const char* check(int id, const char* text) override;
+        Ui::Result busyUpdate(int id, uint32_t nowMs) override;
+        void busyCancelled(int id) override { (void)id; }
+    protected:
+        const char* title() override { return "Wi-Fi>Network"; }
+        int rowCount() override { return 4; }
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+    private:
+        uint32_t scanStartMs = 0;
+    };
+
+    class ScanScreen : public SettingsList{
+    protected:
+        const char* title() override { return "Networks"; }
+        int rowCount() override;
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+        void onShow(uint32_t nowMs) override;
+    private:
+        Link::ScanResults results;
+        /** A network was picked: back to the network screen when its password is typed */
+        bool picked = false;
+        friend class Screens;
+    };
+
+    class BatteryScreen : public SettingsList{
+    protected:
+        const char* title() override { return "Settings>Battery"; }
+        int rowCount() override { return 2; }
+        void row(int i, Ui::Row& r) override;
+        void adjust(int i, int delta) override;
+        void editStarted(int i) override;
+        void editEnded(int i, bool keep) override;
+    private:
+        Settings::Values kept;
+    };
+
+    class DisplayScreen : public SettingsList{
+    protected:
+        const char* title() override { return "Settings>Display"; }
+        int rowCount() override { return 2; }
+        void row(int i, Ui::Row& r) override;
+        void adjust(int i, int delta) override;
+        void editStarted(int i) override;
+        void editEnded(int i, bool keep) override;
+    private:
+        Settings::Values kept;
+    };
+
+    class InfoScreen : public Ui::TextScreen{
+    protected:
+        const char* title() override { return "Info"; }
+        int lineCount() override;
+        void line(int i, char* out, int size) override;
+    private:
+        Screens* screens = nullptr;
+        friend class Screens;
+    };
+
+    /** The hotspot's QR code (a phone joins by scanning it) with its name and password */
+    class QrScreen : public Ui::Screen{
+    public:
+        Ui::Result onButton(Ui::Button button, uint32_t nowMs) override;
+        void draw(Ui::Canvas& canvas, uint32_t nowMs) override;
+        bool isRightFree() const override { return true; }
+    private:
+        Screens* screens = nullptr;
+        friend class Screens;
+    };
+
+    /** "WIFI:T:WPA;S:<name>;P:<password>;;" with \ ; , : " escaped (the phones' Wi-Fi QR format). @return its length */
+    int wifiQrText(const char* name, const char* password, char* out, int size);
+
+    class Screens{
+    public:
+        enum TextId { TEXT_HOTSPOT_NAME, TEXT_HOTSPOT_PASSWORD, TEXT_NETWORK_NAME, TEXT_NETWORK_PASSWORD, TEXT_HOSTNAME };
+        enum DialogId { DIALOG_RESET, DIALOG_LEAVE_WIFI };
+
+        void begin(Platform* platform);
+        /** The first settings screen (opened over the menu) */
+        Ui::Screen* root(){ return &rootScreen; }
+
+        Platform* platform = nullptr;
+        /** What the screens show and change; the Wi-Fi fields wait here for Apply */
+        Settings::Values draft;
+
+        Ui::Keyboard keyboard;
+        Ui::Dialog dialog;
+        Ui::BusyScreen busy;
+        RootScreen rootScreen;
+        WifiScreen wifiScreen;
+        HotspotScreen hotspotScreen;
+        NetworkScreen networkScreen;
+        ScanScreen scanScreen;
+        BatteryScreen batteryScreen;
+        DisplayScreen displayScreen;
+        InfoScreen infoScreen;
+        QrScreen qrScreen;
+
+        /** The draft's Wi-Fi fields differ from the settings in use */
+        bool wifiChanged();
+        /** The draft's Wi-Fi fields saved, the Wi-Fi restarted */
+        void applyWifi();
+        /** The draft's Wi-Fi fields back to the settings in use */
+        void discardWifi();
+        /** One field of the draft saved now (not the Wi-Fi ones). @return false: the save failed */
+        bool saveNow(Settings::Field field);
+    };
+}
+
+#endif

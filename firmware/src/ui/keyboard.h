@@ -9,6 +9,8 @@ namespace Ui {
     public:
         /** OK with a text of an allowed length */
         virtual void onText(int id, const char* text, uint32_t nowMs) = 0;
+        /** Before onText: what is wrong with the text (a toast; the keyboard stays open), nullptr = fine */
+        virtual const char* check(int id, const char* text){ (void)id; (void)text; return nullptr; }
     };
 
     /**

@@ -1,0 +1,360 @@
+#include <unity.h>
+#include <stdio.h>
+#include <string.h>
+#include "../ui_test_canvas.h"
+#include "../../src/ui/screenStack.h"
+#include "../../src/settings/settingsScreens.h"
+
+using namespace Ui;
+using Buttons::UP;
+using Buttons::DOWN;
+using Buttons::LEFT;
+using Buttons::RIGHT;
+using Buttons::PRESS;
+
+void setUp(void){}
+void tearDown(void){}
+
+/** HEXAPOD_UI_PRINT=1 pio test -e native -f test_settings_screens -v: the screens as ASCII art */
+static void show(TestDisplay& d, const char* name){
+    if(getenv("HEXAPOD_UI_PRINT") != nullptr){
+        printf("--- %s\n%s", name, d.ascii().c_str());
+    }
+}
+
+class FakePlatform : public SettingsUi::Platform{
+public:
+    Settings::Values values;
+    int saves = 0, restarts = 0, scans = 0;
+    Link::Status link;
+    Link::ScanResults scan;
+    Settings::Values stored() override { return values; }
+    bool save(const Settings::Values& v) override { values = v; saves++; return true; }
+    void restartWifi() override { restarts++; }
+    Link::Status linkStatus() override { return link; }
+    void startScan() override { scans++; scan.state = Link::SCAN_RUNNING; }
+    Link::ScanResults scanResults() override { return scan; }
+    int infoCount() override { return 7; }
+    void infoLine(int i, char* out, int size) override { snprintf(out, size, "info %d", i); }
+};
+
+/** The menu below the settings (as on the robot: the settings are pushed over it) */
+class Menu : public Screen{
+public:
+    Result onButton(Button, uint32_t) override { return Result::none(); }
+    void draw(Canvas& c, uint32_t) override { c.clear(); }
+};
+
+struct Fixture{
+    FakePlatform platform;
+    SettingsUi::Screens screens;
+    ScreenStack stack;
+    Menu menu;
+    uint32_t now = 0;
+
+    Fixture(){
+        platform.link.state = Link::HOTSPOT;
+        screens.begin(&platform);
+        stack.reset(&menu, 0);
+        stack.apply(Result::push(screens.root()), 0);
+    }
+    void press(Button b){
+        now += 50;
+        stack.onButton(b, now);
+        stack.update(now);
+    }
+    void tick(uint32_t ms){
+        now += ms;
+        stack.update(now);
+    }
+    /** The selected row of the list on top to `row` (from wherever it is) */
+    void go(int row){
+        ListScreen* list = (ListScreen*)stack.top();
+        while(list->selected() != row){
+            press(DOWN);
+        }
+    }
+    /** Types `text` on the keyboard on top: letters and digits only, then OK */
+    void type(const char* text){
+        Keyboard* k = (Keyboard*)stack.top();
+        for(const char* p = text; *p; p++){
+            int layer = (*p >= 'A' && *p <= 'Z') ? 1 : (*p >= '0' && *p <= '9') ? 2 : 0;
+            while(k->layer() != layer){
+                key(k, Keyboard::GRID_ROWS, k->layer() > 1 || layer == 2 ? Keyboard::KEY_LAYER : Keyboard::KEY_SHIFT);
+            }
+            for(int r = 0; r < Keyboard::GRID_ROWS; r++){
+                for(int c = 0; c < Keyboard::COLUMNS; c++){
+                    if(Keyboard::keyAt(layer, r, c) == *p){
+                        key(k, r, c);
+                        r = Keyboard::GRID_ROWS;
+                        break;
+                    }
+                }
+            }
+        }
+        key(k, Keyboard::GRID_ROWS, Keyboard::KEY_OK);
+    }
+    void key(Keyboard* k, int row, int column){
+        while(k->cursorRow() != row){
+            press(DOWN);
+        }
+        while(k->cursorColumn() != column){
+            press(RIGHT);
+        }
+        press(PRESS);
+    }
+    void clearText(){
+        Keyboard* k = (Keyboard*)stack.top();
+        while(strlen(k->text()) > 0){
+            key(k, Keyboard::GRID_ROWS, Keyboard::KEY_DELETE);
+        }
+    }
+};
+
+void test_root_and_leaving_to_the_menu(void){
+    Fixture f;
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "settings");
+    TEST_ASSERT_EQUAL_PTR(f.screens.root(), f.stack.top());
+    f.press(LEFT);
+    TEST_ASSERT_EQUAL_PTR(&f.menu, f.stack.top());
+}
+
+void test_hotspot_name_typed_then_applied(void){
+    Fixture f;
+    f.press(RIGHT);                                   // Wi-Fi
+    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+    f.go(1);
+    f.press(RIGHT);                                   // Hotspot
+    TEST_ASSERT_EQUAL_PTR(&f.screens.hotspotScreen, f.stack.top());
+    f.press(PRESS);                                   // Name -> keyboard
+    TEST_ASSERT_EQUAL_PTR(&f.screens.keyboard, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("H2S_HEX", f.screens.keyboard.text());
+    f.clearText();
+    f.type("Hexa2");
+    TEST_ASSERT_EQUAL_PTR(&f.screens.hotspotScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("Hexa2", f.screens.draft.hotspotName);
+    TEST_ASSERT_EQUAL_STRING("H2S_HEX", f.platform.values.hotspotName);   // not applied yet
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "hotspot");
+    f.press(LEFT);                                    // back to Wi-Fi: Apply shows the change
+    TEST_ASSERT_TRUE(f.screens.wifiChanged());
+    f.go(3);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL_STRING("Hexa2", f.platform.values.hotspotName);
+    TEST_ASSERT_EQUAL(1, f.platform.restarts);
+    TEST_ASSERT_EQUAL_STRING("Wi-Fi restarting", f.stack.toastShown());
+    TEST_ASSERT_FALSE(f.screens.wifiChanged());
+}
+
+void test_leaving_wifi_with_changes_asks(void){
+    Fixture f;
+    f.press(RIGHT);
+    f.go(1);
+    f.press(RIGHT);
+    f.go(2);                                          // Channel
+    f.press(PRESS);
+    f.press(UP);
+    f.press(UP);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL(3, f.screens.draft.hotspotChannel);
+    f.press(LEFT);                                    // Hotspot -> Wi-Fi
+    f.press(LEFT);                                    // Wi-Fi -> the dialog
+    TEST_ASSERT_EQUAL_PTR(&f.screens.dialog, f.stack.top());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "leave Wi-Fi dialog");
+    f.press(LEFT);                                    // stay
+    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+    f.press(LEFT);
+    f.press(PRESS);                                   // Discard (the first)
+    TEST_ASSERT_EQUAL_PTR(f.screens.root(), f.stack.top());
+    TEST_ASSERT_EQUAL(1, f.screens.draft.hotspotChannel);
+    TEST_ASSERT_EQUAL(0, f.platform.restarts);
+    f.press(RIGHT);                                   // again, apply this time
+    f.go(0);
+    f.press(PRESS);                                   // Mode: edit
+    f.press(UP);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, f.screens.draft.wifiMode);
+    f.press(LEFT);
+    f.press(DOWN);
+    f.press(PRESS);                                   // Apply - no network chosen yet: refused, stays
+    TEST_ASSERT_EQUAL_STRING("No network chosen", f.stack.toastShown());
+    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+}
+
+void test_scan_pick_a_network_type_its_password(void){
+    Fixture f;
+    f.press(RIGHT);
+    f.go(2);
+    f.press(RIGHT);                                   // Network
+    f.press(PRESS);                                   // Scan
+    TEST_ASSERT_EQUAL(1, f.platform.scans);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.busy, f.stack.top());
+    f.tick(500);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.busy, f.stack.top());
+    f.platform.scan.state = Link::SCAN_DONE;
+    f.platform.scan.count = 2;
+    f.platform.scan.networks[0] = {"Dom 5G", -55, true};
+    f.platform.scan.networks[1] = {"Kawiarnia", -80, false};
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.scanScreen, f.stack.top());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "scan results");
+    f.press(PRESS);                                   // Dom 5G: secured -> its password
+    TEST_ASSERT_EQUAL_PTR(&f.screens.keyboard, f.stack.top());
+    f.type("haslo1234");
+    TEST_ASSERT_EQUAL_PTR(&f.screens.networkScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("Dom 5G", f.screens.draft.networkName);
+    TEST_ASSERT_EQUAL_STRING("haslo1234", f.screens.draft.networkPassword);
+    // an open one: no password
+    f.go(0);
+    f.press(PRESS);
+    f.platform.scan.state = Link::SCAN_DONE;
+    f.tick(20);
+    f.press(DOWN);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.networkScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("Kawiarnia", f.screens.draft.networkName);
+    TEST_ASSERT_EQUAL_STRING("", f.screens.draft.networkPassword);
+}
+
+void test_scan_timeout_and_cancel(void){
+    Fixture f;
+    f.press(RIGHT);
+    f.go(2);
+    f.press(RIGHT);
+    f.press(PRESS);
+    f.tick(SettingsUi::NetworkScreen::SCAN_TIMEOUT_MS);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.networkScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("No scan results", f.stack.toastShown());
+    f.press(PRESS);
+    f.press(LEFT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.networkScreen, f.stack.top());
+}
+
+void test_hostname_is_checked(void){
+    Fixture f;
+    f.press(RIGHT);
+    f.go(2);
+    f.press(RIGHT);
+    f.go(3);
+    f.press(PRESS);
+    f.clearText();
+    f.type("hexa");
+    // an '_' (layer 0, bottom row) is not allowed in a host name
+    Keyboard* k = &f.screens.keyboard;
+    TEST_ASSERT_EQUAL_PTR(&f.screens.networkScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("hexa", f.screens.draft.hostname);
+    f.press(PRESS);
+    f.key(k, 2, 8);   // '_'
+    f.key(k, Keyboard::GRID_ROWS, Keyboard::KEY_OK);
+    TEST_ASSERT_EQUAL_STRING("a-z 0-9 - only", f.stack.toastShown());
+    TEST_ASSERT_EQUAL_PTR(k, f.stack.top());
+}
+
+void test_battery_and_display_are_saved_at_once(void){
+    Fixture f;
+    f.go(1);
+    f.press(RIGHT);                                   // Battery
+    f.press(PRESS);
+    f.press(UP);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL(3, f.platform.values.batteryCells);
+    f.press(DOWN);
+    f.press(PRESS);
+    f.press(DOWN);
+    f.press(DOWN);
+    f.press(LEFT);                                    // cancelled: not saved
+    TEST_ASSERT_EQUAL(3500, f.platform.values.lowCellMv);
+    f.press(PRESS);
+    f.press(UP);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL(3550, f.platform.values.lowCellMv);
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "battery");
+    f.press(LEFT);
+    f.go(2);
+    f.press(RIGHT);                                   // Display
+    f.go(1);
+    f.press(PRESS);
+    f.press(UP);
+    f.press(UP);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL(5, f.platform.values.sleepMinutes);
+    TEST_ASSERT_EQUAL(0, f.platform.restarts);
+}
+
+void test_reset_asks_then_restores_the_defaults(void){
+    Fixture f;
+    f.platform.values.batteryCells = 3;
+    strcpy(f.platform.values.hotspotName, "Other");
+    f.go(4);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.dialog, f.stack.top());
+    f.press(PRESS);                                   // No
+    TEST_ASSERT_EQUAL(3, f.platform.values.batteryCells);
+    f.press(PRESS);
+    f.press(DOWN);
+    f.press(PRESS);                                   // Reset all
+    TEST_ASSERT_EQUAL(2, f.platform.values.batteryCells);
+    TEST_ASSERT_EQUAL_STRING("H2S_HEX", f.platform.values.hotspotName);
+    TEST_ASSERT_EQUAL(1, f.platform.restarts);
+    TEST_ASSERT_EQUAL_STRING("Defaults restored", f.stack.toastShown());
+}
+
+void test_info_and_qr(void){
+    Fixture f;
+    f.go(3);
+    f.press(RIGHT);
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "info");
+    TEST_ASSERT_EQUAL_PTR(&f.screens.infoScreen, f.stack.top());
+    f.press(LEFT);
+    f.go(0);
+    f.press(RIGHT);
+    f.go(1);
+    f.press(RIGHT);
+    f.go(3);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.qrScreen, f.stack.top());
+    TestDisplay qr;
+    f.stack.draw(qr.get(), 0);
+    show(qr, "qr");
+    // the default hotspot (34 characters) needs version 3 (29 modules, 2 px each = 58 px): a light quiet zone of 3 px
+    // around it, the top left finder pattern dark from (3, 3), the top right one ends at 3 + 58 - 1
+    TEST_ASSERT_TRUE(qr.lit(1, 32));
+    TEST_ASSERT_TRUE(qr.lit(2, 2));
+    TEST_ASSERT_FALSE(qr.lit(3, 3));
+    TEST_ASSERT_FALSE(qr.lit(3 + 58 - 1, 3));
+    TEST_ASSERT_TRUE(qr.lit(3 + 58, 3));
+}
+
+void test_wifi_qr_text_escapes(void){
+    char out[160];
+    SettingsUi::wifiQrText("H2S_HEX", "36496481", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("WIFI:T:WPA;S:H2S_HEX;P:36496481;;", out);
+    SettingsUi::wifiQrText("a;b", "p:\\\"", out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("WIFI:T:WPA;S:a\\;b;P:p\\:\\\\\\\";;", out);
+}
+
+int main(int, char**){
+    UNITY_BEGIN();
+    RUN_TEST(test_root_and_leaving_to_the_menu);
+    RUN_TEST(test_hotspot_name_typed_then_applied);
+    RUN_TEST(test_leaving_wifi_with_changes_asks);
+    RUN_TEST(test_scan_pick_a_network_type_its_password);
+    RUN_TEST(test_scan_timeout_and_cancel);
+    RUN_TEST(test_hostname_is_checked);
+    RUN_TEST(test_battery_and_display_are_saved_at_once);
+    RUN_TEST(test_reset_asks_then_restores_the_defaults);
+    RUN_TEST(test_info_and_qr);
+    RUN_TEST(test_wifi_qr_text_escapes);
+    return UNITY_END();
+}

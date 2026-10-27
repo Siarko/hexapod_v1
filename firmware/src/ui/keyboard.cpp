@@ -110,6 +110,10 @@ namespace Ui {
                     return Result::none().toast(message);
                 }
                 if(listener != nullptr){
+                    const char* problem = listener->check(id, buffer);
+                    if(problem != nullptr){
+                        return Result::none().toast(problem);
+                    }
                     listener->onText(id, buffer, nowMs);
                 }
                 return Result::back();

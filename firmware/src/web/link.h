@@ -22,7 +22,15 @@ namespace Link {
         FALLBACK
     };
 
-    const char* stateName(State s);
+    inline const char* stateName(State s){
+        switch(s){
+            case HOTSPOT: return "hotspot";
+            case CONNECTING: return "joining";
+            case CONNECTED: return "connected";
+            case FALLBACK: return "fallback hotspot";
+            default: return "off";
+        }
+    }
 
     struct Status{
         State state = OFF;

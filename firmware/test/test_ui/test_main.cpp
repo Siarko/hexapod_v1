@@ -326,7 +326,9 @@ class Typed : public TextListener{
 public:
     char text[80] = "";
     int id = -1;
+    const char* refuse = nullptr;
     void onText(int i, const char* t, uint32_t) override { id = i; strcpy(text, t); }
+    const char* check(int, const char*) override { return refuse; }
 };
 
 /** Moves the keyboard's cursor to a grid key / function key and presses it */
@@ -447,6 +449,11 @@ void test_keyboard_limits_and_cancel(void){
     TEST_ASSERT_EQUAL_STRING("abc", k.text());
     typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_OK);   // below the min length: stays
     TEST_ASSERT_EQUAL_STRING("min 8 chars", stack.toastShown());
+    TEST_ASSERT_EQUAL_PTR(&k, stack.top());
+    k.setup(&typed, 1, "Name", "a b", 32, 0);
+    typed.refuse = "no spaces";
+    typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_OK);   // the listener's check refuses it: stays
+    TEST_ASSERT_EQUAL_STRING("no spaces", stack.toastShown());
     TEST_ASSERT_EQUAL_PTR(&k, stack.top());
     typeKey(stack, k, Keyboard::GRID_ROWS, Keyboard::KEY_CANCEL);
     TEST_ASSERT_EQUAL_PTR(&list, stack.top());

@@ -11,3 +11,6 @@ if not os.path.isdir(src):
     env.Execute('"$PYTHONEXE" -m platformio pkg install -e $PIOENV')
 env.Append(CPPPATH=[src])
 env.BuildSources(os.path.join("$BUILD_DIR", "u8g2"), os.path.join(src, "clib"))
+
+# C as gnu11: the host's GCC defaults to C23, where bool is a keyword - QRCode's qrcode.h typedefs it for C
+env.Append(CFLAGS=["-std=gnu11"])
