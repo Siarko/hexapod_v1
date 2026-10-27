@@ -162,9 +162,16 @@ namespace Ui {
             int valueRight = width - 2;
             int room = valueRight - (2 + labelWidth + 6);
             switch(r.kind){
-                case ROW_SUBMENU:
-                    canvas.text(valueRight - canvas.textWidth(">"), base, ">");
+                case ROW_SUBMENU: {
+                    int arrow = canvas.textWidth(">");
+                    canvas.text(valueRight - arrow, base, ">");
+                    if(r.value[0] != 0){
+                        // a value before the arrow: what the submenu is about (the Wi-Fi's status)
+                        fitText(canvas, r.value, room - arrow - 3, shown, sizeof(shown));
+                        canvas.text(valueRight - arrow - 3 - canvas.textWidth(shown), base, shown);
+                    }
                     break;
+                }
                 case ROW_CHECKBOX: {
                     int x = valueRight - 8, y = top + 2;
                     canvas.frame(x, y, 8, 8);

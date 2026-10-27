@@ -14,7 +14,7 @@
  * The settings on the OLED (docs/firmware.md Settings):
  *
  *   Settings: Wi-Fi >, Battery >, Display >, Info >, Reset settings
- *   Wi-Fi: Mode (hotspot / network), Hotspot >, Network >, Apply, Now (the link's state)
+ *   Wi-Fi: Mode (hotspot / network), Hotspot >, Network >, Apply, Status > (the link's state, its details)
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
  *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Sleep after
@@ -162,6 +162,21 @@ namespace SettingsUi {
         friend class Screens;
     };
 
+    /** The link's details (Wi-Fi > Status): the state, the address, the signal, why a network was not joined */
+    class LinkScreen : public Ui::TextScreen{
+    public:
+        static const int MAX_LINES = 12;
+    protected:
+        const char* title() override { return "Wi-Fi>Status"; }
+        int lineCount() override;
+        void line(int i, char* out, int size) override;
+    private:
+        Screens* screens = nullptr;
+        char lines[MAX_LINES][34] = {};
+        int count = 0;
+        friend class Screens;
+    };
+
     /** The hotspot's QR code (a phone joins by scanning it) with its name and password */
     class QrScreen : public Ui::Screen{
     public:
@@ -211,6 +226,7 @@ namespace SettingsUi {
         BatteryScreen batteryScreen;
         DisplayScreen displayScreen;
         InfoScreen infoScreen;
+        LinkScreen linkScreen;
         QrScreen qrScreen;
 
         /** The draft's Wi-Fi fields differ from the settings in use */

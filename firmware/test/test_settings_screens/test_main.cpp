@@ -1,6 +1,7 @@
 #include <unity.h>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 #include "../ui_test_canvas.h"
 #include "../../src/ui/screenStack.h"
 #include "../../src/settings/settingsScreens.h"
@@ -341,6 +342,72 @@ void test_info_and_qr(void){
     TEST_ASSERT_EQUAL(1, f.screens.qrScreen.encodings());
 }
 
+/** The link screen's text, line after line */
+static std::string linkText(Fixture& f){
+    f.screens.linkScreen.onShow(0);
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "link status");
+    std::string all;
+    char out[40];
+    struct Peek : SettingsUi::LinkScreen{
+        using LinkScreen::lineCount;
+        using LinkScreen::line;
+    };
+    Peek* p = (Peek*)&f.screens.linkScreen;
+    int n = p->lineCount();
+    for(int i = 0; i < n; i++){
+        p->line(i, out, sizeof(out));
+        all += out;
+        all += "\n";
+    }
+    return all;
+}
+
+void test_wifi_status_opens_the_link_details(void){
+    Fixture f;
+    f.press(RIGHT);
+    f.go(4);
+    f.platform.link.state = Link::CONNECTED;
+    strcpy(f.platform.link.name, "Dom 5G");
+    strcpy(f.platform.link.ip, "192.168.1.23");
+    strcpy(f.platform.link.gateway, "192.168.1.1");
+    f.platform.link.rssi = -60;
+    f.platform.link.channel = 6;
+    f.platform.link.seconds = 185;
+    f.platform.link.clients = 1;
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "wifi with status");
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.linkScreen, f.stack.top());
+    std::string text = linkText(f);
+    TEST_ASSERT_TRUE(text.find("Connected, 3m 05s\n") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("Network Dom 5G\n") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("IP 192.168.1.23\n") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("Gateway 192.168.1.1\n") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("Signal -60 dBm, 80%\n") != std::string::npos);
+    // not joined: which network, why
+    f.platform.link = Link::Status();
+    f.platform.link.state = Link::FALLBACK;
+    strcpy(f.platform.link.name, "H2S_HEX");
+    strcpy(f.platform.values.networkName, "Dom 5G");
+    f.platform.link.reason = 202;
+    text = linkText(f);
+    TEST_ASSERT_TRUE(text.find("Network not joined\nTried Dom 5G\nWhy: wrong password?\n") != std::string::npos);
+    f.platform.link.reason = 0;
+    TEST_ASSERT_TRUE(linkText(f).find("Why: no answer in 20 s\n") != std::string::npos);
+    f.platform.link = Link::Status();
+    f.platform.link.state = Link::CONNECTING;
+    f.platform.link.secondsLeft = 12;
+    f.platform.link.reason = 201;
+    text = linkText(f);
+    TEST_ASSERT_TRUE(text.find("Joining... 12s left\n") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("Last try: network not found\n") != std::string::npos);
+    f.press(LEFT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+}
+
 void test_wifi_qr_text_escapes(void){
     char out[160];
     SettingsUi::wifiQrText("H2S_HEX", "36496481", out, sizeof(out));
@@ -360,6 +427,7 @@ int main(int, char**){
     RUN_TEST(test_battery_and_display_are_saved_at_once);
     RUN_TEST(test_reset_asks_then_restores_the_defaults);
     RUN_TEST(test_info_and_qr);
+    RUN_TEST(test_wifi_status_opens_the_link_details);
     RUN_TEST(test_wifi_qr_text_escapes);
     return UNITY_END();
 }

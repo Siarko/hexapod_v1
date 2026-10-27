@@ -7,7 +7,7 @@ namespace Ui {
 
     /** What a list row is and does */
     enum RowKind : uint8_t {
-        /** ">" - PRESS or RIGHT opens it (activate) */
+        /** ">" (an optional value before it) - PRESS or RIGHT opens it (activate) */
         ROW_SUBMENU,
         /** A box, filled when on - PRESS toggles */
         ROW_CHECKBOX,

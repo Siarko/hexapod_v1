@@ -89,7 +89,7 @@ namespace SettingsUi {
                 text(r, "Apply", Ui::ROW_ACTION, screens->wifiChanged() ? "changed" : "");
                 break;
             default:
-                text(r, "Now", Ui::ROW_INFO, Link::stateName(screens->platform->linkStatus().state));
+                text(r, "Status", Ui::ROW_SUBMENU, Link::stateName(screens->platform->linkStatus().state));
                 break;
         }
     }
@@ -99,6 +99,7 @@ namespace SettingsUi {
         switch(i){
             case 1: return Result::push(&screens->hotspotScreen);
             case 2: return Result::push(&screens->networkScreen);
+            case 4: return Result::push(&screens->linkScreen);
             case 3:
                 if(!screens->wifiChanged()){
                     return Result::none().toast("Nothing changed");
@@ -316,9 +317,7 @@ namespace SettingsUi {
             return;
         }
         const Link::Network& n = results.networks[i];
-        // the signal as a quality: -100 dBm = 0 %, -50 dBm and better = 100 %
-        int quality = 2 * (n.rssi + 100);
-        quality = quality < 0 ? 0 : quality > 100 ? 100 : quality;
+        int quality = Link::signalPercent(n.rssi);
         r.label = n.name;
         r.kind = Ui::ROW_ACTION;
         snprintf(r.value, sizeof(r.value), "%d%%%s", quality, n.secured ? "*" : "");
@@ -439,6 +438,80 @@ namespace SettingsUi {
         screens->platform->infoLine(i, out, size);
     }
 
+    // --- Wi-Fi > Status ---
+
+    /** "1h 02m", "3m 05s", "12s" */
+    static void duration(uint32_t s, char* out, int size){
+        if(s >= 3600){
+            snprintf(out, size, "%luh %02lum", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60));
+        }else if(s >= 60){
+            snprintf(out, size, "%lum %02lus", (unsigned long)(s / 60), (unsigned long)(s % 60));
+        }else{
+            snprintf(out, size, "%lus", (unsigned long)s);
+        }
+    }
+
+    /** All the lines from one status (the screen asks for the count first, every frame) */
+    int LinkScreen::lineCount(){
+        Link::Status st = screens->platform->linkStatus();
+        Settings::Values v = screens->platform->stored();
+        char since[16];
+        duration(st.seconds, since, sizeof(since));
+        count = 0;
+        auto add = [this](const char* format, const char* a, const char* b){
+            if(count < MAX_LINES){
+                snprintf(lines[count++], sizeof(lines[0]), format, a, b);
+            }
+        };
+        char number[24];
+        switch(st.state){
+            case Link::HOTSPOT: add("Hotspot on, %s%s", since, ""); break;
+            case Link::CONNECTING:
+                snprintf(number, sizeof(number), "%d", st.secondsLeft);
+                add("Joining... %ss left%s", number, "");
+                break;
+            case Link::CONNECTED: add("Connected, %s%s", since, ""); break;
+            case Link::FALLBACK: add("Network not joined%s%s", "", ""); break;
+            default: add("Wi-Fi off%s%s", "", ""); break;
+        }
+        if(st.state == Link::FALLBACK){
+            add("Tried %s%s", v.networkName, "");
+            add("Why: %s%s", st.reason != 0 ? Link::reasonText(st.reason) : "no answer in 20 s", "");
+            add("Hotspot %s for %s", st.name, since);
+        }else if(st.state != Link::OFF){
+            add(st.state == Link::HOTSPOT ? "Hotspot %s%s" : "Network %s%s", st.name, "");
+        }
+        if(st.state == Link::CONNECTING && st.reason != 0){
+            add("Last try: %s%s", Link::reasonText(st.reason), "");
+        }
+        if(st.ip[0] != 0 && st.state != Link::CONNECTING){
+            add("IP %s%s", st.ip, "");
+        }
+        if(st.state == Link::CONNECTED){
+            add("Gateway %s%s", st.gateway, "");
+            snprintf(number, sizeof(number), "%d dBm, %d%%", st.rssi, Link::signalPercent(st.rssi));
+            add("Signal %s%s", number, "");
+        }
+        if(st.channel != 0){
+            snprintf(number, sizeof(number), "%d", st.channel);
+            add("Channel %s%s", number, "");
+        }
+        if(st.state == Link::HOTSPOT || st.state == Link::FALLBACK){
+            snprintf(number, sizeof(number), "%d", st.stations);
+            add("Devices %s%s", number, "");
+        }
+        snprintf(number, sizeof(number), "%d", st.clients);
+        add("Clients %s%s", number, "");
+        if(st.mac[0] != 0){
+            add("MAC %s%s", st.mac, "");
+        }
+        return count;
+    }
+
+    void LinkScreen::line(int i, char* out, int size){
+        snprintf(out, size, "%s", i < count ? lines[i] : "");
+    }
+
     // --- QR code ---
 
     int wifiQrText(const char* name, const char* password, char* out, int size){
@@ -531,6 +604,7 @@ namespace SettingsUi {
         batteryScreen.screens = this;
         displayScreen.screens = this;
         infoScreen.screens = this;
+        linkScreen.screens = this;
         qrScreen.screens = this;
     }
 

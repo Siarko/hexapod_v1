@@ -45,7 +45,40 @@ namespace Link {
         uint8_t clients = 0;
         /** Signal of the network, dBm (CONNECTED) */
         int8_t rssi = 0;
+        /** The network's router (CONNECTED) */
+        char gateway[16] = "";
+        /** The radio's channel */
+        uint8_t channel = 0;
+        /** In this state for, s */
+        uint32_t seconds = 0;
+        /** CONNECTING: until the hotspot instead, s */
+        uint16_t secondsLeft = 0;
+        /** Why the network dropped / refused us the last time (the ESP-IDF's wifi_err_reason_t, 0 = none) */
+        uint8_t reason = 0;
     };
+
+    /** Signal quality for people: -100 dBm = 0 %, -50 dBm and better = 100 % */
+    inline int signalPercent(int rssi){
+        int q = 2 * (rssi + 100);
+        return q < 0 ? 0 : q > 100 ? 100 : q;
+    }
+
+    /** A disconnect reason (ESP-IDF wifi_err_reason_t) in a few words */
+    inline const char* reasonText(uint8_t reason){
+        switch(reason){
+            case 0: return "";
+            case 2:     // AUTH_EXPIRE
+            case 15:    // 4WAY_HANDSHAKE_TIMEOUT
+            case 202:   // AUTH_FAIL
+            case 204:   // HANDSHAKE_TIMEOUT
+                return "wrong password?";
+            case 201: return "network not found";   // NO_AP_FOUND
+            case 203: return "refused";              // ASSOC_FAIL
+            case 200: return "signal lost";          // BEACON_TIMEOUT
+            case 8: return "left the network";       // ASSOC_LEAVE
+            default: return "connection dropped";
+        }
+    }
 
     /** A copy of the link's state (refreshed every half second by the web task) */
     Status status();

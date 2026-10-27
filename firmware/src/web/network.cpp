@@ -126,6 +126,8 @@ volatile bool scanWanted = false;
 Settings::Values linkSettings;
 Link::State linkState = Link::OFF;
 uint32_t connectStartMs = 0;
+/** The network's last disconnect reason (wifi_err_reason_t, from the Wi-Fi event task) */
+volatile uint8_t lastReason = 0;
 
 /** Access point with the settings' name / password / channel. @return true if it started */
 bool startHotspot(){
@@ -144,8 +146,23 @@ bool startHotspot(){
     return false;
 }
 
+/** The network dropped us / refused us: why (the link screen) */
+static void onStationDisconnected(arduino_event_id_t event, arduino_event_info_t info){
+    (void)event;
+    // 8 (ASSOC_LEAVE) is our own disconnect - the fallback, a restart: the reason before it stays
+    if(info.wifi_sta_disconnected.reason != 8){
+        lastReason = info.wifi_sta_disconnected.reason;
+    }
+}
+
 /** The link as the settings say: the hotspot, or joining the network (linkLoop waits for it) */
 void startLink(){
+    static bool hooked = false;
+    if(!hooked){
+        hooked = true;
+        WiFi.onEvent(onStationDisconnected, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    }
+    lastReason = 0;
     linkSettings = SettingsStore::get();
     // the Wi-Fi settings come from our own settings at every boot - don't let the Wi-Fi stack rewrite them in NVS each
     // time (it filled the partition and the servo calibration stored there got lost)
@@ -302,6 +319,23 @@ void publishLinkStatus(){
     s.stations = ap ? WiFi.softAPgetStationNum() : 0;
     s.clients = Websocket::getServer() != nullptr ? Websocket::getServer()->count() : 0;
     s.rssi = linkState == Link::CONNECTED ? WiFi.RSSI() : 0;
+    if(linkState == Link::CONNECTED){
+        snprintf(s.gateway, sizeof(s.gateway), "%s", WiFi.gatewayIP().toString().c_str());
+    }
+    s.channel = linkState == Link::OFF ? 0 : ap ? linkSettings.hotspotChannel : WiFi.channel();
+    static Link::State lastState = Link::OFF;
+    static uint32_t stateSinceMs = 0;
+    uint32_t now = millis();
+    if(linkState != lastState){
+        lastState = linkState;
+        stateSinceMs = now;
+    }
+    s.seconds = (now - stateSinceMs) / 1000;
+    if(linkState == Link::CONNECTING){
+        uint32_t elapsed = now - connectStartMs;
+        s.secondsLeft = elapsed >= WIFI_CONNECT_TIMEOUT_MS ? 0 : (WIFI_CONNECT_TIMEOUT_MS - elapsed + 999) / 1000;
+    }
+    s.reason = lastReason;
     portENTER_CRITICAL(&linkLock);
     linkStatus = s;
     portEXIT_CRITICAL(&linkLock);
