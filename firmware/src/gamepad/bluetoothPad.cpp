@@ -44,6 +44,8 @@ namespace BluetoothPad {
 
         NimBLEClient* client = nullptr;
         NimBLERemoteCharacteristic* steamFeature = nullptr;
+        /** The input report parsed (the others subscribed too - see setUp - but ignored) */
+        uint16_t inputHandle = 0;
         uint32_t lizardMs = 0, rssiMs = 0;
 
         void setState(PadLink::State s){
@@ -101,7 +103,10 @@ namespace BluetoothPad {
         }
 
         /** NimBLE's host task: an input report */
-        void onReport(NimBLERemoteCharacteristic*, uint8_t* data, size_t length, bool){
+        void onReport(NimBLERemoteCharacteristic* c, uint8_t* data, size_t length, bool){
+            if(c->getHandle() != inputHandle){
+                return;
+            }
             Pad::State parsed;
             if(!Pad::parse(connectedKind, data, length, parsed)){
                 return;
@@ -217,7 +222,13 @@ namespace BluetoothPad {
             uint8_t wanted = Pad::reportIdOf(connectedKind);
             bool subscribed = false;
             steamFeature = nullptr;
+            inputHandle = 0;
+            // like the hosts the pads know: every readable characteristic read (the report map, the reports - the Xbox
+            // pad sent nothing, its light blinking, while only its report was subscribed), every input report subscribed
             for(NimBLERemoteCharacteristic* c : hid->getCharacteristics(true)){
+                if(c->canRead()){
+                    c->readValue();
+                }
                 if(c->getUUID() != REPORT){
                     continue;
                 }
@@ -230,8 +241,12 @@ namespace BluetoothPad {
                     continue;
                 }
                 uint8_t id = v.data()[0], type = v.data()[1];   // type: 1 input, 2 output, 3 feature
-                if(type == 1 && id == wanted && c->canNotify() && !subscribed){
-                    subscribed = c->subscribe(true, onReport);
+                if(type == 1 && c->canNotify()){
+                    bool ok = c->subscribe(true, onReport);
+                    if(ok && id == wanted && inputHandle == 0){
+                        inputHandle = c->getHandle();
+                        subscribed = true;
+                    }
                 }
                 if(connectedKind == Pad::KIND_STEAM && type == 3 && id == Pad::STEAM_FEATURE_REPORT_ID){
                     steamFeature = c;
