@@ -17,7 +17,7 @@
  *   Wi-Fi: Mode (hotspot / network), Hotspot >, Network >, Apply, Status > (the link's state, its details)
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
- *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Sleep after
+ *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Saver after (the screen saver)
  *
  * The Wi-Fi fields are edited in a draft and applied together (Apply, or the dialog on leaving the Wi-Fi screen) - the
  * Wi-Fi restarts then; the others are saved as soon as they change. What the robot does is behind Platform, so the

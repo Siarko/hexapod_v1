@@ -452,6 +452,32 @@ void cutServos(uint32_t now){
                 Control::TipGuard::reasonName(tipGuard.reason), tipGuard.angle * RAD_TO_DEG);
 }
 
+/** After the last motion the robot still counts as moving this long, ms (the crawl's shifts: all feet down a moment) */
+const uint32_t MOTION_HOLD_MS = 2000;
+
+/**
+ * The robot moves (the screen saver blanks the display then, the logo otherwise): starting, the simulator's poses in
+ * manual, walking - a leg in the air, standing up / lying down / raising the legs - within the last MOTION_HOLD_MS
+ */
+bool robotMoving(BoardMode::Mode mode, bool poseFresh, uint32_t now){
+  static uint32_t lastMotionMs = 0;
+  bool motion = mode == BoardMode::WALK_STARTING || mode == BoardMode::MANUAL_STARTING
+      || (mode == BoardMode::MANUAL && poseFresh)
+      || (mode == BoardMode::WALK && robotController.isManualActive());
+  if(mode == BoardMode::WALK && gaitDriver.isStarted()){
+    const Gait::GaitPlanner& planner = gaitDriver.getPlanner();
+    Gait::GaitPlanner::Posture posture = planner.getPosture();
+    motion |= posture != Gait::GaitPlanner::RESTING && posture != Gait::GaitPlanner::STANDING;
+    for(int i = 0; i < LegConfig::LEG_COUNT; i++){
+      motion |= planner.getPhase(i) != Gait::GaitPlanner::STANCE;
+    }
+  }
+  if(motion){
+    lastMotionMs = now;
+  }
+  return now - lastMotionMs < MOTION_HOLD_MS;
+}
+
 /** The display's contrast per Settings brightness level */
 const uint8_t DISPLAY_CONTRAST[Settings::BRIGHTNESS_LEVELS] = {8, 64, 255};
 
@@ -690,17 +716,20 @@ void loop() {
   // the OLED only with time left in the tick (a frame's drawing up to ~6 ms, a piece's I2C send ~2.5): walking fast /
   // tilted the planner takes up to ~18 ms - the display then refreshes later instead of the tick overrunning
   applySettings();
-  // the display's sleep (Settings sleepMinutes): off in the menu / settings after a while without a button
+  // the screen saver (Settings sleepMinutes): the bouncing logo while the robot stands still, the display off while
+  // it moves (BoardUi)
+  boardUi.setMoving(robotMoving(mode, poseFresh, now));
   static bool displayOff = false;
-  if(boardUi.isDisplayAsleep() != displayOff){
-    displayOff = boardUi.isDisplayAsleep();
+  if(boardUi.isDisplayOff() != displayOff){
+    displayOff = boardUi.isDisplayOff();
     display.setPowerSave(displayOff);
   }
 
   uint32_t elapsedUs = controlLoop.getElapsedUs();
   static uint8_t displayWaited = 0;
   bool displayForced = displayWaited >= DISPLAY_MAX_WAIT_TICKS;
-  bool driving = mode == BoardMode::WALK || mode == BoardMode::MANUAL;
+  // the saver's logo moves smoothly at the menu's pace - the robot stands still then
+  bool driving = (mode == BoardMode::WALK || mode == BoardMode::MANUAL) && !boardUi.showsSaver();
   displayPager.setPace(driving ? DISPLAY_FRAME_TICKS_DRIVING : DISPLAY_FRAME_TICKS_MENU,
                        driving ? 1 : DISPLAY_PIECES_PER_TICK_MENU);
   displayPager.tick();
@@ -709,7 +738,9 @@ void loop() {
   }else if(displayPager.startsFrame() && (elapsedUs < DISPLAY_DRAW_BEFORE_US || displayForced)){
     displayWaited = 0;
     since = micros();
-    if(boardUi.problems().isOpen()){
+    if(boardUi.showsSaver()){
+      boardUi.drawSaver(display);
+    }else if(boardUi.problems().isOpen()){
       boardUi.problems().draw(display, health);
     }else if(mode == BoardMode::MANUAL || (mode == BoardMode::WALK && robotController.isManualActive())){
       WalkScreens::drawManual(display, poseFresh, robotController, controlLoop);
@@ -718,7 +749,7 @@ void loop() {
     }else{
       boardUi.draw(now, display);
     }
-    if(!boardUi.problems().isOpen()){
+    if(!boardUi.problems().isOpen() && !boardUi.showsSaver()){
       ProblemScreen::drawMarker(display, health, now);
     }
     displayPager.drawn(display);   // the changed pieces from the next tick on

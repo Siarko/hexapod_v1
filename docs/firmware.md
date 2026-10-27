@@ -404,8 +404,8 @@ whether a pose arrives. The web app is locked meanwhile.
 ## Start menu and on-board joystick (`diagnostics/boardUi.*`, `boardMode.h`)
 **After power-on nothing is sent to the servos** - the OLED shows a menu (selected item inverted):
 U/D select, PRESS picks. **Walk**: 1 s countdown, then the gait poses the legs and follows the remote.
-**Servo calibration**. **Settings** (mode `settings`, 7 - no servo signal; LEFT on its first screen = the menu; the
-remote can't enter or leave it). **Servo test** (`servo-test` build only). **Holding PRESS 1.5 s returns to the
+**Servo calibration**. **Settings** (mode `settings`, 7 - no servo signal; PRESS or RIGHT opens it, LEFT on its first
+screen = the menu; the remote can't enter or leave it). **Servo test** (`servo-test` build only). **Holding PRESS 1.5 s returns to the
 menu** from every mode; leaving a mode stops the servo commands (servos keep their last position).
 Mode logic in `boardMode.h` (host tested); only in WALK does `loop()` send leg poses, and it restarts
 the gait (start pose, current calibration) every time WALK is entered.
@@ -453,7 +453,7 @@ values for every task (a copy under a lock + a version number). Changes go to th
 | Wi-Fi > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
 | Wi-Fi > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
 | Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |
-| Display | Brightness low / medium / high, Sleep after never / 1 / 5 / 10 min (menu / settings only; a button only wakes it) | at once |
+| Display | Brightness low / medium / high, Saver after never / 1 / 5 / 10 min (the screen saver, below) | at once |
 | Info | Wi-Fi state, name, IP, MAC, devices / clients, firmware (`git describe`, `tools/version.py`), build date, uptime, heap, battery, SD | - |
 | Reset settings | a dialog, then every setting's default + the Wi-Fi restarted | |
 
@@ -466,6 +466,12 @@ values for every task (a copy under a lock + a version number). Changes go to th
 - **QR code** (`ricmoo/QRCode`): `WIFI:T:WPA;S:<name>;P:<password>;;` (`\ ; , : "` escaped) in the smallest version
   that holds it (the library doesn't check the capacity), 2 px a module up to version 3. The default hotspot's code,
   taken with `robot.py screen`, decodes with `zbarimg`.
+- **Screen saver** (2026-10-27, user: "żeby wiedzieć że ekran ogólnie działa tylko jest wygaszony ... logo DVD"; `ui/screenSaver.h`):
+  after Saver after without a button, in every mode except the calibration / servo test. The robot standing still:
+  "HEXAPOD" in a box drifting a pixel a frame (25 fps, the menu's display pace), bouncing off the edges, outlined /
+  filled toggled at every bounce. The robot moving (walking, a leg in the air, standing up / lying down, starting,
+  manual poses from the simulator - and 2 s after; `robotMoving` in `Hexapod.ino`): the display off. A button only wakes
+  it, a new problem too. On the board: the logo moved, loop at most 11.7 ms, no overruns.
 - **Recovery**: PRESS held while powering on -> the Wi-Fi settings back to the defaults (toast "Wi-Fi: hotspot again").
 - **mDNS** (2026-10-27, user: a name to type into the browser instead of the IP): `<Robot name>.local` (default
   `http://hexapod.local`) announced on the hotspot and on the network (`ESPmDNS`, an `_http._tcp` service), shown under

@@ -8,6 +8,7 @@
 #include "problemScreen.h"
 #include "robotSettings.h"
 #include "../ui/screenStack.h"
+#include "../ui/screenSaver.h"
 #include "../settings/settingsScreens.h"
 #ifdef SERVO_TEST_MODE
 #include "servoTest.h"
@@ -62,10 +63,22 @@ public:
     /** A short message over the menu / settings screens */
     void toast(const char* text, uint32_t nowMs){ stack.toast(text, nowMs); }
 
-    /** The display's sleep (Settings sleepMinutes, 0 = never) - only in the menu and the settings */
+    /**
+     * The screen saver (Settings sleepMinutes, 0 = never): after that long without a button - not in the calibration /
+     * servo test. While the robot stands still the bouncing logo, while it moves a blank display (setMoving). A button
+     * only wakes it, a new problem too.
+     */
     void setSleepMinutes(uint8_t minutes){ sleepMinutes = minutes; }
-    /** The display should be off: nothing to draw; a button (only wakes it) or a new problem turns it on */
-    bool isDisplayAsleep() const { return asleep; }
+    /** The robot moves now (the control loop, every tick) */
+    void setMoving(bool moving){ this->moving = moving; }
+    /** The saver's time has come */
+    bool isSaverOn() const { return asleep; }
+    /** The display should be off: the saver while the robot moves */
+    bool isDisplayOff() const { return asleep && moving; }
+    /** The saver's logo should be drawn instead of the screen */
+    bool showsSaver() const { return asleep && !moving; }
+    /** The saver's next frame into the buffer */
+    void drawSaver(U8G2& display);
 
 private:
     Buttons::Poller buttons;
@@ -84,6 +97,8 @@ private:
     SettingsUi::Screens settings;
     Ui::ScreenStack stack;
     uint8_t sleepMinutes = 0;
+    bool moving = false;
+    Ui::ScreenSaver saver;
     uint32_t lastButtonMs = 0;
     bool asleep = false;
 

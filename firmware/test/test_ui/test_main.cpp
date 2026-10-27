@@ -10,6 +10,7 @@
 #include "../../src/ui/busyScreen.h"
 #include "../../src/ui/keyboard.h"
 #include "../../src/ui/framePieces.h"
+#include "../../src/ui/screenSaver.h"
 
 using namespace Ui;
 using Buttons::UP;
@@ -543,6 +544,29 @@ void test_frame_pieces_a_keyboard_move_is_a_few_pieces(void){
     TEST_ASSERT_TRUE(pieces.pendingCount() <= 4);
 }
 
+void test_screen_saver_bounces_inside_the_screen(void){
+    ScreenSaver saver;
+    saver.reset(12345);
+    int lastX = saver.getX();
+    bool moved = false;
+    for(int i = 0; i < 2000; i++){
+        saver.step(128, 64);
+        TEST_ASSERT_TRUE(saver.getX() >= 0 && saver.getX() + ScreenSaver::WIDTH <= 128);
+        TEST_ASSERT_TRUE(saver.getY() >= 0 && saver.getY() + ScreenSaver::HEIGHT <= 64);
+        moved |= saver.getX() != lastX;
+    }
+    TEST_ASSERT_TRUE(moved);
+    TEST_ASSERT_TRUE(saver.getBounces() > 20);
+    // every bounce toggles outlined / filled
+    TEST_ASSERT_EQUAL(saver.getBounces() % 2 == 1, saver.isFilled());
+    TestDisplay d;
+    saver.draw(d.get());
+    show(d, "screen saver");
+    int lit = d.count(saver.getX(), saver.getY(), saver.getX() + ScreenSaver::WIDTH - 1, saver.getY() + ScreenSaver::HEIGHT - 1);
+    TEST_ASSERT_EQUAL(lit, d.count(0, 0, 127, 63));   // nothing outside the logo
+    TEST_ASSERT_TRUE(saver.isFilled() ? lit > ScreenSaver::WIDTH * ScreenSaver::HEIGHT / 2 : lit < ScreenSaver::WIDTH * ScreenSaver::HEIGHT / 2);
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_canvas_draws_with_the_robots_font);
@@ -562,6 +586,7 @@ int main(int, char**){
     RUN_TEST(test_keyboard_types_a_password_and_returns_it);
     RUN_TEST(test_keyboard_limits_and_cancel);
     RUN_TEST(test_keyboard_preview_shows_the_end_of_a_long_text);
+    RUN_TEST(test_screen_saver_bounces_inside_the_screen);
     RUN_TEST(test_frame_pieces_sends_only_what_changed);
     RUN_TEST(test_frame_pieces_a_keyboard_move_is_a_few_pieces);
     return UNITY_END();

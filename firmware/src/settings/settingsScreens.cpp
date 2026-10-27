@@ -387,7 +387,7 @@ namespace SettingsUi {
         if(i == 0){
             text(r, "Brightness", Ui::ROW_CHOICE, BRIGHTNESS_NAMES[d.brightness]);
         }else{
-            text(r, "Sleep after", Ui::ROW_CHOICE, "");
+            text(r, "Saver after", Ui::ROW_CHOICE, "");
             if(d.sleepMinutes == 0){
                 snprintf(r.value, sizeof(r.value), "never");
             }else{

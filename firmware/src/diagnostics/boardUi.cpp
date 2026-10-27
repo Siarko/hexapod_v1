@@ -55,6 +55,7 @@ BoardMode::Mode BoardUi::update(uint32_t now){
     }
     // RIGHT, towards the "!n" marker: the problems again - where RIGHT means nothing else
     bool rightFree = modes.getMode() == BoardMode::SETTINGS ? stack.isRightFree()
+        : modes.getMode() == BoardMode::MENU ? modes.getSelected() != BoardMode::ITEM_SETTINGS   // its ">" opens it
         : modes.getMode() != BoardMode::CALIBRATION && modes.getMode() != BoardMode::SERVO_TEST;
     if(button == Buttons::RIGHT && rightFree && problemScreen.reopen(now)){
         button = Buttons::NONE;
@@ -93,11 +94,13 @@ BoardMode::Mode BoardUi::update(uint32_t now){
     }
     buttons.setRepeating(repeatMaskFor(mode));
     stack.setHold(mode == BoardMode::SETTINGS ? buttons.pressHeldMs(now) / (float)Buttons::LONG_PRESS_MS : 0);
-    bool idleScreens = mode == BoardMode::MENU || mode == BoardMode::SETTINGS;
-    if(problemScreen.isOpen() || !idleScreens){
-        asleep = false;   // a new problem, or the remote started walking
-    }else if(sleepMinutes > 0 && now - lastButtonMs >= sleepMinutes * 60000u){
+    // the screen saver: not in the modes run with the joystick and the screen (calibration, servo test)
+    bool saverAllowed = mode != BoardMode::CALIBRATION && mode != BoardMode::SERVO_TEST;
+    if(problemScreen.isOpen() || !saverAllowed){
+        asleep = false;   // a new problem
+    }else if(!asleep && sleepMinutes > 0 && now - lastButtonMs >= sleepMinutes * 60000u){
         asleep = true;
+        saver.reset(now);
     }
 
     if(mode == BoardMode::CALIBRATION){
@@ -152,6 +155,12 @@ void BoardUi::changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t now)
 #endif
             break;
     }
+}
+
+void BoardUi::drawSaver(U8G2& display){
+    Ui::Canvas canvas(display.getU8g2());
+    saver.step(canvas.width(), canvas.height());
+    saver.draw(canvas);
 }
 
 /** U/D repeat while held only where they adjust a value or move a cursor */

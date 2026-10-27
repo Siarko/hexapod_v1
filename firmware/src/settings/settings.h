@@ -28,7 +28,10 @@ namespace Settings {
     const int CHANNEL_MAX = 13;
     const uint16_t LOW_CELL_MIN_MV = 3300, LOW_CELL_MAX_MV = 3800, LOW_CELL_STEP_MV = 50;
     const int BRIGHTNESS_LEVELS = 3;
-    /** The display turns off after this many minutes without a button (0 = never) - OLED burn-in */
+    /**
+     * The screen saver after this many minutes without a button (0 = never) - OLED burn-in: a bouncing logo while the robot
+     * stands still, the display off while it moves
+     */
     const uint8_t SLEEP_CHOICES[] = {0, 1, 5, 10};
     const int SLEEP_CHOICE_COUNT = 4;
 

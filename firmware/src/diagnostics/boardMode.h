@@ -66,8 +66,8 @@ namespace BoardMode {
                         selected = (selected + items - 1) % items;
                     }else if(button == Buttons::DOWN){
                         selected = (selected + 1) % items;
-                    }else if(button == Buttons::PRESS){
-                        pick(nowMs);
+                    }else if(button == Buttons::PRESS || (button == Buttons::RIGHT && selected == ITEM_SETTINGS)){
+                        pick(nowMs);   // RIGHT: the Settings item's ">" (the other items start a mode - PRESS only)
                     }
                     return true;
                 case WALK_STARTING:

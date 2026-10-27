@@ -50,6 +50,13 @@ void test_settings_take_the_buttons_and_the_remote_cannot_leave_them(void){
     logic.closeSettings();
     TEST_ASSERT_EQUAL(MENU, logic.getMode());
     TEST_ASSERT_EQUAL(ITEM_SETTINGS, logic.getSelected());
+    logic.onButton(Buttons::RIGHT, 0);   // the item's ">"
+    TEST_ASSERT_EQUAL(SETTINGS, logic.getMode());
+    logic.closeSettings();
+    logic.onButton(Buttons::UP, 0);
+    logic.onButton(Buttons::RIGHT, 0);   // RIGHT never starts a mode
+    TEST_ASSERT_EQUAL(MENU, logic.getMode());
+    logic.onButton(Buttons::DOWN, 0);
     logic.onButton(Buttons::PRESS, 0);
     TEST_ASSERT_TRUE(logic.onButton(Buttons::LONG_PRESS, 0));
     TEST_ASSERT_EQUAL(MENU, logic.getMode());
