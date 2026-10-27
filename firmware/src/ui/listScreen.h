@@ -34,6 +34,8 @@ namespace Ui {
         /** Shown right-aligned (cut to fit); a checkbox's state is `checked` */
         char value[34];
         bool checked;
+        /** Greyed out (every other pixel), PRESS / RIGHT only show this as a toast; nullptr = usable */
+        const char* disabledWhy;
     };
 
     /**

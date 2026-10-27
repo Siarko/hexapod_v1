@@ -150,6 +150,30 @@ void test_hotspot_name_typed_then_applied(void){
     TEST_ASSERT_FALSE(f.screens.wifiChanged());
 }
 
+void test_apply_greyed_out_without_changes(void){
+    Fixture f;
+    f.press(RIGHT);                                   // Wi-Fi
+    f.go(3);                                          // Apply, nothing changed
+    TestDisplay greyed;
+    f.stack.draw(greyed.get(), 0);
+    show(greyed, "wifi, Apply greyed out");
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL_STRING("Nothing changed", f.stack.toastShown());
+    TEST_ASSERT_EQUAL(0, f.platform.restarts);
+    f.go(0);
+    f.press(PRESS);
+    f.press(RIGHT);
+    f.press(PRESS);                                   // mode changed: Apply usable
+    f.go(3);
+    TestDisplay usable;
+    f.stack.draw(usable.get(), 0);
+    // the Apply row (the 4th): greyed = half its pixels gone
+    int top = ListScreen::TOP + 3 * ListScreen::ROW_HEIGHT;
+    int greyedLit = greyed.count(0, top, 120, top + ListScreen::ROW_HEIGHT - 1);
+    int usableLit = usable.count(0, top, 120, top + ListScreen::ROW_HEIGHT - 1);
+    TEST_ASSERT_TRUE(greyedLit > usableLit + 100);   // the inverted row: the label's dark pixels half lit
+}
+
 void test_leaving_wifi_with_changes_asks(void){
     Fixture f;
     f.press(RIGHT);
@@ -433,6 +457,7 @@ int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_root_and_leaving_to_the_menu);
     RUN_TEST(test_hotspot_name_typed_then_applied);
+    RUN_TEST(test_apply_greyed_out_without_changes);
     RUN_TEST(test_leaving_wifi_with_changes_asks);
     RUN_TEST(test_scan_pick_a_network_type_its_password);
     RUN_TEST(test_scan_timeout_and_cancel);

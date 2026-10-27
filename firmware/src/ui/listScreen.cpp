@@ -145,9 +145,16 @@ namespace Ui {
                 select(sel + 1);
                 return Result::none();
             case Buttons::RIGHT:
-                return kindOf(sel) == ROW_SUBMENU ? activate(sel, nowMs) : Result::none();
-            case Buttons::PRESS:
-                switch(kindOf(sel)){
+            case Buttons::PRESS: {
+                Row r = {};
+                row(sel, r);
+                if(r.disabledWhy != nullptr){
+                    return Result::none().toast(r.disabledWhy);
+                }
+                if(button == Buttons::RIGHT){
+                    return r.kind == ROW_SUBMENU ? activate(sel, nowMs) : Result::none();
+                }
+                switch(r.kind){
                     case ROW_CHECKBOX:
                         toggle(sel);
                         return Result::none();
@@ -161,6 +168,7 @@ namespace Ui {
                     default:
                         return activate(sel, nowMs);
                 }
+            }
             default:
                 return Result::none();
         }
@@ -236,6 +244,15 @@ namespace Ui {
                     fitText(canvas, r.value, room, shown, sizeof(shown));
                     canvas.text(valueRight - canvas.textWidth(shown), base, shown);
                     break;
+            }
+            if(r.disabledWhy != nullptr){
+                // greyed out on a one-colour screen: every other pixel back to the row's background
+                canvas.color(on ? LIGHT : DARK);
+                for(int y = top; y < top + ROW_HEIGHT; y++){
+                    for(int x = (y & 1); x < width; x += 2){
+                        canvas.pixel(x, y);
+                    }
+                }
             }
         }
         canvas.color(LIGHT);

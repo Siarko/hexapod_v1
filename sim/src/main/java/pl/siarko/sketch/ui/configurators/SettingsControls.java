@@ -152,6 +152,22 @@ public class SettingsControls extends AbstractUiConfigurator {
                 : "Sent...";
     }
 
+    /** Why Apply can't send now (a field is wrong, nothing differs from the robot), null = it can */
+    private String applyBlocked() {
+        Map<Field, String> edits = edits();
+        for (Map.Entry<Field, String> e : edits.entrySet()) {
+            boolean unknownSecret = e.getKey().secret && shown.get(e.getKey()) == null && e.getValue().isEmpty();
+            String problem = unknownSecret ? null : RobotSettings.check(e.getKey(), e.getValue());
+            if (problem != null) {
+                return "Fix " + e.getKey().key + " first: " + problem;
+            }
+        }
+        if (edits.get(Field.WIFI_MODE).equals("network") && edits.get(Field.NET_NAME).isEmpty()) {
+            return "Network mode needs a network name (type it or Scan)";
+        }
+        return shown.changes(edits).size() == 0 ? "Nothing changed - every field is as on the robot" : null;
+    }
+
     /** The robot's values into the fields (a new settings message) */
     private void fill(RobotSettings s) {
         for (Map.Entry<Field, Element> e : fieldElements.entrySet()) {
@@ -213,7 +229,7 @@ public class SettingsControls extends AbstractUiConfigurator {
         showPasswords.setDisabled(fieldsOff != null ? fieldsOff
                 : !shown.secrets ? "The passwords come only to the controlling client - tick Control robot" : null);
         readButton.setDisabled(connected ? null : ConnectionControls.CONNECT_FIRST);
-        applyButton.setDisabled(actionsOff);
+        applyButton.setDisabled(actionsOff != null ? actionsOff : applyBlocked());
         scanButton.setDisabled(actionsOff);
         scanResults.setDisabled(actionsOff);
 

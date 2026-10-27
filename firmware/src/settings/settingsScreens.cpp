@@ -87,6 +87,7 @@ namespace SettingsUi {
                 break;
             case 3:
                 text(r, "Apply", Ui::ROW_ACTION, screens->wifiChanged() ? "changed" : "");
+                r.disabledWhy = screens->wifiChanged() ? nullptr : "Nothing changed";
                 break;
             default:
                 text(r, "Status", Ui::ROW_SUBMENU, Link::stateName(screens->platform->linkStatus().state));
