@@ -460,7 +460,7 @@ values for every task (a copy under a lock + a version number). Changes go to th
 | Screen | Settings | Applied |
 |---|---|---|
 | Connection | Mode: hotspot / wifi / bluetooth / disabled (no Wi-Fi at all: USB and the screen only, not a problem) - the rows follow the mode picked: Hotspot >, Network > (hotspot, wifi), Gamepad > (bluetooth); Apply (to or from bluetooth: "Restart the robot?" first); Status > (the state; inside: hotspot / joining with the seconds left / connected for how long, the network, IP, gateway, signal dBm + %, channel, devices, clients, MAC; not joined: which network and why - wrong password? / network not found / no answer in 20 s) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
-| Connection > Gamepad | the pad's state (+ battery), its name, Input (connected only: the sticks as dots in squares, the triggers as bars, the buttons held, the last 6 button events newest first - the pad drives nothing there, settings mode), Pair new (the list at once, the pads in pairing mode added live while the scan runs, pairing), Forget (a dialog) - Gamepad below | at once |
+| Connection > Gamepad | the pad's state (+ battery), its name, Input (connected only: the sticks as dots in squares, the triggers as bars, the buttons held, the last 6 button events newest first, a press named by its action - the pad drives nothing there, settings mode), Buttons (the actions and their inputs, rebinding - Gamepad below), Pair new (the list at once, the pads in pairing mode added live while the scan runs, pairing), Forget (a dialog) - Gamepad below | at once |
 | Connection > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
 | Connection > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
 | Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |
@@ -523,7 +523,17 @@ pair) and the Steam Controller (2026, "Triton"; Valve's own reports over HID-ove
 - **Safety**: the connection's supervision timeout 500 ms (interval 7.5-15 ms), a pad asking for one over 1 s refused - a
   silent pad is disconnected quickly. While connected the control loop sends the pad's command every tick; disconnected
   = nothing sent -> the commands time out (`Control::TIMEOUT_MS`) -> the controller-lost handling, the token freed.
-- **The buttons** (`padMapping.h`, like the web app; the sticks: dead zone 10 %): left stick = walk + turn, right stick =
+- **Bindings** (`padMapping.h`): a source = a button, one side of a stick's axis (LY+ / LY-...) or a trigger, each read
+  0..100. An analog / stepping action has two slots, plus and minus (`value = plus - minus`: a stick axis, two buttons =
+  full speed while held, RT / LT...); a press action one slot, down over 50, up again under 30. One source drives one
+  slot (bound elsewhere = taken away). Gamepad > Buttons: the 12 actions (Walk, Turn, Side / roll, Height / pitch,
+  Speed, Step / tempo, Stand / lie, Tilt mode, Level, 4 / 6 legs, Dance, Walk / menu) with their inputs ("LY", "LY inv",
+  "Up/Down", "A", "-" = not on the pad); PRESS waits for the pad: the first source pushed over half way (one held when it
+  opened counts after a release); a stick's half binds the whole axis, a button / trigger then asks for the minus; the
+  board's PRESS unbinds, LEFT leaves; "Was: <action>" when taken from another; Reset to defaults. Saved per pad name:
+  NVS `padmap`, key "p" + FNV-1a of the name (the name checked on load), the defaults while none
+  (`gamepad/padProfiles.*`); the control loop's mapper takes the paired pad's profile over when it changes.
+- **The default buttons** (like the web app; the sticks: dead zone 10 %): left stick = walk + turn, right stick =
   sideways + body height (TILT: roll / pitch); A = STAND UP / LIE DOWN, Y = TILT, X = LEVEL, B = 4 LEGS / 6 LEGS, View
   = DANCE (on four legs only), d-pad up / down = speed 20-160 mm/s (step 20, start 80), left / right = step height 10-40
   mm (step 5, start 15; dancing: the tempo 60-160, step 4); Menu held 1 s: in the menu walk mode (the usual 1 s start),

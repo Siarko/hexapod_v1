@@ -31,7 +31,7 @@ cd sim && tools/quadsweep.py --list               # four legs: grid / random / b
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 245 tests; the OLED screens drawn with U8g2)
+cd firmware && pio test -e native               # host unit tests (no board, 250 tests; the OLED screens drawn with U8g2)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)
@@ -202,8 +202,9 @@ Open (2026-10-19, in the proposed order):
    Wi-Fi, green 2 the controller, red problems). Bluetooth gamepad done 2026-10-27 (`docs/firmware.md` Gamepad): Settings >
    Connection (was Wi-Fi) mode hotspot / wifi / bluetooth / disabled - Wi-Fi or Bluetooth, never both, a change to or from
    bluetooth restarts the board (the memory is chosen at boot); NimBLE, pairing on the OLED, the Xbox (BLE firmware 5.17)
-   and the Steam Controller 2026 reports, the buttons like the web app. Tested on the board up to pairing (no pad nearby):
-   the user pairs and drives with the real pads (servos unpowered first).
+   and the Steam Controller 2026 reports, the buttons like the web app. The user's Xbox pad paired (2026-10-27); Gamepad > Input
+   (what the pad sends), Gamepad > Buttons (every action rebound from the pad, per pad name in NVS) - the user drives
+   with it (servos unpowered first).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
