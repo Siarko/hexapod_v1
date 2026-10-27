@@ -1,6 +1,7 @@
 #include "settingsStore.h"
 #include <Arduino.h>
 #include <Preferences.h>
+#include "../blackbox/blackbox.h"
 
 namespace SettingsStore {
 
@@ -77,17 +78,22 @@ namespace SettingsStore {
         }
         for(int f = 0; f < Settings::FIELD_COUNT; f++){
             const Settings::Spec& s = Settings::spec((Settings::Field)f);
+            const void* value = Settings::fieldOf(v, (Settings::Field)f);
             if(Settings::same(v, stored, (Settings::Field)f)){
                 continue;
             }
+            // to the log and the black box - a secret only that it changed
+            char text[48];
             if(s.secret){
-                Serial.printf("Settings -> %s changed\n", s.key);
+                snprintf(text, sizeof(text), "setting %s changed", s.key);
             }else if(s.kind == Settings::TEXT){
-                Serial.printf("Settings -> %s = %s\n", s.key, (const char*)Settings::fieldOf(v, (Settings::Field)f));
+                snprintf(text, sizeof(text), "setting %s = %s", s.key, (const char*)value);
             }else{
-                Serial.printf("Settings -> %s = %d\n", s.key, s.kind == Settings::U16 ? *(const uint16_t*)Settings::fieldOf(v, (Settings::Field)f)
-                                                                                        : *(const uint8_t*)Settings::fieldOf(v, (Settings::Field)f));
+                snprintf(text, sizeof(text), "setting %s = %d", s.key,
+                         s.kind == Settings::U16 ? *(const uint16_t*)value : *(const uint8_t*)value);
             }
+            Serial.printf("Settings -> %s\n", text);
+            Blackbox::logEvent(Blackbox::EV_TEXT, millis(), 0, 0, text);
         }
         if(!ok){
             Serial.print("Settings -> SAVE FAILED (used until reboot)\n");

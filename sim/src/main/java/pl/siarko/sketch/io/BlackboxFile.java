@@ -30,7 +30,8 @@ public class BlackboxFile {
     public static final int HEADER_START_MS = 20, HEADER_START_UNIX_MS = 152, HEADER_ID = 160;
 
     /** tick.mode: BoardMode::Mode's number -> robotState's name (firmware boardMode.h / robotState.h; EnumParityTest) */
-    public static final String[] MODES = {"menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"};
+    public static final String[] MODES = {"menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest",
+            "settings"};
     public static final int MODE_WALK = 2, MODE_MANUAL = 4;
     /** tick.posture: GaitPlanner.Posture's ordinal (the firmware's value, EnumParityTest) -> robotState's name, camelCase */
     public static final String[] POSTURES = java.util.Arrays.stream(pl.siarko.robot.gait.GaitPlanner.Posture.values())

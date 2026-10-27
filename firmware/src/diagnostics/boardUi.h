@@ -6,19 +6,43 @@
 #include "boardMode.h"
 #include "calibrationMode.h"
 #include "problemScreen.h"
+#include "robotSettings.h"
+#include "../ui/screenStack.h"
+#include "../settings/settingsScreens.h"
 #ifdef SERVO_TEST_MODE
 #include "servoTest.h"
 #endif
 
+/**
+ * The start menu drawn as a list (docs/firmware.md OLED UI): BoardMode::Logic keeps the selection, this only shows it -
+ * the root of BoardUi's screen stack; the settings screens open over it.
+ */
+class MenuScreen : public Ui::ListScreen{
+public:
+    explicit MenuScreen(BoardMode::Logic& modes) : modes(modes){}
+    Ui::Result onButton(Ui::Button button, uint32_t nowMs) override { (void)button; (void)nowMs; return Ui::Result::none(); }
+    void draw(Ui::Canvas& canvas, uint32_t nowMs) override;
+
+protected:
+    const char* title() override { return "HEXAPOD"; }
+    void titleRight(char* out, int size) override;
+    int rowCount() override { return modes.getItemCount(); }
+    void row(int i, Ui::Row& r) override;
+
+private:
+    BoardMode::Logic& modes;
+};
+
 /*
- * On-board joystick + OLED: the start menu (BoardMode) and the modes that run on the board itself
+ * On-board joystick + OLED: the start menu (BoardMode), the settings, and the modes that run on the board itself
  * (servo calibration, servo test). Walking is driven by the caller while getMode() == WALK.
  * The joystick pins are polled once per tick (20 ms): GPIO 36/39 give spurious interrupts while Wi-Fi is
  * on (ESP32 erratum).
  */
 class BoardUi{
 public:
-    void begin();
+    /** @param sdAvailable for the Info screen */
+    void begin(bool sdAvailable);
     /**
      * Call once per control tick: polls the joystick, switches modes, drives the servos in calibration /
      * servo test.
@@ -35,6 +59,13 @@ public:
     void inject(Buttons::Button button){ injected = button; }
     /** The problems popup: while it is open a short PRESS only closes it */
     ProblemScreen& problems(){ return problemScreen; }
+    /** A short message over the menu / settings screens */
+    void toast(const char* text, uint32_t nowMs){ stack.toast(text, nowMs); }
+
+    /** The display's sleep (Settings sleepMinutes, 0 = never) - only in the menu and the settings */
+    void setSleepMinutes(uint8_t minutes){ sleepMinutes = minutes; }
+    /** The display should be off: nothing to draw; a button (only wakes it) or a new problem turns it on */
+    bool isDisplayAsleep() const { return asleep; }
 
 private:
     Buttons::Poller buttons;
@@ -48,9 +79,16 @@ private:
     CalibrationMode calibration;
     ProblemScreen problemScreen;
     BoardMode::Mode lastMode = BoardMode::MENU;
+    MenuScreen menuScreen = MenuScreen(modes);
+    RobotSettings settingsPlatform;
+    SettingsUi::Screens settings;
+    Ui::ScreenStack stack;
+    uint8_t sleepMinutes = 0;
+    uint32_t lastButtonMs = 0;
+    bool asleep = false;
 
     void changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t nowMs);
-    void drawMenu(U8G2& display);
+    int repeatMaskFor(BoardMode::Mode mode) const;
 };
 
 #endif

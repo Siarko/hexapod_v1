@@ -1,0 +1,24 @@
+#ifndef DIAGNOSTICS_ROBOT_SETTINGS_H2S_H
+#define DIAGNOSTICS_ROBOT_SETTINGS_H2S_H
+
+#include "../settings/settingsScreens.h"
+
+/** The settings screens' Platform on the robot: SettingsStore (NVS), the Wi-Fi link, the Info screen's values */
+class RobotSettings : public SettingsUi::Platform{
+public:
+    Settings::Values stored() override;
+    bool save(const Settings::Values& values) override;
+    void restartWifi() override;
+    Link::Status linkStatus() override;
+    void startScan() override;
+    Link::ScanResults scanResults() override;
+    int infoCount() override;
+    void infoLine(int i, char* out, int size) override;
+    /** The SD card answered at boot */
+    void setSdAvailable(bool available){ sdAvailable = available; }
+
+private:
+    bool sdAvailable = false;
+};
+
+#endif

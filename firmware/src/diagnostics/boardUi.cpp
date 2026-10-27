@@ -6,7 +6,25 @@
 // same order as Buttons::Poller::update
 static const uint8_t PINS[Buttons::COUNT] = {Board::JOY_PRESS, Board::JOY_UP, Board::JOY_DOWN, Board::JOY_LEFT, Board::JOY_RIGHT};
 
-void BoardUi::begin(){
+void MenuScreen::draw(Ui::Canvas& canvas, uint32_t nowMs){
+    select(modes.getSelected());
+    ListScreen::draw(canvas, nowMs);
+}
+
+void MenuScreen::titleRight(char* out, int size){
+    BatterySense::describe(out, size);
+}
+
+void MenuScreen::row(int i, Ui::Row& r){
+    r.label = BoardMode::itemName(i);
+    r.kind = i == BoardMode::ITEM_SETTINGS ? Ui::ROW_SUBMENU : Ui::ROW_ACTION;
+    r.value[0] = 0;
+}
+
+void BoardUi::begin(bool sdAvailable){
+    settingsPlatform.setSdAvailable(sdAvailable);
+    settings.begin(&settingsPlatform);
+    stack.reset(&menuScreen, millis());
     for(int i = 0; i < Buttons::COUNT; i++){
         // pressed = HIGH. GPIO 34-39 have no internal pull resistors, the board must provide them
         pinMode(PINS[i], INPUT_PULLDOWN);
@@ -24,12 +42,20 @@ BoardMode::Mode BoardUi::update(uint32_t now){
         button = injected;
     }
     injected = Buttons::NONE;
+    if(button != Buttons::NONE){
+        lastButtonMs = now;
+        if(asleep){
+            asleep = false;   // the press only wakes the display
+            button = Buttons::NONE;
+        }
+    }
     if(button == Buttons::PRESS && problemScreen.isOpen()){
         problemScreen.close();   // only that: no menu pick behind the popup
         button = Buttons::NONE;
     }
     // RIGHT, towards the "!n" marker: the problems again - where RIGHT means nothing else
-    bool rightFree = modes.getMode() != BoardMode::CALIBRATION && modes.getMode() != BoardMode::SERVO_TEST;
+    bool rightFree = modes.getMode() == BoardMode::SETTINGS ? stack.isRightFree()
+        : modes.getMode() != BoardMode::CALIBRATION && modes.getMode() != BoardMode::SERVO_TEST;
     if(button == Buttons::RIGHT && rightFree && problemScreen.reopen(now)){
         button = Buttons::NONE;
     }
@@ -37,6 +63,8 @@ BoardMode::Mode BoardUi::update(uint32_t now){
         // for the active mode
         if(modes.getMode() == BoardMode::CALIBRATION){
             calibration.onButton(button, now);
+        }else if(modes.getMode() == BoardMode::SETTINGS){
+            stack.onButton(button, now);
         }
 #ifdef SERVO_TEST_MODE
         else if(modes.getMode() == BoardMode::SERVO_TEST){
@@ -50,6 +78,20 @@ BoardMode::Mode BoardUi::update(uint32_t now){
     if(mode != lastMode){
         changeMode(lastMode, mode, now);
         lastMode = mode;
+    }
+
+    stack.update(now);
+    if(mode == BoardMode::SETTINGS && stack.top() == &menuScreen){
+        modes.closeSettings();   // LEFT on the first settings screen
+        changeMode(mode, modes.getMode(), now);
+        lastMode = mode = modes.getMode();
+    }
+    buttons.setRepeating(repeatMaskFor(mode));
+    bool idleScreens = mode == BoardMode::MENU || mode == BoardMode::SETTINGS;
+    if(problemScreen.isOpen() || !idleScreens){
+        asleep = false;   // a new problem, or the remote started walking
+    }else if(sleepMinutes > 0 && now - lastButtonMs >= sleepMinutes * 60000u){
+        asleep = true;
     }
 
     if(mode == BoardMode::CALIBRATION){
@@ -72,11 +114,16 @@ void BoardUi::changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t now)
         servoTest.leave();
     }
 #endif
-    // U/D repeat while held only where they adjust a value
-    buttons.setRepeating(to == BoardMode::CALIBRATION ? Buttons::mask(Buttons::UP) | Buttons::mask(Buttons::DOWN) : 0);
+    if(from == BoardMode::SETTINGS){
+        stack.apply(Ui::Result::root(), now);   // held PRESS: unapplied Wi-Fi changes dropped (the draft is reloaded)
+    }
     switch(to){
         case BoardMode::MENU:
             Serial.print("MENU\n");
+            break;
+        case BoardMode::SETTINGS:
+            Serial.print("SETTINGS -> LEFT on the first screen or hold PRESS: menu\n");
+            stack.apply(Ui::Result::push(settings.root()), now);
             break;
         case BoardMode::WALK_STARTING:
             Serial.print("MENU -> walk mode in 1 s\n");
@@ -101,6 +148,15 @@ void BoardUi::changeMode(BoardMode::Mode from, BoardMode::Mode to, uint32_t now)
     }
 }
 
+/** U/D repeat while held only where they adjust a value or move a cursor */
+int BoardUi::repeatMaskFor(BoardMode::Mode mode) const {
+    switch(mode){
+        case BoardMode::CALIBRATION: return Buttons::mask(Buttons::UP) | Buttons::mask(Buttons::DOWN);
+        case BoardMode::SETTINGS: return stack.repeatMask();
+        default: return 0;
+    }
+}
+
 void BoardUi::draw(uint32_t now, U8G2& display){
     switch(modes.getMode()){
         case BoardMode::CALIBRATION:
@@ -122,32 +178,10 @@ void BoardUi::draw(uint32_t now, U8G2& display){
             display.drawStr(0, 63, "hold P: menu");
             return;
         }
-        default:
-            drawMenu(display);
+        default: {
+            Ui::Canvas canvas(display.getU8g2());
+            stack.draw(canvas, now);
             return;
-    }
-}
-
-void BoardUi::drawMenu(U8G2& display){
-    const int ROW = 12;
-    const int TOP = 13;
-    display.clearBuffer();
-    display.setFont(u8g2_font_6x10_tf);
-    display.drawStr(0, 9, "HEXAPOD");
-    char battery[16];
-    BatterySense::describe(battery, sizeof(battery));
-    display.drawStr(display.getDisplayWidth() - display.getStrWidth(battery), 9, battery);
-    display.drawHLine(0, 11, display.getDisplayWidth());
-    for(int i = 0; i < modes.getItemCount(); i++){
-        int top = TOP + i * ROW;
-        if(i == modes.getSelected()){
-            // selected item: inverted - light box, dark text
-            display.setDrawColor(1);
-            display.drawBox(0, top, display.getDisplayWidth(), ROW);
-            display.setDrawColor(0);
         }
-        display.drawStr(2, top + ROW - 3, BoardMode::itemName(i));
-        display.setDrawColor(1);
     }
-    display.drawStr(0, 63, "U/D select  P ok");
 }

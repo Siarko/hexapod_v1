@@ -100,6 +100,7 @@ namespace Control {
             case BoardMode::WALK: return "walk";
             case BoardMode::CALIBRATION: return "calibration";
             case BoardMode::SERVO_TEST: return "servoTest";
+            case BoardMode::SETTINGS: return "settings";
         }
         return "unknown";
     }

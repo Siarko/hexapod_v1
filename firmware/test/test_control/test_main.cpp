@@ -79,6 +79,7 @@ void test_state_names_match_the_web_app(){
     TEST_ASSERT_EQUAL_STRING("walk", Control::modeName(BoardMode::WALK));
     TEST_ASSERT_EQUAL_STRING("calibration", Control::modeName(BoardMode::CALIBRATION));
     TEST_ASSERT_EQUAL_STRING("servoTest", Control::modeName(BoardMode::SERVO_TEST));
+    TEST_ASSERT_EQUAL_STRING("settings", Control::modeName(BoardMode::SETTINGS));
     TEST_ASSERT_EQUAL_STRING("resting", Control::postureName(Gait::GaitPlanner::RESTING));
     TEST_ASSERT_EQUAL_STRING("standingUp", Control::postureName(Gait::GaitPlanner::STANDING_UP));
     TEST_ASSERT_EQUAL_STRING("standing", Control::postureName(Gait::GaitPlanner::STANDING));

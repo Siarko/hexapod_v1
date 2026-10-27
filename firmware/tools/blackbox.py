@@ -45,7 +45,7 @@ EVENT_RECORD = {80: struct.Struct("<BBHIii64s"), 96: struct.Struct("<BBHIii80s")
 # loopMaxUs, sdWriteMaxMs, sdFlushMaxMs, queueMax, overruns, dropped
 SYSTEM_RECORD = struct.Struct("<BBBBIIII2H4HHHHHIIH46x")
 
-MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest"]
+MODES = ["menu", "walkStarting", "walk", "manualStarting", "manual", "calibration", "servoTest", "settings"]
 POSTURES = ["resting", "standingUp", "standing", "lyingDown", "raisingLegs", "loweringLegs"]
 GAIT_MODES = (MODES.index("walk"), MODES.index("manual"))   # the gait's posture means something
 FLAGS = {1: "fresh", 2: "active", 4: "manualDriver", 8: "batteryValid", 16: "batteryLow", 32: "gaitStarted",

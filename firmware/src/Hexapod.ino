@@ -174,7 +174,10 @@ void setup() {
     Servo::addInternalPwm(Board::INTERNAL_PWM[i].servo, Board::INTERNAL_PWM[i].pin);
   }
 
-  boardUi.begin();   // start menu - no servo is driven until a mode is picked
+  boardUi.begin(sdAvailable);   // start menu - no servo is driven until a mode is picked
+  if(wifiRecovered){
+    boardUi.toast("Wi-Fi: hotspot again", millis());
+  }
 
 #ifdef GAIT_BENCH
   GaitBench::run();
@@ -300,7 +303,7 @@ void healthCheck(BoardMode::Mode mode, uint32_t now){
   in.overruns = controlLoop.getOverruns();
   in.controllerLost = Control::RobotController::isDriving(mode) && robotController.isControllerLost();
   in.servosOff = servosOff != 0;
-  in.menu = mode == BoardMode::MENU;
+  in.menu = mode == BoardMode::MENU || mode == BoardMode::SETTINGS;   // no servo driven: the self-repair may run
   Health::Repair repair = health.update(in);
   if(repair != Health::REPAIR_NONE){
     channels.repair = repair;   // the web task owns the Wi-Fi (web/network.cpp)
@@ -449,6 +452,23 @@ void cutServos(uint32_t now){
                 Control::TipGuard::reasonName(tipGuard.reason), tipGuard.angle * RAD_TO_DEG);
 }
 
+/** The display's contrast per Settings brightness level */
+const uint8_t DISPLAY_CONTRAST[Settings::BRIGHTNESS_LEVELS] = {8, 64, 255};
+
+/** The settings changed (the OLED's settings screens, SettingsStore): the battery, the display take them (at boot too) */
+void applySettings(){
+  static uint32_t seen = 0;
+  uint32_t version = SettingsStore::version();
+  if(version == seen){
+    return;
+  }
+  seen = version;
+  Settings::Values v = SettingsStore::get();
+  BatterySense::configure(v.batteryCells, v.lowCellMv / 1000.0f);
+  display.setContrast(DISPLAY_CONTRAST[v.brightness]);
+  boardUi.setSleepMinutes(v.sleepMinutes);
+}
+
 /** The automatic level calibration and STAND UP's wait for it (hardware/imu/imuLevel.h, host tested) */
 ImuLevel::AutoLevel autoLevel;
 
@@ -466,7 +486,7 @@ void imuEvents(BoardMode::Mode mode, const ImuFrame::Body* raw, uint32_t now){
   }
   bool walkLying = mode == BoardMode::WALK && gaitDriver.isStarted()
       && gaitDriver.getPlanner().getPosture() == Gait::GaitPlanner::RESTING;
-  bool lying = mode == BoardMode::MENU || walkLying;
+  bool lying = mode == BoardMode::MENU || mode == BoardMode::SETTINGS || walkLying;
   if(autoLevel.shouldStart(walkLying, imu.isAvailable(), imuCalibration.state == ImuLevel::MEASURING, now)){
     imuCalibration.start(now, true);
   }
@@ -669,6 +689,14 @@ void loop() {
 
   // the OLED only with time left in the tick (a frame's drawing up to ~6 ms, a piece's I2C send ~2.5): walking fast /
   // tilted the planner takes up to ~18 ms - the display then refreshes later instead of the tick overrunning
+  applySettings();
+  // the display's sleep (Settings sleepMinutes): off in the menu / settings after a while without a button
+  static bool displayOff = false;
+  if(boardUi.isDisplayAsleep() != displayOff){
+    displayOff = boardUi.isDisplayAsleep();
+    display.setPowerSave(displayOff);
+  }
+
   uint32_t elapsedUs = controlLoop.getElapsedUs();
   static uint8_t displayWaited = 0;
   bool displayForced = displayWaited >= DISPLAY_MAX_WAIT_TICKS;
@@ -676,7 +704,9 @@ void loop() {
   displayPager.setPace(driving ? DISPLAY_FRAME_TICKS_DRIVING : DISPLAY_FRAME_TICKS_MENU,
                        driving ? 1 : DISPLAY_PIECES_PER_TICK_MENU);
   displayPager.tick();
-  if(displayPager.startsFrame() && (elapsedUs < DISPLAY_DRAW_BEFORE_US || displayForced)){
+  if(displayOff){
+    // nothing to draw or send
+  }else if(displayPager.startsFrame() && (elapsedUs < DISPLAY_DRAW_BEFORE_US || displayForced)){
     displayWaited = 0;
     since = micros();
     if(boardUi.problems().isOpen()){

@@ -41,6 +41,8 @@ const uint32_t OBSERVER_STATE_EVERY = 5;
 
 /** Joining a network gives up and starts the hotspot after this */
 const uint32_t WIFI_CONNECT_TIMEOUT_MS = 20000;
+/** A scan's longest time on one channel, ms (scanLoop) */
+const uint32_t SCAN_MS_PER_CHANNEL = 600;
 /** Link::status refreshed this often, ms */
 const uint32_t LINK_STATUS_MS = 500;
 
@@ -221,7 +223,9 @@ void scanLoop(){
             WiFi.mode((WiFi.getMode() & WIFI_MODE_AP) ? WIFI_AP_STA : WIFI_STA);
         }
         WiFi.scanDelete();
-        bool started = WiFi.scanNetworks(true) == WIFI_SCAN_RUNNING;
+        // the library gives up after 20 x the time per channel: with the hotspot running the radio keeps going back to
+        // its channel and a scan takes ~7.5 s (2026-10-27) - 300 ms (6 s) failed, 600 ms (12 s) leaves room
+        bool started = WiFi.scanNetworks(true, false, false, SCAN_MS_PER_CHANNEL) == WIFI_SCAN_RUNNING;
         portENTER_CRITICAL(&linkLock);
         scanned.state = started ? Link::SCAN_RUNNING : Link::SCAN_FAILED;
         scanned.count = 0;
@@ -487,16 +491,6 @@ void webLoop(){
 }
 
 namespace Link {
-    const char* stateName(State s){
-        switch(s){
-            case HOTSPOT: return "hotspot";
-            case CONNECTING: return "joining";
-            case CONNECTED: return "connected";
-            case FALLBACK: return "hotspot (fallback)";
-            default: return "off";
-        }
-    }
-
     Status status(){
         portENTER_CRITICAL(&linkLock);
         Status copy = linkStatus;
