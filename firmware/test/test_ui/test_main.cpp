@@ -563,8 +563,18 @@ void test_screen_saver_bounces_inside_the_screen(void){
     saver.draw(d.get());
     show(d, "screen saver");
     int lit = d.count(saver.getX(), saver.getY(), saver.getX() + ScreenSaver::WIDTH - 1, saver.getY() + ScreenSaver::HEIGHT - 1);
-    TEST_ASSERT_EQUAL(lit, d.count(0, 0, 127, 63));   // nothing outside the logo
-    TEST_ASSERT_TRUE(saver.isFilled() ? lit > ScreenSaver::WIDTH * ScreenSaver::HEIGHT / 2 : lit < ScreenSaver::WIDTH * ScreenSaver::HEIGHT / 2);
+    TEST_ASSERT_EQUAL(lit, d.count(0, 0, 127, 63));   // nothing outside the hexagon's square
+    // a hexagon of radius R: 2.6 R^2 px filled, its outline ~6 R
+    int r = ScreenSaver::RADIUS;
+    if(saver.isFilled()){
+        TEST_ASSERT_TRUE(lit > 2 * r * r && lit < 3 * r * r);
+    }else{
+        TEST_ASSERT_TRUE(lit > 5 * r && lit < 8 * r);
+    }
+    saver.step(128, 64);
+    TestDisplay next;
+    saver.draw(next.get());
+    show(next, "screen saver, the next frame");   // turned a little
 }
 
 int main(int, char**){

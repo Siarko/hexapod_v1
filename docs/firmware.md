@@ -467,9 +467,9 @@ values for every task (a copy under a lock + a version number). Changes go to th
   that holds it (the library doesn't check the capacity), 2 px a module up to version 3. The default hotspot's code,
   taken with `robot.py screen`, decodes with `zbarimg`.
 - **Screen saver** (2026-10-27, user: "żeby wiedzieć że ekran ogólnie działa tylko jest wygaszony ... logo DVD"; `ui/screenSaver.h`):
-  after Saver after without a button, in every mode except the calibration / servo test. The robot standing still:
-  "HEXAPOD" in a box drifting a pixel a frame (25 fps, the menu's display pace), bouncing off the edges, outlined /
-  filled toggled at every bounce. The robot moving (walking, a leg in the air, standing up / lying down, starting,
+  after Saver after without a button, in every mode except the calibration / servo test. The robot standing still: a
+  turning hexagon (radius 12 px, a turn per 4 s - user: "obracający się sześciokąt (bo HEXapod...)") drifting a pixel a
+  frame (25 fps, the menu's display pace), bouncing off the edges, outlined / filled toggled at every bounce. The robot moving (walking, a leg in the air, standing up / lying down, starting,
   manual poses from the simulator - and 2 s after; `robotMoving` in `Hexapod.ino`): the display off. A button only wakes
   it, a new problem too. On the board: the logo moved, loop at most 11.7 ms, no overruns.
 - **Recovery**: PRESS held while powering on -> the Wi-Fi settings back to the defaults (toast "Wi-Fi: hotspot again").

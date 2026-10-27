@@ -1,6 +1,7 @@
 #ifndef UI_SCREEN_SAVER_H2S_H
 #define UI_SCREEN_SAVER_H2S_H
 
+#include <math.h>
 #include <stdint.h>
 #include "canvas.h"
 
@@ -8,15 +9,18 @@ namespace Ui {
 
     /**
      * The screen saver (user 2026-10-27: "żeby wiedzieć że ekran ogólnie działa tylko jest wygaszony ... takie sławne logo
-     * DVD odbijające się od krawędzi ekranu"): "HEXAPOD" in a box drifting diagonally, bouncing off the edges; every
-     * bounce toggles it between outlined and filled (the DVD logo changed its colour). Moving all the time, so no pixel
-     * stays lit for long (OLED burn-in). One step per frame.
+     * DVD odbijające się od krawędzi ekranu"; then: "obracający się sześciokąt (bo HEXapod...)"): a hexagon turning
+     * while it drifts diagonally, bouncing off the edges; every bounce toggles it between outlined and filled (the DVD
+     * logo changed its colour). Moving all the time, so no pixel stays lit for long (OLED burn-in). One step per frame.
      */
     class ScreenSaver{
     public:
-        static const int WIDTH = 50;
-        static const int HEIGHT = 14;
-        static constexpr const char* TEXT = "HEXAPOD";
+        /** The hexagon's corners from its centre, px */
+        static const int RADIUS = 12;
+        static const int WIDTH = 2 * RADIUS + 1;
+        static const int HEIGHT = 2 * RADIUS + 1;
+        /** Turned per frame, rad (a turn per 100 frames: 4 s at the menu's 25 frames a second) */
+        static constexpr float TURN = 2 * 3.14159265f / 100;
 
         /** Start somewhere else each time (seed: e.g. the time) */
         void reset(uint32_t seed){
@@ -26,12 +30,17 @@ namespace Ui {
             dy = seed & 2 ? 1 : -1;
             filled = false;
             bounces = 0;
+            angle = 0;
         }
 
         /** One frame further: a pixel each way, a bounce at an edge */
         void step(int screenWidth, int screenHeight){
             x += dx;
             y += dy;
+            angle += TURN;
+            if(angle > 2 * 3.14159265f){
+                angle -= 2 * 3.14159265f;
+            }
             bool bounced = false;
             if(x <= 0 || x + WIDTH >= screenWidth){
                 dx = -dx;
@@ -51,16 +60,21 @@ namespace Ui {
 
         void draw(Canvas& canvas){
             canvas.clear();
-            canvas.font(FONT_TEXT);
             canvas.color(LIGHT);
-            if(filled){
-                canvas.box(x, y, WIDTH, HEIGHT);
-                canvas.color(DARK);
-            }else{
-                canvas.frame(x, y, WIDTH, HEIGHT);
+            int cx = x + RADIUS, cy = y + RADIUS;
+            int px[6], py[6];
+            for(int i = 0; i < 6; i++){
+                float a = angle + i * (3.14159265f / 3);
+                px[i] = cx + (int)lroundf(RADIUS * cosf(a));
+                py[i] = cy + (int)lroundf(RADIUS * sinf(a));
             }
-            canvas.text(x + (WIDTH - canvas.textWidth(TEXT)) / 2, y + 11, TEXT);
-            canvas.color(LIGHT);
+            for(int i = 0; i < 6; i++){
+                int j = (i + 1) % 6;
+                if(filled){
+                    canvas.triangle(cx, cy, px[i], py[i], px[j], py[j]);
+                }
+                canvas.line(px[i], py[i], px[j], py[j]);
+            }
         }
 
         int getX() const { return x; }
@@ -73,6 +87,7 @@ namespace Ui {
         int dx = 1, dy = 1;
         bool filled = false;
         int bounces = 0;
+        float angle = 0;
     };
 }
 

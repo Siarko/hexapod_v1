@@ -40,6 +40,7 @@ namespace Ui {
         void vLine(int x, int y, int h){ u8g2_DrawVLine(u8g2, x, y, h); }
         void line(int x0, int y0, int x1, int y1){ u8g2_DrawLine(u8g2, x0, y0, x1, y1); }
         void pixel(int x, int y){ u8g2_DrawPixel(u8g2, x, y); }
+        void triangle(int x0, int y0, int x1, int y1, int x2, int y2){ u8g2_DrawTriangle(u8g2, x0, y0, x1, y1, x2, y2); }
 
         u8g2_t* raw(){ return u8g2; }
 
