@@ -1,5 +1,8 @@
 #include "websocket.h"
 #include "screenShot.h"
+#include "remoteSettings.h"
+#include "remoteCommands.h"
+#include "../settings/settingsStore.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 
@@ -368,6 +371,38 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
     // what the OLED shows (robot.py screen): anyone may, read-only
     if(doc["type"] == "screen"){
         ScreenShot::request(clientId);
+        return;
+    }
+    // the robot's settings (docs/firmware.md Protocol): anyone may read them, the passwords only the token holder
+    if(doc["type"] == "settingsGet"){
+        RemoteSettings::requestGet(clientId, token.isOwner(clientId));
+        return;
+    }
+    // a change / a scan: the token holder, or a client taking a free token (as a command)
+    if(doc["type"] == "settingsSet" || doc["type"] == "wifiScan"){
+        if(!token.isOwner(clientId)){
+            if(!token.takeIfFree(clientId)){
+                char text[160];
+                sendTo(clientId, text, Remote::settingsResult(false, "", "another client controls the robot", false,
+                                                              text, sizeof(text)));
+                return;
+            }
+            Websocket::sendTokenInfoToAll();
+            Serial.printf("WEB -> control token granted to %s\n", who);
+        }
+        if(doc["type"] == "wifiScan"){
+            RemoteSettings::requestScan(clientId);
+            return;
+        }
+        Settings::Values values = SettingsStore::get();
+        const char* key;
+        const char* error;
+        if(!Remote::parseSettingsSet(doc["data"].as<JsonObjectConst>(), values, key, error)){
+            char text[200];
+            sendTo(clientId, text, Remote::settingsResult(false, key, error, false, text, sizeof(text)));
+            return;
+        }
+        RemoteSettings::requestSet(clientId, values);
         return;
     }
     // "Mark in log": anyone may - it only writes into the black box

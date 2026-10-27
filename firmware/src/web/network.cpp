@@ -7,6 +7,7 @@
 #include "fileApi.h"
 #include "serialLink.h"
 #include "screenShot.h"
+#include "remoteSettings.h"
 #include "remoteMessages.h"
 #include "remoteCommands.h"
 #include "../blackbox/blackbox.h"
@@ -340,7 +341,7 @@ void publishLinkStatus(){
     bool ap = linkState == Link::HOTSPOT || linkState == Link::FALLBACK;
     strncpy(s.name, ap ? linkSettings.hotspotName : linkSettings.networkName, sizeof(s.name));
     s.name[sizeof(s.name) - 1] = 0;
-    if(linkState != Link::OFF){
+    if(linkState != Link::OFF && linkState != Link::CONNECTING){   // joining: no address yet (it would say 0.0.0.0)
         snprintf(s.ip, sizeof(s.ip), "%s", (ap ? WiFi.softAPIP() : WiFi.localIP()).toString().c_str());
         snprintf(s.mac, sizeof(s.mac), "%s", (ap ? WiFi.softAPmacAddress() : WiFi.macAddress()).c_str());
     }
@@ -524,6 +525,7 @@ void webLoop(){
     }
     SerialLink::poll();   // the serial remote: its messages, a file going out
     ScreenShot::poll();
+    RemoteSettings::poll(*channels);
     if(Websocket::takeTokenFreed()){
         Websocket::sendTokenInfoToAll();   // the lost controller's token (the control loop freed it)
     }
