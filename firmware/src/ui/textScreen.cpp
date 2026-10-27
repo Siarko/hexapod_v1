@@ -18,7 +18,6 @@ namespace Ui {
     }
 
     void TextScreen::draw(Canvas& canvas, uint32_t nowMs){
-        (void)nowMs;
         canvas.clear();
         drawTitle(canvas, title(), "");
         int n = lineCount();
@@ -26,12 +25,12 @@ namespace Ui {
             first = n > LINES ? n - LINES : 0;
         }
         int width = n > LINES ? canvas.width() - 4 : canvas.width();
-        char text[40], shown[40];
+        char text[40];
         for(int k = 0; k < LINES && first + k < n; k++){
             text[0] = 0;
             line(first + k, text, sizeof(text));
-            fitText(canvas, text, width, shown, sizeof(shown));
-            canvas.text(0, 22 + k * LINE_HEIGHT, shown);
+            int base = 22 + k * LINE_HEIGHT;
+            scrollText(canvas, 0, base, base - LINE_HEIGHT + 2, LINE_HEIGHT + 1, width, text, nowMs - shownMs);
         }
         drawScrollbar(canvas, 13, LINES * LINE_HEIGHT, first, LINES, n);
     }

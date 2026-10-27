@@ -434,14 +434,17 @@ and compare pixels (`HEXAPOD_UI_PRINT=1 pio test -e native -f test_ui -v` prints
   PRESS = the menu (an edited field: its cancel). RIGHT opens the problems list only where it means nothing else.
 - **Screens** (`screen.h`, `screenStack.h`): static objects on a stack of 8 (push / back / replace / root), overlays
   (dialogs) drawn over the screen below, a **toast** (1.5 s) over everything; `Result::toast` from any screen.
-- **ListScreen**: the title, 4 rows of 12 px, the selected one inverted, the value right-aligned (cut with "..."), a
+- **ListScreen**: the title, 4 rows of 12 px, the selected one inverted, the value right-aligned, a long label / value cut with
+  "..." - in the selected row it scrolls instead (a 1 s pause, 30 px/s to its end, a pause, again; `scrollText`; the
+  label gets at least half the row), a
   scrollbar when it doesn't fit, wrapping UP / DOWN. Rows: submenu `>` (optionally a value before it), checkbox, choice /
   number (PRESS edits inline: the value with `< >` drawn the other way round, RIGHT / UP +1, LEFT / DOWN -1, PRESS
   keeps, holding PRESS restores - while a field is edited holding PRESS doesn't go to the menu; user 2026-10-27:
   "<value>" looks like left / right; while PRESS is held a box with an X fills up left of the value, from 10 % of the
   1.5 s, `drawHold`), text (opens the keyboard), secret (`********`, never its length), action, info.
 - **Dialog** (up to 3 answers, the first selected - put the safe one first; LEFT cancels), **BusyScreen** (a spinner
-  polling its task, LEFT cancels), **TextScreen** (read-only lines, scrolled).
+  polling its task, LEFT cancels), **TextScreen** (read-only lines, scrolled; a line too long scrolls
+  sideways like the selected row).
 - **Keyboard** (`keyboard.*`): the text's end with a blinking cursor (`<` when cut, the title while empty) and its
   length; 3 x 10 keys; a function row `Aa` (shift) `#1` (the next layer) `spc` `Del` `Esc` `OK`. Four layers hold all
   95 printable ASCII characters. The cursor wraps, repeats while held, comes back to the grid column it left. Max / min

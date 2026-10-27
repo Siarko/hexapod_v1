@@ -31,7 +31,7 @@ cd sim && tools/quadsweep.py --list               # four legs: grid / random / b
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 250 tests; the OLED screens drawn with U8g2)
+cd firmware && pio test -e native               # host unit tests (no board, 252 tests; the OLED screens drawn with U8g2)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)

@@ -24,6 +24,26 @@ namespace Ui {
         strncat(out, "...", size - 1 - strlen(out));
     }
 
+    int scrollText(Canvas& canvas, int x, int y, int top, int h, int maxWidth, const char* text, uint32_t elapsedMs,
+                   bool alignRight){
+        const uint32_t PAUSE_MS = 1000, PX_PER_S = 30;
+        int w = canvas.textWidth(text);
+        if(maxWidth <= 0){
+            return 0;
+        }
+        if(w <= maxWidth){
+            return canvas.text(alignRight ? x + maxWidth - w : x, y, text);
+        }
+        int overflow = w - maxWidth;
+        uint32_t scrollMs = (uint32_t)overflow * 1000 / PX_PER_S;
+        uint32_t t = elapsedMs % (PAUSE_MS + scrollMs + PAUSE_MS);
+        int offset = t < PAUSE_MS ? 0 : t < PAUSE_MS + scrollMs ? (int)((t - PAUSE_MS) * PX_PER_S / 1000) : overflow;
+        canvas.clip(x, top, maxWidth, h);
+        canvas.text(x - offset, y, text);
+        canvas.unclip();
+        return maxWidth;
+    }
+
     void drawTitle(Canvas& canvas, const char* title, const char* right){
         canvas.font(FONT_TEXT);
         canvas.color(LIGHT);
@@ -175,13 +195,17 @@ namespace Ui {
     }
 
     void ListScreen::draw(Canvas& canvas, uint32_t nowMs){
-        (void)nowMs;
         char right[24];
         titleRight(right, sizeof(right));
         canvas.clear();
         drawTitle(canvas, title(), right);
         int n = rowCount();
         int width = n > ROWS ? canvas.width() - 4 : canvas.width();
+        if(scrollRow != sel){
+            scrollRow = sel;
+            scrollSinceMs = nowMs;
+        }
+        uint32_t elapsed = nowMs - scrollSinceMs;
         char shown[40];
         for(int k = 0; k < ROWS && first + k < n; k++){
             int i = first + k;
@@ -195,8 +219,26 @@ namespace Ui {
             }
             Color ink = on ? DARK : LIGHT;
             canvas.color(ink);
-            int labelWidth = canvas.text(2, base, r.label);
             int valueRight = width - 2;
+            // the value's own width; the label gets the rest, but at least half the row
+            int valueWidth = 0;
+            switch(r.kind){
+                case ROW_SUBMENU:
+                    valueWidth = canvas.textWidth(">") + (r.value[0] != 0 ? canvas.textWidth(r.value) + 3 : 0);
+                    break;
+                case ROW_CHECKBOX: valueWidth = 8; break;
+                case ROW_SECRET: valueWidth = canvas.textWidth(r.value[0] != 0 ? "********" : "-"); break;
+                default: valueWidth = r.value[0] != 0 ? canvas.textWidth(r.value) : 0; break;
+            }
+            int half = (valueRight - 2) / 2;
+            int labelMax = valueRight - 2 - (valueWidth > 0 ? (valueWidth < half ? valueWidth : half) + 6 : 0);
+            int labelWidth;
+            if(on){
+                labelWidth = scrollText(canvas, 2, base, top, ROW_HEIGHT, labelMax, r.label, elapsed);
+            }else{
+                fitText(canvas, r.label, labelMax, shown, sizeof(shown));
+                labelWidth = canvas.text(2, base, shown);
+            }
             int room = valueRight - (2 + labelWidth + 6);
             switch(r.kind){
                 case ROW_SUBMENU: {
@@ -204,8 +246,14 @@ namespace Ui {
                     canvas.text(valueRight - arrow, base, ">");
                     if(r.value[0] != 0){
                         // a value before the arrow: what the submenu is about (the Wi-Fi's status)
-                        fitText(canvas, r.value, room - arrow - 3, shown, sizeof(shown));
-                        canvas.text(valueRight - arrow - 3 - canvas.textWidth(shown), base, shown);
+                        int x = valueRight - arrow - 3;
+                        if(on){
+                            int w = room - arrow - 3;
+                            scrollText(canvas, x - w, base, top, ROW_HEIGHT, w, r.value, elapsed, true);
+                        }else{
+                            fitText(canvas, r.value, room - arrow - 3, shown, sizeof(shown));
+                            canvas.text(x - canvas.textWidth(shown), base, shown);
+                        }
                     }
                     break;
                 }
@@ -241,8 +289,12 @@ namespace Ui {
                     }
                     // fall through
                 default:
-                    fitText(canvas, r.value, room, shown, sizeof(shown));
-                    canvas.text(valueRight - canvas.textWidth(shown), base, shown);
+                    if(on){
+                        scrollText(canvas, valueRight - room, base, top, ROW_HEIGHT, room, r.value, elapsed, true);
+                    }else{
+                        fitText(canvas, r.value, room, shown, sizeof(shown));
+                        canvas.text(valueRight - canvas.textWidth(shown), base, shown);
+                    }
                     break;
             }
             if(r.disabledWhy != nullptr){

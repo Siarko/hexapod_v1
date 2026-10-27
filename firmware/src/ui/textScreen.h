@@ -15,7 +15,7 @@ namespace Ui {
         void draw(Canvas& canvas, uint32_t nowMs) override;
         int repeatMask() const override { return Buttons::mask(Buttons::UP) | Buttons::mask(Buttons::DOWN); }
         bool isRightFree() const override { return true; }
-        void onShow(uint32_t nowMs) override { (void)nowMs; first = 0; }
+        void onShow(uint32_t nowMs) override { first = 0; shownMs = nowMs; }
 
     protected:
         virtual const char* title() = 0;
@@ -24,6 +24,8 @@ namespace Ui {
 
     private:
         int first = 0;
+        /** Lines too long scroll (all together, from when the screen was shown) */
+        uint32_t shownMs = 0;
     };
 }
 

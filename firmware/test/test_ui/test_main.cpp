@@ -577,8 +577,55 @@ void test_screen_saver_bounces_inside_the_screen(void){
     show(next, "screen saver, the next frame");   // turned a little
 }
 
+class LongRows : public ListScreen{
+public:
+    const char* title() override { return "Gamepads"; }
+    int rowCount() override { return 2; }
+    void row(int, Row& r) override {
+        r.label = "Xbox Wireless Controller Series";
+        r.kind = ROW_ACTION;
+        snprintf(r.value, sizeof(r.value), "55%%");
+    }
+};
+
+void test_long_text_scrolls_in_the_selected_row(void){
+    LongRows list;
+    list.onShow(0);
+    TestDisplay start, moving, other;
+    list.draw(start.get(), 1000);                    // the selection seen first at 1000: the start, a pause
+    list.draw(other.get(), 1900);
+    TEST_ASSERT_EQUAL_STRING(start.ascii(0, 13, 127, 24).c_str(), other.ascii(0, 13, 127, 24).c_str());
+    list.draw(moving.get(), 3000);                   // 1 s of scrolling
+    TEST_ASSERT_TRUE(start.ascii(0, 13, 90, 24) != moving.ascii(0, 13, 90, 24));
+    // the value stays where it is, the label never runs into it; the row not selected: cut with "..."
+    TEST_ASSERT_EQUAL_STRING(start.ascii(104, 13, 127, 24).c_str(), moving.ascii(104, 13, 127, 24).c_str());
+    TEST_ASSERT_EQUAL_STRING(start.ascii(0, 25, 127, 36).c_str(), moving.ascii(0, 25, 127, 36).c_str());
+    // a text that fits: drawn as is, its width as the font gives it
+    TestDisplay plain;
+    plain.get().font(FONT_TEXT);
+    int w = scrollText(plain.get(), 2, 30, 20, 12, 40, "short", 0);
+    TEST_ASSERT_EQUAL(plain.get().textWidth("short") + 1, w);
+}
+
+void test_scroll_text_stays_in_its_window(void){
+    TestDisplay d;
+    d.get().font(FONT_TEXT);
+    for(uint32_t t = 0; t < 8000; t += 250){
+        d.get().clear();
+        scrollText(d.get(), 20, 30, 20, 12, 50, "A long line that does not fit", t);
+        TEST_ASSERT_EQUAL(0, d.count(0, 0, 19, 63));
+        TEST_ASSERT_EQUAL(0, d.count(70, 0, 127, 63));
+        TEST_ASSERT_TRUE(d.count(20, 20, 69, 31) > 0);
+    }
+    // drawing outside afterwards is not clipped
+    d.get().text(100, 60, "x");
+    TEST_ASSERT_TRUE(d.count(100, 50, 127, 63) > 0);
+}
+
 int main(int, char**){
     UNITY_BEGIN();
+    RUN_TEST(test_long_text_scrolls_in_the_selected_row);
+    RUN_TEST(test_scroll_text_stays_in_its_window);
     RUN_TEST(test_canvas_draws_with_the_robots_font);
     RUN_TEST(test_stack_push_back_root_and_the_root_stays);
     RUN_TEST(test_stack_replace_and_overlay_drawing);

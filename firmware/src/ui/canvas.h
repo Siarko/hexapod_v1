@@ -40,6 +40,11 @@ namespace Ui {
         void vLine(int x, int y, int h){ u8g2_DrawVLine(u8g2, x, y, h); }
         void line(int x0, int y0, int x1, int y1){ u8g2_DrawLine(u8g2, x0, y0, x1, y1); }
         void pixel(int x, int y){ u8g2_DrawPixel(u8g2, x, y); }
+        /** Drawing only inside x..x+w-1, y..y+h-1 until unclip() */
+        void clip(int x, int y, int w, int h){
+            u8g2_SetClipWindow(u8g2, x < 0 ? 0 : x, y < 0 ? 0 : y, x + w, y + h);
+        }
+        void unclip(){ u8g2_SetMaxClipWindow(u8g2); }
         void triangle(int x0, int y0, int x1, int y1, int x2, int y2){ u8g2_DrawTriangle(u8g2, x0, y0, x1, y1, x2, y2); }
 
         u8g2_t* raw(){ return u8g2; }

@@ -81,6 +81,9 @@ namespace Ui {
     private:
         int sel = 0;
         int first = 0;
+        /** The selected row's long texts scroll: since when (a new selection starts again) */
+        int scrollRow = -1;
+        uint32_t scrollSinceMs = 0;
         int edited = -1;
 
         RowKind kindOf(int i);
@@ -97,6 +100,14 @@ namespace Ui {
      */
     void drawHold(Canvas& canvas, int x, int y, float progress, Color ink);
     const float HOLD_SHOWN = 0.1f;
+    /**
+     * Text in at most maxWidth px from x (baseline y; the row top..top+h clips it): fits = drawn as is (right-aligned:
+     * ending at x + maxWidth); too long = moving through - a pause, scrolled to its end, a pause, again (elapsedMs since
+     * it is shown). @return the width used
+     */
+    int scrollText(Canvas& canvas, int x, int y, int top, int h, int maxWidth, const char* text, uint32_t elapsedMs,
+                   bool alignRight = false);
+
     /** A vertical scrollbar at the right edge: `shown` of `total` items from `first`, between y and y + h */
     void drawScrollbar(Canvas& canvas, int y, int h, int first, int shown, int total);
 }
