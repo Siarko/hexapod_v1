@@ -85,6 +85,11 @@ namespace Ui {
         select(sel);   // the rows may have changed (a scan's results)
     }
 
+    int ListScreen::repeatMask() const {
+        int vertical = Buttons::mask(Buttons::UP) | Buttons::mask(Buttons::DOWN);
+        return edited >= 0 ? vertical | Buttons::mask(Buttons::LEFT) | Buttons::mask(Buttons::RIGHT) : vertical;
+    }
+
     bool ListScreen::isRightFree() const {
         ListScreen* self = const_cast<ListScreen*>(this);
         return self->rowCount() == 0 || (edited < 0 && self->kindOf(sel) != ROW_SUBMENU);
@@ -94,10 +99,12 @@ namespace Ui {
         int n = rowCount();
         if(edited >= 0){
             switch(button){
-                case Buttons::UP: adjust(edited, +1); break;
-                case Buttons::DOWN: adjust(edited, -1); break;
+                case Buttons::UP:
+                case Buttons::RIGHT: adjust(edited, +1); break;
+                case Buttons::DOWN:
+                case Buttons::LEFT: adjust(edited, -1); break;
                 case Buttons::PRESS: editEnded(edited, true); edited = -1; break;
-                case Buttons::LEFT: editEnded(edited, false); edited = -1; break;
+                case Buttons::LONG_PRESS: editEnded(edited, false); edited = -1; break;
                 default: break;
             }
             return Result::none();

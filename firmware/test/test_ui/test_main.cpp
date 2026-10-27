@@ -185,7 +185,7 @@ void test_list_row_kinds(void){
     TEST_ASSERT_TRUE(list.isRightFree());
     stack.onButton(PRESS, 0);
     TEST_ASSERT_TRUE(list.on);
-    // number: edited inline, kept with PRESS, restored with LEFT
+    // number: edited inline (UP / RIGHT +1, DOWN / LEFT -1), kept with PRESS, restored by holding PRESS
     stack.onButton(DOWN, 0);
     stack.onButton(PRESS, 0);
     TEST_ASSERT_EQUAL(2, list.editing());
@@ -199,9 +199,18 @@ void test_list_row_kinds(void){
     TEST_ASSERT_EQUAL(7, list.number);
     TEST_ASSERT_EQUAL(-1, list.editing());
     stack.onButton(PRESS, 0);
-    stack.onButton(DOWN, 0);
-    stack.onButton(LEFT, 0);   // cancels the edit, doesn't leave
+    TEST_ASSERT_EQUAL(Buttons::mask(UP) | Buttons::mask(DOWN) | Buttons::mask(LEFT) | Buttons::mask(RIGHT), list.repeatMask());
+    TEST_ASSERT_TRUE(list.wantsLongPress());
+    stack.onButton(RIGHT, 0);
+    stack.onButton(RIGHT, 0);
+    stack.onButton(LEFT, 0);   // changes the value, doesn't leave
+    TEST_ASSERT_EQUAL(8, list.number);
+    TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+    stack.onButton(Buttons::LONG_PRESS, 0);   // cancels the edit
     TEST_ASSERT_EQUAL(7, list.number);
+    TEST_ASSERT_EQUAL(-1, list.editing());
+    TEST_ASSERT_FALSE(list.wantsLongPress());
+    TEST_ASSERT_EQUAL(Buttons::mask(UP) | Buttons::mask(DOWN), list.repeatMask());
     TEST_ASSERT_EQUAL_PTR(&list, stack.top());
     // text / secret / action: activate; info: nothing
     for(int i = 3; i <= 5; i++){

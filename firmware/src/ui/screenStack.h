@@ -63,6 +63,7 @@ namespace Ui {
 
         int repeatMask() const { return count > 0 ? top()->repeatMask() : 0; }
         bool isRightFree() const { return count > 0 && top()->isRightFree(); }
+        bool wantsLongPress() const { return count > 0 && top()->wantsLongPress(); }
 
         void apply(Result r, uint32_t nowMs){
             if(r.message != nullptr){

@@ -59,6 +59,11 @@ BoardMode::Mode BoardUi::update(uint32_t now){
     if(button == Buttons::RIGHT && rightFree && problemScreen.reopen(now)){
         button = Buttons::NONE;
     }
+    // holding PRESS while a settings field is edited: the field's cancel, not back to the menu
+    if(button == Buttons::LONG_PRESS && modes.getMode() == BoardMode::SETTINGS && stack.wantsLongPress()){
+        stack.onButton(button, now);
+        button = Buttons::NONE;
+    }
     if(button != Buttons::NONE && !modes.onButton(button, now)){
         // for the active mode
         if(modes.getMode() == BoardMode::CALIBRATION){

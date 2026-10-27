@@ -157,8 +157,8 @@ void test_leaving_wifi_with_changes_asks(void){
     f.press(RIGHT);
     f.go(2);                                          // Channel
     f.press(PRESS);
-    f.press(UP);
-    f.press(UP);
+    f.press(RIGHT);
+    f.press(RIGHT);
     f.press(PRESS);
     TEST_ASSERT_EQUAL(3, f.screens.draft.hotspotChannel);
     f.press(LEFT);                                    // Hotspot -> Wi-Fi
@@ -268,9 +268,9 @@ void test_battery_and_display_are_saved_at_once(void){
     TEST_ASSERT_EQUAL(3, f.platform.values.batteryCells);
     f.press(DOWN);
     f.press(PRESS);
-    f.press(DOWN);
-    f.press(DOWN);
-    f.press(LEFT);                                    // cancelled: not saved
+    f.press(LEFT);
+    f.press(LEFT);
+    f.press(Buttons::LONG_PRESS);                     // cancelled: not saved
     TEST_ASSERT_EQUAL(3500, f.platform.values.lowCellMv);
     f.press(PRESS);
     f.press(UP);

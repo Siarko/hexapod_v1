@@ -56,6 +56,8 @@ namespace Ui {
         virtual int repeatMask() const { return 0; }
         /** Drawn over the screen below (a dialog) */
         virtual bool isOverlay() const { return false; }
+        /** Holding PRESS goes to this screen (an inline edit's cancel), not to the board (back to the menu) */
+        virtual bool wantsLongPress() const { return false; }
         /** RIGHT means nothing here - the board's problems list may take it */
         virtual bool isRightFree() const { return false; }
     };

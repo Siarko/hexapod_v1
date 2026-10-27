@@ -11,7 +11,10 @@ namespace Ui {
         ROW_SUBMENU,
         /** A box, filled when on - PRESS toggles */
         ROW_CHECKBOX,
-        /** One of a few values - PRESS edits it inline: UP / DOWN change (adjust), PRESS keeps, LEFT restores */
+        /**
+         * One of a few values - PRESS edits it inline: RIGHT / UP +1, LEFT / DOWN -1 (adjust), PRESS keeps, holding PRESS
+         * restores (user 2026-10-27: "<value>" looks like left / right)
+         */
         ROW_CHOICE,
         /** A number in a range - edited like a choice */
         ROW_NUMBER,
@@ -45,7 +48,8 @@ namespace Ui {
 
         Result onButton(Button button, uint32_t nowMs) override;
         void draw(Canvas& canvas, uint32_t nowMs) override;
-        int repeatMask() const override { return Buttons::mask(Buttons::UP) | Buttons::mask(Buttons::DOWN); }
+        int repeatMask() const override;
+        bool wantsLongPress() const override { return edited >= 0; }
         bool isRightFree() const override;
         void onShow(uint32_t nowMs) override;
 
