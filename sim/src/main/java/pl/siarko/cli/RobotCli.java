@@ -35,6 +35,10 @@ public class RobotCli {
               send JSON [SECONDS]       a raw message; prints what comes back for SECONDS (default 1)
               limits [FILE]             the servo travel the robot plans with (servoLimits JSON) - for
                                         tools/gaitrun.py --limits FILE
+              screen [PNG]              what the OLED shows (on the terminal; PNG: a 4x picture)
+              press BUTTON... [--screen [PNG]]
+                                        the on-board joystick: up down left right press longPress (takes the
+                                        control token); --screen: the OLED after the presses
             A command that took the token gives it up before exiting, unless --keep (a serial client never
             disconnects - the phone would stay locked out).
 
@@ -81,6 +85,8 @@ public class RobotCli {
             } else if (a.equals("--help") || a.equals("-h") && (rest.isEmpty() || !FileCommands.COMMANDS.contains(rest.get(0)))) {
                 OUT.print(USAGE);
                 return 0;
+            } else if (a.equals("--screen") && !rest.isEmpty() && rest.get(0).equals("press")) {
+                rest.add(a);   // press's own option
             } else if (a.startsWith("--")) {
                 System.err.println("unknown option " + a);
                 return 1;

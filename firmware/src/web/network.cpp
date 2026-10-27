@@ -5,6 +5,7 @@
 #include "websocket.h"
 #include "fileApi.h"
 #include "serialLink.h"
+#include "screenShot.h"
 #include "remoteMessages.h"
 #include "remoteCommands.h"
 #include "../blackbox/blackbox.h"
@@ -68,6 +69,14 @@ void onImuLevel(JsonObjectConst){
     channels->imuLevelRequests.post(++seq);
 }
 
+/** button -> control loop (the OLED's screens as if the on-board joystick was used) */
+void onButton(JsonObjectConst data){
+    Buttons::Button button;
+    if(Remote::parseButton(data, button)){
+        channels->buttons.push((uint8_t)button);
+    }
+}
+
 /** manualPose -> control loop */
 void onManualPose(JsonObjectConst data){
     Manual::Pose pose;
@@ -81,6 +90,7 @@ const Websocket::CommandHandler COMMANDS[] = {
     {Remote::SET_MODE, onSetMode},
     {Remote::MANUAL_POSE, onManualPose},
     {Remote::IMU_LEVEL, onImuLevel},
+    {Remote::BUTTON, onButton},
 };
 
 void webTaskCode(void * pvParameters){
@@ -303,6 +313,7 @@ void webLoop(){
     AsyncWebSocket* ws = Websocket::getServer();
     selfRepair();
     SerialLink::poll();   // the serial remote: its messages, a file going out
+    ScreenShot::poll();
     if(Websocket::takeTokenFreed()){
         Websocket::sendTokenInfoToAll();   // the lost controller's token (the control loop freed it)
     }

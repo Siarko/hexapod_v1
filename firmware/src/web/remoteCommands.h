@@ -9,6 +9,7 @@
 #include "../control/wireUnits.h"
 #include "../control/manualPose.h"
 #include "../diagnostics/boardMode.h"
+#include "../diagnostics/buttonEvents.h"
 
 /*
  * The commands a remote sends (cleanup F-PACKETS - they were long-lived packet objects doubling as parse buffers):
@@ -23,6 +24,11 @@ namespace Remote {
     const char* const MANUAL_POSE = "manualPose";
     /** imuLevel {} (controlling client): calibrate the IMU's level reference - the robot lying on a level floor */
     const char* const IMU_LEVEL = "imuLevel";
+    /**
+     * button {button: up | down | left | right | press | longPress} (controlling client): as if the on-board joystick
+     * was used - to drive the OLED's screens from a computer (robot.py press; with `screen` to see them)
+     */
+    const char* const BUTTON = "button";
 
     /**
      * controlUpdate {joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, stepHeight, active, tilt, quadruped, dance, tempo, time,
@@ -53,6 +59,19 @@ namespace Remote {
             return false;
         }
         return true;
+    }
+
+    /** button {button}. @return false: an unknown button (ignored) */
+    inline bool parseButton(JsonObjectConst data, Buttons::Button& button){
+        static const char* const NAMES[] = {"press", "up", "down", "left", "right", "longPress"};
+        const char* name = data["button"] | "";
+        for(int i = 0; i < 6; i++){
+            if(strcmp(name, NAMES[i]) == 0){
+                button = (Buttons::Button)(Buttons::PRESS + i);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -37,6 +37,16 @@ void test_base64_rfc4648_vectors(void){
     TEST_ASSERT_EQUAL_MEMORY(binary, out, 4);
 }
 
+void test_base64_encode_rfc4648_vectors(void){
+    static const char* const PLAIN[] = {"", "f", "fo", "foo", "foob", "fooba", "foobar"};
+    static const char* const CODED[] = {"", "Zg==", "Zm8=", "Zm9v", "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"};
+    char out[16];
+    for(int i = 0; i < 7; i++){
+        TEST_ASSERT_EQUAL(strlen(CODED[i]), base64Encode((const uint8_t*)PLAIN[i], strlen(PLAIN[i]), out));
+        TEST_ASSERT_EQUAL_STRING(CODED[i], out);
+    }
+}
+
 void test_base64_rejects_bad_text(void){
     uint8_t out[16];
     TEST_ASSERT_EQUAL(-1, decode("Zm9", out));        // not a multiple of 4
@@ -87,6 +97,7 @@ int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_crc32_matches_zlib);
     RUN_TEST(test_base64_rfc4648_vectors);
+    RUN_TEST(test_base64_encode_rfc4648_vectors);
     RUN_TEST(test_base64_rejects_bad_text);
     RUN_TEST(test_upload_in_order);
     RUN_TEST(test_upload_rejects_wrong_offset_and_overflow);

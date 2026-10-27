@@ -11,6 +11,7 @@
 #include "../control/tipGuard.h"
 #include "../blackbox/state.h"
 #include "../blackbox/record.h"
+#include "serialUpload.h"
 #include "../control/gaitDriver.h"
 #include "../gait/dance.h"
 #include "../gait/gaitConfig.h"
@@ -60,6 +61,25 @@ namespace Remote {
         data["b"] = e.b;
         data["text"] = (const char*)e.text;   // a pointer: written below, while e is still there
         return write(doc, out, size);
+    }
+
+    /** The OLED's buffer as a screen message carries it (SH1106 full buffer: 8 rows of 128 bytes, bit 0 = the top pixel) */
+    const int SCREEN_WIDTH = 128, SCREEN_HEIGHT = 64, SCREEN_BYTES = SCREEN_WIDTH * SCREEN_HEIGHT / 8;
+    /** Room for screenShot's text */
+    const size_t SCREEN_TEXT = 4 * ((SCREEN_BYTES + 2) / 3) + 64;
+
+    /**
+     * screen {w, h, bits}: what the OLED shows, the answer to {"type":"screen"} (robot.py screen) - bits: base64 of the
+     * buffer, row of tiles after row, each byte 8 pixels downwards (bit 0 the top one)
+     */
+    inline size_t screenShot(const uint8_t* buffer, char* out, size_t size){
+        if(size < SCREEN_TEXT){
+            return 0;
+        }
+        int n = snprintf(out, size, "{\"type\":\"screen\",\"data\":{\"w\":%d,\"h\":%d,\"bits\":\"", SCREEN_WIDTH, SCREEN_HEIGHT);
+        n += SerialUpload::base64Encode(buffer, SCREEN_BYTES, out + n);
+        n += snprintf(out + n, size - n, "\"}}");
+        return n;
     }
 
     /** tokenInfo {token}: 1 = this client holds the control token, 0 = another one, -1 = nobody */

@@ -22,6 +22,7 @@
 #include <driver/uart.h>
 #include "hardware/legConfig.h"
 #include "diagnostics/boardUi.h"
+#include "web/screenShot.h"
 #include "diagnostics/walkScreens.h"
 #include "diagnostics/gaitBench.h"
 #include "diagnostics/cpuProfile.h"
@@ -555,6 +556,11 @@ void loop() {
     }
     Blackbox::logEvent(Blackbox::EV_MODE_REQUEST, now, wanted, accepted);
   }
+  uint8_t remoteButton;
+  if(channels.buttons.pop(remoteButton)){
+    Serial.printf("REMOTE -> button %d\n", remoteButton);
+    boardUi.inject((Buttons::Button)remoteButton);
+  }
   BoardMode::Mode mode = boardUi.update(now);
   imuEvents(mode, imuFresh ? &imuRaw : nullptr, now);
   lap(Control::PART_UI, since);
@@ -671,6 +677,7 @@ void loop() {
       ProblemScreen::drawMarker(display, health, now);
     }
     displayPager.drawn(display);   // the changed pieces from the next tick on
+    ScreenShot::capture(display.getBufferPtr());
     lap(Control::PART_DRAW, since);
   }else if(displayPager.hasPending() && (elapsedUs < DISPLAY_SEND_BEFORE_US || displayForced)){
     displayWaited = 0;

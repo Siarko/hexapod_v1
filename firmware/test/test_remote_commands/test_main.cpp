@@ -62,6 +62,21 @@ void test_set_mode(){
     TEST_ASSERT_EQUAL(BoardMode::MENU, mode);   // unchanged by a refused one
 }
 
+void test_button(){
+    Buttons::Button button = Buttons::NONE;
+    TEST_ASSERT_TRUE(Remote::parseButton(data("{\"button\":\"up\"}"), button));
+    TEST_ASSERT_EQUAL(Buttons::UP, button);
+    TEST_ASSERT_TRUE(Remote::parseButton(data("{\"button\":\"press\"}"), button));
+    TEST_ASSERT_EQUAL(Buttons::PRESS, button);
+    TEST_ASSERT_TRUE(Remote::parseButton(data("{\"button\":\"right\"}"), button));
+    TEST_ASSERT_EQUAL(Buttons::RIGHT, button);
+    TEST_ASSERT_TRUE(Remote::parseButton(data("{\"button\":\"longPress\"}"), button));
+    TEST_ASSERT_EQUAL(Buttons::LONG_PRESS, button);
+    TEST_ASSERT_FALSE(Remote::parseButton(data("{\"button\":\"jump\"}"), button));
+    TEST_ASSERT_FALSE(Remote::parseButton(data("{}"), button));
+    TEST_ASSERT_EQUAL(Buttons::LONG_PRESS, button);
+}
+
 void test_manual_pose(){
     Manual::Pose pose;
     TEST_ASSERT_TRUE(Remote::parseManualPose(data(
@@ -74,6 +89,23 @@ void test_manual_pose(){
     TEST_ASSERT_FALSE(Remote::parseManualPose(data("{\"joints\":[1,2,3]}"), 456, pose));
     TEST_ASSERT_FALSE(Remote::parseManualPose(data("{}"), 456, pose));
     TEST_ASSERT_EQUAL(123, pose.receivedMs);
+}
+
+void test_screen_shot(){
+    static uint8_t buffer[Remote::SCREEN_BYTES];
+    static char text[Remote::SCREEN_TEXT];
+    buffer[0] = 0x01;   // the top left pixel
+    size_t n = Remote::screenShot(buffer, text, sizeof(text));
+    TEST_ASSERT_EQUAL(strlen(text), n);
+    StaticJsonDocument<256> doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, text));
+    TEST_ASSERT_EQUAL_STRING("screen", doc["type"]);
+    TEST_ASSERT_EQUAL(128, doc["data"]["w"].as<int>());
+    TEST_ASSERT_EQUAL(64, doc["data"]["h"].as<int>());
+    const char* bits = doc["data"]["bits"];
+    TEST_ASSERT_EQUAL(4 * ((Remote::SCREEN_BYTES + 2) / 3), strlen(bits));
+    TEST_ASSERT_EQUAL_STRING_LEN("AQAA", bits, 4);
+    TEST_ASSERT_EQUAL(0, Remote::screenShot(buffer, text, 100));   // too small: nothing
 }
 
 void test_token_info(){
@@ -291,7 +323,9 @@ int main(int argc, char** argv){
     RUN_TEST(test_control_update_full);
     RUN_TEST(test_control_update_missing_fields);
     RUN_TEST(test_set_mode);
+    RUN_TEST(test_button);
     RUN_TEST(test_manual_pose);
+    RUN_TEST(test_screen_shot);
     RUN_TEST(test_token_info);
     RUN_TEST(test_limits);
     RUN_TEST(test_robot_state_walking);

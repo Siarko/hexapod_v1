@@ -1,4 +1,5 @@
 #include "websocket.h"
+#include "screenShot.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
 
@@ -362,6 +363,11 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
             esp_restart();
         }
         Serial.print("WEB -> test reset refused (only in the menu)\n");
+        return;
+    }
+    // what the OLED shows (robot.py screen): anyone may, read-only
+    if(doc["type"] == "screen"){
+        ScreenShot::request(clientId);
         return;
     }
     // "Mark in log": anyone may - it only writes into the black box

@@ -20,6 +20,10 @@ BoardMode::Mode BoardUi::update(uint32_t now){
         raw[i] = digitalRead(PINS[i]) == HIGH;
     }
     Buttons::Button button = buttons.update(raw, now);
+    if(button == Buttons::NONE){
+        button = injected;
+    }
+    injected = Buttons::NONE;
     if(button == Buttons::PRESS && problemScreen.isOpen()){
         problemScreen.close();   // only that: no menu pick behind the popup
         button = Buttons::NONE;

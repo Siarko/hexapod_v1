@@ -14,6 +14,8 @@ namespace Control {
 
     /** Events waiting for the web task (a burst: standing up, a session's start) */
     const int EVENT_QUEUE = 16;
+    /** Remote button presses waiting for the control loop (one a tick) */
+    const int BUTTON_QUEUE = 8;
 
     /** WebSocket -> control loop: walk / manual / menu (setMode); seq tells a new request from the one already done */
     struct ModeRequest{
@@ -28,6 +30,8 @@ namespace Control {
         Mailbox<ModeRequest> modes;
         /** imuLevel requests: a new number = a new request */
         Mailbox<uint32_t> imuLevelRequests;
+        /** The remote's joystick buttons (button command, Buttons::Button) for the OLED's screens */
+        Fifo<uint8_t> buttons;
         /** The simulator's leg pose (manualPose) */
         Mailbox<Manual::Pose> manualPoses;
         /** What the robot is doing, sent to the remotes (robotState) */
@@ -55,6 +59,7 @@ namespace Control {
             telemetry.begin(TELEMETRY_QUEUE);
             imuSamples.begin(IMU_QUEUE);
             events.begin(EVENT_QUEUE);
+            buttons.begin(BUTTON_QUEUE);
         }
     };
 }

@@ -45,6 +45,8 @@ class RobotCommands {
             case "watch" -> watch(args.isEmpty() ? Long.MAX_VALUE : seconds(args.get(0)));
             case "send" -> send(args);
             case "limits" -> limits(args);
+            case "screen" -> screen(args.isEmpty() ? null : args.get(0));
+            case "press" -> press(args);
             default -> throw new CliException(1, "unknown command: " + command + " (-h for the list)");
         }
     }
@@ -108,6 +110,99 @@ class RobotCommands {
         }
         session.send("{\"type\":\"testReset\"}");
         RobotCli.OUT.println("restarting");
+    }
+
+    private static final Set<String> BUTTONS = Set.of("up", "down", "left", "right", "press", "longPress");
+    /** Between two button commands, ms - the robot takes one a control tick (20 ms) from a queue of 8 */
+    private static final long BUTTON_GAP_MS = 40;
+    /** After the buttons, before the screen: the menu's screens draw a frame per 40 ms */
+    private static final long SCREEN_SETTLE_MS = 150;
+
+    /** press BUTTON... [--screen [PNG]]: the on-board joystick from here (takes the control token) */
+    private void press(List<String> args) throws CliException {
+        java.util.List<String> buttons = new java.util.ArrayList<>();
+        boolean screen = false;
+        String png = null;
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            if (a.equals("--screen")) {
+                screen = true;
+                if (i + 1 < args.size() && !BUTTONS.contains(args.get(i + 1))) {
+                    png = args.get(++i);
+                }
+            } else if (BUTTONS.contains(a)) {
+                buttons.add(a);
+            } else {
+                throw new CliException(1, "press up|down|left|right|press|longPress... [--screen [PNG]] - not: " + a);
+            }
+        }
+        boolean took = take();
+        try {
+            for (String b : buttons) {
+                session.send("{\"type\":\"button\",\"data\":{\"button\":\"" + b + "\"}}");
+                sleep(BUTTON_GAP_MS);
+            }
+        } finally {
+            if (took && !keep) {
+                robot.freeControl();
+            }
+        }
+        RobotCli.OUT.println("pressed: " + String.join(" ", buttons));
+        if (screen) {
+            sleep(SCREEN_SETTLE_MS);
+            screen(png);
+        }
+    }
+
+    /** screen [PNG]: what the OLED shows - on the terminal (2 pixel rows per line) and optionally a PNG (4x) */
+    private void screen(String png) throws CliException {
+        session.clearReceived();
+        session.send("{\"type\":\"screen\"}");
+        JSONObject message = session.awaitMessage(m -> m.getString("type", "").equals("screen"), ANSWER_MS);
+        if (message == null) {
+            throw new CliException(1, "no screen from the robot (firmware before 2026-10-27?)");
+        }
+        JSONObject data = message.getJSONObject("data");
+        int w = data.getInt("w"), h = data.getInt("h");
+        byte[] bits = java.util.Base64.getDecoder().decode(data.getString("bits"));
+        java.util.function.BiPredicate<Integer, Integer> lit = (x, y) -> ((bits[(y / 8) * w + x] >> (y % 8)) & 1) != 0;
+        StringBuilder text = new StringBuilder();
+        text.append('+').append("-".repeat(w)).append("+\n");
+        for (int y = 0; y < h; y += 2) {
+            text.append('|');
+            for (int x = 0; x < w; x++) {
+                boolean top = lit.test(x, y), bottom = y + 1 < h && lit.test(x, y + 1);
+                text.append(top ? (bottom ? '\u2588' : '\u2580') : (bottom ? '\u2584' : ' '));
+            }
+            text.append("|\n");
+        }
+        text.append('+').append("-".repeat(w)).append('+');
+        RobotCli.OUT.println(text);
+        if (png == null) {
+            return;
+        }
+        int scale = 4;
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(w * scale, h * scale,
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h * scale; y++) {
+            for (int x = 0; x < w * scale; x++) {
+                image.setRGB(x, y, lit.test(x / scale, y / scale) ? 0x9fd8ff : 0x000000);
+            }
+        }
+        try {
+            javax.imageio.ImageIO.write(image, "png", new java.io.File(png));
+        } catch (java.io.IOException e) {
+            throw new CliException(1, "cannot write " + png + ": " + e.getMessage());
+        }
+        RobotCli.OUT.println("screen -> " + png);
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** The servo travel the robot plans with (servoLimits, from its calibration): printed or saved for gaitrun */

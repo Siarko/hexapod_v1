@@ -27,6 +27,27 @@ namespace SerialUpload {
         return ~c;
     }
 
+    /** Standard base64 with '=' padding into out (4 * ((length + 2) / 3) + 1 bytes). @return its length */
+    inline size_t base64Encode(const uint8_t* in, size_t length, char* out){
+        static const char* TABLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        size_t n = 0;
+        for(size_t i = 0; i < length; i += 3){
+            uint32_t v = (uint32_t)in[i] << 16;
+            if(i + 1 < length){
+                v |= (uint32_t)in[i + 1] << 8;
+            }
+            if(i + 2 < length){
+                v |= in[i + 2];
+            }
+            out[n++] = TABLE[(v >> 18) & 63];
+            out[n++] = TABLE[(v >> 12) & 63];
+            out[n++] = i + 1 < length ? TABLE[(v >> 6) & 63] : '=';
+            out[n++] = i + 2 < length ? TABLE[v & 63] : '=';
+        }
+        out[n] = 0;
+        return n;
+    }
+
     inline int base64Value(char c){
         if(c >= 'A' && c <= 'Z') return c - 'A';
         if(c >= 'a' && c <= 'z') return c - 'a' + 26;

@@ -31,11 +31,14 @@ public:
     bool requestMode(BoardMode::Mode mode, uint32_t nowMs){ return modes.requestMode(mode, nowMs); }
     /** WALK_STARTING / MANUAL_STARTING: time left before the legs move, ms */
     uint32_t walkStartsInMs(uint32_t nowMs) const { return modes.walkStartsInMs(nowMs); }
+    /** A button from the remote (the button command) - taken as this tick's event if the joystick gives none */
+    void inject(Buttons::Button button){ injected = button; }
     /** The problems popup: while it is open a short PRESS only closes it */
     ProblemScreen& problems(){ return problemScreen; }
 
 private:
     Buttons::Poller buttons;
+    Buttons::Button injected = Buttons::NONE;
 #ifdef SERVO_TEST_MODE
     BoardMode::Logic modes = BoardMode::Logic(true);
     ServoTestMode servoTest;

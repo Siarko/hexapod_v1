@@ -28,26 +28,6 @@ namespace SerialLink {
     static uint32_t sentBytes = 0;
     static uint32_t crc = 0;
 
-    static size_t base64(const uint8_t* in, size_t length, char* out){
-        static const char* TABLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        size_t n = 0;
-        for(size_t i = 0; i < length; i += 3){
-            uint32_t v = (uint32_t)in[i] << 16;
-            if(i + 1 < length){
-                v |= (uint32_t)in[i + 1] << 8;
-            }
-            if(i + 2 < length){
-                v |= in[i + 2];
-            }
-            out[n++] = TABLE[(v >> 18) & 63];
-            out[n++] = TABLE[(v >> 12) & 63];
-            out[n++] = i + 1 < length ? TABLE[(v >> 6) & 63] : '=';
-            out[n++] = i + 2 < length ? TABLE[v & 63] : '=';
-        }
-        out[n] = 0;
-        return n;
-    }
-
     bool isActive(){
         return active;
     }
@@ -114,7 +94,7 @@ namespace SerialLink {
             }
             crc = SerialUpload::crc32Update(crc, chunk, n);
             sentBytes += n;
-            size_t length = 5 + base64(chunk, n, text + 5);
+            size_t length = 5 + SerialUpload::base64Encode(chunk, n, text + 5);
             text[length++] = '\n';
             Serial.write((const uint8_t*)text, length);
         }
