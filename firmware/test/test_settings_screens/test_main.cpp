@@ -50,6 +50,11 @@ public:
     Pad::State padNow;
     bool padOn = false;
     bool padInput(Pad::State& out) override { out = padNow; return padOn; }
+    Pad::Bindings bindings = Pad::defaultBindings();
+    int bindingSaves = 0;
+    Pad::Bindings padBindings() override { return bindings; }
+    bool setPadBindings(const Pad::Bindings& b) override { bindings = b; bindingSaves++; return true; }
+    void resetPadBindings() override { bindings = Pad::defaultBindings(); }
     int infoCount() override { return 7; }
     void infoLine(int i, char* out, int size) override { snprintf(out, size, "info %d", i); }
 };
@@ -324,10 +329,10 @@ void test_gamepad_pairing(void){
     f.go(1);
     f.press(RIGHT);                                   // Gamepad
     TEST_ASSERT_EQUAL_PTR(&f.screens.gamepadScreen, f.stack.top());
-    f.go(4);
+    f.go(5);
     f.press(PRESS);                                   // Forget: none paired
     TEST_ASSERT_EQUAL_STRING("No pad paired", f.stack.toastShown());
-    f.go(3);
+    f.go(4);
     f.press(PRESS);                                   // Pair new: the list at once, the scan running
     TEST_ASSERT_EQUAL(1, f.platform.padScans);
     TEST_ASSERT_EQUAL_PTR(&f.screens.padScanScreen, f.stack.top());
@@ -385,13 +390,13 @@ void test_gamepad_pairing(void){
     f.screens.padInputScreen.eventText(0, event, sizeof(event));
     TEST_ASSERT_EQUAL_STRING("A up", event);
     f.screens.padInputScreen.eventText(2, event, sizeof(event));
-    TEST_ASSERT_EQUAL_STRING("A down", event);
+    TEST_ASSERT_EQUAL_STRING("A Stand / lie", event);
     f.stack.draw(d.get(), 0);
     show(d, "gamepad input");
     TEST_ASSERT_TRUE(d.lit(24, 14 + 12));                     // the left stick's dot at the right edge
     f.press(LEFT);
     TEST_ASSERT_EQUAL_PTR(&f.screens.gamepadScreen, f.stack.top());
-    f.go(4);
+    f.go(5);
     f.press(PRESS);                                   // Forget -> dialog -> Forget
     f.press(DOWN);
     f.press(PRESS);
@@ -403,6 +408,106 @@ void test_gamepad_pairing(void){
     TEST_ASSERT_EQUAL_PTR(&f.screens.linkScreen, f.stack.top());
     f.stack.draw(d.get(), 0);
     show(d, "bluetooth status");
+}
+
+static std::string binding(Fixture& f, int action){
+    char text[24];
+    Pad::bindingText(f.platform.bindings, action, text, sizeof(text));
+    return text;
+}
+
+void test_gamepad_buttons_rebound(void){
+    Fixture f;
+    f.platform.values.wifiMode = Settings::WIFI_BLUETOOTH;
+    f.screens.draft = f.platform.values;
+    f.platform.pad.state = PadLink::CONNECTED;
+    strcpy(f.platform.pad.name, "Xbox Wireless Controller");
+    f.platform.padOn = true;
+    f.press(RIGHT);
+    f.go(1);
+    f.press(RIGHT);                                   // Gamepad
+    f.go(3);
+    f.press(RIGHT);                                   // Buttons
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padBindingsScreen, f.stack.top());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "gamepad buttons");
+    // Walk: the stick held when the capture opens counts only after it comes back; pushed down = the axis inverted
+    f.platform.padNow.ly = 80;
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padCaptureScreen, f.stack.top());
+    TEST_ASSERT_TRUE(f.stack.keepsAwake());
+    f.tick(20);
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padCaptureScreen, f.stack.top());
+    f.stack.draw(d.get(), 0);
+    show(d, "capture walk forward");
+    f.platform.padNow.ly = 0;
+    f.tick(20);
+    f.platform.padNow.ly = -80;
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padBindingsScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("Bound", f.stack.toastShown());
+    TEST_ASSERT_EQUAL_STRING("LY inv", binding(f, 0).c_str());
+    f.platform.padNow = Pad::State();
+    // Turn on two buttons: RB, then (RB again ignored) LB
+    f.go(1);
+    f.press(PRESS);
+    f.tick(20);
+    f.platform.padNow.buttons = Pad::BTN_RB;
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padCaptureScreen, f.stack.top());   // now the minus
+    f.platform.padNow.buttons = 0;
+    f.tick(20);
+    f.platform.padNow.buttons = Pad::BTN_RB;
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padCaptureScreen, f.stack.top());
+    f.platform.padNow.buttons = Pad::BTN_LB;
+    f.tick(20);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padBindingsScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_STRING("RB/LB", binding(f, 1).c_str());
+    f.platform.padNow = Pad::State();
+    // Stand / lie on B: taken from 4 / 6 legs
+    f.go(6);
+    f.press(PRESS);
+    f.tick(20);
+    f.platform.padNow.buttons = Pad::BTN_B;
+    f.tick(20);
+    TEST_ASSERT_EQUAL_STRING("Was: 4 / 6 legs", f.stack.toastShown());
+    TEST_ASSERT_EQUAL_STRING("B", binding(f, 6).c_str());
+    TEST_ASSERT_EQUAL_STRING("-", binding(f, 9).c_str());
+    f.platform.padNow = Pad::State();
+    // Level unbound with the board's PRESS; Dance: LEFT leaves it as it was
+    f.go(8);
+    f.press(PRESS);
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL_STRING("Unbound", f.stack.toastShown());
+    TEST_ASSERT_EQUAL_STRING("-", binding(f, 8).c_str());
+    f.go(10);
+    f.press(PRESS);
+    f.press(LEFT);
+    TEST_ASSERT_EQUAL_STRING("View", binding(f, 10).c_str());
+    // the pad gone: nothing captured
+    f.platform.padOn = false;
+    f.press(PRESS);
+    f.platform.padNow.buttons = Pad::BTN_X;
+    f.tick(20);
+    f.tick(20);
+    f.stack.draw(d.get(), 0);
+    show(d, "capture without the pad");
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padCaptureScreen, f.stack.top());
+    f.press(LEFT);
+    f.platform.padOn = true;
+    f.platform.padNow = Pad::State();
+    // reset
+    f.go(12);
+    f.press(PRESS);
+    f.press(DOWN);
+    f.press(PRESS);
+    f.tick(20);
+    TEST_ASSERT_EQUAL_STRING("Defaults", f.stack.toastShown());
+    TEST_ASSERT_EQUAL_STRING("LY", binding(f, 0).c_str());
+    TEST_ASSERT_EQUAL_STRING("A", binding(f, 6).c_str());
 }
 
 void test_gamepad_needs_the_restart_first(void){
@@ -678,6 +783,7 @@ int main(int, char**){
     RUN_TEST(test_connection_rows_follow_the_mode);
     RUN_TEST(test_bluetooth_asks_before_the_restart);
     RUN_TEST(test_gamepad_pairing);
+    RUN_TEST(test_gamepad_buttons_rebound);
     RUN_TEST(test_gamepad_needs_the_restart_first);
     RUN_TEST(test_scan_pick_a_network_type_its_password);
     RUN_TEST(test_scan_timeout_and_cancel);

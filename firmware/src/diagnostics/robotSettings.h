@@ -16,6 +16,9 @@ public:
     void startPadScan() override;
     void stopPadScan() override;
     bool padInput(Pad::State& out) override;
+    Pad::Bindings padBindings() override;
+    bool setPadBindings(const Pad::Bindings& b) override;
+    void resetPadBindings() override;
     PadLink::ScanResults padScanResults() override;
     void pairPad(const PadLink::Found& pad) override;
     PadLink::PairState padPairState() override;

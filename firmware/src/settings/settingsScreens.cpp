@@ -423,7 +423,11 @@ namespace SettingsUi {
                 text(r, "Input", Ui::ROW_SUBMENU, "");
                 r.disabledWhy = pad.state == PadLink::CONNECTED ? nullptr : "No pad connected";
                 break;
-            case 3: text(r, "Pair new", Ui::ROW_ACTION, ""); break;
+            case 3:
+                text(r, "Buttons", Ui::ROW_SUBMENU, "");
+                r.disabledWhy = pad.name[0] != 0 ? nullptr : "No pad paired";
+                break;
+            case 4: text(r, "Pair new", Ui::ROW_ACTION, ""); break;
             default:
                 text(r, "Forget", Ui::ROW_ACTION, "");
                 r.disabledWhy = pad.name[0] != 0 ? nullptr : "No pad paired";
@@ -437,10 +441,13 @@ namespace SettingsUi {
             return Result::push(&screens->padInputScreen);
         }
         if(i == 3){
+            return Result::push(&screens->padBindingsScreen);
+        }
+        if(i == 4){
             screens->platform->startPadScan();
             return Result::push(&screens->padScanScreen);
         }
-        if(i == 4){
+        if(i == 5){
             static const char* const OPTIONS[] = {"No", "Forget"};
             screens->dialog.setup(this, Screens::DIALOG_FORGET_PAD, "Forget the pad?", OPTIONS, 2);
             return Result::push(&screens->dialog);
@@ -552,12 +559,19 @@ namespace SettingsUi {
     }
 
     void PadInputScreen::eventText(int i, char* out, int size) const{
-        snprintf(out, size, "%s %s", Pad::buttonName(log[i].button), log[i].down ? "down" : "up");
+        // pressed: what it does ("A Stand / lie"); unbound: "A down"
+        int slot = Pad::slotOfSource(bindings, Pad::buttonSource(log[i].button));
+        if(log[i].down && slot >= 0){
+            snprintf(out, size, "%s %s", Pad::buttonName(log[i].button), Pad::action(Pad::actionOfSlot(slot)).name);
+        }else{
+            snprintf(out, size, "%s %s", Pad::buttonName(log[i].button), log[i].down ? "down" : "up");
+        }
     }
 
     Result PadInputScreen::update(uint32_t nowMs){
         (void)nowMs;
         connected = screens->platform->padInput(state);
+        bindings = screens->platform->padBindings();
         if(!connected){
             haveLast = false;   // a reconnection: no events for what is held then
             return Result::none();
@@ -621,10 +635,157 @@ namespace SettingsUi {
         int x = 2 * STICK + 8;
         canvas.vLine(x - 3, TOP, 64 - TOP);
         for(int i = 0; i < events; i++){
-            char line[16];
+            char line[32];
             eventText(i, line, sizeof(line));
-            canvas.text(x, TOP + 7 + i * 8, line);
+            Ui::fitText(canvas, line, canvas.width() - x, shown, sizeof(shown));
+            canvas.text(x, TOP + 7 + i * 8, shown);
         }
+        canvas.font(Ui::FONT_TEXT);
+    }
+
+    // --- Connection > Gamepad > Buttons ---
+
+    void PadBindingsScreen::row(int i, Row& r){
+        if(i == Pad::ACTION_COUNT){
+            text(r, "Reset to defaults", Ui::ROW_ACTION, "");
+            return;
+        }
+        r.label = Pad::action(i).name;
+        r.kind = Ui::ROW_ACTION;
+        Pad::Bindings b = screens->platform->padBindings();
+        Pad::bindingText(b, i, r.value, sizeof(r.value));
+    }
+
+    Result PadBindingsScreen::activate(int i, uint32_t nowMs){
+        (void)nowMs;
+        if(i == Pad::ACTION_COUNT){
+            static const char* const OPTIONS[] = {"No", "Reset"};
+            screens->dialog.setup(this, Screens::DIALOG_RESET_BUTTONS, "Default buttons?", OPTIONS, 2);
+            return Result::push(&screens->dialog);
+        }
+        screens->padCaptureScreen.setup(i);
+        return Result::push(&screens->padCaptureScreen);
+    }
+
+    void PadBindingsScreen::onDialog(int id, int choice, uint32_t nowMs){
+        (void)nowMs;
+        if(id == Screens::DIALOG_RESET_BUTTONS && choice == 1){
+            screens->platform->resetPadBindings();
+            message = "Defaults";
+        }
+    }
+
+    void PadCaptureScreen::setup(int action){
+        actionIndex = action;
+        stage = 0;
+        armedKnown = false;
+        taken = nullptr;
+    }
+
+    void PadCaptureScreen::rearm(const Pad::State& st){
+        for(int s = 0; s < Pad::SOURCE_COUNT; s++){
+            armed[s] = Pad::sourceValue(st, (Pad::Source)s) < Pad::Mapper::RELEASE;
+        }
+        armedKnown = true;
+    }
+
+    Result PadCaptureScreen::onButton(Ui::Button button, uint32_t nowMs){
+        (void)nowMs;
+        if(button == Buttons::LEFT){
+            return Result::back();
+        }
+        if(button == Buttons::PRESS){
+            const Pad::Action& a = Pad::action(actionIndex);
+            Pad::Bindings b = screens->platform->padBindings();
+            b.slot[a.plus] = Pad::SRC_NONE;
+            if(a.minus != Pad::SLOT_COUNT){
+                b.slot[a.minus] = Pad::SRC_NONE;
+            }
+            screens->platform->setPadBindings(b);
+            return Result::back().toast("Unbound");
+        }
+        return Result::none();
+    }
+
+    Result PadCaptureScreen::update(uint32_t nowMs){
+        (void)nowMs;
+        Pad::State st;
+        connected = screens->platform->padInput(st);
+        if(!connected){
+            armedKnown = false;   // what is held when it comes back counts only after a release
+            return Result::none();
+        }
+        if(!armedKnown){
+            rearm(st);
+            return Result::none();
+        }
+        // the minus: not the plus' own source again
+        Pad::Source plus = stage == 1 ? (Pad::Source)screens->platform->padBindings().slot[Pad::action(actionIndex).plus]
+                                      : Pad::SRC_NONE;
+        for(int s = Pad::SRC_BUTTON; s < Pad::SOURCE_COUNT; s++){
+            int v = Pad::sourceValue(st, (Pad::Source)s);
+            if(s == plus){
+                continue;
+            }
+            if(!armed[s]){
+                armed[s] = v < Pad::Mapper::RELEASE;
+            }else if(v >= Pad::Mapper::PRESS){
+                Result r = captured((Pad::Source)s);
+                rearm(st);
+                return r;
+            }
+        }
+        return Result::none();
+    }
+
+    Result PadCaptureScreen::captured(Pad::Source s){
+        const Pad::Action& a = Pad::action(actionIndex);
+        Pad::Bindings b = screens->platform->padBindings();
+        Pad::Slot slot = stage == 0 ? a.plus : a.minus;
+        int was = Pad::bind(b, slot, s);
+        Pad::Source other = Pad::oppositeHalf(s);
+        bool done = a.minus == Pad::SLOT_COUNT || stage == 1;
+        if(stage == 0 && a.minus != Pad::SLOT_COUNT && other != Pad::SRC_NONE){
+            // a stick's half: the action gets the whole axis
+            int was2 = Pad::bind(b, a.minus, other);
+            was = was >= 0 ? was : was2;
+            done = true;
+        }
+        if(was >= 0 && Pad::actionOfSlot(was) != actionIndex){
+            taken = Pad::action(Pad::actionOfSlot(was)).name;
+        }
+        bool saved = screens->platform->setPadBindings(b);
+        if(!done){
+            stage = 1;
+            return Result::none();
+        }
+        if(!saved){
+            return Result::back().toast("Not saved");
+        }
+        if(taken != nullptr){
+            static char text[32];
+            snprintf(text, sizeof(text), "Was: %s", taken);
+            return Result::back().toast(text);
+        }
+        return Result::back().toast("Bound");
+    }
+
+    void PadCaptureScreen::draw(Ui::Canvas& canvas, uint32_t nowMs){
+        (void)nowMs;
+        const Pad::Action& a = Pad::action(actionIndex);
+        canvas.clear();
+        Ui::drawTitle(canvas, a.name, "");
+        char line[40];
+        if(!connected){
+            canvas.text(0, 30, "No pad connected");
+        }else{
+            snprintf(line, sizeof(line), "Bind: %s", stage == 0 ? a.plusName : a.minusName);
+            canvas.text(0, 26, line);
+            canvas.text(0, 40, "Press or move it");
+            canvas.text(0, 50, "on the pad");
+        }
+        canvas.font(Ui::FONT_SMALL);
+        canvas.text(0, 63, "PRESS unbind  LEFT back");
         canvas.font(Ui::FONT_TEXT);
     }
 
@@ -987,6 +1148,8 @@ namespace SettingsUi {
         gamepadScreen.screens = this;
         padScanScreen.screens = this;
         padInputScreen.screens = this;
+        padBindingsScreen.screens = this;
+        padCaptureScreen.screens = this;
         batteryScreen.screens = this;
         displayScreen.screens = this;
         infoScreen.screens = this;

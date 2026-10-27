@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "../web/link.h"
 #include "../gamepad/padLink.h"
+#include "../gamepad/padMapping.h"
 #include "../ui/listScreen.h"
 #include "../ui/textScreen.h"
 #include "../ui/dialog.h"
@@ -18,7 +19,7 @@
  *   Connection: Mode (hotspot / wifi / bluetooth / disabled), then the mode's rows: Hotspot >, Network > (the Wi-Fi
  *     modes), Gamepad > (bluetooth); then Apply, Status > (the link's state, its details). A change to or from
  *     bluetooth restarts the board
- *   Connection>Gamepad: the pad's state, Input (what it sends), Pair new (the list filled live by the scan, pairing), Forget
+ *   Connection>Gamepad: the pad's state, Input (what it sends), Buttons (rebinding), Pair new (the list filled live by the scan, pairing), Forget
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
  *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Saver after (the screen saver)
@@ -49,6 +50,11 @@ namespace SettingsUi {
         virtual void forgetPad() = 0;
         /** The pad's latest input (all released before its first report). @return false: not connected */
         virtual bool padInput(Pad::State& out) = 0;
+        /** The paired pad's bindings (its profile, padProfiles) */
+        virtual Pad::Bindings padBindings() = 0;
+        /** Saved as the paired pad's profile, the mapper uses them at once. @return false: not saved */
+        virtual bool setPadBindings(const Pad::Bindings& b) = 0;
+        virtual void resetPadBindings() = 0;
         /** The Info screen's lines */
         virtual int infoCount() = 0;
         virtual void infoLine(int i, char* out, int size) = 0;
@@ -163,7 +169,7 @@ namespace SettingsUi {
         Ui::Result pair(const PadLink::Found& pad, uint32_t nowMs);
     protected:
         const char* title() override { return "Conn.>Gamepad"; }
-        int rowCount() override { return 5; }
+        int rowCount() override { return 6; }
         void row(int i, Ui::Row& r) override;
         Ui::Result activate(int i, uint32_t nowMs) override;
     private:
@@ -206,6 +212,7 @@ namespace SettingsUi {
         Screens* screens = nullptr;
         bool connected = false;
         Pad::State state;
+        Pad::Bindings bindings = Pad::defaultBindings();
         /** The buttons at the last update (the events: what changed) */
         uint32_t lastButtons = 0;
         bool haveLast = false;
@@ -214,6 +221,45 @@ namespace SettingsUi {
         Event log[EVENTS] = {};
         int events = 0;
         void addEvent(int button, bool down);
+        friend class Screens;
+    };
+
+    /** Gamepad>Buttons: the robot's actions and what drives each on the pad; PRESS rebinds one, the last row resets */
+    class PadBindingsScreen : public SettingsList, public Ui::DialogListener{
+    public:
+        void onDialog(int id, int choice, uint32_t nowMs) override;
+    protected:
+        const char* title() override { return "Gamepad>Buttons"; }
+        int rowCount() override { return Pad::ACTION_COUNT + 1; }
+        void row(int i, Ui::Row& r) override;
+        Ui::Result activate(int i, uint32_t nowMs) override;
+    };
+
+    /**
+     * One action rebound: waits for the pad - the first source pushed over half way (one already pushed when the
+     * screen opened counts only after it comes back). An analog / stepping action: its plus, then its minus (a stick's
+     * half fills the other half at once). The board's PRESS: the action unbound, LEFT: back
+     */
+    class PadCaptureScreen : public Ui::Screen{
+    public:
+        void setup(int action);
+        Ui::Result onButton(Ui::Button button, uint32_t nowMs) override;
+        Ui::Result update(uint32_t nowMs) override;
+        void draw(Ui::Canvas& canvas, uint32_t nowMs) override;
+        bool keepsAwake() const override { return true; }
+    private:
+        Screens* screens = nullptr;
+        int actionIndex = 0;
+        /** 0: the plus slot, 1: the minus slot */
+        int stage = 0;
+        bool connected = false;
+        /** Which sources are back under the release value (may be captured) */
+        bool armed[Pad::SOURCE_COUNT] = {};
+        bool armedKnown = false;
+        /** "Was: Turn" - a source taken from another action */
+        const char* taken = nullptr;
+        void rearm(const Pad::State& st);
+        Ui::Result captured(Pad::Source s);
         friend class Screens;
     };
 
@@ -310,7 +356,7 @@ namespace SettingsUi {
     class Screens{
     public:
         enum TextId { TEXT_HOTSPOT_NAME, TEXT_HOTSPOT_PASSWORD, TEXT_NETWORK_NAME, TEXT_NETWORK_PASSWORD, TEXT_HOSTNAME };
-        enum DialogId { DIALOG_RESET, DIALOG_LEAVE_WIFI, DIALOG_RESTART, DIALOG_LEAVE_RESTART, DIALOG_FORGET_PAD };
+        enum DialogId { DIALOG_RESET, DIALOG_LEAVE_WIFI, DIALOG_RESTART, DIALOG_LEAVE_RESTART, DIALOG_FORGET_PAD, DIALOG_RESET_BUTTONS };
 
         void begin(Platform* platform);
         /** The first settings screen (opened over the menu) */
@@ -331,6 +377,8 @@ namespace SettingsUi {
         GamepadScreen gamepadScreen;
         PadScanScreen padScanScreen;
         PadInputScreen padInputScreen;
+        PadBindingsScreen padBindingsScreen;
+        PadCaptureScreen padCaptureScreen;
         BatteryScreen batteryScreen;
         DisplayScreen displayScreen;
         InfoScreen infoScreen;

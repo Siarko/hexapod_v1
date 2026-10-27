@@ -6,6 +6,7 @@
 #include "../settings/settingsStore.h"
 #include "../hardware/battery.h"
 #include "../gamepad/bluetoothPad.h"
+#include "../gamepad/padProfiles.h"
 
 Settings::Values RobotSettings::stored(){
     return SettingsStore::get();
@@ -45,6 +46,21 @@ void RobotSettings::stopPadScan(){
 
 bool RobotSettings::padInput(Pad::State& out){
     return BluetoothPad::peek(out);
+}
+
+Pad::Bindings RobotSettings::padBindings(){
+    PadProfiles::use(BluetoothPad::status().name);
+    return PadProfiles::bindings();
+}
+
+bool RobotSettings::setPadBindings(const Pad::Bindings& b){
+    PadProfiles::use(BluetoothPad::status().name);
+    return PadProfiles::change(b);
+}
+
+void RobotSettings::resetPadBindings(){
+    PadProfiles::use(BluetoothPad::status().name);
+    PadProfiles::reset();
 }
 
 PadLink::ScanResults RobotSettings::padScanResults(){

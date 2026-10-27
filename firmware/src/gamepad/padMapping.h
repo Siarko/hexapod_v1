@@ -164,6 +164,16 @@ namespace Pad {
         return was;
     }
 
+    /** The slot a source drives; -1 = none */
+    inline int slotOfSource(const Bindings& b, Source s){
+        for(int i = 0; s != SRC_NONE && i < SLOT_COUNT; i++){
+            if(b.slot[i] == s){
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /** An action's binding as shown: "A", a whole axis "LY" ("LY inv" the other way round), a pair "Up/Down" */
     inline void bindingText(const Bindings& b, int actionIndex, char* out, int size){
         const Action& a = action(actionIndex);
