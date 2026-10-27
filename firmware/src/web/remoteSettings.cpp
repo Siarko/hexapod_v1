@@ -37,7 +37,10 @@ namespace RemoteSettings {
         portEXIT_CRITICAL(&lock);
     }
 
-    /** Why a change is refused now, nullptr = accepted (the menu only) */
+    /**
+     * Why a change is refused now, nullptr = accepted: in the menu, or in walk mode lying down (the simulator's Control
+     * robot keeps the robot in walk mode - its legs still then)
+     */
     static const char* notEditable(Control::Channels& channels){
         Control::RobotState state;
         if(!channels.states.read(state)){
@@ -45,9 +48,11 @@ namespace RemoteSettings {
         }
         switch(state.mode){
             case BoardMode::MENU: return nullptr;
+            case BoardMode::WALK:
+                return state.posture == Gait::GaitPlanner::RESTING ? nullptr : "the robot is standing - lie it down first";
             case BoardMode::SETTINGS: return "the settings are open on the robot's screen";
             case BoardMode::CALIBRATION: return "the servo calibration is running";
-            default: return "the robot is not in the menu (servos driven)";
+            default: return "the robot is moving its legs (manual / starting)";
         }
     }
 

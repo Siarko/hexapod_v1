@@ -8,8 +8,8 @@
 /*
  * The settings from a remote (docs/firmware.md Protocol settings*): the requests come from Websocket (any task, they
  * need the client and the token), the web task answers them in poll() - the NVS writes and the Wi-Fi restart stay off
- * the AsyncTCP task. A change only in the menu (no servo driven, the OLED's settings screens closed). One request of a
- * kind at a time: a newer one replaces a waiting one.
+ * the AsyncTCP task. A change only in the menu or in walk mode lying down (not while the OLED's settings are open).
+ * One request of a kind at a time: a newer one replaces a waiting one.
  */
 namespace RemoteSettings {
     /** settingsGet. @param secrets the client holds the control token: the passwords too */
