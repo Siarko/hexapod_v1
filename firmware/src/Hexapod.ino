@@ -65,6 +65,13 @@ const uint32_t DISPLAY_DRAW_BEFORE_US = 12000;
 const uint32_t DISPLAY_SEND_BEFORE_US = 16000;
 /** ... but after this many ticks waiting it goes anyway (1 s: the screen never freezes under a steady load) */
 const uint8_t DISPLAY_MAX_WAIT_TICKS = 50;
+/**
+ * The display's pace (hardware/displayPager.h): walking / manual a frame per 17 ticks (340 ms) and a piece a tick, as
+ * before; the menu's screens (nothing else on the bus) a frame per 2 ticks and 4 pieces a tick - the keyboard keeps up
+ */
+const uint8_t DISPLAY_FRAME_TICKS_DRIVING = 17;
+const uint8_t DISPLAY_FRAME_TICKS_MENU = 2;
+const uint8_t DISPLAY_PIECES_PER_TICK_MENU = 4;
 /** robotState partsUs / the screen's "loop" max: per this many ticks (a display frame's 17 when nothing waits) */
 const uint8_t STATS_FRAME_TICKS = 17;
 Config configManager;
@@ -644,6 +651,10 @@ void loop() {
   uint32_t elapsedUs = controlLoop.getElapsedUs();
   static uint8_t displayWaited = 0;
   bool displayForced = displayWaited >= DISPLAY_MAX_WAIT_TICKS;
+  bool driving = mode == BoardMode::WALK || mode == BoardMode::MANUAL;
+  displayPager.setPace(driving ? DISPLAY_FRAME_TICKS_DRIVING : DISPLAY_FRAME_TICKS_MENU,
+                       driving ? 1 : DISPLAY_PIECES_PER_TICK_MENU);
+  displayPager.tick();
   if(displayPager.startsFrame() && (elapsedUs < DISPLAY_DRAW_BEFORE_US || displayForced)){
     displayWaited = 0;
     since = micros();
@@ -659,14 +670,14 @@ void loop() {
     if(!boardUi.problems().isOpen()){
       ProblemScreen::drawMarker(display, health, now);
     }
+    displayPager.drawn(display);   // the changed pieces from the next tick on
     lap(Control::PART_DRAW, since);
-    displayPager.sendPiece(display);   // drawn: the pieces from the next tick on
-  }else if(!displayPager.startsFrame() && (elapsedUs < DISPLAY_SEND_BEFORE_US || displayForced)){
+  }else if(displayPager.hasPending() && (elapsedUs < DISPLAY_SEND_BEFORE_US || displayForced)){
     displayWaited = 0;
     since = micros();
-    displayPager.sendPiece(display);
+    displayPager.sendPieces(display);
     lap(Control::PART_DISPLAY_SEND, since);
-  }else if(displayWaited < 255){
+  }else if((displayPager.startsFrame() || displayPager.hasPending()) && displayWaited < 255){
     displayWaited++;
   }
   // the part times and the longest tick per STATS_FRAME_TICKS - whether the display drew or waited (after

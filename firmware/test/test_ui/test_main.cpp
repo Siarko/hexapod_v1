@@ -9,6 +9,7 @@
 #include "../../src/ui/dialog.h"
 #include "../../src/ui/busyScreen.h"
 #include "../../src/ui/keyboard.h"
+#include "../../src/ui/framePieces.h"
 
 using namespace Ui;
 using Buttons::UP;
@@ -466,6 +467,42 @@ void test_keyboard_preview_shows_the_end_of_a_long_text(void){
     TEST_ASSERT_EQUAL_STRING(expected.ascii(0, 0, 80, 10).c_str(), d.ascii(0, 0, 80, 10).c_str());
 }
 
+void test_frame_pieces_sends_only_what_changed(void){
+    FramePieces pieces;
+    uint8_t buffer[1024] = {};
+    pieces.compare(buffer);
+    TEST_ASSERT_EQUAL(16, pieces.pendingCount());   // the first frame: all of it
+    while(pieces.take(buffer) >= 0){}
+    pieces.compare(buffer);
+    TEST_ASSERT_FALSE(pieces.hasPending());          // nothing changed: nothing to send
+    buffer[64 * 3 + 5] = 0xff;                       // piece 3: row 1, the right half
+    buffer[64 * 15] = 1;                             // the last piece
+    pieces.compare(buffer);
+    TEST_ASSERT_EQUAL(2, pieces.pendingCount());
+    TEST_ASSERT_EQUAL(3, pieces.take(buffer));
+    TEST_ASSERT_EQUAL(15, pieces.take(buffer));
+    TEST_ASSERT_EQUAL(-1, pieces.take(buffer));
+    pieces.compare(buffer);
+    TEST_ASSERT_FALSE(pieces.hasPending());
+    pieces.invalidate();
+    pieces.compare(buffer);
+    TEST_ASSERT_EQUAL(16, pieces.pendingCount());
+}
+
+void test_frame_pieces_a_keyboard_move_is_a_few_pieces(void){
+    FramePieces pieces;
+    TestDisplay d;
+    Keyboard k;
+    k.setup(nullptr, 0, "Name", "abc", 32, 0);
+    k.draw(d.get(), 0);
+    pieces.compare(d.buffer());
+    while(pieces.take(d.buffer()) >= 0){}
+    k.onButton(RIGHT, 0);
+    k.draw(d.get(), 0);
+    pieces.compare(d.buffer());
+    TEST_ASSERT_TRUE(pieces.pendingCount() <= 4);
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_canvas_draws_with_the_robots_font);
@@ -485,5 +522,7 @@ int main(int, char**){
     RUN_TEST(test_keyboard_types_a_password_and_returns_it);
     RUN_TEST(test_keyboard_limits_and_cancel);
     RUN_TEST(test_keyboard_preview_shows_the_end_of_a_long_text);
+    RUN_TEST(test_frame_pieces_sends_only_what_changed);
+    RUN_TEST(test_frame_pieces_a_keyboard_move_is_a_few_pieces);
     return UNITY_END();
 }
