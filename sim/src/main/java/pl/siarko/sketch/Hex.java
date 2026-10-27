@@ -20,6 +20,7 @@ import pl.siarko.sketch.ui.configurators.GaitControls;
 import pl.siarko.sketch.ui.configurators.ReplayControls;
 import pl.siarko.sketch.ui.configurators.StatsControls;
 import pl.siarko.sketch.ui.configurators.LogControls;
+import pl.siarko.sketch.ui.configurators.SettingsControls;
 import pl.siarko.sketch.ui.configurators.MovementControls;
 import pl.siarko.sketch.ui.PlaneSelectionManager;
 import pl.siarko.sketch.uiLib.GUI;
@@ -88,6 +89,8 @@ public class Hex extends PApplet {
     StatsControls uiStatsControls;
     @AutoDependency
     LogControls uiLogControls;
+    @AutoDependency
+    SettingsControls uiSettingsControls;
     @AutoDependency
     RobotLink robotLink;
     /** The robot's servoLimits last given to ServoTravel (a new array = new values) */
@@ -199,6 +202,7 @@ public class Hex extends PApplet {
         uiReplayControls.update();
         uiStatsControls.update();
         uiLogControls.update();
+        uiSettingsControls.update();
     }
 
     private String shownSource = "";

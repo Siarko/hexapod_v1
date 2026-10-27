@@ -78,6 +78,11 @@ public final class RobotSettings {
                 data.getString("reason", ""), data.getJSONObject("link"));
     }
 
+    /** The same values (the passwords included) - the state / link may differ */
+    public boolean sameValues(RobotSettings other) {
+        return other != null && values.equals(other.values);
+    }
+
     /** The robot's value, null if it didn't send it (a password without the token) */
     public String get(Field f) {
         return values.get(f);

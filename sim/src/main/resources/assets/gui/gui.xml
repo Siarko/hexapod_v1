@@ -562,6 +562,224 @@
                             </children>
                         </container>
                     </child>
+                    <child size="auto">
+                        <container type="FlatContainer">
+                            <id>settingsPanel</id>
+                            <direction>vertical</direction>
+                            <children>
+                        <child size="22">
+                            <element type="Button"><id>settingsToggle</id><text>+ ROBOT SETTINGS</text><styles use="statsHeader"/><tooltip>The robot's settings (Wi-Fi, battery, display) - the same as on its screen</tooltip></element>
+                        </child>
+                        <child size="auto">
+                            <container type="FlatContainer">
+                                <id>settingsBody</id>
+                                <direction>vertical</direction>
+                                <children>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Wi-Fi mode</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="DropdownList"><id>setWifiMode</id><text>-</text><options><option value="hotspot">hotspot</option><option value="network">network</option></options></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Hotspot name</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="Input"><id>setApName</id><placeholder>1-32 characters</placeholder><text></text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Hotspot pass.</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="Input"><id>setApPass</id><placeholder>8-63 characters</placeholder><text></text><masked>true</masked></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Channel</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="DropdownList"><id>setApChannel</id><text>-</text><options><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option></options></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Network</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="Input"><id>setNetName</id><placeholder>name, or Scan</placeholder><text></text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Button"><id>setScan</id><text>Scan</text><styles><TextAlign horizontal="center"/></styles></element>
+                                    </child>
+                                    <child>
+                                        <element type="DropdownList"><id>setScanResults</id><text>networks found</text><options><option value="">no scan yet</option></options><styles><Margin left="2"/></styles></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Network pass.</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="Input"><id>setNetPass</id><placeholder>none = open network</placeholder><text></text><masked>true</masked></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Robot name</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="Input"><id>setHostname</id><placeholder>a-z 0-9 - (name.local)</placeholder><text></text></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Show pass.</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="Checkbox" id="setShowPass"/>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Battery</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="DropdownList"><id>setCells</id><text>-</text><options><option value="2">2S</option><option value="3">3S (uncalibrated)</option></options></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Low per cell</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="DropdownList"><id>setLowCell</id><text>-</text><options><option value="3300">3.30 V</option><option value="3350">3.35 V</option><option value="3400">3.40 V</option><option value="3450">3.45 V</option><option value="3500">3.50 V</option><option value="3550">3.55 V</option><option value="3600">3.60 V</option><option value="3650">3.65 V</option><option value="3700">3.70 V</option><option value="3750">3.75 V</option><option value="3800">3.80 V</option></options></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Brightness</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="DropdownList"><id>setBrightness</id><text>-</text><options><option value="0">low</option><option value="1">medium</option><option value="2">high</option></options></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="24">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="2"/></styles>
+                                <children>
+                                    <child size="45%">
+                                        <element type="Label"><text>Saver after</text></element>
+                                    </child>
+                                    <child>
+                                        <element type="DropdownList"><id>setSleep</id><text>-</text><options><option value="0">never</option><option value="1">1 min</option><option value="5">5 min</option><option value="10">10 min</option></options></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="28">
+                            <container type="FlatContainer">
+                                <direction>horizontal</direction>
+                                <styles><Margin up="3"/></styles>
+                                <children>
+                                    <child size="50%">
+                                        <element type="Button"><id>setRead</id><text>Read</text><styles><TextAlign horizontal="center"/></styles></element>
+                                    </child>
+                                    <child>
+                                        <element type="Button"><id>setApply</id><text>Apply</text><styles use="green"/></element>
+                                    </child>
+                                </children>
+                            </container>
+                        </child>
+                        <child size="70">
+                            <element type="Label"><id>setStatus</id><text>-</text></element>
+                        </child>
+                                </children>
+                            </container>
+                        </child>
+                            </children>
+                        </container>
+                    </child>
                 </children>
             </container>
         </view>

@@ -34,6 +34,16 @@ class RobotSettingsTest {
     }
 
     @Test
+    void sameValuesIgnoresTheStateAndTheLink() {
+        RobotSettings a = RobotSettings.of(JSONObject.parse(WITHOUT_TOKEN));
+        RobotSettings b = RobotSettings.of(JSONObject.parse(WITHOUT_TOKEN.replace("\"editable\":false", "\"editable\":true")
+                .replace("-91", "-60")));
+        assertTrue(a.sameValues(b));
+        assertFalse(a.sameValues(RobotSettings.of(JSONObject.parse(WITHOUT_TOKEN.replace("\"sleepMin\":5", "\"sleepMin\":1")))));
+        assertFalse(a.sameValues(null));
+    }
+
+    @Test
     void theFirmwaresRules() {
         assertNull(RobotSettings.check(AP_NAME, "H2S_HEX"));
         assertNotNull(RobotSettings.check(AP_NAME, ""));
