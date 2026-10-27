@@ -31,7 +31,7 @@ cd sim && tools/quadsweep.py --list               # four legs: grid / random / b
 
 # firmware
 cd firmware && pio run                          # build default env (hexapod)
-cd firmware && pio test -e native               # host unit tests (no board, 215 tests; the OLED screens drawn with U8g2)
+cd firmware && pio test -e native               # host unit tests (no board, 245 tests; the OLED screens drawn with U8g2)
 cd firmware && pio run -e servo-test -t upload  # servo test firmware (first upload)
 cd firmware && tools/sd.py push sdcard          # web app -> robot SD card over Wi-Fi (join H2S_HEX first)
 cd firmware && node tools/webapp_test.js        # the web app's checks without a browser (+ OLD_main.js: compare)
@@ -199,7 +199,11 @@ Open (2026-10-19, in the proposed order):
    (passwords only to the token holder). Later: the web app, more settings (controller lost timing, LEVEL default, black
    box, self-repair). Status LEDs done 2026-10-27 (`docs/firmware.md` Status LEDs): the boot's stages (red setup, green 1
    I2C, green 2 storage, yellow the rest; a fault blinks 4 Hz) for 2 s, then live (yellow pulse / servos driven, green 1
-   Wi-Fi, green 2 the controller, red problems).
+   Wi-Fi, green 2 the controller, red problems). Bluetooth gamepad done 2026-10-27 (`docs/firmware.md` Gamepad): Settings >
+   Connection (was Wi-Fi) mode hotspot / wifi / bluetooth / disabled - Wi-Fi or Bluetooth, never both, a change to or from
+   bluetooth restarts the board (the memory is chosen at boot); NimBLE, pairing on the OLED, the Xbox (BLE firmware 5.17)
+   and the Steam Controller 2026 reports, the buttons like the web app. Tested on the board up to pairing (no pad nearby):
+   the user pairs and drives with the real pads (servos unpowered first).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
@@ -242,6 +246,6 @@ The old card's recordings are in `firmware/blackbox/card1/`, the new card's (000
      robot-side checks of every command), logic shared in `calibrationLogic.h`.
 5. Done 2026-10-20: cleanup (item 10).
 
-Wi-Fi (since 2026-10-27): from the robot's settings (NVS, the OLED's Settings > Wi-Fi, `docs/firmware.md` Settings) -
+Wi-Fi (since 2026-10-27): from the robot's settings (NVS, the OLED's Settings > Connection, `docs/firmware.md` Settings) -
 the hotspot `H2S_HEX` by default, or a network (the hotspot again when it can't be joined in 20 s). PRESS held at power on
 restores the default hotspot. The `/config.cf` on the SD card is gone.

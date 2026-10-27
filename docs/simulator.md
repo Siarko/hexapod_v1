@@ -236,7 +236,7 @@ last event.
 
 ## Robot settings (2026-10-27, `ui/configurators/SettingsControls`, `io/RobotSettings`)
 User: "musimy dodać możliwość zmiany ustawień z symulatora" - the robot's settings (docs/firmware.md Settings) without
-typing passwords with its joystick. A folding section at the end of the left panel (`+ ROBOT SETTINGS`): Wi-Fi mode,
+typing passwords with its joystick. A folding section at the end of the left panel (`+ ROBOT SETTINGS`): Connection (the mode),
 hotspot name / password / channel, network name (typed, or picked after Scan) / password, robot name (`name.local`),
 Show pass., battery cells / low per cell, brightness, saver after; Read / Apply, a status line (the robot's Wi-Fi now:
 state, network, IP, `.local` name, signal; the last result).
@@ -244,6 +244,9 @@ state, network, IP, `.local` name, signal; the last result).
   the section is open; the fields refill only when the robot's values change (what is being typed stays).
 - Apply sends only the changed fields (`RobotSettings.changes`); each checked as typed with the firmware's rules (the
   red mark, the rule as the tooltip). A Wi-Fi field restarts the robot's Wi-Fi - a Wi-Fi link to it drops for a while.
+  Connection (the mode): hotspot / wifi / bluetooth / disabled - to or from bluetooth the robot restarts (Bluetooth is
+  set up at boot; the status says so; in bluetooth mode only the USB serial link reaches it). Pairing the gamepad is on
+  the robot's screen only (Connection > Gamepad).
 - Disabled with the reason: not connected; not controlling (Control robot - the token); the robot refusing changes now
   (it accepts them in the menu or lying down in walk mode; not standing, manual, the calibration, its own settings
   screens open).

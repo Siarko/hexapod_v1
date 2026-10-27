@@ -57,6 +57,7 @@ because the new library has ambiguous overloads (still derived from the file ext
 | `settings/` | the robot's settings in NVS (`settings.h` values + validation, `settingsStore.*`) and their OLED screens (`settingsScreens.*`) - see Settings below; `util/Config.h` / `/config.cf` on the SD card are gone (2026-10-27) |
 | `ui/` | the OLED UI toolkit (2026-10-27): `Canvas` over U8g2's C API, a screen stack, list / dialog / busy / text screens, the keyboard, `FramePieces` (the display's changed pieces) - see OLED UI below |
 | `web/link.h` | the Wi-Fi link from the settings: hotspot or a network (the hotspot when it can't be joined), the scan, the state for the Info screen |
+| `gamepad/` | the Bluetooth gamepad (bluetooth mode): `padReports.h` (the Xbox / Steam reports, host tested), `padMapping.h` (the buttons -> the commands, host tested), `padLink.h` (its state), `bluetoothPad.*` (NimBLE: pairing, reconnecting, the reports) |
 | `hardware/legConfig.*` | servo channels per leg, current calibration (`Board::LEGS` defaults overridden by NVS) |
 | `diagnostics/` | on-board joystick + OLED: the menu (`boardUi`), servo calibration (every build), servo test (`servo-test` build), the walk / manual screens (`walkScreens`) |
 
@@ -65,12 +66,13 @@ because the new library has ambiguous overloads (still derived from the file ext
   OLED's buffer (8 rows of 128 bytes, bit 0 = the top pixel), copied after the next frame is drawn (`web/screenShot.*`).
 - `button` `{button: up|down|left|right|press|longPress}` (controlling client): as the on-board joystick, one a tick.
 - Settings (2026-10-27, `web/remoteSettings.*`; the keys are the NVS keys of `Settings::spec`):
-  `settingsGet {}` (any client) -> `settings {values:{wifiMode: hotspot|network|disabled, apName, apChannel, netName, hostname,
+  `settingsGet {}` (any client) -> `settings {values:{wifiMode: hotspot|wifi|bluetooth|disabled, apName, apChannel, netName, hostname,
   cells, lowCellMv, brightness, sleepMin, apPass?, netPass?}, secrets, editable, reason, link:{state, name, ip, host,
   rssi}}` - the passwords only to the control token holder; `settingsSet {values:{any subset}}` (the token holder or a
   client taking a free token) - all or nothing, a bad one answered at once `settingsResult {ok:false, key, error: the
   rule}`; accepted in the menu or lying down in walk mode (`editable` / `reason` say), saved like on the OLED, a Wi-Fi
-  field restarts the Wi-Fi; `settingsResult {ok, key, error, wifiRestart}` then a fresh `settings`. `wifiScan {}` (token)
+  field restarts the Wi-Fi; `settingsResult {ok, key, error, wifiRestart, boardRestart}` then a fresh `settings`
+  (`boardRestart`: the mode changed to or from `bluetooth` - the board restarts ~1.5 s later). `wifiScan {}` (token)
   -> `wifiScan {state: done|failed, networks:[{name, rssi, secured}]}` after the scan (~8 s).
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time, tilt}` (axes -100..100, clamped on arrival;
   `active` = stand up / lie down, missing = lie down;
@@ -107,7 +109,7 @@ because the new library has ambiguous overloads (still derived from the file ext
   `maxStepHeight`: foot lift now and the highest the servos allow at this body height (walk mode, updated
   every 10 ticks while standing); `governor` - the speed governor's share of the command (walk mode,
   1 = not limited; the web app says "limited to ~N mm/s - the legs can't keep up" under the speed slider);
-  `controller` (2026-10-23) - who holds the control token: `serial` / `simulator` / `app` / `none` (the web app
+  `controller` (2026-10-23) - who holds the control token: `serial` / `simulator` / `app` / `gamepad` (Bluetooth) / `none` (the web app
   locks its controls with the reason while the serial link, the simulator or another page drives); battery `null`
   if unknown. The control loop posts a plain struct every tick (1-slot queue, `control/mailbox.h`); the web
   task formats and sends it - no JSON or allocation in the control loop.
@@ -457,13 +459,14 @@ values for every task (a copy under a lock + a version number). Changes go to th
 
 | Screen | Settings | Applied |
 |---|---|---|
-| Wi-Fi | Mode: hotspot / network / disabled (no Wi-Fi at all: USB and the screen only, not a problem); Apply; Status > (the state; inside: hotspot / joining with the seconds left / connected for how long, the network, IP, gateway, signal dBm + %, channel, devices, clients, MAC; not joined: which network and why - wrong password? / network not found / no answer in 20 s) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
-| Wi-Fi > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
-| Wi-Fi > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
+| Connection | Mode: hotspot / wifi / bluetooth / disabled (no Wi-Fi at all: USB and the screen only, not a problem) - the rows follow the mode picked: Hotspot >, Network > (hotspot, wifi), Gamepad > (bluetooth); Apply (to or from bluetooth: "Restart the robot?" first); Status > (the state; inside: hotspot / joining with the seconds left / connected for how long, the network, IP, gateway, signal dBm + %, channel, devices, clients, MAC; not joined: which network and why - wrong password? / network not found / no answer in 20 s) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
+| Connection > Gamepad | the pad's state (+ battery), its name, Pair new (a scan ~8 s for pads in pairing mode, the list, pairing), Forget (a dialog) - Gamepad below | at once |
+| Connection > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
+| Connection > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
 | Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |
 | Display | Brightness low / medium / high, Saver after never / 1 / 5 / 10 min (the screen saver, below) | at once |
 | LED guide | what the status LEDs say at power on and live (scrolled text) | - |
-| Info | Wi-Fi state, name, IP, MAC, devices / clients, firmware (`git describe`, `tools/version.py`), build date, uptime, heap, battery, SD | - |
+| Info | Wi-Fi state (bluetooth mode: the pad's), name, IP, MAC, devices / clients, firmware (`git describe`, `tools/version.py`), build date, uptime, heap, battery, SD | - |
 | Reset settings | a dialog, then every setting's default + the Wi-Fi restarted | |
 
 - **The link** (`web/network.cpp`, the web task): the hotspot (defaults `H2S_HEX` / `36496481`, channel 1 - as before),
@@ -490,7 +493,49 @@ values for every task (a copy under a lock + a version number). Changes go to th
   `http://hexapod.local`) announced on the hotspot and on the network (`ESPmDNS`, an `_http._tcp` service), shown under
   the IP on Wi-Fi > Status. Phones / browsers resolve `.local` themselves; Linux needs Avahi + nss-mdns (this PC has no
   Avahi daemon - a raw query got `192.168.1.47` back). Free heap with it on the network: 65 KB, largest block 21 KB.
-- In network mode the robot's address is on Wi-Fi > Status and Info: `robot.py --wifi IP`, the simulator's address field.
+- In wifi mode the robot's address is on Connection > Status and Info: `robot.py --wifi IP`, the simulator's address field.
+- **Names** (2026-10-27, user): the screen Wi-Fi became Connection, the mode `network` became `wifi` (the stored numbers
+  unchanged: hotspot 0, wifi 1, disabled 2, bluetooth 3 - the OLED steps hotspot, wifi, bluetooth, disabled).
+
+## Gamepad (2026-10-27, `gamepad/`, Settings > Connection > bluetooth)
+User: pair a Bluetooth gamepad with the robot itself - Wi-Fi or Bluetooth, never both ("Albo jedno, albo drugie"). Both
+of the user's pads speak BLE HID-over-GATT: the Xbox Wireless Controller (Series X|S, firmware 5.17 - seen on the PC's
+`bluetoothctl info`: HID service 0x1812, appearance gamepad; older firmware 3.x / 4.x is Bluetooth Classic and won't
+pair) and the Steam Controller (2026, "Triton"; Valve's own reports over HID-over-GATT, layout from SDL's
+`SDL_hidapi_steam_triton.c`). NimBLE-Arduino 2.5.1 in the normal build (no other Arduino core).
+
+- **Memory, the boot choice**: measured with the board in the menu - the Wi-Fi on a network leaves 63 KB (`heapKb`,
+  with ~34 KB IRAM), off since the boot 135 KB (largest block 75 KB). Bluetooth needs the controller's reserved memory,
+  which the Arduino core gives to the heap before `setup()` unless Bluetooth is linked - so it is set up at boot only: a
+  change to or from bluetooth restarts the board (the OLED asks first; `settingsResult.boardRestart` for the remotes;
+  the link task restarts 1.5 s after the save). In the other modes `setup()` frees it (`BluetoothPad::releaseMemory`,
+  `esp_bt_mem_release`). Linking NimBLE costs the Wi-Fi modes ~5 KB of 8-bit heap (its static data) and ~32 KB of the
+  IRAM heap (its code; plain `malloc` doesn't use IRAM) - `heapKb` in wifi mode 63 -> 26. Bluetooth mode: `heapKb` 36
+  (8-bit ~34 KB), the largest block 27 KB, overruns 0.
+- **The link** (`bluetoothPad.cpp`, a task on core 0, NimBLE's host on core 0): with a pad paired it keeps trying to
+  connect to its address (3 s tries - the pad connects whenever it is switched on); connected: encryption (bonding,
+  Just Works - the bond in NimBLE's NVS), the kind from the Device Information PnP ID (0x045E Microsoft, 0x28DE Valve)
+  or the name, the input report found by its Report Reference (Xbox id 1, Steam 0x45) and subscribed, the battery
+  service read; Steam: "lizard mode off" (feature report 1: 0x87, 3, setting 9 = 0) every 3 s like SDL. The paired pad
+  (address, type, name) in NVS `hexpad`. Pairing: a scan for HID service / gamepad appearance adverts (8 s, active for
+  the names), the list strongest first, three connection tries; pairing another pad deletes the old bond.
+- **Safety**: the connection's supervision timeout 500 ms (interval 7.5-15 ms), a pad asking for one over 1 s refused - a
+  silent pad is disconnected quickly. While connected the control loop sends the pad's command every tick; disconnected
+  = nothing sent -> the commands time out (`Control::TIMEOUT_MS`) -> the controller-lost handling, the token freed.
+- **The buttons** (`padMapping.h`, like the web app; the sticks: dead zone 10 %): left stick = walk + turn, right stick =
+  sideways + body height (TILT: roll / pitch); A = STAND UP / LIE DOWN, Y = TILT, X = LEVEL, B = 4 LEGS / 6 LEGS, View
+  = DANCE (on four legs only), d-pad up / down = speed 20-160 mm/s (step 20, start 80), left / right = step height 10-40
+  mm (step 5, start 15; dancing: the tempo 60-160, step 4); Menu held 1 s: in the menu walk mode (the usual 1 s start),
+  walking / manual the menu. Commands only in walk mode; walk mode starting takes the robot's posture over (a standing
+  robot stays up), buttons held while connecting count only after a release. The sticks send 0 while lying.
+- **Control**: the pad is a token client (`Websocket::GAMEPAD_CLIENT`, an app's level - the serial link and the
+  simulator take over from it); its command goes through the `controlUpdate` mailbox, Menu held through the remote's
+  mode requests (the tipped check, the black box start). `controller: gamepad`, black box controller code 4.
+- **Status**: Connection > Status in bluetooth mode - the pad, state and how long, kind, battery, signal, reports, address,
+  the last error; Info's first line; green LED 1 = the pad (on = connected, 2 Hz = waiting / connecting, off = none).
+- Tested on the board (servos unpowered): to bluetooth from the OLED (the dialog, the restart), the Gamepad screens, a scan
+  (nothing in pairing mode around: "No gamepads found"), back to wifi with `robot.py settings set wifiMode=wifi` (the
+  restart, the network joined again). Pairing and driving with the real pads: the user (to do).
 
 ## Status LEDs (2026-10-27, `diagnostics/statusLeds.h`)
 User: the boot LEDs stay ("w razie czego będę wiedział co się wysypało przy starcie"), with telling stages, then the live
@@ -512,7 +557,7 @@ character lines - `LedGuideScreen` in `settings/settingsScreens.cpp`, keep it in
 | LED | Meaning |
 |---|---|
 | yellow | the pulse: a 100 ms flash every second; servos driven (walk, manual, the calibration, the servo test): on with a 100 ms dip every second. Not changing = the control loop is stuck |
-| green 1 | Wi-Fi: on = hotspot / connected, 2 Hz = joining a network, a double flash every second = the fallback hotspot, off = off |
+| green 1 | Wi-Fi: on = hotspot / connected, 2 Hz = joining a network, a double flash every second = the fallback hotspot, off = off. Bluetooth mode: the gamepad - on = connected, 2 Hz = waiting for it / connecting, off = none paired |
 | green 2 | the controller: on = a remote holds the control token and its commands are fresh, 1 Hz = it holds it but nothing fresh comes, off = nobody |
 | red | the OLED's problems: on = any, 4 Hz = a critical one (battery low, servos off, controller lost, Wi-Fi starved of memory) |
 
