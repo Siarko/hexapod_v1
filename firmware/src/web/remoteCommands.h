@@ -64,7 +64,7 @@ namespace Remote {
 
     /**
      * settingsSet {values:{key: value, ...}} - any subset of the settings (the NVS keys of Settings::spec; wifiMode
-     * "hotspot" | "network" | "disabled", texts as strings, the rest whole numbers). All or nothing: v changes only if every value is
+     * "hotspot" | "wifi" | "bluetooth" | "disabled", texts as strings, the rest whole numbers). All or nothing: v changes only if every value is
      * known, of the right type and valid.
      * @param badKey, error out: the first refused key ("" when the message itself is wrong) and why
      */

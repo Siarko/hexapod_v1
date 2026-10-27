@@ -201,7 +201,8 @@ class RobotCommands {
             String key = r.getString("key", "");
             throw new CliException(1, "refused: " + (key.isEmpty() ? "" : key + ": ") + r.getString("error", ""));
         }
-        RobotCli.OUT.println(r.getBoolean("wifiRestart", false) ? "saved - the robot's Wi-Fi restarts" : "saved");
+        RobotCli.OUT.println(r.getBoolean("boardRestart", false) ? "saved - the robot restarts (Bluetooth is set up at boot)"
+                : r.getBoolean("wifiRestart", false) ? "saved - the robot's Wi-Fi restarts" : "saved");
     }
 
     private void scan() throws CliException {

@@ -86,7 +86,7 @@ namespace Remote {
 
     /**
      * settings {values:{<the NVS keys of Settings::spec>}, secrets, editable, reason, link:{state, name, ip, host, rssi}},
-     * the answer to settingsGet / after a settingsSet: wifiMode "hotspot" | "network" | "disabled", texts as strings, the
+     * the answer to settingsGet / after a settingsSet: wifiMode "hotspot" | "wifi" | "bluetooth" | "disabled", texts as strings, the
      * rest numbers;
      * the passwords (secret fields) only when `secrets` (the client holds the control token)
      * @param notEditable why settingsSet is refused now (nullptr = it is accepted)
@@ -124,8 +124,12 @@ namespace Remote {
         return write(doc, out, size);
     }
 
-    /** settingsResult {ok, key, error, wifiRestart}: the answer to settingsSet (key / error: what was refused and why) */
-    inline size_t settingsResult(bool ok, const char* key, const char* error, bool wifiRestart, char* out, size_t size){
+    /**
+     * settingsResult {ok, key, error, wifiRestart, boardRestart}: the answer to settingsSet (key / error: what was refused
+     * and why; boardRestart: Bluetooth on either side of the change - the board restarts in ~1.5 s)
+     */
+    inline size_t settingsResult(bool ok, const char* key, const char* error, bool wifiRestart, char* out, size_t size,
+                                 bool boardRestart = false){
         MessageDocument doc;
         doc["type"] = "settingsResult";
         JsonObject data = doc.createNestedObject("data");
@@ -133,6 +137,7 @@ namespace Remote {
         data["key"] = key != nullptr ? key : "";
         data["error"] = error != nullptr ? error : "";
         data["wifiRestart"] = wifiRestart;
+        data["boardRestart"] = boardRestart;
         return write(doc, out, size);
     }
 

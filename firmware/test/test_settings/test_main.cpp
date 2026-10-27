@@ -136,7 +136,8 @@ void test_validation(void){
     v.wifiMode = WIFI_MODE_COUNT;
     TEST_ASSERT_FALSE(valid(v, WIFI_MODE));
     TEST_ASSERT_EQUAL(WIFI_DISABLED, wifiModeByName("disabled"));
-    TEST_ASSERT_EQUAL_STRING("network", wifiModeName(WIFI_NETWORK));
+    TEST_ASSERT_EQUAL_STRING("wifi", wifiModeName(WIFI_NETWORK));
+    TEST_ASSERT_EQUAL(WIFI_BLUETOOTH, wifiModeByName("bluetooth"));
     TEST_ASSERT_EQUAL(-1, wifiModeByName("cable"));
     v.networkName[0] = 0;   // no network yet: fine
     TEST_ASSERT_TRUE(valid(v, NETWORK_NAME));
@@ -155,6 +156,21 @@ void test_differ_by_what_applying_needs(void){
     TEST_ASSERT_TRUE(differ(a, b, APPLY_NOW));   // not a Wi-Fi field: kept
 }
 
+void test_bluetooth_mode_order_and_restart(void){
+    // the OLED's order: hotspot, wifi, bluetooth, disabled (the stored numbers unchanged)
+    TEST_ASSERT_EQUAL(WIFI_NETWORK, stepWifiMode(WIFI_HOTSPOT, 1));
+    TEST_ASSERT_EQUAL(WIFI_BLUETOOTH, stepWifiMode(WIFI_NETWORK, 1));
+    TEST_ASSERT_EQUAL(WIFI_DISABLED, stepWifiMode(WIFI_BLUETOOTH, 1));
+    TEST_ASSERT_EQUAL(WIFI_HOTSPOT, stepWifiMode(WIFI_DISABLED, 1));
+    TEST_ASSERT_EQUAL(WIFI_DISABLED, stepWifiMode(WIFI_HOTSPOT, -1));
+    TEST_ASSERT_EQUAL(2, WIFI_DISABLED);
+    TEST_ASSERT_EQUAL(3, WIFI_BLUETOOTH);
+    TEST_ASSERT_TRUE(needsBoardRestart(WIFI_NETWORK, WIFI_BLUETOOTH));
+    TEST_ASSERT_TRUE(needsBoardRestart(WIFI_BLUETOOTH, WIFI_DISABLED));
+    TEST_ASSERT_FALSE(needsBoardRestart(WIFI_NETWORK, WIFI_DISABLED));
+    TEST_ASSERT_FALSE(needsBoardRestart(WIFI_BLUETOOTH, WIFI_BLUETOOTH));
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_defaults_are_valid_and_are_todays_hotspot);
@@ -164,5 +180,6 @@ int main(int, char**){
     RUN_TEST(test_an_invalid_stored_value_falls_back_to_its_default_only);
     RUN_TEST(test_validation);
     RUN_TEST(test_differ_by_what_applying_needs);
+    RUN_TEST(test_bluetooth_mode_order_and_restart);
     return UNITY_END();
 }

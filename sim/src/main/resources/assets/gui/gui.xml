@@ -568,7 +568,7 @@
                             <direction>vertical</direction>
                             <children>
                         <child size="22">
-                            <element type="Button"><id>settingsToggle</id><text>+ ROBOT SETTINGS</text><styles use="statsHeader"/><tooltip>The robot's settings (Wi-Fi, battery, display) - the same as on its screen</tooltip></element>
+                            <element type="Button"><id>settingsToggle</id><text>+ ROBOT SETTINGS</text><styles use="statsHeader"/><tooltip>The robot's settings (connection, battery, display) - the same as on its screen</tooltip></element>
                         </child>
                         <child size="auto">
                             <container type="FlatContainer">
@@ -581,10 +581,10 @@
                                 <styles><Margin up="2"/></styles>
                                 <children>
                                     <child size="45%">
-                                        <element type="Label"><text>Wi-Fi mode</text></element>
+                                        <element type="Label"><text>Connection</text></element>
                                     </child>
                                     <child>
-                                        <element type="DropdownList"><id>setWifiMode</id><text>-</text><options><option value="hotspot">hotspot</option><option value="network">network</option><option value="disabled">disabled (USB only)</option></options></element>
+                                        <element type="DropdownList"><id>setWifiMode</id><text>-</text><options><option value="hotspot">hotspot</option><option value="wifi">wifi</option><option value="bluetooth">bluetooth (restarts)</option><option value="disabled">disabled (USB only)</option></options></element>
                                     </child>
                                 </children>
                             </container>

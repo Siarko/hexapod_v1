@@ -82,7 +82,7 @@ void test_settings_set(){
     const char* key;
     const char* error;
     TEST_ASSERT_TRUE(Remote::parseSettingsSet(data(
-        "{\"values\":{\"wifiMode\":\"network\",\"netName\":\"Dom 5G\",\"netPass\":\"haslo1234\",\"sleepMin\":5,"
+        "{\"values\":{\"wifiMode\":\"wifi\",\"netName\":\"Dom 5G\",\"netPass\":\"haslo1234\",\"sleepMin\":5,"
         "\"lowCellMv\":3650}}"), v, key, error));
     TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, v.wifiMode);
     TEST_ASSERT_EQUAL_STRING("Dom 5G", v.networkName);
@@ -109,9 +109,9 @@ void test_settings_set(){
     Settings::Values off;
     TEST_ASSERT_TRUE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"disabled\"}}"), off, key, error));
     TEST_ASSERT_EQUAL(Settings::WIFI_DISABLED, off.wifiMode);
-    // network mode without a network: refused
+    // wifi mode without a network: refused
     Settings::Values fresh;
-    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"network\"}}"), fresh, key, error));
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"wifi\"}}"), fresh, key, error));
     TEST_ASSERT_EQUAL_STRING("netName", key);
     TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{}"), v, key, error));
     TEST_ASSERT_EQUAL_STRING("no values", error);

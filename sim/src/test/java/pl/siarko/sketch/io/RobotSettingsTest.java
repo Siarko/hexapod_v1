@@ -13,7 +13,7 @@ import static pl.siarko.sketch.io.RobotSettings.Field.*;
 class RobotSettingsTest {
 
     /** As the robot sends it to a client without the control token (firmware test_settings_message) */
-    private static final String WITHOUT_TOKEN = "{\"values\":{\"wifiMode\":\"network\",\"apName\":\"H2S_HEX\",\"apChannel\":1,"
+    private static final String WITHOUT_TOKEN = "{\"values\":{\"wifiMode\":\"wifi\",\"apName\":\"H2S_HEX\",\"apChannel\":1,"
             + "\"netName\":\"KarolimkaUwU\",\"hostname\":\"hexapod\",\"cells\":2,\"lowCellMv\":3500,\"brightness\":1,"
             + "\"sleepMin\":5},\"secrets\":false,\"editable\":false,\"reason\":\"the robot is not in the menu (servos driven)\","
             + "\"link\":{\"state\":\"connected\",\"name\":\"KarolimkaUwU\",\"ip\":\"192.168.1.47\",\"host\":\"hexapod.local\",\"rssi\":-91}}";
@@ -21,7 +21,7 @@ class RobotSettingsTest {
     @Test
     void readFromTheSettingsMessage() {
         RobotSettings s = RobotSettings.of(JSONObject.parse(WITHOUT_TOKEN));
-        assertEquals("network", s.get(WIFI_MODE));
+        assertEquals("wifi", s.get(WIFI_MODE));
         assertEquals("1", s.get(AP_CHANNEL));
         assertEquals("3500", s.get(LOW_CELL_MV));
         assertNull(s.get(AP_PASS));   // no token: no passwords
@@ -84,5 +84,18 @@ class RobotSettingsTest {
         assertEquals("hexa", changes.getString("hostname"));
         assertEquals(2, changes.getInt("brightness"));
         assertTrue(RobotSettings.restartsWifi(changes));
+        assertFalse(RobotSettings.restartsBoard("wifi", changes));
+    }
+
+    @Test
+    void bluetoothOnEitherSideRestartsTheBoard() {
+        JSONObject toBluetooth = JSONObject.parse("{\"wifiMode\":\"bluetooth\"}");
+        JSONObject toHotspot = JSONObject.parse("{\"wifiMode\":\"hotspot\"}");
+        assertTrue(RobotSettings.restartsBoard("wifi", toBluetooth));
+        assertTrue(RobotSettings.restartsBoard("bluetooth", toHotspot));
+        assertFalse(RobotSettings.restartsBoard("wifi", toHotspot));
+        assertFalse(RobotSettings.restartsBoard("bluetooth", JSONObject.parse("{\"brightness\":2}")));
+        assertNull(RobotSettings.check(WIFI_MODE, "bluetooth"));
+        assertNotNull(RobotSettings.check(WIFI_MODE, "network"));
     }
 }

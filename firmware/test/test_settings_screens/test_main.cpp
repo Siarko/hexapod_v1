@@ -125,7 +125,7 @@ void test_root_and_leaving_to_the_menu(void){
 void test_hotspot_name_typed_then_applied(void){
     Fixture f;
     f.press(RIGHT);                                   // Wi-Fi
-    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_PTR(&f.screens.connectionScreen, f.stack.top());
     f.go(1);
     f.press(RIGHT);                                   // Hotspot
     TEST_ASSERT_EQUAL_PTR(&f.screens.hotspotScreen, f.stack.top());
@@ -192,7 +192,7 @@ void test_leaving_wifi_with_changes_asks(void){
     f.stack.draw(d.get(), 0);
     show(d, "leave Wi-Fi dialog");
     f.press(LEFT);                                    // stay
-    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_PTR(&f.screens.connectionScreen, f.stack.top());
     f.press(LEFT);
     f.press(PRESS);                                   // Discard (the first)
     TEST_ASSERT_EQUAL_PTR(f.screens.root(), f.stack.top());
@@ -200,8 +200,10 @@ void test_leaving_wifi_with_changes_asks(void){
     TEST_ASSERT_EQUAL(0, f.platform.restarts);
     f.press(RIGHT);                                   // again, apply this time
     f.go(0);
-    f.press(PRESS);                                   // Mode: edit - hotspot -> network -> disabled -> hotspot
+    f.press(PRESS);                                   // Mode: edit - hotspot -> wifi -> bluetooth -> disabled -> hotspot
     f.press(RIGHT);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL(Settings::WIFI_BLUETOOTH, f.screens.draft.wifiMode);
     f.press(RIGHT);
     TEST_ASSERT_EQUAL(Settings::WIFI_DISABLED, f.screens.draft.wifiMode);
     f.press(RIGHT);
@@ -209,13 +211,89 @@ void test_leaving_wifi_with_changes_asks(void){
     f.press(LEFT);
     TEST_ASSERT_EQUAL(Settings::WIFI_DISABLED, f.screens.draft.wifiMode);
     f.press(LEFT);
+    f.press(LEFT);
     f.press(PRESS);
     TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, f.screens.draft.wifiMode);
     f.press(LEFT);
     f.press(DOWN);
     f.press(PRESS);                                   // Apply - no network chosen yet: refused, stays
     TEST_ASSERT_EQUAL_STRING("No network chosen", f.stack.toastShown());
-    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_PTR(&f.screens.connectionScreen, f.stack.top());
+}
+
+/** The rows the Connection screen shows (its labels) */
+static std::string rowsShown(Fixture& f){
+    SettingsUi::ConnectionScreen::RowId ids[SettingsUi::ConnectionScreen::ROW_ID_COUNT];
+    int n = f.screens.connectionScreen.rowIds(ids);
+    static const char* const NAMES[] = {"Mode", "Hotspot", "Network", "Apply", "Status"};
+    std::string out;
+    for(int i = 0; i < n; i++){
+        out += std::string(i > 0 ? " " : "") + NAMES[ids[i]];
+    }
+    return out;
+}
+
+void test_connection_rows_follow_the_mode(void){
+    Fixture f;
+    f.press(RIGHT);                                   // Connection
+    TEST_ASSERT_EQUAL_STRING("Mode Hotspot Network Apply Status", rowsShown(f).c_str());
+    f.press(PRESS);
+    f.press(RIGHT);                                   // wifi
+    TEST_ASSERT_EQUAL_STRING("Mode Hotspot Network Apply Status", rowsShown(f).c_str());
+    f.press(RIGHT);                                   // bluetooth: no network rows (seen while still choosing)
+    TEST_ASSERT_EQUAL_STRING("Mode Apply Status", rowsShown(f).c_str());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "connection, bluetooth");
+    TEST_ASSERT_EQUAL_STRING("bluetooth", Settings::wifiModeName(f.screens.draft.wifiMode));
+    f.press(RIGHT);                                   // disabled
+    TEST_ASSERT_EQUAL_STRING("Mode Apply Status", rowsShown(f).c_str());
+    f.press(PRESS);
+    f.go(1);
+    f.press(PRESS);                                   // Apply (row 1 now): no restart for disabled
+    TEST_ASSERT_EQUAL_STRING("Wi-Fi off", f.stack.toastShown());
+    TEST_ASSERT_EQUAL(1, f.platform.restarts);
+}
+
+void test_bluetooth_asks_before_the_restart(void){
+    Fixture f;
+    f.press(RIGHT);                                   // Connection
+    f.press(PRESS);
+    f.press(RIGHT);
+    f.press(RIGHT);
+    f.press(PRESS);                                   // bluetooth
+    TEST_ASSERT_TRUE(f.screens.restartNeeded());
+    f.go(1);
+    f.press(PRESS);                                   // Apply -> the confirmation
+    TEST_ASSERT_EQUAL_PTR(&f.screens.dialog, f.stack.top());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "restart dialog");
+    f.press(PRESS);                                   // Cancel (the first)
+    TEST_ASSERT_EQUAL_PTR(&f.screens.connectionScreen, f.stack.top());
+    TEST_ASSERT_EQUAL(0, f.platform.saves);
+    f.press(PRESS);
+    f.press(DOWN);
+    f.press(PRESS);                                   // Restart
+    TEST_ASSERT_EQUAL(Settings::WIFI_BLUETOOTH, f.platform.values.wifiMode);
+    TEST_ASSERT_EQUAL(1, f.platform.restarts);        // the link sees the mode and restarts the board
+    f.tick(10);
+    TEST_ASSERT_EQUAL_STRING("Restarting...", f.stack.toastShown());
+
+    // and back: leaving with the change asks to restart too
+    f.go(0);
+    f.press(PRESS);
+    f.press(LEFT);
+    f.press(PRESS);                                   // bluetooth -> wifi
+    TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, f.screens.draft.wifiMode);
+    TEST_ASSERT_EQUAL_STRING("Mode Hotspot Network Apply Status", rowsShown(f).c_str());
+    f.press(LEFT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.dialog, f.stack.top());
+    f.stack.draw(d.get(), 0);
+    show(d, "restart to apply dialog");
+    f.press(PRESS);                                   // Discard
+    TEST_ASSERT_EQUAL_PTR(f.screens.root(), f.stack.top());
+    TEST_ASSERT_EQUAL(Settings::WIFI_BLUETOOTH, f.platform.values.wifiMode);
 }
 
 void test_scan_pick_a_network_type_its_password(void){
@@ -442,7 +520,7 @@ void test_wifi_status_opens_the_link_details(void){
     TEST_ASSERT_TRUE(text.find("Wi-Fi disabled\n") != std::string::npos);
     TEST_ASSERT_TRUE(text.find("IP") == std::string::npos);
     f.press(LEFT);
-    TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
+    TEST_ASSERT_EQUAL_PTR(&f.screens.connectionScreen, f.stack.top());
 }
 
 void test_led_guide_lines_fit(void){
@@ -475,6 +553,8 @@ int main(int, char**){
     RUN_TEST(test_hotspot_name_typed_then_applied);
     RUN_TEST(test_apply_greyed_out_without_changes);
     RUN_TEST(test_leaving_wifi_with_changes_asks);
+    RUN_TEST(test_connection_rows_follow_the_mode);
+    RUN_TEST(test_bluetooth_asks_before_the_restart);
     RUN_TEST(test_scan_pick_a_network_type_its_password);
     RUN_TEST(test_scan_timeout_and_cancel);
     RUN_TEST(test_hostname_is_checked);

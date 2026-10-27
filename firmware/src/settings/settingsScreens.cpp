@@ -30,7 +30,7 @@ namespace SettingsUi {
     // --- Settings ---
 
     void RootScreen::row(int i, Row& r){
-        static const char* const LABELS[] = {"Wi-Fi", "Battery", "Display", "Info", "LED guide"};
+        static const char* const LABELS[] = {"Connection", "Battery", "Display", "Info", "LED guide"};
         if(i < 5){
             text(r, LABELS[i], Ui::ROW_SUBMENU, "");
         }else{
@@ -40,14 +40,14 @@ namespace SettingsUi {
 
     void RootScreen::onShow(uint32_t nowMs){
         ListScreen::onShow(nowMs);
-        // the settings in use: the Wi-Fi screen applied / discarded its draft before coming back here
+        // the settings in use: the Connection screen applied / discarded its draft before coming back here
         screens->draft = screens->platform->stored();
     }
 
     Result RootScreen::activate(int i, uint32_t nowMs){
         (void)nowMs;
         switch(i){
-            case 0: return Result::push(&screens->wifiScreen);
+            case 0: return Result::push(&screens->connectionScreen);
             case 1: return Result::push(&screens->batteryScreen);
             case 2: return Result::push(&screens->displayScreen);
             case 3: return Result::push(&screens->infoScreen);
@@ -72,91 +72,143 @@ namespace SettingsUi {
         message = saved ? "Defaults restored" : "Save failed";
     }
 
-    // --- Wi-Fi ---
+    // --- Connection ---
 
-    void WifiScreen::row(int i, Row& r){
+    int ConnectionScreen::rowIds(RowId* ids){
+        uint8_t mode = screens->draft.wifiMode;
+        int n = 0;
+        ids[n++] = ROW_MODE;
+        if(mode == Settings::WIFI_HOTSPOT || mode == Settings::WIFI_NETWORK){
+            ids[n++] = ROW_HOTSPOT;
+            ids[n++] = ROW_NETWORK;
+        }
+        ids[n++] = ROW_APPLY;
+        ids[n++] = ROW_STATUS;
+        return n;
+    }
+
+    int ConnectionScreen::rowCount(){
+        RowId ids[ROW_ID_COUNT];
+        return rowIds(ids);
+    }
+
+    ConnectionScreen::RowId ConnectionScreen::rowId(int i){
+        RowId ids[ROW_ID_COUNT];
+        int n = rowIds(ids);
+        return i >= 0 && i < n ? ids[i] : ROW_STATUS;
+    }
+
+    void ConnectionScreen::row(int i, Row& r){
         Settings::Values& d = screens->draft;
-        switch(i){
-            case 0:
+        switch(rowId(i)){
+            case ROW_MODE:
                 text(r, "Mode", Ui::ROW_CHOICE, Settings::wifiModeName(d.wifiMode));
                 break;
-            case 1:
+            case ROW_HOTSPOT:
                 text(r, "Hotspot", Ui::ROW_SUBMENU, "");
                 break;
-            case 2:
+            case ROW_NETWORK:
                 text(r, "Network", Ui::ROW_SUBMENU, "");
                 break;
-            case 3:
-                text(r, "Apply", Ui::ROW_ACTION, screens->wifiChanged() ? "changed" : "");
+            case ROW_APPLY:
+                text(r, "Apply", Ui::ROW_ACTION, !screens->wifiChanged() ? "" : screens->restartNeeded() ? "restart" : "changed");
                 r.disabledWhy = screens->wifiChanged() ? nullptr : "Nothing changed";
                 break;
             default:
-                text(r, "Status", Ui::ROW_SUBMENU, Link::stateName(screens->platform->linkStatus().state));
+                text(r, "Status", Ui::ROW_SUBMENU, screens->platform->stored().wifiMode == Settings::WIFI_BLUETOOTH
+                     ? "bluetooth" : Link::stateName(screens->platform->linkStatus().state));
                 break;
         }
     }
 
-    Result WifiScreen::activate(int i, uint32_t nowMs){
+    /** The toast after the draft was applied */
+    static const char* appliedText(Screens* screens, bool restart){
+        return restart ? "Restarting..." : screens->draft.wifiMode == Settings::WIFI_DISABLED ? "Wi-Fi off" : "Wi-Fi restarting";
+    }
+
+    Result ConnectionScreen::apply(bool leaving){
+        if(screens->draft.wifiMode == Settings::WIFI_NETWORK && screens->draft.networkName[0] == 0){
+            return Result::none().toast("No network chosen");
+        }
+        if(screens->restartNeeded() && !leaving){
+            static const char* const OPTIONS[] = {"Cancel", "Restart"};
+            screens->dialog.setup(this, Screens::DIALOG_RESTART, "Restart the robot?", OPTIONS, 2);
+            return Result::push(&screens->dialog);
+        }
+        bool restart = screens->restartNeeded();
+        screens->applyWifi();
+        return Result::none().toast(appliedText(screens, restart));
+    }
+
+    Result ConnectionScreen::activate(int i, uint32_t nowMs){
         (void)nowMs;
-        switch(i){
-            case 1: return Result::push(&screens->hotspotScreen);
-            case 2: return Result::push(&screens->networkScreen);
-            case 4: return Result::push(&screens->linkScreen);
-            case 3:
+        switch(rowId(i)){
+            case ROW_HOTSPOT: return Result::push(&screens->hotspotScreen);
+            case ROW_NETWORK: return Result::push(&screens->networkScreen);
+            case ROW_STATUS: return Result::push(&screens->linkScreen);
+            case ROW_APPLY:
                 if(!screens->wifiChanged()){
                     return Result::none().toast("Nothing changed");
                 }
-                if(screens->draft.wifiMode == Settings::WIFI_NETWORK && screens->draft.networkName[0] == 0){
-                    return Result::none().toast("No network chosen");
-                }
-                screens->applyWifi();
-                return Result::none().toast(screens->draft.wifiMode == Settings::WIFI_DISABLED ? "Wi-Fi off" : "Wi-Fi restarting");
+                return apply(false);
             default:
                 return Result::none();
         }
     }
 
-    void WifiScreen::adjust(int i, int delta){
-        if(i == 0){
-            int m = (screens->draft.wifiMode + delta + Settings::WIFI_MODE_COUNT) % Settings::WIFI_MODE_COUNT;
-            screens->draft.wifiMode = (uint8_t)m;
+    void ConnectionScreen::adjust(int i, int delta){
+        if(rowId(i) == ROW_MODE){
+            screens->draft.wifiMode = Settings::stepWifiMode(screens->draft.wifiMode, delta);
         }
     }
 
-    void WifiScreen::editStarted(int i){
+    void ConnectionScreen::editStarted(int i){
         (void)i;
         keptMode = screens->draft.wifiMode;
     }
 
-    void WifiScreen::editEnded(int i, bool keep){
+    void ConnectionScreen::editEnded(int i, bool keep){
         (void)i;
         if(!keep){
             screens->draft.wifiMode = keptMode;
         }
     }
 
-    Result WifiScreen::back(uint32_t nowMs){
+    Result ConnectionScreen::back(uint32_t nowMs){
         (void)nowMs;
         if(!screens->wifiChanged()){
             return Result::back();
         }
-        static const char* const OPTIONS[] = {"Discard", "Apply"};
-        screens->dialog.setup(this, Screens::DIALOG_LEAVE_WIFI, "Apply the changes?", OPTIONS, 2);
+        if(screens->restartNeeded()){
+            static const char* const OPTIONS[] = {"Discard", "Restart"};
+            screens->dialog.setup(this, Screens::DIALOG_LEAVE_RESTART, "Restart to apply?", OPTIONS, 2);
+        }else{
+            static const char* const OPTIONS[] = {"Discard", "Apply"};
+            screens->dialog.setup(this, Screens::DIALOG_LEAVE_WIFI, "Apply the changes?", OPTIONS, 2);
+        }
         return Result::push(&screens->dialog);
     }
 
-    void WifiScreen::onDialog(int id, int choice, uint32_t nowMs){
+    void ConnectionScreen::onDialog(int id, int choice, uint32_t nowMs){
         (void)nowMs;
-        if(id != Screens::DIALOG_LEAVE_WIFI || choice < 0){
+        if(choice < 0){
             return;   // LEFT: stay
         }
-        if(choice == 1){
-            if(screens->draft.wifiMode == Settings::WIFI_NETWORK && screens->draft.networkName[0] == 0){
-                message = "No network chosen";
-                return;
+        if(id == Screens::DIALOG_RESTART){
+            if(choice == 1){
+                screens->applyWifi();
+                message = appliedText(screens, true);
             }
-            screens->applyWifi();
-            message = screens->draft.wifiMode == Settings::WIFI_DISABLED ? "Wi-Fi off" : "Wi-Fi restarting";
+            return;
+        }
+        if(id != Screens::DIALOG_LEAVE_WIFI && id != Screens::DIALOG_LEAVE_RESTART){
+            return;
+        }
+        if(choice == 1){
+            message = apply(true).message;
+            if(screens->wifiChanged()){
+                return;   // not applied (no network chosen): stay
+            }
         }else{
             screens->discardWifi();
         }
@@ -523,7 +575,10 @@ namespace SettingsUi {
                 break;
             case Link::CONNECTED: add("Connected, %s%s", since, ""); break;
             case Link::FALLBACK: add("Network not joined%s%s", "", ""); break;
-            case Link::TURNED_OFF: add("Wi-Fi disabled%s%s", "", ""); add("(Settings > Wi-Fi > Mode)%s%s", "", ""); break;
+            case Link::TURNED_OFF:
+                add(v.wifiMode == Settings::WIFI_BLUETOOTH ? "Bluetooth mode%s%s" : "Wi-Fi disabled%s%s", "", "");
+                add("(Connection > Mode)%s%s", "", "");
+                break;
             default: add("Wi-Fi off%s%s", "", ""); break;
         }
         if(st.state == Link::FALLBACK){
@@ -652,7 +707,7 @@ namespace SettingsUi {
         platform = p;
         draft = p->stored();
         rootScreen.screens = this;
-        wifiScreen.screens = this;
+        connectionScreen.screens = this;
         hotspotScreen.screens = this;
         networkScreen.screens = this;
         scanScreen.screens = this;
@@ -665,6 +720,10 @@ namespace SettingsUi {
 
     bool Screens::wifiChanged(){
         return Settings::differ(draft, platform->stored(), Settings::APPLY_WIFI);
+    }
+
+    bool Screens::restartNeeded(){
+        return Settings::needsBoardRestart(platform->stored().wifiMode, draft.wifiMode);
     }
 
     void Screens::applyWifi(){

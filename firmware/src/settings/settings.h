@@ -20,13 +20,37 @@ namespace Settings {
         WIFI_NETWORK = 1,
         /** No Wi-Fi at all (user 2026-10-27): the robot over USB and its own screen only */
         WIFI_DISABLED = 2,
+        /**
+         * No Wi-Fi, a Bluetooth gamepad instead (user 2026-10-27: one or the other, never both - the Wi-Fi's memory is
+         * what Bluetooth needs). Chosen at boot: a change to or from it restarts the board (needsBoardRestart)
+         */
+        WIFI_BLUETOOTH = 3,
         WIFI_MODE_COUNT
     };
 
     /** The modes' names (the OLED, the protocol's wifiMode) */
     inline const char* wifiModeName(uint8_t mode){
-        static const char* const NAMES[WIFI_MODE_COUNT] = {"hotspot", "network", "disabled"};
+        static const char* const NAMES[WIFI_MODE_COUNT] = {"hotspot", "wifi", "disabled", "bluetooth"};
         return mode < WIFI_MODE_COUNT ? NAMES[mode] : "?";
+    }
+
+    /** The order the OLED's Mode steps through (the stored numbers stay as they were) */
+    const uint8_t WIFI_MODE_ORDER[WIFI_MODE_COUNT] = {WIFI_HOTSPOT, WIFI_NETWORK, WIFI_BLUETOOTH, WIFI_DISABLED};
+
+    /** The mode `delta` steps from `mode` in WIFI_MODE_ORDER, wrapping */
+    inline uint8_t stepWifiMode(uint8_t mode, int delta){
+        int at = 0;
+        for(int i = 0; i < WIFI_MODE_COUNT; i++){
+            if(WIFI_MODE_ORDER[i] == mode){
+                at = i;
+            }
+        }
+        return WIFI_MODE_ORDER[((at + delta) % WIFI_MODE_COUNT + WIFI_MODE_COUNT) % WIFI_MODE_COUNT];
+    }
+
+    /** Bluetooth is set up at boot only (its memory is given to the heap otherwise): a change to or from it = a restart */
+    inline bool needsBoardRestart(uint8_t from, uint8_t to){
+        return (from == WIFI_BLUETOOTH) != (to == WIFI_BLUETOOTH);
     }
 
     /** @return the mode with this name, -1 = none */
@@ -178,7 +202,7 @@ namespace Settings {
     /** What a valid value of the field looks like (an error's text for the remotes) */
     inline const char* rule(Field f){
         switch(f){
-            case WIFI_MODE: return "hotspot, network or disabled";
+            case WIFI_MODE: return "hotspot, wifi, bluetooth or disabled";
             case HOTSPOT_NAME: return "1-32 printable characters";
             case HOTSPOT_PASSWORD: return "8-63 printable characters";
             case HOTSPOT_CHANNEL: return "1-13";

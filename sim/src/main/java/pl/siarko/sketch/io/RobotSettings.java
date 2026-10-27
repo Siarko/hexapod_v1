@@ -28,7 +28,7 @@ public final class RobotSettings {
         public final String key;
         /** A password: sent only to the client holding the control token */
         public final boolean secret;
-        /** Sent as a string (wifiMode too: "hotspot" / "network" / "disabled"), the rest as numbers */
+        /** Sent as a string (wifiMode too: "hotspot" / "wifi" / "bluetooth" / "disabled"), the rest as numbers */
         public final boolean text;
 
         Field(String key, boolean secret, boolean text) {
@@ -95,7 +95,7 @@ public final class RobotSettings {
     public static String check(Field f, String value) {
         switch (f) {
             case WIFI_MODE:
-                return value.matches("hotspot|network|disabled") ? null : "hotspot, network or disabled";
+                return value.matches("hotspot|wifi|bluetooth|disabled") ? null : "hotspot, wifi, bluetooth or disabled";
             case AP_NAME:
                 return value.length() >= 1 && value.length() <= 32 && printable(value) ? null : "1-32 printable characters";
             case NET_NAME:
@@ -156,6 +156,15 @@ public final class RobotSettings {
             }
         }
         return out;
+    }
+
+    /**
+     * A change of the mode to or from bluetooth restarts the robot's board (Bluetooth is set up at boot - the firmware's
+     * Settings::needsBoardRestart)
+     */
+    public static boolean restartsBoard(String fromMode, JSONObject changes) {
+        String to = changes.getString(Field.WIFI_MODE.key, fromMode);
+        return "bluetooth".equals(fromMode) != "bluetooth".equals(to);
     }
 
     /** A changed field restarts the robot's Wi-Fi */

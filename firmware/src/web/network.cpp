@@ -186,10 +186,11 @@ void startLink(){
     // the Wi-Fi settings come from our own settings at every boot - don't let the Wi-Fi stack rewrite them in NVS each
     // time (it filled the partition and the servo calibration stored there got lost)
     WiFi.persistent(false);
-    if(linkSettings.wifiMode == Settings::WIFI_DISABLED){
+    if(linkSettings.wifiMode == Settings::WIFI_DISABLED || linkSettings.wifiMode == Settings::WIFI_BLUETOOTH){
         WiFi.mode(WIFI_OFF);
         linkState = Link::TURNED_OFF;
-        Serial.print("WEB -> WiFi => disabled (settings) - USB and the robot's screen only\n");
+        Serial.print(linkSettings.wifiMode == Settings::WIFI_BLUETOOTH ? "WEB -> WiFi => off: Bluetooth mode (settings)\n"
+                     : "WEB -> WiFi => disabled (settings) - USB and the robot's screen only\n");
         return;
     }
     bool network = linkSettings.wifiMode == Settings::WIFI_NETWORK && linkSettings.networkName[0] != 0;
@@ -233,6 +234,18 @@ void restartLink(){
 
 /** Web task: joining a network - connected, or the hotspot after the timeout; a lost network is joined again */
 void linkLoop(uint32_t now){
+    static uint32_t boardRestartAtMs = 0;
+    if(boardRestartAtMs != 0 && (int32_t)(now - boardRestartAtMs) >= 0){
+        Serial.print("WEB -> restarting the board (Bluetooth is set up at boot)\n");
+        esp_restart();
+    }
+    if(restartWanted && boardRestartAtMs == 0
+       && Settings::needsBoardRestart(linkSettings.wifiMode, SettingsStore::get().wifiMode)){
+        restartWanted = false;
+        // after the answers / the OLED's "Restarting..." went out
+        boardRestartAtMs = now + 1500;
+        Blackbox::logEvent(Blackbox::EV_TEXT, now, 0, 0, "board restarts (Bluetooth setting)");
+    }
     if(restartWanted){
         restartWanted = false;
         Serial.print("WEB -> WiFi => restarting with the new settings\n");

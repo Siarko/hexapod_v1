@@ -134,8 +134,8 @@ public class SettingsControls extends AbstractUiConfigurator {
                 return;
             }
         }
-        if (edits.get(Field.WIFI_MODE).equals("network") && edits.get(Field.NET_NAME).isEmpty()) {
-            action = "Not sent - network mode needs a network name (type it or Scan)";
+        if (edits.get(Field.WIFI_MODE).equals("wifi") && edits.get(Field.NET_NAME).isEmpty()) {
+            action = "Not sent - wifi mode needs a network name (type it or Scan)";
             return;
         }
         JSONObject changes = shown.changes(edits);
@@ -145,7 +145,9 @@ public class SettingsControls extends AbstractUiConfigurator {
         }
         applySentMs = System.currentTimeMillis();
         robotLink.changeSettings(changes);
-        action = "disabled".equals(changes.getString(Field.WIFI_MODE.key, ""))
+        action = RobotSettings.restartsBoard(shown.get(Field.WIFI_MODE), changes)
+                ? "Sent - the robot restarts (Bluetooth is set up at boot; a Wi-Fi link to it drops)"
+                : "disabled".equals(changes.getString(Field.WIFI_MODE.key, ""))
                 ? "Sent - the robot's Wi-Fi goes off (USB and its screen only; a Wi-Fi link to it drops)"
                 : RobotSettings.restartsWifi(changes)
                 ? "Sent - the robot's Wi-Fi restarts (a Wi-Fi link to it drops for a while: connect again)"
@@ -162,8 +164,8 @@ public class SettingsControls extends AbstractUiConfigurator {
                 return "Fix " + e.getKey().key + " first: " + problem;
             }
         }
-        if (edits.get(Field.WIFI_MODE).equals("network") && edits.get(Field.NET_NAME).isEmpty()) {
-            return "Network mode needs a network name (type it or Scan)";
+        if (edits.get(Field.WIFI_MODE).equals("wifi") && edits.get(Field.NET_NAME).isEmpty()) {
+            return "Wifi mode needs a network name (type it or Scan)";
         }
         return shown.changes(edits).size() == 0 ? "Nothing changed - every field is as on the robot" : null;
     }
@@ -251,7 +253,8 @@ public class SettingsControls extends AbstractUiConfigurator {
             applySentMs = 0;
             String key = result.getString("key", "");
             action = result.getBoolean("ok", false)
-                    ? (result.getBoolean("wifiRestart", false) ? "Saved - the robot's Wi-Fi restarts" : "Saved")
+                    ? (result.getBoolean("boardRestart", false) ? "Saved - the robot restarts"
+                        : result.getBoolean("wifiRestart", false) ? "Saved - the robot's Wi-Fi restarts" : "Saved")
                     : "Refused - " + (key.isEmpty() ? "" : key + ": ") + result.getString("error", "");
         }
         status.set(linkText() + (action.isEmpty() ? "" : " | " + action));

@@ -13,14 +13,15 @@
 /*
  * The settings on the OLED (docs/firmware.md Settings):
  *
- *   Settings: Wi-Fi >, Battery >, Display >, Info >, LED guide >, Reset settings
- *   Wi-Fi: Mode (hotspot / network), Hotspot >, Network >, Apply, Status > (the link's state, its details)
+ *   Settings: Connection >, Battery >, Display >, Info >, LED guide >, Reset settings
+ *   Connection: Mode (hotspot / wifi / bluetooth / disabled), then the mode's rows: Hotspot >, Network > (the Wi-Fi
+ *     modes); then Apply, Status > (the link's state, its details). A change to or from bluetooth restarts the board
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
  *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Saver after (the screen saver)
  *
- * The Wi-Fi fields are edited in a draft and applied together (Apply, or the dialog on leaving the Wi-Fi screen) - the
- * Wi-Fi restarts then; the others are saved as soon as they change. What the robot does is behind Platform, so the
+ * The Wi-Fi fields are edited in a draft and applied together (Apply, or the dialog on leaving the Connection screen) -
+ * the Wi-Fi restarts then (the board, with a confirmation, when Bluetooth is on either side); the others are saved as soon as they change. What the robot does is behind Platform, so the
  * screens run in the host tests too (test_settings_screens).
  */
 namespace SettingsUi {
@@ -65,10 +66,15 @@ namespace SettingsUi {
         void onDialog(int id, int choice, uint32_t nowMs) override;
     };
 
-    class WifiScreen : public SettingsList, public Ui::DialogListener{
+    class ConnectionScreen : public SettingsList, public Ui::DialogListener{
+    public:
+        /** The rows there can be; which are shown follows the draft's mode (rowIds) */
+        enum RowId { ROW_MODE, ROW_HOTSPOT, ROW_NETWORK, ROW_APPLY, ROW_STATUS, ROW_ID_COUNT };
+        /** The rows shown now, in order. @return how many */
+        int rowIds(RowId* ids);
     protected:
-        const char* title() override { return "Settings>Wi-Fi"; }
-        int rowCount() override { return 5; }
+        const char* title() override { return "Settings>Connection"; }
+        int rowCount() override;
         void row(int i, Ui::Row& r) override;
         Ui::Result activate(int i, uint32_t nowMs) override;
         void adjust(int i, int delta) override;
@@ -79,6 +85,9 @@ namespace SettingsUi {
         void onDialog(int id, int choice, uint32_t nowMs) override;
     private:
         uint8_t keptMode = 0;
+        RowId rowId(int i);
+        /** Apply pressed, or Apply picked on leaving: the draft applied - or the restart's confirmation first */
+        Ui::Result apply(bool leaving);
     };
 
     class HotspotScreen : public SettingsList, public Ui::TextListener{
@@ -177,12 +186,12 @@ namespace SettingsUi {
         void line(int i, char* out, int size) override;
     };
 
-    /** The link's details (Wi-Fi > Status): the state, the address, the signal, why a network was not joined */
+    /** The link's details (Connection > Status): the state, the address, the signal, why a network was not joined */
     class LinkScreen : public Ui::TextScreen{
     public:
         static const int MAX_LINES = 12;
     protected:
-        const char* title() override { return "Wi-Fi>Status"; }
+        const char* title() override { return "Connection>Status"; }
         int lineCount() override;
         void line(int i, char* out, int size) override;
     private:
@@ -220,7 +229,7 @@ namespace SettingsUi {
     class Screens{
     public:
         enum TextId { TEXT_HOTSPOT_NAME, TEXT_HOTSPOT_PASSWORD, TEXT_NETWORK_NAME, TEXT_NETWORK_PASSWORD, TEXT_HOSTNAME };
-        enum DialogId { DIALOG_RESET, DIALOG_LEAVE_WIFI };
+        enum DialogId { DIALOG_RESET, DIALOG_LEAVE_WIFI, DIALOG_RESTART, DIALOG_LEAVE_RESTART };
 
         void begin(Platform* platform);
         /** The first settings screen (opened over the menu) */
@@ -234,7 +243,7 @@ namespace SettingsUi {
         Ui::Dialog dialog;
         Ui::BusyScreen busy;
         RootScreen rootScreen;
-        WifiScreen wifiScreen;
+        ConnectionScreen connectionScreen;
         HotspotScreen hotspotScreen;
         NetworkScreen networkScreen;
         ScanScreen scanScreen;
@@ -247,7 +256,9 @@ namespace SettingsUi {
 
         /** The draft's Wi-Fi fields differ from the settings in use */
         bool wifiChanged();
-        /** The draft's Wi-Fi fields saved, the Wi-Fi restarted */
+        /** Applying the draft restarts the board (Bluetooth on either side) */
+        bool restartNeeded();
+        /** The draft's Wi-Fi fields saved, the Wi-Fi restarted (the link restarts the board when Settings::needsBoardRestart) */
         void applyWifi();
         /** The draft's Wi-Fi fields back to the settings in use */
         void discardWifi();

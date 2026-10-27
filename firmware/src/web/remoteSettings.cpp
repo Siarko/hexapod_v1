@@ -82,19 +82,20 @@ namespace RemoteSettings {
             setWanted = false;
             portEXIT_CRITICAL(&lock);
             const char* refused = notEditable(channels);
-            bool wifi = false;
+            bool wifi = false, board = false;
             bool saved = false;
             if(refused == nullptr){
                 wifi = Settings::differ(values, SettingsStore::get(), Settings::APPLY_WIFI);
+                board = Settings::needsBoardRestart(SettingsStore::get().wifiMode, values.wifiMode);
                 saved = SettingsStore::set(values);
                 if(wifi){
                     Link::requestRestart();   // the answers below go out first (the restart: the next web loop)
                 }
-                Serial.printf("WEB -> settings changed by a remote%s\n", wifi ? ", the Wi-Fi restarts" : "");
+                Serial.printf("WEB -> settings changed by a remote%s\n", board ? ", the board restarts" : wifi ? ", the Wi-Fi restarts" : "");
             }
             size_t n = Remote::settingsResult(refused == nullptr && saved, "",
                                               refused != nullptr ? refused : saved ? "" : "not saved (NVS) - used until reboot",
-                                              wifi, text, sizeof(text));
+                                              wifi, text, sizeof(text), board);
             Websocket::sendTo(client, text, n);
             sendSettings(client, true, channels);
         }
