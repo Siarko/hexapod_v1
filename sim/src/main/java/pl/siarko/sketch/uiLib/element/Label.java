@@ -30,7 +30,7 @@ public class Label extends Element{
         textSize.applyWrapper(sketch, this);
 
         //calculate text position based on BB and alignment style
-        ArrayDeque<TextAlign.PositionedText> positionedTexts = textAlign.calculatePosition(sketch, this.text, area);
+        ArrayDeque<TextAlign.PositionedText> positionedTexts = textAlign.calculatePosition(sketch, this.shownText(), area);
         //set native text alignment - asumed by textAlign style calculations
         sketch.textAlign(PConstants.LEFT, PConstants.TOP);
         this.drawText(sketch, area, positionedTexts);
@@ -46,6 +46,11 @@ public class Label extends Element{
     }
 
     public String get() {
+        return text;
+    }
+
+    /** What is drawn - the text itself (Input: stars when masked) */
+    protected String shownText() {
         return text;
     }
 

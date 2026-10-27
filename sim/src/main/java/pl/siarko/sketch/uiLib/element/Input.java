@@ -49,6 +49,11 @@ public class Input extends Label implements IKeyEventHandler {
     protected String error = "";
 
     protected IInputValidator validator = null;
+    /**
+     * Shows a star per character instead of the text (a password; XML {@code <masked>true</masked>}) - get() still
+     * gives the text
+     */
+    protected boolean masked = false;
 
     public Input(){
         this.keyEventManager.addHandler(this);
@@ -196,6 +201,20 @@ public class Input extends Label implements IKeyEventHandler {
         }
         this.set(this.get()+characters);
         return this;
+    }
+
+    public boolean isMasked() {
+        return masked;
+    }
+
+    public Input setMasked(boolean masked) {
+        this.masked = masked;
+        return this;
+    }
+
+    @Override
+    protected String shownText() {
+        return masked ? "*".repeat(get().length()) : get();
     }
 
     public Input setInputValidator(IInputValidator inputValidator) {
