@@ -38,6 +38,8 @@ namespace Link {
         char name[Settings::WIFI_NAME_MAX + 1] = "";
         /** The robot's address there */
         char ip[16] = "";
+        /** Its name there for a browser (mDNS: "hexapod.local"), empty = not announced */
+        char host[Settings::HOSTNAME_MAX + 7] = "";
         char mac[18] = "";
         /** Devices on the hotspot */
         uint8_t stations = 0;

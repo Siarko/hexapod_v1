@@ -465,7 +465,11 @@ values for every task (a copy under a lock + a version number). Changes go to th
   that holds it (the library doesn't check the capacity), 2 px a module up to version 3. The default hotspot's code,
   taken with `robot.py screen`, decodes with `zbarimg`.
 - **Recovery**: PRESS held while powering on -> the Wi-Fi settings back to the defaults (toast "Wi-Fi: hotspot again").
-- In network mode the robot's address is on the Info screen: `robot.py --wifi IP`, the simulator's address field.
+- **mDNS** (2026-10-27, user: a name to type into the browser instead of the IP): `<Robot name>.local` (default
+  `http://hexapod.local`) announced on the hotspot and on the network (`ESPmDNS`, an `_http._tcp` service), shown under
+  the IP on Wi-Fi > Status. Phones / browsers resolve `.local` themselves; Linux needs Avahi + nss-mdns (this PC has no
+  Avahi daemon - a raw query got `192.168.1.47` back). Free heap with it on the network: 65 KB, largest block 21 KB.
+- In network mode the robot's address is on Wi-Fi > Status and Info: `robot.py --wifi IP`, the simulator's address field.
 
 ## Problems on the OLED (2026-10-26, `diagnostics/health.h`, `problemScreen.*`)
 The robot says what is wrong itself (user: "potrzebujemy na samym robocie jakiejś informacji w przypadku kiedy

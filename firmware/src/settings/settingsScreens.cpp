@@ -486,6 +486,9 @@ namespace SettingsUi {
         }
         if(st.ip[0] != 0 && st.state != Link::CONNECTING){
             add("IP %s%s", st.ip, "");
+            if(st.host[0] != 0){
+                add("or %s%s", st.host, "");   // the browser's address: http://hexapod.local
+            }
         }
         if(st.state == Link::CONNECTED){
             add("Gateway %s%s", st.gateway, "");

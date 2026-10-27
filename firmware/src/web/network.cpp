@@ -1,6 +1,7 @@
 #include "../diagnostics/restartNote.h"
 #include "network.h"
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <ESPAsyncWebServer.h>
 #include "websocket.h"
 #include "fileApi.h"
@@ -146,6 +147,22 @@ bool startHotspot(){
     return false;
 }
 
+/** mDNS answers for <hostname>.local (the browser's address instead of the IP) */
+bool mdnsRunning = false;
+
+/** <hostname>.local on the link that just came up (the hotspot or the network) */
+void startMdns(){
+    if(mdnsRunning){
+        MDNS.end();
+    }
+    mdnsRunning = MDNS.begin(linkSettings.hostname);
+    if(mdnsRunning){
+        MDNS.addService("http", "tcp", 80);
+    }
+    Serial.printf("WEB -> mDNS %s.local %s (heap %u)\n", linkSettings.hostname, mdnsRunning ? "on" : "FAILED",
+                  (unsigned)ESP.getFreeHeap());
+}
+
 /** The network dropped us / refused us: why (the link screen) */
 static void onStationDisconnected(arduino_event_id_t event, arduino_event_info_t info){
     (void)event;
@@ -171,6 +188,9 @@ void startLink(){
     if(!network){
         WiFi.mode(WIFI_AP);
         linkState = startHotspot() ? Link::HOTSPOT : Link::OFF;
+        if(linkState != Link::OFF){
+            startMdns();
+        }
         return;
     }
     WiFi.mode(WIFI_STA);
@@ -183,6 +203,10 @@ void startLink(){
 
 /** Everything off: the clients, the access point, the network */
 void stopLink(){
+    if(mdnsRunning){
+        MDNS.end();
+        mdnsRunning = false;
+    }
     if(Websocket::getServer() != nullptr){
         Websocket::getServer()->closeAll();
     }
@@ -213,6 +237,7 @@ void linkLoop(uint32_t now){
         if(status == WL_CONNECTED){
             linkState = Link::CONNECTED;
             Serial.printf("WEB -> WiFi => connected to %s, ip: %s\n", linkSettings.networkName, WiFi.localIP().toString().c_str());
+            startMdns();
             Blackbox::logEvent(Blackbox::EV_TEXT, now, 0, 0, "Wi-Fi: joined the network");
         }else if(now - connectStartMs >= WIFI_CONNECT_TIMEOUT_MS){
             // out of reach / a wrong password: the robot reachable anyway
@@ -222,6 +247,9 @@ void linkLoop(uint32_t now){
             WiFi.disconnect(true);
             WiFi.mode(WIFI_AP);
             linkState = startHotspot() ? Link::FALLBACK : Link::OFF;
+            if(linkState != Link::OFF){
+                startMdns();
+            }
         }
     }else if(linkState == Link::CONNECTED && status != WL_CONNECTED){
         Serial.print("WEB -> WiFi => the network was lost, joining again\n");
@@ -336,6 +364,9 @@ void publishLinkStatus(){
         s.secondsLeft = elapsed >= WIFI_CONNECT_TIMEOUT_MS ? 0 : (WIFI_CONNECT_TIMEOUT_MS - elapsed + 999) / 1000;
     }
     s.reason = lastReason;
+    if(mdnsRunning){
+        snprintf(s.host, sizeof(s.host), "%s.local", linkSettings.hostname);
+    }
     portENTER_CRITICAL(&linkLock);
     linkStatus = s;
     portEXIT_CRITICAL(&linkLock);

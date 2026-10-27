@@ -371,6 +371,7 @@ void test_wifi_status_opens_the_link_details(void){
     f.platform.link.state = Link::CONNECTED;
     strcpy(f.platform.link.name, "Dom 5G");
     strcpy(f.platform.link.ip, "192.168.1.23");
+    strcpy(f.platform.link.host, "hexapod.local");
     strcpy(f.platform.link.gateway, "192.168.1.1");
     f.platform.link.rssi = -60;
     f.platform.link.channel = 6;
@@ -384,7 +385,7 @@ void test_wifi_status_opens_the_link_details(void){
     std::string text = linkText(f);
     TEST_ASSERT_TRUE(text.find("Connected, 3m 05s\n") != std::string::npos);
     TEST_ASSERT_TRUE(text.find("Network Dom 5G\n") != std::string::npos);
-    TEST_ASSERT_TRUE(text.find("IP 192.168.1.23\n") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("IP 192.168.1.23\nor hexapod.local\n") != std::string::npos);
     TEST_ASSERT_TRUE(text.find("Gateway 192.168.1.1\n") != std::string::npos);
     TEST_ASSERT_TRUE(text.find("Signal -60 dBm, 80%\n") != std::string::npos);
     // not joined: which network, why
