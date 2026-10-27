@@ -43,7 +43,7 @@ namespace BluetoothPad {
 
         NimBLEClient* client = nullptr;
         NimBLERemoteCharacteristic* steamFeature = nullptr;
-        uint32_t lizardMs = 0;
+        uint32_t lizardMs = 0, rssiMs = 0;
 
         void setState(PadLink::State s){
             portENTER_CRITICAL(&lock);
@@ -275,11 +275,14 @@ namespace BluetoothPad {
                 client->disconnect();
                 return false;
             }
+            // getRssi asks the controller and waits for its answer: never inside the lock (interrupts off -> the
+            // interrupt watchdog restarted the board)
+            int8_t rssi = (int8_t)client->getRssi();
             portENTER_CRITICAL(&lock);
             connectionNumber++;
             st.reports = 0;
             st.kind = connectedKind;
-            st.rssi = (int8_t)client->getRssi();
+            st.rssi = rssi;
             st.error[0] = 0;
             portEXIT_CRITICAL(&lock);
             setState(PadLink::CONNECTED);
@@ -364,9 +367,13 @@ namespace BluetoothPad {
                         steamFeature->writeValue(report, sizeof(report), true);
                         lizardMs = millis();
                     }
-                    portENTER_CRITICAL(&lock);
-                    st.rssi = (int8_t)client->getRssi();
-                    portEXIT_CRITICAL(&lock);
+                    if(millis() - rssiMs >= 1000){
+                        rssiMs = millis();
+                        int8_t rssi = (int8_t)client->getRssi();
+                        portENTER_CRITICAL(&lock);
+                        st.rssi = rssi;
+                        portEXIT_CRITICAL(&lock);
+                    }
                     continue;
                 }
                 if(savedAddress[0] == 0){
