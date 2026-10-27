@@ -28,7 +28,7 @@ public final class RobotSettings {
         public final String key;
         /** A password: sent only to the client holding the control token */
         public final boolean secret;
-        /** Sent as a string (wifiMode too: "hotspot" / "network"), the rest as numbers */
+        /** Sent as a string (wifiMode too: "hotspot" / "network" / "disabled"), the rest as numbers */
         public final boolean text;
 
         Field(String key, boolean secret, boolean text) {
@@ -95,7 +95,7 @@ public final class RobotSettings {
     public static String check(Field f, String value) {
         switch (f) {
             case WIFI_MODE:
-                return value.equals("hotspot") || value.equals("network") ? null : "hotspot or network";
+                return value.matches("hotspot|network|disabled") ? null : "hotspot, network or disabled";
             case AP_NAME:
                 return value.length() >= 1 && value.length() <= 32 && printable(value) ? null : "1-32 printable characters";
             case NET_NAME:

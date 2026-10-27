@@ -63,6 +63,7 @@ class RobotSettingsTest {
         assertNull(RobotSettings.check(SLEEP_MIN, "10"));
         assertNotNull(RobotSettings.check(SLEEP_MIN, "3"));
         assertNotNull(RobotSettings.check(WIFI_MODE, "cable"));
+        assertNull(RobotSettings.check(WIFI_MODE, "disabled"));
     }
 
     @Test

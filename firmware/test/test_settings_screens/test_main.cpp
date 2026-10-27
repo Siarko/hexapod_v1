@@ -176,8 +176,15 @@ void test_leaving_wifi_with_changes_asks(void){
     TEST_ASSERT_EQUAL(0, f.platform.restarts);
     f.press(RIGHT);                                   // again, apply this time
     f.go(0);
-    f.press(PRESS);                                   // Mode: edit
-    f.press(UP);
+    f.press(PRESS);                                   // Mode: edit - hotspot -> network -> disabled -> hotspot
+    f.press(RIGHT);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL(Settings::WIFI_DISABLED, f.screens.draft.wifiMode);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL(Settings::WIFI_HOTSPOT, f.screens.draft.wifiMode);
+    f.press(LEFT);
+    TEST_ASSERT_EQUAL(Settings::WIFI_DISABLED, f.screens.draft.wifiMode);
+    f.press(LEFT);
     f.press(PRESS);
     TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, f.screens.draft.wifiMode);
     f.press(LEFT);
@@ -405,6 +412,11 @@ void test_wifi_status_opens_the_link_details(void){
     text = linkText(f);
     TEST_ASSERT_TRUE(text.find("Joining... 12s left\n") != std::string::npos);
     TEST_ASSERT_TRUE(text.find("Last try: network not found\n") != std::string::npos);
+    f.platform.link = Link::Status();
+    f.platform.link.state = Link::TURNED_OFF;
+    text = linkText(f);
+    TEST_ASSERT_TRUE(text.find("Wi-Fi disabled\n") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("IP") == std::string::npos);
     f.press(LEFT);
     TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
 }

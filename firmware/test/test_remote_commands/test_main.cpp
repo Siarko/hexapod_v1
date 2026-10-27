@@ -105,6 +105,10 @@ void test_settings_set(){
     TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"hostname\":\"hexa pod\"}}"), v, key, error));
     TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"cable\"}}"), v, key, error));
     TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"apName\":\"123456789012345678901234567890123\"}}"), v, key, error));
+    // disabled: no Wi-Fi at all
+    Settings::Values off;
+    TEST_ASSERT_TRUE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"disabled\"}}"), off, key, error));
+    TEST_ASSERT_EQUAL(Settings::WIFI_DISABLED, off.wifiMode);
     // network mode without a network: refused
     Settings::Values fresh;
     TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"network\"}}"), fresh, key, error));

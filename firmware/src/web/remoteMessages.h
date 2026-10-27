@@ -86,7 +86,8 @@ namespace Remote {
 
     /**
      * settings {values:{<the NVS keys of Settings::spec>}, secrets, editable, reason, link:{state, name, ip, host, rssi}},
-     * the answer to settingsGet / after a settingsSet: wifiMode "hotspot" | "network", texts as strings, the rest numbers;
+     * the answer to settingsGet / after a settingsSet: wifiMode "hotspot" | "network" | "disabled", texts as strings, the
+     * rest numbers;
      * the passwords (secret fields) only when `secrets` (the client holds the control token)
      * @param notEditable why settingsSet is refused now (nullptr = it is accepted)
      */
@@ -104,7 +105,7 @@ namespace Remote {
             }
             const void* value = Settings::fieldOf(v, f);
             if(f == Settings::WIFI_MODE){
-                values[s.key] = v.wifiMode == Settings::WIFI_NETWORK ? "network" : "hotspot";
+                values[s.key] = Settings::wifiModeName(v.wifiMode);
             }else if(s.kind == Settings::TEXT){
                 values[s.key] = (const char*)value;
             }else{

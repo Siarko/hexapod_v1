@@ -50,6 +50,7 @@ const uint32_t LINK_STATUS_MS = 500;
 
 void webSetup();
 void webLoop();
+void beginServer();
 
 /** controlUpdate (AsyncTCP task / web task) -> control loop */
 void onControlUpdate(JsonObjectConst data){
@@ -185,6 +186,12 @@ void startLink(){
     // the Wi-Fi settings come from our own settings at every boot - don't let the Wi-Fi stack rewrite them in NVS each
     // time (it filled the partition and the servo calibration stored there got lost)
     WiFi.persistent(false);
+    if(linkSettings.wifiMode == Settings::WIFI_DISABLED){
+        WiFi.mode(WIFI_OFF);
+        linkState = Link::TURNED_OFF;
+        Serial.print("WEB -> WiFi => disabled (settings) - USB and the robot's screen only\n");
+        return;
+    }
     bool network = linkSettings.wifiMode == Settings::WIFI_NETWORK && linkSettings.networkName[0] != 0;
     if(!network){
         WiFi.mode(WIFI_AP);
@@ -231,6 +238,7 @@ void linkLoop(uint32_t now){
         Serial.print("WEB -> WiFi => restarting with the new settings\n");
         Blackbox::logEvent(Blackbox::EV_TEXT, now, 0, 0, "Wi-Fi restarted (settings)");
         restartLink();
+        beginServer();
         now = millis();
     }
     wl_status_t status = WiFi.status();
@@ -327,6 +335,8 @@ void scanLoop(){
     WiFi.scanDelete();
     if(linkState == Link::HOTSPOT || linkState == Link::FALLBACK){
         WiFi.mode(WIFI_AP);   // the station side only for the scan
+    }else if(linkState == Link::TURNED_OFF){
+        WiFi.mode(WIFI_OFF);   // the radio was on only for the scan
     }
     portENTER_CRITICAL(&linkLock);
     scanned = results;
@@ -339,9 +349,12 @@ void publishLinkStatus(){
     Link::Status s;
     s.state = linkState;
     bool ap = linkState == Link::HOTSPOT || linkState == Link::FALLBACK;
-    strncpy(s.name, ap ? linkSettings.hotspotName : linkSettings.networkName, sizeof(s.name));
-    s.name[sizeof(s.name) - 1] = 0;
-    if(linkState != Link::OFF && linkState != Link::CONNECTING){   // joining: no address yet (it would say 0.0.0.0)
+    bool down = linkState == Link::OFF || linkState == Link::TURNED_OFF;
+    if(!down){
+        strncpy(s.name, ap ? linkSettings.hotspotName : linkSettings.networkName, sizeof(s.name));
+        s.name[sizeof(s.name) - 1] = 0;
+    }
+    if(!down && linkState != Link::CONNECTING){   // joining: no address yet (it would say 0.0.0.0)
         snprintf(s.ip, sizeof(s.ip), "%s", (ap ? WiFi.softAPIP() : WiFi.localIP()).toString().c_str());
         snprintf(s.mac, sizeof(s.mac), "%s", (ap ? WiFi.softAPmacAddress() : WiFi.macAddress()).c_str());
     }
@@ -351,7 +364,7 @@ void publishLinkStatus(){
     if(linkState == Link::CONNECTED){
         snprintf(s.gateway, sizeof(s.gateway), "%s", WiFi.gatewayIP().toString().c_str());
     }
-    s.channel = linkState == Link::OFF ? 0 : ap ? linkSettings.hotspotChannel : WiFi.channel();
+    s.channel = down ? 0 : ap ? linkSettings.hotspotChannel : WiFi.channel();
     static Link::State lastState = Link::OFF;
     static uint32_t stateSinceMs = 0;
     uint32_t now = millis();
@@ -371,6 +384,18 @@ void publishLinkStatus(){
     portENTER_CRITICAL(&linkLock);
     linkStatus = s;
     portEXIT_CRITICAL(&linkLock);
+}
+
+/**
+ * The HTTP server (the WebSocket inside it) once the Wi-Fi is up: with the Wi-Fi disabled from the boot the network stack
+ * isn't started and binding the server's socket would fail - it begins when the Wi-Fi is first switched on
+ */
+void beginServer(){
+    static bool started = false;
+    if(!started && linkState != Link::OFF && linkState != Link::TURNED_OFF){
+        server.begin();
+        started = true;
+    }
 }
 
 void webSetup(){
@@ -410,8 +435,8 @@ void webSetup(){
             Serial.printf("REQUEST[GET]: %s -> %s\n", request->url().c_str(), msg.c_str());
         });
 
-        server.begin();
     }
+    beginServer();
 
     Serial.print("WEB -> Initialization complete\n");
 }

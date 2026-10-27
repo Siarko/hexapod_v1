@@ -77,7 +77,7 @@ namespace SettingsUi {
         Settings::Values& d = screens->draft;
         switch(i){
             case 0:
-                text(r, "Mode", Ui::ROW_CHOICE, d.wifiMode == Settings::WIFI_NETWORK ? "network" : "hotspot");
+                text(r, "Mode", Ui::ROW_CHOICE, Settings::wifiModeName(d.wifiMode));
                 break;
             case 1:
                 text(r, "Hotspot", Ui::ROW_SUBMENU, "");
@@ -108,16 +108,16 @@ namespace SettingsUi {
                     return Result::none().toast("No network chosen");
                 }
                 screens->applyWifi();
-                return Result::none().toast("Wi-Fi restarting");
+                return Result::none().toast(screens->draft.wifiMode == Settings::WIFI_DISABLED ? "Wi-Fi off" : "Wi-Fi restarting");
             default:
                 return Result::none();
         }
     }
 
     void WifiScreen::adjust(int i, int delta){
-        (void)delta;
         if(i == 0){
-            screens->draft.wifiMode = screens->draft.wifiMode == Settings::WIFI_NETWORK ? Settings::WIFI_HOTSPOT : Settings::WIFI_NETWORK;
+            int m = (screens->draft.wifiMode + delta + Settings::WIFI_MODE_COUNT) % Settings::WIFI_MODE_COUNT;
+            screens->draft.wifiMode = (uint8_t)m;
         }
     }
 
@@ -154,7 +154,7 @@ namespace SettingsUi {
                 return;
             }
             screens->applyWifi();
-            message = "Wi-Fi restarting";
+            message = screens->draft.wifiMode == Settings::WIFI_DISABLED ? "Wi-Fi off" : "Wi-Fi restarting";
         }else{
             screens->discardWifi();
         }
@@ -472,13 +472,14 @@ namespace SettingsUi {
                 break;
             case Link::CONNECTED: add("Connected, %s%s", since, ""); break;
             case Link::FALLBACK: add("Network not joined%s%s", "", ""); break;
+            case Link::TURNED_OFF: add("Wi-Fi disabled%s%s", "", ""); add("(Settings > Wi-Fi > Mode)%s%s", "", ""); break;
             default: add("Wi-Fi off%s%s", "", ""); break;
         }
         if(st.state == Link::FALLBACK){
             add("Tried %s%s", v.networkName, "");
             add("Why: %s%s", st.reason != 0 ? Link::reasonText(st.reason) : "no answer in 20 s", "");
             add("Hotspot %s for %s", st.name, since);
-        }else if(st.state != Link::OFF){
+        }else if(st.state != Link::OFF && st.state != Link::TURNED_OFF){
             add(st.state == Link::HOTSPOT ? "Hotspot %s%s" : "Network %s%s", st.name, "");
         }
         if(st.state == Link::CONNECTING && st.reason != 0){

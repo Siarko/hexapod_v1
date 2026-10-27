@@ -17,8 +17,27 @@ namespace Settings {
         /** The robot's own access point */
         WIFI_HOTSPOT = 0,
         /** Joins a network; the hotspot after WIFI_CONNECT_TIMEOUT_MS without it */
-        WIFI_NETWORK = 1
+        WIFI_NETWORK = 1,
+        /** No Wi-Fi at all (user 2026-10-27): the robot over USB and its own screen only */
+        WIFI_DISABLED = 2,
+        WIFI_MODE_COUNT
     };
+
+    /** The modes' names (the OLED, the protocol's wifiMode) */
+    inline const char* wifiModeName(uint8_t mode){
+        static const char* const NAMES[WIFI_MODE_COUNT] = {"hotspot", "network", "disabled"};
+        return mode < WIFI_MODE_COUNT ? NAMES[mode] : "?";
+    }
+
+    /** @return the mode with this name, -1 = none */
+    inline int wifiModeByName(const char* name){
+        for(int m = 0; m < WIFI_MODE_COUNT; m++){
+            if(strcmp(wifiModeName(m), name) == 0){
+                return m;
+            }
+        }
+        return -1;
+    }
 
     const int WIFI_NAME_MAX = 32;
     const int WIFI_PASSWORD_MAX = 63;
@@ -139,7 +158,7 @@ namespace Settings {
     /** One field of v is valid */
     inline bool valid(const Values& v, Field f){
         switch(f){
-            case WIFI_MODE: return v.wifiMode <= WIFI_NETWORK;
+            case WIFI_MODE: return v.wifiMode < WIFI_MODE_COUNT;
             case HOTSPOT_NAME: return validName(v.hotspotName);
             case HOTSPOT_PASSWORD: return validPassword(v.hotspotPassword, false);
             case HOTSPOT_CHANNEL: return v.hotspotChannel >= 1 && v.hotspotChannel <= CHANNEL_MAX;
@@ -159,7 +178,7 @@ namespace Settings {
     /** What a valid value of the field looks like (an error's text for the remotes) */
     inline const char* rule(Field f){
         switch(f){
-            case WIFI_MODE: return "hotspot or network";
+            case WIFI_MODE: return "hotspot, network or disabled";
             case HOTSPOT_NAME: return "1-32 printable characters";
             case HOTSPOT_PASSWORD: return "8-63 printable characters";
             case HOTSPOT_CHANNEL: return "1-13";

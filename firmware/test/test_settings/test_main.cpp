@@ -131,6 +131,13 @@ void test_validation(void){
     TEST_ASSERT_FALSE(valid(v, SLEEP_MINUTES));
     v.hotspotChannel = 14;
     TEST_ASSERT_FALSE(valid(v, HOTSPOT_CHANNEL));
+    v.wifiMode = WIFI_DISABLED;
+    TEST_ASSERT_TRUE(valid(v, WIFI_MODE));
+    v.wifiMode = WIFI_MODE_COUNT;
+    TEST_ASSERT_FALSE(valid(v, WIFI_MODE));
+    TEST_ASSERT_EQUAL(WIFI_DISABLED, wifiModeByName("disabled"));
+    TEST_ASSERT_EQUAL_STRING("network", wifiModeName(WIFI_NETWORK));
+    TEST_ASSERT_EQUAL(-1, wifiModeByName("cable"));
     v.networkName[0] = 0;   // no network yet: fine
     TEST_ASSERT_TRUE(valid(v, NETWORK_NAME));
 }

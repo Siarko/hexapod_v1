@@ -584,7 +584,7 @@
                                         <element type="Label"><text>Wi-Fi mode</text></element>
                                     </child>
                                     <child>
-                                        <element type="DropdownList"><id>setWifiMode</id><text>-</text><options><option value="hotspot">hotspot</option><option value="network">network</option></options></element>
+                                        <element type="DropdownList"><id>setWifiMode</id><text>-</text><options><option value="hotspot">hotspot</option><option value="network">network</option><option value="disabled">disabled (USB only)</option></options></element>
                                     </child>
                                 </children>
                             </container>

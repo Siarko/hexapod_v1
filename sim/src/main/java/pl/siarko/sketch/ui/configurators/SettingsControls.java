@@ -145,7 +145,9 @@ public class SettingsControls extends AbstractUiConfigurator {
         }
         applySentMs = System.currentTimeMillis();
         robotLink.changeSettings(changes);
-        action = RobotSettings.restartsWifi(changes)
+        action = "disabled".equals(changes.getString(Field.WIFI_MODE.key, ""))
+                ? "Sent - the robot's Wi-Fi goes off (USB and its screen only; a Wi-Fi link to it drops)"
+                : RobotSettings.restartsWifi(changes)
                 ? "Sent - the robot's Wi-Fi restarts (a Wi-Fi link to it drops for a while: connect again)"
                 : "Sent...";
     }

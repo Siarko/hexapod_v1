@@ -64,7 +64,7 @@ namespace Remote {
 
     /**
      * settingsSet {values:{key: value, ...}} - any subset of the settings (the NVS keys of Settings::spec; wifiMode
-     * "hotspot" | "network", texts as strings, the rest whole numbers). All or nothing: v changes only if every value is
+     * "hotspot" | "network" | "disabled", texts as strings, the rest whole numbers). All or nothing: v changes only if every value is
      * known, of the right type and valid.
      * @param badKey, error out: the first refused key ("" when the message itself is wrong) and why
      */
@@ -86,12 +86,12 @@ namespace Remote {
             const Settings::Spec& s = Settings::spec(f);
             JsonVariantConst value = kv.value();
             if(f == Settings::WIFI_MODE){
-                const char* mode = value | "";
-                if(strcmp(mode, "hotspot") != 0 && strcmp(mode, "network") != 0){
+                int mode = Settings::wifiModeByName(value | "");
+                if(mode < 0){
                     error = Settings::rule(f);
                     return false;
                 }
-                next.wifiMode = strcmp(mode, "network") == 0 ? Settings::WIFI_NETWORK : Settings::WIFI_HOTSPOT;
+                next.wifiMode = (uint8_t)mode;
                 continue;
             }
             if(s.kind == Settings::TEXT){

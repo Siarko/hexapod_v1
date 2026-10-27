@@ -65,7 +65,7 @@ because the new library has ambiguous overloads (still derived from the file ext
   OLED's buffer (8 rows of 128 bytes, bit 0 = the top pixel), copied after the next frame is drawn (`web/screenShot.*`).
 - `button` `{button: up|down|left|right|press|longPress}` (controlling client): as the on-board joystick, one a tick.
 - Settings (2026-10-27, `web/remoteSettings.*`; the keys are the NVS keys of `Settings::spec`):
-  `settingsGet {}` (any client) -> `settings {values:{wifiMode: hotspot|network, apName, apChannel, netName, hostname,
+  `settingsGet {}` (any client) -> `settings {values:{wifiMode: hotspot|network|disabled, apName, apChannel, netName, hostname,
   cells, lowCellMv, brightness, sleepMin, apPass?, netPass?}, secrets, editable, reason, link:{state, name, ip, host,
   rssi}}` - the passwords only to the control token holder; `settingsSet {values:{any subset}}` (the token holder or a
   client taking a free token) - all or nothing, a bad one answered at once `settingsResult {ok:false, key, error: the
@@ -457,7 +457,7 @@ values for every task (a copy under a lock + a version number). Changes go to th
 
 | Screen | Settings | Applied |
 |---|---|---|
-| Wi-Fi | Mode: hotspot / network; Apply; Status > (the state; inside: hotspot / joining with the seconds left / connected for how long, the network, IP, gateway, signal dBm + %, channel, devices, clients, MAC; not joined: which network and why - wrong password? / network not found / no answer in 20 s) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
+| Wi-Fi | Mode: hotspot / network / disabled (no Wi-Fi at all: USB and the screen only, not a problem); Apply; Status > (the state; inside: hotspot / joining with the seconds left / connected for how long, the network, IP, gateway, signal dBm + %, channel, devices, clients, MAC; not joined: which network and why - wrong password? / network not found / no answer in 20 s) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
 | Wi-Fi > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
 | Wi-Fi > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
 | Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |
@@ -480,6 +480,10 @@ values for every task (a copy under a lock + a version number). Changes go to th
   frame (25 fps, the menu's display pace), bouncing off the edges, outlined / filled toggled at every bounce. The robot moving (walking, a leg in the air, standing up / lying down, starting,
   manual poses from the simulator - and 2 s after; `robotMoving` in `Hexapod.ino`): the display off. A button only wakes
   it, a new problem too. On the board: the logo moved, loop at most 11.7 ms, no overruns.
+- **Disabled** (2026-10-27, user): the radio off (`WiFi.mode(WIFI_OFF)`, link state `disabled`, green 1 off, no
+  WIFI_DOWN problem); the robot over USB and its screen. The HTTP server begins only once the Wi-Fi is first up (with the
+  Wi-Fi off from the boot the network stack isn't started). A scan still works (the radio on just for it). Tested: off,
+  a reboot with it off, back to the network -> the web app answered at once.
 - **Recovery**: PRESS held while powering on -> the Wi-Fi settings back to the defaults (toast "Wi-Fi: hotspot again").
 - **mDNS** (2026-10-27, user: a name to type into the browser instead of the IP): `<Robot name>.local` (default
   `http://hexapod.local`) announced on the hotspot and on the network (`ESPmDNS`, an `_http._tcp` service), shown under

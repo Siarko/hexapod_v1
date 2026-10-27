@@ -19,7 +19,9 @@ namespace Link {
         CONNECTING,
         CONNECTED,
         /** The network could not be joined: the access point instead */
-        FALLBACK
+        FALLBACK,
+        /** Switched off in the settings (Wi-Fi mode disabled) - not a fault */
+        TURNED_OFF
     };
 
     inline const char* stateName(State s){
@@ -28,6 +30,7 @@ namespace Link {
             case CONNECTING: return "joining";
             case CONNECTED: return "connected";
             case FALLBACK: return "fallback hotspot";
+            case TURNED_OFF: return "disabled";
             default: return "off";
         }
     }
