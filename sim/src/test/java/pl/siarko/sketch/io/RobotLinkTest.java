@@ -97,6 +97,28 @@ class RobotLinkTest {
     }
 
     @Test
+    void settingsTheirResultAndAScanAreKeptAndForgottenOnDisconnect() {
+        RobotLink link = new RobotLink(new ConnectionManager());
+        assertNull(link.getSettings());
+        link.handle(JSONObject.parse("{\"type\":\"settings\",\"data\":{\"values\":{\"apName\":\"H2S_HEX\",\"apPass\":\"36496481\"},"
+                + "\"secrets\":true,\"editable\":true,\"reason\":\"\",\"link\":{\"state\":\"hotspot\"}}}"));
+        assertEquals("36496481", link.getSettings().get(RobotSettings.Field.AP_PASS));
+        assertEquals("hotspot", link.getSettings().linkState);
+        link.handle(JSONObject.parse("{\"type\":\"settingsResult\",\"data\":{\"ok\":false,\"key\":\"apChannel\",\"error\":\"1-13\","
+                + "\"wifiRestart\":false}}"));
+        assertEquals("apChannel", link.getSettingsResult().getString("key"));
+        assertTrue(link.getSettingsResultMs() > 0);
+        link.handle(JSONObject.parse("{\"type\":\"wifiScan\",\"data\":{\"state\":\"done\",\"networks\":"
+                + "[{\"name\":\"Dom 5G\",\"rssi\":-55,\"secured\":true}]}}"));
+        assertEquals(1, link.getWifiNetworks().size());
+        assertFalse(link.isWifiScanFailed());
+        link.onDisconnected();
+        assertNull(link.getSettings());
+        assertNull(link.getSettingsResult());
+        assertNull(link.getWifiNetworks());
+    }
+
+    @Test
     void theQueueKeepsTheNewestSamples() {
         RobotLink link = new RobotLink(new ConnectionManager());
         for (int k = 0; k < 12; k++) {

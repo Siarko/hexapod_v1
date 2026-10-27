@@ -48,6 +48,16 @@ public class RobotLink {
     private final LinkLag linkLag = new LinkLag();
     private volatile long linkLagMs;
 
+    /** The robot's settings (settings), null = not asked yet / disconnected */
+    private volatile RobotSettings settings;
+    /** The last settingsResult and when it came, ms */
+    private volatile JSONObject settingsResult;
+    private volatile long settingsResultMs;
+    /** The last wifiScan's networks [{name, rssi, secured}] (null = none yet) and whether it failed */
+    private volatile JSONArray wifiNetworks;
+    private volatile boolean wifiScanFailed;
+    private volatile long wifiScanMs;
+
     private volatile boolean controlling = false;
     /** tokenInfo: 1 = we hold the control token, 0 = another remote, -1 = nobody */
     private volatile int token = -1;
@@ -118,6 +128,9 @@ public class RobotLink {
             note("disconnected", LogEntry.Level.WARN);
         }
         state = null;
+        settings = null;
+        settingsResult = null;
+        wifiNetworks = null;
         servoLimits = null;
         limits = null;
         protocolMismatch = "";
@@ -168,6 +181,22 @@ public class RobotLink {
             if (!diff.isEmpty()) {
                 System.err.println("The robot's limits differ from the simulator's (another firmware?): " + diff);
             }
+        } else if (type.equals(RobotProtocol.SETTINGS)) {
+            settings = RobotSettings.of(data);
+        } else if (type.equals(RobotProtocol.SETTINGS_RESULT)) {
+            settingsResultMs = System.currentTimeMillis();
+            settingsResult = data;
+            if (!data.getBoolean("ok", false)) {
+                String key = data.getString("key", "");
+                note("settings refused: " + (key.isEmpty() ? "" : key + ": ") + data.getString("error", ""), LogEntry.Level.WARN);
+            } else {
+                note(data.getBoolean("wifiRestart", false) ? "settings saved, the robot's Wi-Fi restarts" : "settings saved",
+                        LogEntry.Level.INFO);
+            }
+        } else if (type.equals(RobotProtocol.WIFI_SCAN)) {
+            wifiScanFailed = !data.getString("state", "").equals("done");
+            wifiScanMs = System.currentTimeMillis();
+            wifiNetworks = data.getJSONArray("networks");
         } else if (type.equals(RobotProtocol.IMU)) {
             addImuSamples(data.getJSONArray("samples"));
         } else if (type.equals(RobotProtocol.TELEMETRY)) {
@@ -444,6 +473,54 @@ public class RobotLink {
     /** Switch the robot: "walk", "manual" or "menu" (the token holder only) */
     public void requestMode(String mode) {
         connection.sendText(RobotProtocol.setMode(mode));
+    }
+
+    /** Ask for the robot's settings (the answer: getSettings) */
+    public void requestSettings() {
+        if (isConnected()) {
+            connection.sendText(RobotProtocol.settingsGet());
+        }
+    }
+
+    /** Change settings (RobotSettings.changes) - the answer: getSettingsResult, then fresh getSettings */
+    public void changeSettings(JSONObject changes) {
+        if (isConnected()) {
+            connection.sendText(RobotProtocol.settingsSet(changes));
+        }
+    }
+
+    /** Scan the Wi-Fi networks around the robot (the answer after ~8 s: getWifiNetworks) */
+    public void scanWifi() {
+        if (isConnected()) {
+            connection.sendText(RobotProtocol.wifiScan());
+        }
+    }
+
+    public RobotSettings getSettings() {
+        return settings;
+    }
+
+    /** {ok, key, error, wifiRestart} of the last change, null = none */
+    public JSONObject getSettingsResult() {
+        return settingsResult;
+    }
+
+    public long getSettingsResultMs() {
+        return settingsResultMs;
+    }
+
+    /** The last scan's networks [{name, rssi, secured}], strongest first; null = no scan yet */
+    public JSONArray getWifiNetworks() {
+        return wifiNetworks;
+    }
+
+    public boolean isWifiScanFailed() {
+        return wifiScanFailed;
+    }
+
+    /** When the last scan's answer came, ms (0 = none) */
+    public long getWifiScanMs() {
+        return wifiScanMs;
     }
 
     /** The IMU's level calibration (the robot lying still on a level floor) */

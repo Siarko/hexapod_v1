@@ -25,6 +25,9 @@ public final class RobotProtocol {
             CONTROL_UPDATE = "controlUpdate", MANUAL_POSE = "manualPose", ROBOT_STATE = "robotState",
             SERVO_LIMITS = "servoLimits", LIMITS = "limits",
             IMU_LEVEL = "imuLevel", IMU = "imu";
+    /** The robot's settings (firmware since 2026-10-27, docs/firmware.md Protocol settings*; RobotSettings) */
+    public static final String SETTINGS_GET = "settingsGet", SETTINGS = "settings", SETTINGS_SET = "settingsSet",
+            SETTINGS_RESULT = "settingsResult", WIFI_SCAN = "wifiScan";
 
     /** robotState posture names (firmware control/robotState.h) */
     public static final String RESTING = "resting", STANDING_UP = "standingUp", STANDING = "standing",
@@ -77,6 +80,21 @@ public final class RobotProtocol {
     /** The IMU's level calibration (the robot lying still on a level floor; robotState imuCalibration says how it went) */
     public static String imuLevel() {
         return message(IMU_LEVEL, new JSONObject());
+    }
+
+    /** The settings (the passwords too when we hold the control token) - the answer: settings */
+    public static String settingsGet() {
+        return message(SETTINGS_GET, new JSONObject());
+    }
+
+    /** A change (any subset, RobotSettings.changes; takes a free control token) - the answer: settingsResult, settings */
+    public static String settingsSet(JSONObject values) {
+        return message(SETTINGS_SET, new JSONObject().setJSONObject("values", values));
+    }
+
+    /** Scan the Wi-Fi networks around (~8 s; takes a free control token) - the answer: wifiScan */
+    public static String wifiScan() {
+        return message(WIFI_SCAN, new JSONObject());
     }
 
     /** "Mark in log": an event in the robot's black box */

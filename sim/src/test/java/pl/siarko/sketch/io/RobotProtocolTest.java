@@ -106,6 +106,11 @@ class RobotProtocolTest {
         assertEquals("tokenFree", JSONObject.parse(RobotProtocol.tokenFree()).getString("type"));
         assertFalse(JSONObject.parse(RobotProtocol.takeControl()).hasKey("data"));
         assertEquals("a \"quote\"", JSONObject.parse(RobotProtocol.mark("a \"quote\"")).getJSONObject("data").getString("text"));
+        assertEquals("settingsGet", JSONObject.parse(RobotProtocol.settingsGet()).getString("type"));
+        assertEquals("wifiScan", JSONObject.parse(RobotProtocol.wifiScan()).getString("type"));
+        JSONObject set = JSONObject.parse(RobotProtocol.settingsSet(new JSONObject().setInt("brightness", 2)));
+        assertEquals("settingsSet", set.getString("type"));
+        assertEquals(2, set.getJSONObject("data").getJSONObject("values").getInt("brightness"));
     }
 
     @Test

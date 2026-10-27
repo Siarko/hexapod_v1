@@ -174,4 +174,19 @@ class EnumParityTest {
         }
         assertEquals(flags2, pythonFlags2, "tools/blackbox.py FLAGS2");
     }
+
+    /** The settings' keys (firmware settings/settings.h Settings::spec, in order) = RobotSettings.Field, with the secrets */
+    @Test
+    void settingsKeys() throws IOException {
+        Matcher m = Pattern.compile("\\{\"(\\w+)\",\\s*(?:U8|U16|TEXT),[^}]*?(true|false)}").matcher(read("src/settings/settings.h"));
+        List<String> firmware = new ArrayList<>();
+        while (m.find()) {
+            firmware.add(m.group(1) + (m.group(2).equals("true") ? " secret" : ""));
+        }
+        List<String> java = new ArrayList<>();
+        for (RobotSettings.Field f : RobotSettings.Field.values()) {
+            java.add(f.key + (f.secret ? " secret" : ""));
+        }
+        assertEquals(firmware, java);
+    }
 }
