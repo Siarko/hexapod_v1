@@ -193,8 +193,12 @@ Open (2026-10-19, in the proposed order):
    list with a scrollbar, inline edit, checkbox, dialog, toast, busy, keyboard with all printable ASCII; host tested with
    U8g2's own rendering), settings in NVS (`firmware/src/settings/`): Wi-Fi (hotspot / network, scan, QR code), battery
    (2S / 3S, low threshold), display (brightness, sleep), Info, reset - `docs/firmware.md` OLED UI + Settings. Tested on
-   the board (servos unpowered); joining a real network not tried yet (needs the user's network). Later: remote editing
-   (robot.py / web app / simulator), more settings (controller lost timing, LEVEL default, black box, self-repair).
+   the board (servos unpowered); the user's network joined (192.168.1.47, `hexapod.local` via mDNS), Wi-Fi > Status with
+   the link's details, a screen saver (a turning hexagon). Remote editing done 2026-10-27: the simulator's Robot settings
+   panel (`docs/simulator.md`), `robot.py settings [--show] | set KEY=VALUE | scan`, protocol `settings*` / `wifiScan`
+   (passwords only to the token holder). Later: the web app, more settings (controller lost timing, LEVEL default, black
+   box, self-repair), live status LEDs (today they only show the boot's progress: red setup, green 1 SD, green 2 web
+   task, yellow done).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 

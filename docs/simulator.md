@@ -234,6 +234,22 @@ Fixed row heights (uiLib has no size from the content - `docs/uilib.md` U2): the
 lines. The panel is 20 % of the window wide (~200 px); the replay line under the time line keeps only the time and the
 last event.
 
+## Robot settings (2026-10-27, `ui/configurators/SettingsControls`, `io/RobotSettings`)
+User: "musimy dodać możliwość zmiany ustawień z symulatora" - the robot's settings (docs/firmware.md Settings) without
+typing passwords with its joystick. A folding section at the end of the left panel (`+ ROBOT SETTINGS`): Wi-Fi mode,
+hotspot name / password / channel, network name (typed, or picked after Scan) / password, robot name (`name.local`),
+Show pass., battery cells / low per cell, brightness, saver after; Read / Apply, a status line (the robot's Wi-Fi now:
+state, network, IP, `.local` name, signal; the last result).
+- Read: on connecting, on getting the control token (the passwords come only then - user's choice) and every 2 s while
+  the section is open; the fields refill only when the robot's values change (what is being typed stays).
+- Apply sends only the changed fields (`RobotSettings.changes`); each checked as typed with the firmware's rules (the
+  red mark, the rule as the tooltip). A Wi-Fi field restarts the robot's Wi-Fi - a Wi-Fi link to it drops for a while.
+- Disabled with the reason: not connected; not controlling (Control robot - the token); the robot refusing changes now
+  (it accepts them in the menu or lying down in walk mode; not standing, manual, the calibration, its own settings
+  screens open).
+- Over the CLI: `robot.py settings [--show]`, `robot.py settings set KEY=VALUE...`, `robot.py settings scan`.
+- uiLib got for it: masked inputs (U13), `DropdownList.select` (U14).
+
 ## Joint load (2026-10-20, `sketch/kinematics/JointLoad`)
 The static torque each joint holds against the robot's weight (715 g, weighed by the user), as a share of
 the HD-1810MG stall torque (3.9 kg cm at 6 V). The weight is shared by the feet on the floor: the minimum norm

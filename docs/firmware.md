@@ -64,6 +64,14 @@ because the new library has ambiguous overloads (still derived from the file ext
 - `screen` (any client, 2026-10-27): the answer `{type:"screen", data:{w:128, h:64, bits}}` - bits: base64 of the
   OLED's buffer (8 rows of 128 bytes, bit 0 = the top pixel), copied after the next frame is drawn (`web/screenShot.*`).
 - `button` `{button: up|down|left|right|press|longPress}` (controlling client): as the on-board joystick, one a tick.
+- Settings (2026-10-27, `web/remoteSettings.*`; the keys are the NVS keys of `Settings::spec`):
+  `settingsGet {}` (any client) -> `settings {values:{wifiMode: hotspot|network, apName, apChannel, netName, hostname,
+  cells, lowCellMv, brightness, sleepMin, apPass?, netPass?}, secrets, editable, reason, link:{state, name, ip, host,
+  rssi}}` - the passwords only to the control token holder; `settingsSet {values:{any subset}}` (the token holder or a
+  client taking a free token) - all or nothing, a bad one answered at once `settingsResult {ok:false, key, error: the
+  rule}`; accepted in the menu or lying down in walk mode (`editable` / `reason` say), saved like on the OLED, a Wi-Fi
+  field restarts the Wi-Fi; `settingsResult {ok, key, error, wifiRestart}` then a fresh `settings`. `wifiScan {}` (token)
+  -> `wifiScan {state: done|failed, networks:[{name, rssi, secured}]}` after the scan (~8 s).
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time, tilt}` (axes -100..100, clamped on arrival;
   `active` = stand up / lie down, missing = lie down;
   `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160;
