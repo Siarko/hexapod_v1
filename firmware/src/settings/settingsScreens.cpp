@@ -430,9 +430,7 @@ namespace SettingsUi {
     Result GamepadScreen::activate(int i, uint32_t nowMs){
         if(i == 2){
             screens->platform->startPadScan();
-            busySinceMs = nowMs;
-            screens->busy.setup(this, BUSY_SCAN, "Pad: pairing mode");
-            return Result::push(&screens->busy);
+            return Result::push(&screens->padScanScreen);
         }
         if(i == 3){
             static const char* const OPTIONS[] = {"No", "Forget"};
@@ -451,23 +449,14 @@ namespace SettingsUi {
     }
 
     Result GamepadScreen::pair(const PadLink::Found& pad, uint32_t nowMs){
-        screens->platform->pairPad(pad);
+        screens->platform->pairPad(pad);   // stops the scan
         busySinceMs = nowMs;
         screens->busy.setup(this, BUSY_PAIR, "Pairing...");
         return Result::replace(&screens->busy);
     }
 
     Result GamepadScreen::busyUpdate(int id, uint32_t nowMs){
-        if(id == BUSY_SCAN){
-            PadLink::ScanResults results = screens->platform->padScanResults();
-            if(results.state == PadLink::SCAN_DONE){
-                return Result::replace(&screens->padScanScreen);
-            }
-            if(results.state == PadLink::SCAN_FAILED){
-                return Result::back().toast("Scan failed");
-            }
-            return nowMs - busySinceMs >= SCAN_TIMEOUT_MS ? Result::back().toast("No scan results") : Result::none();
-        }
+        (void)id;
         PadLink::PairState state = screens->platform->padPairState();
         if(state == PadLink::PAIR_DONE){
             return Result::back().toast("Paired");
@@ -481,17 +470,40 @@ namespace SettingsUi {
 
     void PadScanScreen::onShow(uint32_t nowMs){
         results = screens->platform->padScanResults();
+        lastMs = nowMs;
         select(0);
         ListScreen::onShow(nowMs);
     }
 
+    Result PadScanScreen::update(uint32_t nowMs){
+        // the scan's results read at every update: new pads appear as they are found (and the scan knows it is watched)
+        results = screens->platform->padScanResults();
+        lastMs = nowMs;
+        if(results.state == PadLink::SCAN_FAILED){
+            return Result::back().toast("Scan failed");
+        }
+        return SettingsList::update(nowMs);
+    }
+
+    Result PadScanScreen::back(uint32_t nowMs){
+        (void)nowMs;
+        screens->platform->stopPadScan();
+        return Result::back();
+    }
+
+    void PadScanScreen::titleRight(char* out, int size){
+        // searching: the dots count up
+        static const char* const DOTS[] = {".", "..", "..."};
+        snprintf(out, size, "%s", results.state == PadLink::SCAN_RUNNING ? DOTS[(lastMs / 400) % 3] : "");
+    }
+
     int PadScanScreen::rowCount(){
-        return results.count > 0 ? results.count : 1;
+        return results.count > 0 ? results.count : 2;
     }
 
     void PadScanScreen::row(int i, Row& r){
         if(results.count == 0){
-            text(r, "No gamepads found", Ui::ROW_INFO, "");
+            text(r, i == 0 ? "Searching for pads" : "in pairing mode", Ui::ROW_INFO, "");
             return;
         }
         const PadLink::Found& f = results.found[i];

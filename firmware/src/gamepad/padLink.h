@@ -66,7 +66,7 @@ namespace PadLink {
     struct ScanResults{
         ScanState state = SCAN_IDLE;
         int count = 0;
-        /** Strongest first */
+        /** In the order found (a live list: nothing moves under the cursor) */
         Found found[FOUND_MAX];
     };
 

@@ -14,6 +14,7 @@ public:
     Link::ScanResults scanResults() override;
     PadLink::Status padStatus() override;
     void startPadScan() override;
+    void stopPadScan() override;
     PadLink::ScanResults padScanResults() override;
     void pairPad(const PadLink::Found& pad) override;
     PadLink::PairState padPairState() override;

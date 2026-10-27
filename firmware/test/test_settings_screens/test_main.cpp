@@ -39,9 +39,10 @@ public:
     PadLink::ScanResults padScan;
     PadLink::PairState pairing = PadLink::PAIR_IDLE;
     PadLink::Found paired = {};
-    int padScans = 0, forgets = 0;
+    int padScans = 0, padScanStops = 0, forgets = 0;
     PadLink::Status padStatus() override { return pad; }
-    void startPadScan() override { padScans++; padScan.state = PadLink::SCAN_RUNNING; }
+    void startPadScan() override { padScans++; padScan.state = PadLink::SCAN_RUNNING; padScan.count = 0; }
+    void stopPadScan() override { padScanStops++; padScan.state = PadLink::SCAN_DONE; }
     PadLink::ScanResults padScanResults() override { return padScan; }
     void pairPad(const PadLink::Found& f) override { paired = f; pairing = PadLink::PAIR_RUNNING; }
     PadLink::PairState padPairState() override { return pairing; }
@@ -324,16 +325,24 @@ void test_gamepad_pairing(void){
     f.press(PRESS);                                   // Forget: none paired
     TEST_ASSERT_EQUAL_STRING("No pad paired", f.stack.toastShown());
     f.go(2);
-    f.press(PRESS);                                   // Pair new: the scan
+    f.press(PRESS);                                   // Pair new: the list at once, the scan running
     TEST_ASSERT_EQUAL(1, f.platform.padScans);
-    TEST_ASSERT_EQUAL_PTR(&f.screens.busy, f.stack.top());
-    f.platform.padScan.state = PadLink::SCAN_DONE;
-    f.platform.padScan.count = 2;
+    TEST_ASSERT_EQUAL_PTR(&f.screens.padScanScreen, f.stack.top());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "searching for gamepads");
+    f.press(LEFT);                                    // left: the scan stopped
+    TEST_ASSERT_EQUAL(1, f.platform.padScanStops);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.gamepadScreen, f.stack.top());
+    f.press(PRESS);
+    TEST_ASSERT_EQUAL(2, f.platform.padScans);
+    f.platform.padScan.count = 1;                     // found while the list is shown: added
     f.platform.padScan.found[0] = {"Xbox Wireless Controller", "0c:35:26:3e:b8:b9", 0, -55};
+    f.tick(20);
+    f.platform.padScan.count = 2;
     f.platform.padScan.found[1] = {"Steam Controller", "aa:bb:cc:dd:ee:ff", 1, -70};
     f.tick(20);
     TEST_ASSERT_EQUAL_PTR(&f.screens.padScanScreen, f.stack.top());
-    TestDisplay d;
     f.stack.draw(d.get(), 0);
     show(d, "gamepads found");
     f.press(DOWN);

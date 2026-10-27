@@ -39,6 +39,10 @@ void RobotSettings::startPadScan(){
     BluetoothPad::startScan();
 }
 
+void RobotSettings::stopPadScan(){
+    BluetoothPad::stopScan();
+}
+
 PadLink::ScanResults RobotSettings::padScanResults(){
     return BluetoothPad::scanResults();
 }

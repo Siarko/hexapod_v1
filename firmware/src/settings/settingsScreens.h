@@ -18,7 +18,7 @@
  *   Connection: Mode (hotspot / wifi / bluetooth / disabled), then the mode's rows: Hotspot >, Network > (the Wi-Fi
  *     modes), Gamepad > (bluetooth); then Apply, Status > (the link's state, its details). A change to or from
  *     bluetooth restarts the board
- *   Connection>Gamepad: the pad's state, Pair new (a scan, the list, pairing), Forget
+ *   Connection>Gamepad: the pad's state, Pair new (the list filled live by the scan, pairing), Forget
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
  *   Battery: Cells (2S / 3S), Low per cell;  Display: Brightness, Saver after (the screen saver)
@@ -42,6 +42,7 @@ namespace SettingsUi {
         /** The Bluetooth gamepad (bluetooth mode, gamepad/bluetoothPad.h) */
         virtual PadLink::Status padStatus() = 0;
         virtual void startPadScan() = 0;
+        virtual void stopPadScan() = 0;
         virtual PadLink::ScanResults padScanResults() = 0;
         virtual void pairPad(const PadLink::Found& pad) = 0;
         virtual PadLink::PairState padPairState() = 0;
@@ -150,9 +151,7 @@ namespace SettingsUi {
     /** Connection>Gamepad: the paired pad, pairing a new one, forgetting it */
     class GamepadScreen : public SettingsList, public Ui::BusyTask, public Ui::DialogListener{
     public:
-        enum BusyId { BUSY_SCAN, BUSY_PAIR };
-        /** A scan gives up after this, ms (it runs ~8 s) */
-        static const uint32_t SCAN_TIMEOUT_MS = 15000;
+        enum BusyId { BUSY_PAIR };
         /** Pairing gives up after this, ms (three tries of 3 s, the set-up) */
         static const uint32_t PAIR_TIMEOUT_MS = 30000;
         Ui::Result busyUpdate(int id, uint32_t nowMs) override;
@@ -169,16 +168,20 @@ namespace SettingsUi {
         uint32_t busySinceMs = 0;
     };
 
-    /** The gamepads the scan found */
+    /** Pair new: the scan runs while this is shown, the gamepads found are added to the list as they come */
     class PadScanScreen : public SettingsList{
     protected:
-        const char* title() override { return "Gamepads"; }
+        const char* title() override { return "Pair a pad"; }
+        void titleRight(char* out, int size) override;
         int rowCount() override;
         void row(int i, Ui::Row& r) override;
         Ui::Result activate(int i, uint32_t nowMs) override;
         void onShow(uint32_t nowMs) override;
+        Ui::Result update(uint32_t nowMs) override;
+        Ui::Result back(uint32_t nowMs) override;
     private:
         PadLink::ScanResults results;
+        uint32_t lastMs = 0;
         friend class Screens;
     };
 

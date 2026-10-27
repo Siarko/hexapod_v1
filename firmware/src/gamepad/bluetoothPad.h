@@ -26,8 +26,12 @@ namespace BluetoothPad {
 
     PadLink::Status status();
 
-    /** A pairing scan (~8 s): the gamepads in pairing mode around */
+    /**
+     * The pairing scan: the gamepads in pairing mode around, added to the results as they are found (in that order). It
+     * runs until stopScan / pair, or ~3 s after the last scanResults (the list that showed it is gone)
+     */
     void startScan();
+    void stopScan();
     PadLink::ScanResults scanResults();
 
     /** Connect to and bond with one found by the scan; it becomes the paired pad when that works */

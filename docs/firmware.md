@@ -460,7 +460,7 @@ values for every task (a copy under a lock + a version number). Changes go to th
 | Screen | Settings | Applied |
 |---|---|---|
 | Connection | Mode: hotspot / wifi / bluetooth / disabled (no Wi-Fi at all: USB and the screen only, not a problem) - the rows follow the mode picked: Hotspot >, Network > (hotspot, wifi), Gamepad > (bluetooth); Apply (to or from bluetooth: "Restart the robot?" first); Status > (the state; inside: hotspot / joining with the seconds left / connected for how long, the network, IP, gateway, signal dBm + %, channel, devices, clients, MAC; not joined: which network and why - wrong password? / network not found / no answer in 20 s) | together with Apply (or the Discard / Apply dialog on leaving): the Wi-Fi restarts |
-| Connection > Gamepad | the pad's state (+ battery), its name, Pair new (a scan ~8 s for pads in pairing mode, the list, pairing), Forget (a dialog) - Gamepad below | at once |
+| Connection > Gamepad | the pad's state (+ battery), its name, Pair new (the list at once, the pads in pairing mode added live while the scan runs, pairing), Forget (a dialog) - Gamepad below | at once |
 | Connection > Hotspot | Name (1-32), Password (8-63), Channel (1-13), QR code | |
 | Connection > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
 | Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |
@@ -517,8 +517,9 @@ pair) and the Steam Controller (2026, "Triton"; Valve's own reports over HID-ove
   Just Works - the bond in NimBLE's NVS), the kind from the Device Information PnP ID (0x045E Microsoft, 0x28DE Valve)
   or the name, the input report found by its Report Reference (Xbox id 1, Steam 0x45) and subscribed, the battery
   service read; Steam: "lizard mode off" (feature report 1: 0x87, 3, setting 9 = 0) every 3 s like SDL. The paired pad
-  (address, type, name) in NVS `hexpad`. Pairing: a scan for HID service / gamepad appearance adverts (8 s, active for
-  the names), the list strongest first, three connection tries; pairing another pad deletes the old bond.
+  (address, type, name) in NVS `hexpad`. Pairing: a scan for HID service / gamepad appearance adverts (active for the
+  names) running while the OLED's list is shown (stopped on leaving it, on a pick, or 3 s after the list last read the
+  results), the pads in the order found, three connection tries; pairing another pad deletes the old bond.
 - **Safety**: the connection's supervision timeout 500 ms (interval 7.5-15 ms), a pad asking for one over 1 s refused - a
   silent pad is disconnected quickly. While connected the control loop sends the pad's command every tick; disconnected
   = nothing sent -> the commands time out (`Control::TIMEOUT_MS`) -> the controller-lost handling, the token freed.
@@ -535,7 +536,8 @@ pair) and the Steam Controller (2026, "Triton"; Valve's own reports over HID-ove
   the last error; Info's first line; green LED 1 = the pad (on = connected, 2 Hz = waiting / connecting, off = none).
 - Tested on the board (servos unpowered): to bluetooth from the OLED (the dialog, the restart), the Gamepad screens, a scan
   (nothing in pairing mode around: "No gamepads found"), back to wifi with `robot.py settings set wifiMode=wifi` (the
-  restart, the network joined again). Pairing and driving with the real pads: the user (to do).
+  restart, the network joined again). The Xbox pad paired (2026-10-27, user; the first try restarted the board: `getRssi`
+  waited for the controller inside a critical section -> the interrupt watchdog). Driving with the pads: the user.
 
 ## Status LEDs (2026-10-27, `diagnostics/statusLeds.h`)
 User: the boot LEDs stay ("w razie czego będę wiedział co się wysypało przy starcie"), with telling stages, then the live

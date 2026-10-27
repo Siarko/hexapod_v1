@@ -8,8 +8,8 @@ namespace BluetoothPad {
 
     namespace {
         const char* PREFS = "hexpad";
-        /** Pairing scan, ms */
-        const uint32_t SCAN_MS = 8000;
+        /** The pairing scan runs while the OLED's list asks for its results; stopped this long after the last ask, ms */
+        const uint32_t SCAN_UNWATCHED_MS = 3000;
         /** One try to reach the paired pad, ms (another right after: the pad connects whenever it is switched on) */
         const uint32_t CONNECT_TRY_MS = 3000;
         /** Connection interval 7.5-15 ms, no latency, supervision timeout 500 ms (10 ms units) */
@@ -33,7 +33,8 @@ namespace BluetoothPad {
         Pad::Kind connectedKind = Pad::KIND_UNKNOWN;
 
         // the UI's requests for the task
-        volatile bool scanWanted = false, pairWanted = false, forgetWanted = false;
+        volatile bool scanWanted = false, scanStopWanted = false, pairWanted = false, forgetWanted = false;
+        volatile uint32_t scanReadMs = 0;
         PadLink::Found pairTarget;
 
         // the paired pad (NVS)
@@ -176,15 +177,9 @@ namespace BluetoothPad {
             }
             void onScanEnd(const NimBLEScanResults&, int) override {
                 portENTER_CRITICAL(&lock);
-                // strongest first
-                for(int i = 1; i < scanned.count; i++){
-                    for(int j = i; j > 0 && scanned.found[j].rssi > scanned.found[j - 1].rssi; j--){
-                        PadLink::Found t = scanned.found[j];
-                        scanned.found[j] = scanned.found[j - 1];
-                        scanned.found[j - 1] = t;
-                    }
+                if(scanned.state == PadLink::SCAN_RUNNING){
+                    scanned.state = PadLink::SCAN_DONE;
                 }
-                scanned.state = PadLink::SCAN_DONE;
                 portEXIT_CRITICAL(&lock);
             }
         };
@@ -319,7 +314,8 @@ namespace BluetoothPad {
                     scan->setActiveScan(true);   // the names come in the scan responses
                     scan->setInterval(100);
                     scan->setWindow(90);
-                    if(!scan->start(SCAN_MS, false, true)){
+                    scanReadMs = millis();
+                    if(!scan->start(0, false, true)){   // until stopped
                         portENTER_CRITICAL(&lock);
                         scanned.state = PadLink::SCAN_FAILED;
                         portEXIT_CRITICAL(&lock);
@@ -327,8 +323,14 @@ namespace BluetoothPad {
                     continue;
                 }
                 if(NimBLEDevice::getScan()->isScanning()){
+                    // stopped: asked to, a pad picked, or the list gone without saying so
+                    if(scanStopWanted || pairWanted || millis() - scanReadMs >= SCAN_UNWATCHED_MS){
+                        NimBLEDevice::getScan()->stop();
+                    }
+                    scanStopWanted = false;
                     continue;
                 }
+                scanStopWanted = false;
                 if(pairWanted){
                     pairWanted = false;
                     PadLink::Found target;
@@ -429,10 +431,16 @@ namespace BluetoothPad {
         scanned.state = PadLink::SCAN_RUNNING;
         scanned.count = 0;
         portEXIT_CRITICAL(&lock);
+        scanStopWanted = false;
         scanWanted = true;
     }
 
+    void stopScan(){
+        scanStopWanted = true;
+    }
+
     PadLink::ScanResults scanResults(){
+        scanReadMs = millis();
         portENTER_CRITICAL(&lock);
         PadLink::ScanResults r = scanned;
         portEXIT_CRITICAL(&lock);
