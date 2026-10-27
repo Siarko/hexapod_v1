@@ -89,6 +89,12 @@ namespace Ui {
     void fitText(Canvas& canvas, const char* src, int maxWidth, char* out, int size);
     /** The title row: text, optional right text, the line under it */
     void drawTitle(Canvas& canvas, const char* title, const char* right);
+    /**
+     * The cancel icon filling up while PRESS is held (an inline edit): a 9 x 9 box filled from the bottom, an X over it
+     * drawn inverted - readable empty and full. Not shown below HOLD_SHOWN (a short press doesn't flicker it)
+     */
+    void drawHold(Canvas& canvas, int x, int y, float progress, Color ink);
+    const float HOLD_SHOWN = 0.1f;
     /** A vertical scrollbar at the right edge: `shown` of `total` items from `first`, between y and y + h */
     void drawScrollbar(Canvas& canvas, int y, int h, int first, int shown, int total);
 }

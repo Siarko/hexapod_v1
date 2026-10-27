@@ -12,8 +12,13 @@ class TestDisplay{
 public:
     TestDisplay(){
         u8g2_Setup_sh1106_i2c_128x64_noname_f(&u8g2, U8G2_R0, u8x8_dummy_cb, u8x8_dummy_cb);
+        // the setup function's buffer is one static array for every u8g2 set up with it: each display its own, or two
+        // displays compared in a test would be the same pixels
+        u8g2.tile_buf_ptr = pixels;   // u8g2_SetBufferPtr does this (defined only with U8G2_USE_DYNAMIC_ALLOC)
         canvas.clear();
     }
+    TestDisplay(const TestDisplay&) = delete;
+    TestDisplay& operator=(const TestDisplay&) = delete;
 
     Ui::Canvas& get(){ return canvas; }
     const uint8_t* buffer(){ return u8g2_GetBufferPtr(&u8g2); }
@@ -49,6 +54,7 @@ public:
     }
 
 private:
+    uint8_t pixels[128 * 64 / 8] = {};
     u8g2_t u8g2;
     Ui::Canvas canvas = Ui::Canvas(&u8g2);
 };

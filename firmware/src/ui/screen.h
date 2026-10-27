@@ -60,6 +60,12 @@ namespace Ui {
         virtual bool wantsLongPress() const { return false; }
         /** RIGHT means nothing here - the board's problems list may take it */
         virtual bool isRightFree() const { return false; }
+
+        /** How far PRESS is held towards a long press, 0..1 (only for a screen that wantsLongPress; ScreenStack) */
+        void setHold(float progress){ hold = progress; }
+
+    protected:
+        float hold = 0;
     };
 }
 

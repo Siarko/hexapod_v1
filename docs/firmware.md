@@ -428,7 +428,8 @@ and compare pixels (`HEXAPOD_UI_PRINT=1 pio test -e native -f test_ui -v` prints
   scrollbar when it doesn't fit, wrapping UP / DOWN. Rows: submenu `>` (optionally a value before it), checkbox, choice /
   number (PRESS edits inline: the value with `< >` drawn the other way round, RIGHT / UP +1, LEFT / DOWN -1, PRESS
   keeps, holding PRESS restores - while a field is edited holding PRESS doesn't go to the menu; user 2026-10-27:
-  "<value>" looks like left / right), text (opens the keyboard), secret (`********`, never its length), action, info.
+  "<value>" looks like left / right; while PRESS is held a box with an X fills up left of the value, from 10 % of the
+  1.5 s, `drawHold`), text (opens the keyboard), secret (`********`, never its length), action, info.
 - **Dialog** (up to 3 answers, the first selected - put the safe one first; LEFT cancels), **BusyScreen** (a spinner
   polling its task, LEFT cancels), **TextScreen** (read-only lines, scrolled).
 - **Keyboard** (`keyboard.*`): the text's end with a blinking cursor (`<` when cut, the title while empty) and its

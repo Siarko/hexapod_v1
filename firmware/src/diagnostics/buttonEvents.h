@@ -71,6 +71,14 @@ namespace Buttons {
             return event;
         }
 
+        /**
+         * PRESS held this long and LONG_PRESS not fired yet (0 = not held) - the screens show the hold filling up
+         * (an inline edit's cancel)
+         */
+        uint32_t pressHeldMs(uint32_t nowMs) const {
+            return stableState[0] && !longFired ? nowMs - pressedAt[0] : 0;
+        }
+
         /** Raw (not debounced) state of button i, same order as update() */
         bool isRaw(int i) const { return rawState[i]; }
 

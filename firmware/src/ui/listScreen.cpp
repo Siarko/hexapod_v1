@@ -37,6 +37,27 @@ namespace Ui {
         canvas.hLine(0, 11, canvas.width());
     }
 
+    void drawHold(Canvas& canvas, int x, int y, float progress, Color ink){
+        if(progress < HOLD_SHOWN){
+            return;
+        }
+        const int SIZE = 9;
+        int filled = (int)(progress * (SIZE - 2) + 0.5f);
+        filled = filled > SIZE - 2 ? SIZE - 2 : filled;
+        canvas.color(ink);
+        canvas.frame(x, y, SIZE, SIZE);
+        if(filled > 0){
+            canvas.box(x + 1, y + SIZE - 1 - filled, SIZE - 2, filled);
+        }
+        // inverted, so it shows on the empty and the filled part; the second line skips the centre (XOR twice = gone)
+        int c = SIZE / 2;
+        canvas.color(INVERT);
+        canvas.line(x + 2, y + 2, x + SIZE - 3, y + SIZE - 3);
+        canvas.line(x + SIZE - 3, y + 2, x + c + 1, y + c - 1);
+        canvas.line(x + c - 1, y + c + 1, x + 2, y + SIZE - 3);
+        canvas.color(ink);
+    }
+
     void drawScrollbar(Canvas& canvas, int y, int h, int first, int shown, int total){
         if(total <= shown){
             return;
@@ -98,6 +119,7 @@ namespace Ui {
     Result ListScreen::onButton(Button button, uint32_t nowMs){
         int n = rowCount();
         if(edited >= 0){
+            hold = 0;
             switch(button){
                 case Buttons::UP:
                 case Buttons::RIGHT: adjust(edited, +1); break;
@@ -205,6 +227,8 @@ namespace Ui {
                         canvas.box(valueRight - w - 2, top + 1, w + 4, ROW_HEIGHT - 2);
                         canvas.color(on ? LIGHT : DARK);
                         canvas.text(valueRight - w, base, arrows);
+                        // holding PRESS cancels the edit: the icon fills up left of the value
+                        drawHold(canvas, valueRight - w - 2 - 12, top + 1, hold, ink);
                         break;
                     }
                     // fall through

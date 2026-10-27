@@ -206,6 +206,26 @@ void test_list_row_kinds(void){
     stack.onButton(LEFT, 0);   // changes the value, doesn't leave
     TEST_ASSERT_EQUAL(8, list.number);
     TEST_ASSERT_EQUAL_PTR(&list, stack.top());
+    // holding PRESS: the cancel icon fills up left of the value (the row is inverted: dark pixels on light)
+    TestDisplay before;
+    list.draw(before.get(), 0);
+    stack.setHold(0.05f);
+    TestDisplay tooShort;
+    list.draw(tooShort.get(), 0);
+    TEST_ASSERT_EQUAL_STRING(before.ascii().c_str(), tooShort.ascii().c_str());
+    stack.setHold(0.5f);
+    TestDisplay half;
+    list.draw(half.get(), 0);
+    stack.setHold(1.0f);
+    TestDisplay full;
+    list.draw(full.get(), 0);
+    show(half, "list, PRESS held half way");
+    int rowTop = ListScreen::TOP + 2 * ListScreen::ROW_HEIGHT;
+    int darkBefore = 128 * 12 - before.count(0, rowTop, 127, rowTop + 11);
+    int darkHalf = 128 * 12 - half.count(0, rowTop, 127, rowTop + 11);
+    int darkFull = 128 * 12 - full.count(0, rowTop, 127, rowTop + 11);
+    TEST_ASSERT_TRUE(darkHalf > darkBefore + 20);
+    TEST_ASSERT_TRUE(darkFull > darkHalf + 10);
     stack.onButton(Buttons::LONG_PRESS, 0);   // cancels the edit
     TEST_ASSERT_EQUAL(7, list.number);
     TEST_ASSERT_EQUAL(-1, list.editing());
@@ -234,7 +254,11 @@ void test_list_secret_never_shows_the_text(void){
     strcpy(list.name, "iiiiiiii");
     TestDisplay other;
     list.draw(other.get(), 0);
-    TEST_ASSERT_EQUAL_STRING(withSecret.ascii(0, 13, 127, 63).c_str(), other.ascii(0, 13, 127, 63).c_str());
+    // the password row (the last of the 4 shown) the same whatever the text; the name row above shows its text
+    int top = ListScreen::TOP + 3 * ListScreen::ROW_HEIGHT;
+    TEST_ASSERT_EQUAL_STRING(withSecret.ascii(0, top, 127, top + 11).c_str(), other.ascii(0, top, 127, top + 11).c_str());
+    int nameTop = ListScreen::TOP + 2 * ListScreen::ROW_HEIGHT;
+    TEST_ASSERT_TRUE(withSecret.ascii(0, nameTop, 127, nameTop + 11) != other.ascii(0, nameTop, 127, nameTop + 11));
 }
 
 void test_fit_text_cuts_with_dots(void){
@@ -477,9 +501,9 @@ void test_keyboard_preview_shows_the_end_of_a_long_text(void){
     show(d, "keyboard, long text");
     TestDisplay expected;
     expected.get().font(FONT_TEXT);
+    // "32/32" in the small font leaves room for 15 characters: "<" and the last 14
     expected.get().text(0, 9, "<");
-    int x = expected.get().text(6, 9, "lmnopqrstuv");
-    (void)x;
+    expected.get().text(6, 9, "ijklmnopqrstuv");
     TEST_ASSERT_EQUAL_STRING(expected.ascii(0, 0, 80, 10).c_str(), d.ascii(0, 0, 80, 10).c_str());
 }
 

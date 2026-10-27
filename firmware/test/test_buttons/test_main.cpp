@@ -81,6 +81,19 @@ void test_long_press_fires_once_and_no_short_press(void){
     TEST_ASSERT_EQUAL(1, count(poller, 6200, 6500, PRESS));
 }
 
+void test_press_held_time_until_the_long_press(void){
+    Poller poller;
+    TEST_ASSERT_EQUAL(0, poller.pressHeldMs(0));
+    hold(0, true);
+    count(poller, 0, 500, NONE);   // held since DEBOUNCE_MS (the debounced press)
+    TEST_ASSERT_EQUAL(500 - DEBOUNCE_MS, poller.pressHeldMs(500));
+    count(poller, 500, 3000, NONE);   // the long press fired: no more hold to show
+    TEST_ASSERT_EQUAL(0, poller.pressHeldMs(3000));
+    hold(0, false);
+    count(poller, 3000, 3500, NONE);
+    TEST_ASSERT_EQUAL(0, poller.pressHeldMs(3500));
+}
+
 void test_raw_state_is_reported(void){
     Poller poller;
     hold(4, true);
@@ -92,6 +105,7 @@ void test_raw_state_is_reported(void){
 int main(int argc, char** argv){
     UNITY_BEGIN();
     RUN_TEST(test_direction_fires_once_after_debounce);
+    RUN_TEST(test_press_held_time_until_the_long_press);
     RUN_TEST(test_bounce_shorter_than_debounce_is_ignored);
     RUN_TEST(test_repeat_only_when_enabled);
     RUN_TEST(test_short_press_fires_on_release);

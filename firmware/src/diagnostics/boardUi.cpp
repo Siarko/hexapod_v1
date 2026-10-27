@@ -92,6 +92,7 @@ BoardMode::Mode BoardUi::update(uint32_t now){
         lastMode = mode = modes.getMode();
     }
     buttons.setRepeating(repeatMaskFor(mode));
+    stack.setHold(mode == BoardMode::SETTINGS ? buttons.pressHeldMs(now) / (float)Buttons::LONG_PRESS_MS : 0);
     bool idleScreens = mode == BoardMode::MENU || mode == BoardMode::SETTINGS;
     if(problemScreen.isOpen() || !idleScreens){
         asleep = false;   // a new problem, or the remote started walking
