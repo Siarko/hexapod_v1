@@ -171,18 +171,21 @@ void test_apply_greyed_out_without_changes(void){
     f.press(PRESS);
     TEST_ASSERT_EQUAL_STRING("Nothing changed", f.stack.toastShown());
     TEST_ASSERT_EQUAL(0, f.platform.restarts);
-    f.go(0);
-    f.press(PRESS);
-    f.press(RIGHT);
-    f.press(PRESS);                                   // mode changed: Apply usable
-    f.go(3);
-    TestDisplay usable;
-    f.stack.draw(usable.get(), 0);
-    // the Apply row (the 4th): greyed = half its pixels gone
+    // the Apply row (the 4th, inverted): greyed = the label struck through, its pixels otherwise untouched
     int top = ListScreen::TOP + 3 * ListScreen::ROW_HEIGHT;
-    int greyedLit = greyed.count(0, top, 120, top + ListScreen::ROW_HEIGHT - 1);
-    int usableLit = usable.count(0, top, 120, top + ListScreen::ROW_HEIGHT - 1);
-    TEST_ASSERT_TRUE(greyedLit > usableLit + 100);   // the inverted row: the label's dark pixels half lit
+    int base = top + ListScreen::ROW_HEIGHT - 3;
+    TestDisplay label;                                               // the label as an inverted row draws it
+    label.get().font(Ui::FONT_TEXT);
+    label.get().color(Ui::LIGHT);
+    label.get().box(0, top, 120, ListScreen::ROW_HEIGHT);
+    label.get().color(Ui::DARK);
+    int w = label.get().text(2, base, "Apply");
+    for(int x = 1; x < 3 + w; x++){
+        TEST_ASSERT_FALSE(greyed.lit(x, base - 3));                 // the line, dark on the inverted bar
+    }
+    TEST_ASSERT_EQUAL_STRING(label.ascii(0, top, 3 + w, base - 4).c_str(), greyed.ascii(0, top, 3 + w, base - 4).c_str());
+    TEST_ASSERT_EQUAL_STRING(label.ascii(0, base - 2, 3 + w, top + ListScreen::ROW_HEIGHT - 1).c_str(),
+                             greyed.ascii(0, base - 2, 3 + w, top + ListScreen::ROW_HEIGHT - 1).c_str());
 }
 
 void test_leaving_wifi_with_changes_asks(void){

@@ -246,13 +246,10 @@ namespace Ui {
                     break;
             }
             if(r.disabledWhy != nullptr){
-                // greyed out on a one-colour screen: every other pixel back to the row's background
-                canvas.color(on ? LIGHT : DARK);
-                for(int y = top; y < top + ROW_HEIGHT; y++){
-                    for(int x = (y & 1); x < width; x += 2){
-                        canvas.pixel(x, y);
-                    }
-                }
+                // greyed out on a one-colour screen: the label struck through (dithering leaves 1 px strokes
+                // unreadable)
+                canvas.color(ink);
+                canvas.hLine(1, base - 3, labelWidth + 2);
             }
         }
         canvas.color(LIGHT);
