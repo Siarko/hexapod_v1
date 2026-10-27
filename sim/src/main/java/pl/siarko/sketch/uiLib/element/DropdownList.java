@@ -181,6 +181,25 @@ public class DropdownList extends Button implements IDrawable{
         return this;
     }
 
+    /**
+     * Picks the option with this value from code (docs/uilib.md U14): the value, and the label like a click does (when
+     * setLabelOnSelect) - the select handler is not called, the XML default no longer applies.
+     * @return false: no option has this value (nothing changed)
+     */
+    public boolean select(String value) {
+        for (DropdownListOption option : this.options) {
+            if (option.getValue().equals(value)) {
+                this.ready = true;
+                this.value = value;
+                if (this.setLabelOnSelect) {
+                    this.setText(option.text);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     protected void callClickHandler(IOEvent event) {
         this.setOpen(!this.isOpen());
