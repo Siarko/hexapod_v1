@@ -10,6 +10,7 @@
 #include "../control/manualPose.h"
 #include "../diagnostics/boardMode.h"
 #include "../diagnostics/buttonEvents.h"
+#include "../settings/settings.h"
 
 /*
  * The commands a remote sends (cleanup F-PACKETS - they were long-lived packet objects doubling as parse buffers):
@@ -58,6 +59,73 @@ namespace Remote {
         }else{
             return false;
         }
+        return true;
+    }
+
+    /**
+     * settingsSet {values:{key: value, ...}} - any subset of the settings (the NVS keys of Settings::spec; wifiMode
+     * "hotspot" | "network", texts as strings, the rest whole numbers). All or nothing: v changes only if every value is
+     * known, of the right type and valid.
+     * @param badKey, error out: the first refused key ("" when the message itself is wrong) and why
+     */
+    inline bool parseSettingsSet(JsonObjectConst data, Settings::Values& v, const char*& badKey, const char*& error){
+        badKey = "";
+        JsonObjectConst values = data["values"];
+        if(values.isNull()){
+            error = "no values";
+            return false;
+        }
+        Settings::Values next = v;
+        for(JsonPairConst kv : values){
+            badKey = kv.key().c_str();
+            Settings::Field f = Settings::fieldByKey(badKey);
+            if(f == Settings::FIELD_COUNT){
+                error = "unknown setting";
+                return false;
+            }
+            const Settings::Spec& s = Settings::spec(f);
+            JsonVariantConst value = kv.value();
+            if(f == Settings::WIFI_MODE){
+                const char* mode = value | "";
+                if(strcmp(mode, "hotspot") != 0 && strcmp(mode, "network") != 0){
+                    error = Settings::rule(f);
+                    return false;
+                }
+                next.wifiMode = strcmp(mode, "network") == 0 ? Settings::WIFI_NETWORK : Settings::WIFI_HOTSPOT;
+                continue;
+            }
+            if(s.kind == Settings::TEXT){
+                if(!value.is<const char*>() || strlen(value.as<const char*>()) >= s.size){
+                    error = Settings::rule(f);
+                    return false;
+                }
+                strcpy((char*)Settings::fieldOf(next, f), value.as<const char*>());
+            }else{
+                long n = value.is<long>() ? value.as<long>() : -1;
+                long max = s.kind == Settings::U16 ? 65535 : 255;
+                if(!value.is<long>() || n < 0 || n > max){
+                    error = Settings::rule(f);
+                    return false;
+                }
+                if(s.kind == Settings::U16){
+                    *(uint16_t*)Settings::fieldOf(next, f) = (uint16_t)n;
+                }else{
+                    *(uint8_t*)Settings::fieldOf(next, f) = (uint8_t)n;
+                }
+            }
+            if(!Settings::valid(next, f)){
+                error = Settings::rule(f);
+                return false;
+            }
+        }
+        if(next.wifiMode == Settings::WIFI_NETWORK && next.networkName[0] == 0){
+            badKey = "netName";
+            error = "network mode needs a network name";
+            return false;
+        }
+        badKey = "";
+        error = "";
+        v = next;
         return true;
     }
 

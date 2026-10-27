@@ -12,6 +12,8 @@
 #include "../blackbox/state.h"
 #include "../blackbox/record.h"
 #include "serialUpload.h"
+#include "link.h"
+#include "../settings/settings.h"
 #include "../control/gaitDriver.h"
 #include "../gait/dance.h"
 #include "../gait/gaitConfig.h"
@@ -80,6 +82,73 @@ namespace Remote {
         n += SerialUpload::base64Encode(buffer, SCREEN_BYTES, out + n);
         n += snprintf(out + n, size - n, "\"}}");
         return n;
+    }
+
+    /**
+     * settings {values:{<the NVS keys of Settings::spec>}, secrets, editable, reason, link:{state, name, ip, host, rssi}},
+     * the answer to settingsGet / after a settingsSet: wifiMode "hotspot" | "network", texts as strings, the rest numbers;
+     * the passwords (secret fields) only when `secrets` (the client holds the control token)
+     * @param notEditable why settingsSet is refused now (nullptr = it is accepted)
+     */
+    inline size_t settingsMessage(const Settings::Values& v, bool secrets, const char* notEditable, const Link::Status& link,
+                                  char* out, size_t size){
+        MessageDocument doc;
+        doc["type"] = "settings";
+        JsonObject data = doc.createNestedObject("data");
+        JsonObject values = data.createNestedObject("values");
+        for(int i = 0; i < Settings::FIELD_COUNT; i++){
+            Settings::Field f = (Settings::Field)i;
+            const Settings::Spec& s = Settings::spec(f);
+            if(s.secret && !secrets){
+                continue;
+            }
+            const void* value = Settings::fieldOf(v, f);
+            if(f == Settings::WIFI_MODE){
+                values[s.key] = v.wifiMode == Settings::WIFI_NETWORK ? "network" : "hotspot";
+            }else if(s.kind == Settings::TEXT){
+                values[s.key] = (const char*)value;
+            }else{
+                values[s.key] = s.kind == Settings::U16 ? *(const uint16_t*)value : *(const uint8_t*)value;
+            }
+        }
+        data["secrets"] = secrets;
+        data["editable"] = notEditable == nullptr;
+        data["reason"] = notEditable != nullptr ? notEditable : "";
+        JsonObject l = data.createNestedObject("link");
+        l["state"] = Link::stateName(link.state);
+        l["name"] = link.name;
+        l["ip"] = link.ip;
+        l["host"] = link.host;
+        l["rssi"] = link.rssi;
+        return write(doc, out, size);
+    }
+
+    /** settingsResult {ok, key, error, wifiRestart}: the answer to settingsSet (key / error: what was refused and why) */
+    inline size_t settingsResult(bool ok, const char* key, const char* error, bool wifiRestart, char* out, size_t size){
+        MessageDocument doc;
+        doc["type"] = "settingsResult";
+        JsonObject data = doc.createNestedObject("data");
+        data["ok"] = ok;
+        data["key"] = key != nullptr ? key : "";
+        data["error"] = error != nullptr ? error : "";
+        data["wifiRestart"] = wifiRestart;
+        return write(doc, out, size);
+    }
+
+    /** wifiScan {state: "done" | "failed", networks:[{name, rssi, secured}]} - strongest first */
+    inline size_t wifiScanMessage(const Link::ScanResults& r, char* out, size_t size){
+        MessageDocument doc;
+        doc["type"] = "wifiScan";
+        JsonObject data = doc.createNestedObject("data");
+        data["state"] = r.state == Link::SCAN_DONE ? "done" : "failed";
+        JsonArray networks = data.createNestedArray("networks");
+        for(int i = 0; i < r.count; i++){
+            JsonObject n = networks.createNestedObject();
+            n["name"] = r.networks[i].name;
+            n["rssi"] = r.networks[i].rssi;
+            n["secured"] = r.networks[i].secured;
+        }
+        return write(doc, out, size);
     }
 
     /** tokenInfo {token}: 1 = this client holds the control token, 0 = another one, -1 = nobody */

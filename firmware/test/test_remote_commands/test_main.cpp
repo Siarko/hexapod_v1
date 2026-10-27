@@ -77,6 +77,97 @@ void test_button(){
     TEST_ASSERT_EQUAL(Buttons::LONG_PRESS, button);
 }
 
+void test_settings_set(){
+    Settings::Values v;
+    const char* key;
+    const char* error;
+    TEST_ASSERT_TRUE(Remote::parseSettingsSet(data(
+        "{\"values\":{\"wifiMode\":\"network\",\"netName\":\"Dom 5G\",\"netPass\":\"haslo1234\",\"sleepMin\":5,"
+        "\"lowCellMv\":3650}}"), v, key, error));
+    TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, v.wifiMode);
+    TEST_ASSERT_EQUAL_STRING("Dom 5G", v.networkName);
+    TEST_ASSERT_EQUAL_STRING("haslo1234", v.networkPassword);
+    TEST_ASSERT_EQUAL(5, v.sleepMinutes);
+    TEST_ASSERT_EQUAL(3650, v.lowCellMv);
+    TEST_ASSERT_EQUAL_STRING("H2S_HEX", v.hotspotName);   // not in the message: kept
+    // all or nothing: one bad value and nothing changes
+    Settings::Values before = v;
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"brightness\":0,\"apPass\":\"short\"}}"), v, key, error));
+    TEST_ASSERT_EQUAL_STRING("apPass", key);
+    TEST_ASSERT_EQUAL_STRING("8-63 printable characters", error);
+    TEST_ASSERT_EQUAL(before.brightness, v.brightness);
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"colour\":1}}"), v, key, error));
+    TEST_ASSERT_EQUAL_STRING("colour", key);
+    TEST_ASSERT_EQUAL_STRING("unknown setting", error);
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"cells\":\"3\"}}"), v, key, error));   // a string
+    TEST_ASSERT_EQUAL_STRING("cells", key);
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"apChannel\":300}}"), v, key, error));
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"hostname\":\"hexa pod\"}}"), v, key, error));
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"cable\"}}"), v, key, error));
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"apName\":\"123456789012345678901234567890123\"}}"), v, key, error));
+    // network mode without a network: refused
+    Settings::Values fresh;
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{\"values\":{\"wifiMode\":\"network\"}}"), fresh, key, error));
+    TEST_ASSERT_EQUAL_STRING("netName", key);
+    TEST_ASSERT_FALSE(Remote::parseSettingsSet(data("{}"), v, key, error));
+    TEST_ASSERT_EQUAL_STRING("no values", error);
+    for(int f = 0; f < Settings::FIELD_COUNT; f++){
+        TEST_ASSERT_TRUE(Settings::same(before, v, (Settings::Field)f));
+    }
+}
+
+void test_settings_message(){
+    static char text[2048];
+    Settings::Values v;
+    strcpy(v.networkPassword, "tajne123");
+    Link::Status link;
+    link.state = Link::CONNECTED;
+    strcpy(link.ip, "192.168.1.47");
+    strcpy(link.host, "hexapod.local");
+    TEST_ASSERT_TRUE(Remote::settingsMessage(v, false, "the robot is walking", link, text, sizeof(text)) > 0);
+    StaticJsonDocument<2048> m;
+    TEST_ASSERT_FALSE(deserializeJson(m, text));
+    TEST_ASSERT_EQUAL_STRING("settings", m["type"]);
+    JsonObject values = m["data"]["values"];
+    TEST_ASSERT_EQUAL_STRING("hotspot", values["wifiMode"]);
+    TEST_ASSERT_EQUAL_STRING("H2S_HEX", values["apName"]);
+    TEST_ASSERT_EQUAL(1, values["apChannel"].as<int>());
+    TEST_ASSERT_EQUAL(3500, values["lowCellMv"].as<int>());
+    TEST_ASSERT_FALSE(values.containsKey("apPass"));   // no secrets without the token
+    TEST_ASSERT_FALSE(values.containsKey("netPass"));
+    TEST_ASSERT_EQUAL(Settings::FIELD_COUNT - 2, (int)values.size());
+    TEST_ASSERT_FALSE(m["data"]["secrets"].as<bool>());
+    TEST_ASSERT_FALSE(m["data"]["editable"].as<bool>());
+    TEST_ASSERT_EQUAL_STRING("the robot is walking", m["data"]["reason"]);
+    TEST_ASSERT_EQUAL_STRING("connected", m["data"]["link"]["state"]);
+    TEST_ASSERT_EQUAL_STRING("hexapod.local", m["data"]["link"]["host"]);
+    // with the token: the passwords too; what it sends back parses into the same values
+    TEST_ASSERT_TRUE(Remote::settingsMessage(v, true, nullptr, link, text, sizeof(text)) > 0);
+    TEST_ASSERT_FALSE(deserializeJson(m, text));
+    TEST_ASSERT_EQUAL_STRING("tajne123", m["data"]["values"]["netPass"]);
+    TEST_ASSERT_TRUE(m["data"]["editable"].as<bool>());
+    Settings::Values back;
+    const char* key;
+    const char* error;
+    strcpy(back.networkName, "x");   // the default network name is empty: valid either way
+    TEST_ASSERT_TRUE(Remote::parseSettingsSet(m["data"].as<JsonObjectConst>(), back, key, error));
+    for(int f = 0; f < Settings::FIELD_COUNT; f++){
+        TEST_ASSERT_TRUE_MESSAGE(Settings::same(v, back, (Settings::Field)f), Settings::spec((Settings::Field)f).key);
+    }
+}
+
+void test_wifi_scan_message(){
+    static char text[2048];
+    Link::ScanResults r;
+    r.state = Link::SCAN_DONE;
+    r.count = 2;
+    r.networks[0] = {"Dom 5G", -55, true};
+    r.networks[1] = {"Kawiarnia", -80, false};
+    TEST_ASSERT_TRUE(Remote::wifiScanMessage(r, text, sizeof(text)) > 0);
+    TEST_ASSERT_EQUAL_STRING("{\"type\":\"wifiScan\",\"data\":{\"state\":\"done\",\"networks\":[{\"name\":\"Dom 5G\","
+                             "\"rssi\":-55,\"secured\":true},{\"name\":\"Kawiarnia\",\"rssi\":-80,\"secured\":false}]}}", text);
+}
+
 void test_manual_pose(){
     Manual::Pose pose;
     TEST_ASSERT_TRUE(Remote::parseManualPose(data(
@@ -324,6 +415,9 @@ int main(int argc, char** argv){
     RUN_TEST(test_control_update_missing_fields);
     RUN_TEST(test_set_mode);
     RUN_TEST(test_button);
+    RUN_TEST(test_settings_set);
+    RUN_TEST(test_settings_message);
+    RUN_TEST(test_wifi_scan_message);
     RUN_TEST(test_manual_pose);
     RUN_TEST(test_screen_shot);
     RUN_TEST(test_token_info);

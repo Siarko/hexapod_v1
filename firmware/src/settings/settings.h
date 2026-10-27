@@ -156,6 +156,34 @@ namespace Settings {
         }
     }
 
+    /** What a valid value of the field looks like (an error's text for the remotes) */
+    inline const char* rule(Field f){
+        switch(f){
+            case WIFI_MODE: return "hotspot or network";
+            case HOTSPOT_NAME: return "1-32 printable characters";
+            case HOTSPOT_PASSWORD: return "8-63 printable characters";
+            case HOTSPOT_CHANNEL: return "1-13";
+            case NETWORK_NAME: return "up to 32 printable characters";
+            case NETWORK_PASSWORD: return "empty (open) or 8-63 printable characters";
+            case HOSTNAME: return "1-32 of a-z 0-9 -, not starting / ending with -";
+            case BATTERY_CELLS: return "2 or 3";
+            case LOW_CELL_MV: return "3300-3800 in steps of 50";
+            case BRIGHTNESS: return "0-2";
+            case SLEEP_MINUTES: return "0, 1, 5 or 10";
+            default: return "";
+        }
+    }
+
+    /** The field with this NVS key (the remotes use the same names), FIELD_COUNT = none */
+    inline Field fieldByKey(const char* key){
+        for(int f = 0; f < FIELD_COUNT; f++){
+            if(strcmp(spec((Field)f).key, key) == 0){
+                return (Field)f;
+            }
+        }
+        return FIELD_COUNT;
+    }
+
     /** The field's bytes in v */
     inline void* fieldOf(Values& v, Field f){ return (uint8_t*)&v + spec(f).offset; }
     inline const void* fieldOf(const Values& v, Field f){ return (const uint8_t*)&v + spec(f).offset; }
