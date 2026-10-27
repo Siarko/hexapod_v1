@@ -8,6 +8,7 @@
 #include "../ui/dialog.h"
 #include "../ui/busyScreen.h"
 #include "../ui/keyboard.h"
+#include <qrcode.h>
 
 /*
  * The settings on the OLED (docs/firmware.md Settings):
@@ -167,8 +168,19 @@ namespace SettingsUi {
         Ui::Result onButton(Ui::Button button, uint32_t nowMs) override;
         void draw(Ui::Canvas& canvas, uint32_t nowMs) override;
         bool isRightFree() const override { return true; }
+        /** How many times the code was encoded (the tests: once, not every frame) */
+        int encodings() const { return encoded; }
     private:
         Screens* screens = nullptr;
+        /**
+         * The code encoded for `content`, kept: encoding is slow (on the ESP32 it made every frame's tick overrun - the
+         * "slow ticks" problem, user 2026-10-27); a frame only draws the modules
+         */
+        char content[160] = "";
+        uint8_t modules[512] = {};   // qrcode_getBufferSize(10) = 407
+        QRCode qr = {};
+        bool valid = false;
+        int encoded = 0;
         friend class Screens;
     };
 

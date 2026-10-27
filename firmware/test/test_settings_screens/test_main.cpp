@@ -334,6 +334,11 @@ void test_info_and_qr(void){
     TEST_ASSERT_FALSE(qr.lit(3, 3));
     TEST_ASSERT_FALSE(qr.lit(3 + 58 - 1, 3));
     TEST_ASSERT_TRUE(qr.lit(3 + 58, 3));
+    // encoded once, not every frame
+    TestDisplay again;
+    f.stack.draw(again.get(), 40);
+    TEST_ASSERT_EQUAL_STRING(qr.ascii().c_str(), again.ascii().c_str());
+    TEST_ASSERT_EQUAL(1, f.screens.qrScreen.encodings());
 }
 
 void test_wifi_qr_text_escapes(void){

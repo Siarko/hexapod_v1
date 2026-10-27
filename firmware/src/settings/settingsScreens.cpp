@@ -1,7 +1,6 @@
 #include "settingsScreens.h"
 #include <stdio.h>
 #include <string.h>
-#include <qrcode.h>
 
 using Ui::Result;
 using Ui::Row;
@@ -465,24 +464,24 @@ namespace SettingsUi {
         (void)nowMs;
         // what works now: the settings in use, not the draft
         Settings::Values v = screens->platform->stored();
-        char content[160];
-        wifiQrText(v.hotspotName, v.hotspotPassword, content, sizeof(content));
+        char text[sizeof(content)];
+        wifiQrText(v.hotspotName, v.hotspotPassword, text, sizeof(text));
+        if(strcmp(text, content) != 0){
+            // the smallest version that holds it (byte mode, ECC low - the library does not check the capacity
+            // itself): 2 px a module up to version 3 (29 modules = 58 px), 1 px above
+            static const uint16_t CAPACITY[11] = {0, 17, 32, 53, 78, 106, 134, 154, 192, 230, 271};
+            strcpy(content, text);
+            int length = strlen(content);
+            int version = 1;
+            while(version <= 10 && CAPACITY[version] < length){
+                version++;
+            }
+            valid = version <= 10 && qrcode_initText(&qr, modules, version, ECC_LOW, content) == 0;
+            encoded++;
+        }
         canvas.clear();
         canvas.color(Ui::LIGHT);
-        // the smallest version that holds it (byte mode, ECC low - the library does not check the capacity itself):
-        // 2 px a module up to version 3 (29 modules = 58 px), 1 px above
-        static const uint16_t CAPACITY[11] = {0, 17, 32, 53, 78, 106, 134, 154, 192, 230, 271};
-        static uint8_t modules[512];   // qrcode_getBufferSize(10) = 407
-        QRCode qr;
-        int length = strlen(content);
-        int version = 1;
-        while(version <= 10 && CAPACITY[version] < length){
-            version++;
-        }
-        if(version <= 10 && qrcode_initText(&qr, modules, version, ECC_LOW, content) != 0){
-            version = 11;
-        }
-        if(version <= 10){
+        if(valid){
             int scale = qr.size * 2 <= canvas.height() - 4 ? 2 : 1;
             int side = qr.size * scale;
             // a light quiet zone around the dark modules (the OLED: lit = light) - as wide as the screen's height allows
