@@ -231,6 +231,94 @@ void test_buttons_down_at_connect_wait_for_release(void){
     TEST_ASSERT_FALSE(o.modeWanted);
 }
 
+void test_source_values(void){
+    State s;
+    s.lx = -60;
+    s.ly = 40;
+    s.lt = 70;
+    s.buttons = BTN_B;
+    TEST_ASSERT_EQUAL(0, sourceValue(s, SRC_LX_POS));
+    TEST_ASSERT_EQUAL(60, sourceValue(s, SRC_LX_NEG));
+    TEST_ASSERT_EQUAL(40, sourceValue(s, SRC_LY_POS));
+    TEST_ASSERT_EQUAL(0, sourceValue(s, SRC_LY_NEG));
+    TEST_ASSERT_EQUAL(70, sourceValue(s, SRC_LT));
+    TEST_ASSERT_EQUAL(100, sourceValue(s, buttonSource(1)));
+    TEST_ASSERT_EQUAL(0, sourceValue(s, buttonSource(0)));
+    TEST_ASSERT_EQUAL(0, sourceValue(s, SRC_NONE));
+    TEST_ASSERT_EQUAL(SRC_RY_NEG, oppositeHalf(SRC_RY_POS));
+    TEST_ASSERT_EQUAL(SRC_LX_POS, oppositeHalf(SRC_LX_NEG));
+    TEST_ASSERT_EQUAL(SRC_NONE, oppositeHalf(SRC_LT));
+    TEST_ASSERT_EQUAL_STRING("Up", sourceName(buttonSource(10)));
+    TEST_ASSERT_EQUAL_STRING("RY-", sourceName(SRC_RY_NEG));
+    TEST_ASSERT_EQUAL_STRING("-", sourceName(SRC_NONE));
+}
+
+void test_binding_takes_the_source_and_texts(void){
+    Bindings b = defaultBindings();
+    char text[24];
+    bindingText(b, 0, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("LY", text);
+    bindingText(b, 4, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("Up/Down", text);
+    bindingText(b, 6, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("A", text);
+    // A onto Level: taken from Stand / lie
+    TEST_ASSERT_EQUAL(SLOT_STAND, bind(b, SLOT_LEVEL, buttonSource(0)));
+    TEST_ASSERT_EQUAL(SRC_NONE, b.slot[SLOT_STAND]);
+    TEST_ASSERT_EQUAL(6, actionOfSlot(SLOT_STAND));
+    bindingText(b, 6, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("-", text);
+    // the walk axis the other way round
+    bind(b, SLOT_WALK_FORWARD, SRC_LY_NEG);
+    bind(b, SLOT_WALK_BACK, SRC_LY_POS);
+    bindingText(b, 0, text, sizeof(text));
+    TEST_ASSERT_EQUAL_STRING("LY inv", text);
+    TEST_ASSERT_EQUAL(-1, bind(b, SLOT_WALK_BACK, SRC_LY_POS));   // already there: nothing taken
+}
+
+void test_walking_on_buttons_and_triggers(void){
+    Mapper m;
+    Bindings b = defaultBindings();
+    bind(b, SLOT_WALK_FORWARD, SRC_RT);
+    bind(b, SLOT_WALK_BACK, SRC_LT);
+    bind(b, SLOT_TURN_RIGHT, buttonSource(5));   // RB
+    bind(b, SLOT_TURN_LEFT, buttonSource(4));    // LB
+    m.setBindings(b);
+    m.update(State(), walking(true), 0);
+    State s;
+    s.rt = 80;
+    s.lt = 30;
+    s.ly = 100;                                  // the stick: no longer walking
+    s.buttons = BTN_LB;
+    Output o = m.update(s, walking(true), 20);
+    TEST_ASSERT_EQUAL(50, o.command.leftY);
+    TEST_ASSERT_EQUAL(-100, o.command.leftX);
+}
+
+void test_trigger_as_a_press_with_hysteresis(void){
+    Mapper m;
+    Bindings b = defaultBindings();
+    bind(b, SLOT_STAND, SRC_RT);
+    m.setBindings(b);
+    m.update(State(), walking(), 0);
+    State s;
+    s.rt = 49;
+    TEST_ASSERT_FALSE(m.update(s, walking(), 20).command.active);
+    s.rt = 55;
+    TEST_ASSERT_TRUE(m.update(s, walking(), 40).command.active);
+    s.rt = 40;                                   // not released yet (> 30)
+    m.update(s, walking(true), 60);
+    s.rt = 60;
+    TEST_ASSERT_TRUE(m.update(s, walking(true), 80).command.active);
+    s.rt = 10;
+    m.update(s, walking(true), 100);
+    s.rt = 90;                                   // released and pressed again: lies down
+    TEST_ASSERT_FALSE(m.update(s, walking(true), 120).command.active);
+    // A is no longer Stand / lie
+    m.update(press(BTN_A), walking(), 140);
+    TEST_ASSERT_FALSE(m.update(State(), walking(), 160).command.active);
+}
+
 int main(int, char**){
     UNITY_BEGIN();
     RUN_TEST(test_axis_scaling_and_dead_zone);
@@ -244,5 +332,9 @@ int main(int, char**){
     RUN_TEST(test_walk_mode_takes_the_posture_over);
     RUN_TEST(test_menu_held_switches_the_mode);
     RUN_TEST(test_buttons_down_at_connect_wait_for_release);
+    RUN_TEST(test_source_values);
+    RUN_TEST(test_binding_takes_the_source_and_texts);
+    RUN_TEST(test_walking_on_buttons_and_triggers);
+    RUN_TEST(test_trigger_as_a_press_with_hysteresis);
     return UNITY_END();
 }
