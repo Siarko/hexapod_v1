@@ -30,8 +30,8 @@ namespace SettingsUi {
     // --- Settings ---
 
     void RootScreen::row(int i, Row& r){
-        static const char* const LABELS[] = {"Wi-Fi", "Battery", "Display", "Info"};
-        if(i < 4){
+        static const char* const LABELS[] = {"Wi-Fi", "Battery", "Display", "Info", "LED guide"};
+        if(i < 5){
             text(r, LABELS[i], Ui::ROW_SUBMENU, "");
         }else{
             text(r, "Reset settings", Ui::ROW_ACTION, "");
@@ -51,6 +51,7 @@ namespace SettingsUi {
             case 1: return Result::push(&screens->batteryScreen);
             case 2: return Result::push(&screens->displayScreen);
             case 3: return Result::push(&screens->infoScreen);
+            case 4: return Result::push(&screens->ledGuideScreen);
             default: {
                 static const char* const OPTIONS[] = {"No", "Reset all"};
                 screens->dialog.setup(this, Screens::DIALOG_RESET, "Reset settings?", OPTIONS, 2);
@@ -427,6 +428,55 @@ namespace SettingsUi {
         }else if(!Settings::same(screens->draft, kept, field) && !screens->saveNow(field)){
             message = "Save failed";
         }
+    }
+
+    // --- LED guide (diagnostics/statusLeds.h - keep the two in step) ---
+
+    static const char* const LED_GUIDE[] = {
+        "POWER ON, in order:",
+        "Red    setup started",
+        "Grn1   I2C bus ok",
+        "  blinks: a device",
+        "  missing: OLED, IMU",
+        "  or servo driver",
+        "Grn2   storage ok",
+        "  blinks: no SD card",
+        "Yellow all started",
+        "Stuck on one LED:",
+        "  the next step hung",
+        "2 s, all off, then",
+        "LIVE:",
+        "Yellow 1 flash/s:",
+        "  alive, servos off",
+        "Yellow on, 1 dip/s:",
+        "  servos driven",
+        "Yellow not changing:",
+        "  the board hung",
+        "Grn1 on: Wi-Fi up",
+        "Grn1 2/s: joining",
+        "Grn1 double flash:",
+        "  fallback hotspot",
+        "Grn1 off: no Wi-Fi",
+        "Grn2 on: controlled",
+        "Grn2 1/s: control,",
+        "  no commands",
+        "Red on: a problem",
+        "Red fast: critical",
+        "  (battery, servos",
+        "  off, link lost)",
+        "Problems: RIGHT",
+    };
+
+    int LedGuideScreen::lines(){
+        return sizeof(LED_GUIDE) / sizeof(LED_GUIDE[0]);
+    }
+
+    const char* LedGuideScreen::lineText(int i){
+        return LED_GUIDE[i];
+    }
+
+    void LedGuideScreen::line(int i, char* out, int size){
+        snprintf(out, size, "%s", LED_GUIDE[i]);
     }
 
     // --- Info ---

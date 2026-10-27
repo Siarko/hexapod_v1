@@ -13,7 +13,7 @@
 /*
  * The settings on the OLED (docs/firmware.md Settings):
  *
- *   Settings: Wi-Fi >, Battery >, Display >, Info >, Reset settings
+ *   Settings: Wi-Fi >, Battery >, Display >, Info >, LED guide >, Reset settings
  *   Wi-Fi: Mode (hotspot / network), Hotspot >, Network >, Apply, Status > (the link's state, its details)
  *   Wi-Fi>Hotspot: Name, Password, Channel, QR code >
  *   Wi-Fi>Network: Scan..., Name, Password, Robot name
@@ -57,7 +57,7 @@ namespace SettingsUi {
     class RootScreen : public SettingsList, public Ui::DialogListener{
     protected:
         const char* title() override { return "Settings"; }
-        int rowCount() override { return 5; }
+        int rowCount() override { return 6; }
         void row(int i, Ui::Row& r) override;
         Ui::Result activate(int i, uint32_t nowMs) override;
         void onShow(uint32_t nowMs) override;
@@ -162,6 +162,21 @@ namespace SettingsUi {
         friend class Screens;
     };
 
+    /**
+     * What the board's LEDs say (user 2026-10-27: "dokumentacja w samym robocie, żebym nie musiał zaglądać do kodu") -
+     * the boot's stages and the live status of diagnostics/statusLeds.h, a line at most LED_GUIDE_CHARS characters
+     */
+    class LedGuideScreen : public Ui::TextScreen{
+    public:
+        static const int LED_GUIDE_CHARS = 20;
+        static int lines();
+        static const char* lineText(int i);
+    protected:
+        const char* title() override { return "LED guide"; }
+        int lineCount() override { return lines(); }
+        void line(int i, char* out, int size) override;
+    };
+
     /** The link's details (Wi-Fi > Status): the state, the address, the signal, why a network was not joined */
     class LinkScreen : public Ui::TextScreen{
     public:
@@ -227,6 +242,7 @@ namespace SettingsUi {
         DisplayScreen displayScreen;
         InfoScreen infoScreen;
         LinkScreen linkScreen;
+        LedGuideScreen ledGuideScreen;
         QrScreen qrScreen;
 
         /** The draft's Wi-Fi fields differ from the settings in use */

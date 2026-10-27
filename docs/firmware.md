@@ -462,6 +462,7 @@ values for every task (a copy under a lock + a version number). Changes go to th
 | Wi-Fi > Network | Scan networks, Name, Password (none = open), Robot name (DHCP host name: letters, digits, `-`) | |
 | Battery | Cells 2S / 3S (3S "uncal.": the divider was calibrated at 2S), Low per cell 3.30-3.80 V | at once |
 | Display | Brightness low / medium / high, Saver after never / 1 / 5 / 10 min (the screen saver, below) | at once |
+| LED guide | what the status LEDs say at power on and live (scrolled text) | - |
 | Info | Wi-Fi state, name, IP, MAC, devices / clients, firmware (`git describe`, `tools/version.py`), build date, uptime, heap, battery, SD | - |
 | Reset settings | a dialog, then every setting's default + the Wi-Fi restarted | |
 
@@ -493,7 +494,8 @@ values for every task (a copy under a lock + a version number). Changes go to th
 
 ## Status LEDs (2026-10-27, `diagnostics/statusLeds.h`)
 User: the boot LEDs stay ("w razie czego będę wiedział co się wysypało przy starcie"), with telling stages, then the live
-status. Red IO2, green 1 IO4, green 2 IO16, yellow IO17.
+status. Red IO2, green 1 IO4, green 2 IO16, yellow IO17. On the robot itself: Settings > LED guide (the same in 20
+character lines - `LedGuideScreen` in `settings/settingsScreens.cpp`, keep it in step with `statusLeds.h`).
 
 **Boot** - each lit when its stage is done, so a hang leaves the last one as the clue; a stage done with a fault blinks
 4x a second (from `loop()`: `setup()` has no loop). Shown 2 s after `setup()`, then all off for 0.3 s, then live.

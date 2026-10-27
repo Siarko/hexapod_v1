@@ -326,7 +326,7 @@ void test_reset_asks_then_restores_the_defaults(void){
     Fixture f;
     f.platform.values.batteryCells = 3;
     strcpy(f.platform.values.hotspotName, "Other");
-    f.go(4);
+    f.go(5);
     f.press(PRESS);
     TEST_ASSERT_EQUAL_PTR(&f.screens.dialog, f.stack.top());
     f.press(PRESS);                                   // No
@@ -445,6 +445,22 @@ void test_wifi_status_opens_the_link_details(void){
     TEST_ASSERT_EQUAL_PTR(&f.screens.wifiScreen, f.stack.top());
 }
 
+void test_led_guide_lines_fit(void){
+    Fixture f;
+    f.go(4);
+    f.press(RIGHT);
+    TEST_ASSERT_EQUAL_PTR(&f.screens.ledGuideScreen, f.stack.top());
+    TestDisplay d;
+    f.stack.draw(d.get(), 0);
+    show(d, "LED guide");
+    d.get().font(FONT_TEXT);
+    for(int i = 0; i < SettingsUi::LedGuideScreen::lines(); i++){
+        const char* line = SettingsUi::LedGuideScreen::lineText(i);
+        TEST_ASSERT_TRUE_MESSAGE((int)strlen(line) <= SettingsUi::LedGuideScreen::LED_GUIDE_CHARS, line);
+        TEST_ASSERT_TRUE_MESSAGE(d.get().textWidth(line) <= 128 - 4, line);   // beside the scrollbar, never cut
+    }
+}
+
 void test_wifi_qr_text_escapes(void){
     char out[160];
     SettingsUi::wifiQrText("H2S_HEX", "36496481", out, sizeof(out));
@@ -466,6 +482,7 @@ int main(int, char**){
     RUN_TEST(test_reset_asks_then_restores_the_defaults);
     RUN_TEST(test_info_and_qr);
     RUN_TEST(test_wifi_status_opens_the_link_details);
+    RUN_TEST(test_led_guide_lines_fit);
     RUN_TEST(test_wifi_qr_text_escapes);
     return UNITY_END();
 }
