@@ -62,7 +62,7 @@ namespace Board {
 
     // --- battery sense: VBAT -> zener -> divider -> ADC (docs/firmware.md "Board hardware") ---
     const uint8_t BATTERY_SENSE_PIN = 33;
-    /** Cells in series: 2S -> 0 dB ADC attenuation (pin < ~0.4 V), 3S -> 11 dB */
+    /** Cells in series: 2S -> 0 dB ADC attenuation (pin < ~0.4 V), 3S -> 11 dB - the Battery settings (Settings::Values) */
     const int BATTERY_CELLS = 2;
     /**
      * VBAT = BATTERY_OFFSET_V + BATTERY_SCALE * V_pin. Calibrated 2026-10-18 against a lab supply, 5 points 7.0-8.4 V,

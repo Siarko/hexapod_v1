@@ -98,13 +98,17 @@ namespace Battery {
         bool isBelowRange() const { return belowRange; }
         /** A reading in the measurable range - the volts mean something */
         bool isValid() const { return started && !belowRange; }
-        bool isLow() const { return started && (belowRange || slow < cells * LOW_CELL_V); }
+        bool isLow() const { return started && (belowRange || slow < cells * lowCellV); }
         float getLastPinMv() const { return lastPinMv; }
         int getCells() const { return cells; }
+        /** The settings (Battery: cells, low per cell) */
+        void setCells(int n){ cells = n; }
+        void setLowCellVolts(float v){ lowCellV = v; }
 
     private:
         Calibration calibration;
         int cells;
+        float lowCellV = LOW_CELL_V;
         bool started = false;
         bool belowRange = false;
         float slow = 0, fast = 0;

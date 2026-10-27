@@ -7,7 +7,8 @@
 
 #include <Adafruit_PWMServoDriver.h>
 
-#include "util/Config.h"
+#include "settings/settingsStore.h"
+#include "web/link.h"
 #include "hardware/servo.h"
 #include "hardware/imu/imu.h"
 #include "hardware/imu/imuTask.h"
@@ -75,7 +76,10 @@ const uint8_t DISPLAY_FRAME_TICKS_MENU = 2;
 const uint8_t DISPLAY_PIECES_PER_TICK_MENU = 4;
 /** robotState partsUs / the screen's "loop" max: per this many ticks (a display frame's 17 when nothing waits) */
 const uint8_t STATS_FRAME_TICKS = 17;
-Config configManager;
+/** The SD card answered at boot: the web app, the black box */
+bool sdAvailable = false;
+/** PRESS was held at power on: the Wi-Fi settings went back to the defaults (a toast says so) */
+bool wifiRecovered = false;
 /** What is wrong now: the OLED's popup, robotState problems, the black box (diagnostics/health.h) */
 Health::Monitor health;
 
@@ -116,13 +120,23 @@ void setup() {
 
   digitalWrite(Board::LED_RED, HIGH);
 
+  SettingsStore::begin();
+  pinMode(Board::JOY_PRESS, INPUT);   // pulled down on the board
+  if(digitalRead(Board::JOY_PRESS) == HIGH){
+    // PRESS held at power on: the Wi-Fi back to the robot's own hotspot (a network that locked us out)
+    Settings::Values values = SettingsStore::get();
+    Settings::resetWifi(values);
+    SettingsStore::set(values);
+    wifiRecovered = true;
+    Serial.print("Settings -> PRESS held at power on: the Wi-Fi settings back to the defaults\n");
+  }
+
   if(SdCard::begin(Blackbox::SD_SPI_HZ)){
-    configManager.setStorageAvailable(true);
-    configManager.load();
+    sdAvailable = true;
     digitalWrite(Board::LED_GREEN_1, HIGH);
     Serial.print("SD card -> OK\n");
   }else{
-    configManager.setStorageAvailable(false);
+    sdAvailable = false;
     digitalWrite(Board::LED_GREEN_1, LOW);
     Serial.print("SD card -> Error\n");
   }
@@ -140,14 +154,15 @@ void setup() {
  
   Serial.print("WEB -> Registering web thread\n");
 
-  Blackbox::begin(configManager.isStorageAvailable());
+  Blackbox::begin(sdAvailable);
   SystemStats::begin();
-  Network::start(configManager, channels);
+  Network::start(sdAvailable, channels);
   digitalWrite(Board::LED_GREEN_2, HIGH);
 
 
 
-  BatterySense::begin();
+  Settings::Values settings = SettingsStore::get();
+  BatterySense::begin(settings.batteryCells, settings.lowCellMv / 1000.0f);
 
   Serial.printf("Servo calibration -> %s\n", LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (boardConfig.h)");
 
@@ -271,8 +286,8 @@ void healthCheck(BoardMode::Mode mode, uint32_t now){
     in.heapFree = SystemStats::heapFreeNow();
     in.heapLargest = largest;
   }
-  in.apRunning = (WiFi.getMode() & WIFI_MODE_AP) != 0;
-  in.sdAvailable = configManager.isStorageAvailable();
+  in.apRunning = Link::status().state != Link::OFF;   // the hotspot or the network (joining counts)
+  in.sdAvailable = sdAvailable;
   Blackbox::Status blackbox = Blackbox::status();
   in.sdErrors = blackbox.errors;
   in.blackboxDropped = blackbox.dropped;
