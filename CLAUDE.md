@@ -25,6 +25,7 @@ cd sim && tools/simctl.py launch       # simulator with the control port: drive 
 cd sim && tools/robot.py state         # the robot from the CLI (serial; --wifi): mode walk|manual|menu, take/free, watch...
 cd sim && tools/robot.py ls / -h       # its SD card over either link: get/put/rm/mkdir/push/pull, blackbox list|pull
 cd sim && tools/robot.py press down press --screen out.png   # the on-board joystick + the OLED's picture (screen)
+cd sim && tools/robot.py memtest run all --keep-going      # memory tests on the board (USB, servo battery off; ~30 min)
 cd sim && tools/gaitrun.py --quad vy=110,yaw=0.4,t=20   # the planner without a window: scenario -> summary / --csv
 cd sim && tools/quadsweep.py --list               # four legs: grid / random / black box replays -> jams, unsettled feet
 # mvn is not on PATH here: /usr/share/idea/plugins/maven-plugin/lib/maven3/bin/mvn
@@ -60,6 +61,8 @@ cd firmware && tools/blackbox.py pull [--serial] # black box recordings -> firmw
 - Verify sim rendering / UI changes with screenshots and the control port (`sim/tools/simctl.py`; never
   system-level input injection - it can hit the user's other windows).
 - Commit each logical step separately.
+- After bigger firmware changes run the memory tests on the board (`robot.py memtest run all`, docs/simulator.md Memory
+  tests; user, 2026-10-31): one Wi-Fi client must always work in a Wi-Fi mode - the critical path.
 
 ## Status (2026-10-18)
 

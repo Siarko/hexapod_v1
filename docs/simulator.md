@@ -355,6 +355,49 @@ a failed or interrupted (Ctrl+C: a shutdown hook) transfer sends `fileCancel`; W
 only on a terminal (`robot.py` passes `-Dhexapod.tty`), 10 updates / s. An upload the card failed to write ("write failed": a card busy
 over 500 ms, mostly on fast Wi-Fi uploads - cleanup B16) is sent again, up to 3 times.
 
+`robot.py ui` prints the OLED's screen as text (the `ui` message: title, rows, the selected one, the toast);
+`press ... --ui` after the presses.
+
+## Memory tests (2026-10-31, `pl.siarko.cli.memtest`, `robot.py memtest`)
+The memory problems came back after every few features and were found only when something broke (2026-10-30: hotspot,
+the phone refreshed the page -> a memory error, the Wi-Fi off). No emulator has the ESP32's Wi-Fi / Bluetooth (what
+eats and fragments the heap), so the tests run on the real board: on USB (always), the servo battery unplugged (refused
+otherwise - walk scenarios drive the servo outputs). **The critical path: one Wi-Fi client must always work.**
+```sh
+tools/robot.py memtest list                        # the scenarios
+tools/robot.py memtest run all --keep-going        # ~30 min; run [NAME...] [--strict] [--repeat N]
+```
+- One serial session; each scenario: the robot set to its Wi-Fi mode (+ the screen saver off), restarted (`testReset`:
+  a clean heap, "since boot" = since the scenario), the PC's Wi-Fi set up, the scenario run, every robotState sampled
+  (`HeapMonitor`: heap8Kb, heapLargestKb, heapMinKb, heapFails, overruns, uptime, problems).
+- Judged (`Limits`, `sim/memtest/limits.json` if present - per scenario or default `minFreeKb` / `minBlockKb` /
+  `maxOverruns`; the defaults = the firmware's lowMemory 12 / 6 KB, 10 overruns): no restart, no failed allocation,
+  never below the limits, no lowMemory / wifiStarved, every client operation succeeded. A margin scenario (harsher than
+  a phone) fails the run only with `--strict`.
+- Results: a table (the change against the newest earlier run in brackets) + `sim/memtest/results/<time>-<git>.json`
+  (`+dirty` with uncommitted firmware), a failed scenario's serial log beside it.
+- Put back at the end (also after an error / Ctrl+C): the robot's settings as read at the start (with the token: the
+  passwords), the PC's Wi-Fi connection.
+- **The PC's Wi-Fi** (`WifiHost`, nmcli): only the Wi-Fi device (every device command with its `ifname`), only the
+  `hexapod-test` hotspot profile it makes or the connection the card had - checked before every call, never ethernet or
+  bridges (user, 2026-10-31). hotspot mode: the PC joins the robot's AP; wifi mode: the PC's own 2.4 GHz hotspot,
+  the robot set to join it (its IP from the settings' link).
+- **The phone** (`PhoneClient`): the page like a browser (index.html, its assets in parallel on connections of their
+  own, read by Content-Length - the robot's server doesn't always close after `Connection: close`), the WebSocket
+  (java.net.http), controlUpdate every 50 ms like the app, a refresh = every socket reset + the WebSocket aborted.
+- Scenarios: `idle-hotspot / bluetooth / disabled` (30 s in the menu), `oled` (every settings screen with the joystick
+  and `ui`, the Wi-Fi scan), `bt-scan` (Pair new 4 x 20 s), and in both Wi-Fi modes `join` (associated, idle), `page`
+  (60 s), `refresh` (30 x), `drive` (the phone takes control, walk mode, 2 min of sticks), `files` (a recording
+  downloaded, 100 KB up + back + removed, ls, the recordings' list), `rejoin` (the PC's Wi-Fi off / on 8 x); margin:
+  `margin-burst` (10 pages at once, 10 rounds), `margin-slow` (a file read at 2 KB/s while refreshing).
+- First runs (2026-10-31, `86c52b8`): the serial-only ones pass (hotspot idle 15 KB free / 14 KB block, oled 12 / 12,
+  bluetooth 27 / 26, disabled 89 / 51); every hotspot Wi-Fi scenario fails - **no file of the page is ever sent**: a
+  file response waits for 20 KB free / an 8 KB block before opening the file (`SdCard::fileResponse` OPEN_MIN_FREE /
+  OPEN_MIN_BLOCK), hotspot mode has 12-15 KB since NimBLE was linked (42 KB right after the AP is up; serving starts
+  eat it); the waiting connections then starve the Wi-Fi (files-hotspot: 135 failed allocations of 1.5-5.9 KB,
+  WIFI STUCK, the self-repair restarted the Wi-Fi). Sometimes after that the robot stopped answering the serial
+  token request (once in a fresh run too): the harness restarts it once (testReset needs no token).
+
 ## Gait runs (2026-10-24, `pl.siarko.cli.GaitRun`, `sim/tools/gaitrun.py`)
 
 The planner without a window, as fast as the CPU goes: a start (`--height`, `--resting`, `--quad`), the servo travel

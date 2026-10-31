@@ -64,6 +64,12 @@ because the new library has ambiguous overloads (still derived from the file ext
 ### Protocol (WebSocket, JSON `{type, data}`)
 - `screen` (any client, 2026-10-27): the answer `{type:"screen", data:{w:128, h:64, bits}}` - bits: base64 of the
   OLED's buffer (8 rows of 128 bytes, bit 0 = the top pixel), copied after the next frame is drawn (`web/screenShot.*`).
+- `ui` (any client, 2026-10-31, `robot.py ui`): the OLED's top screen as text - `{type:"ui", data:{mode, kind:
+  list|text|dialog|busy|keyboard|screen|mode, title, selected, editing, toast, total, asleep, rows:[{label, value,
+  greyed}], truncated}}` (`Screen::describe`, `ui/description.h`): a Ui::Description allocated for the request only,
+  filled by the loop after a frame, sent by the web task from the screenshot's buffer (rows that don't fit left out:
+  truncated); asleep = the screen saver is on (its first button only wakes the display). Scripts (the memory tests)
+  navigate the settings by the rows' labels.
 - `button` `{button: up|down|left|right|press|longPress}` (controlling client): as the on-board joystick, one a tick.
 - Settings (2026-10-27, `web/remoteSettings.*`; the keys are the NVS keys of `Settings::spec`):
   `settingsGet {}` (any client) -> `settings {values:{wifiMode: hotspot|wifi|bluetooth|disabled, apName, apChannel, netName, hostname,
@@ -343,7 +349,10 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   decoder shows wall clock times), marks. ~4.8 KB/s, ~17 MB per hour of walking.
 - **System record** (v4, `diagnostics/systemStats.h`, once a second while recording, a priority 1 task on core 0):
   the heap malloc uses (8-bit capable: free now, the least since boot, the largest block - `robotState.heapKb` counts
-  the IRAM heap too, ~40 KB more), each core's idle share (idle hooks count the cycles between their calls - the idle
+  the IRAM heap too, ~40 KB more; robotState also has `heap8Kb`, `heapMinKb` (the IDF watermark since boot),
+  `heapFails` / `heapFailMax` (every failed allocation since the start of setup: `SystemStats::watchAllocations`,
+  `heap_caps_register_failed_alloc_callback`; a `HEAP -> N failed allocations...` serial line at most once a second),
+  `uptimeS`, `serialDropped` - since 2026-10-31, for the memory tests), each core's idle share (idle hooks count the cycles between their calls - the idle
   task then never sleeps, a few mA), the least free stack of the control loop, web, black box writer and AsyncTCP
   tasks, who controls the robot, the hotspot's clients, the slowest control tick of that second, overruns, the
   black box's queue high-water mark, its slowest SD block write / flush, lost records. First on the robot
