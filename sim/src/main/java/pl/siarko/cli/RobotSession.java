@@ -125,6 +125,28 @@ public class RobotSession extends RobotChannel implements AutoCloseable {
         }
     }
 
+    /**
+     * Connect again after the link dropped (the USB hub re-enumerates the board's CP2102 now and then at a board restart -
+     * the port comes back as a new device within ~1 s): the same as open(), retried for timeoutMs
+     */
+    public void reopen(long timeoutMs) throws CliException {
+        long end = System.currentTimeMillis() + timeoutMs;
+        CliException last = null;
+        while (System.currentTimeMillis() < end) {
+            connection.close();
+            connectState = null;
+            error = null;
+            try {
+                open();
+                return;
+            } catch (CliException e) {
+                last = e;
+                sleep(1000);
+            }
+        }
+        throw last != null ? last : new CliException(2, "no link");
+    }
+
     @Override
     public void send(String json) {
         connection.sendText(json);

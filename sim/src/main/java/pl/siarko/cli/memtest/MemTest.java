@@ -227,8 +227,8 @@ public final class MemTest {
         }
         restored = true;
         if (wifi != null) {
-            wifi.restore();
-            out.println("the PC's Wi-Fi put back (" + wifi.device() + ")");
+            String problem = wifi.restore();
+            out.println("the PC's Wi-Fi put back (" + wifi.device() + ")" + (problem.isEmpty() ? "" : ": " + problem));
         }
         try {
             board.toMenu();

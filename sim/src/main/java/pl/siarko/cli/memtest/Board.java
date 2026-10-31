@@ -42,8 +42,25 @@ final class Board {
         return s == null ? "?" : s.getString("mode", "?");
     }
 
+    /**
+     * The serial link up: the USB hub sometimes re-enumerates the board's CP2102 at a board restart (the kernel's "USB
+     * disconnect"; jSerialComm then reports the port gone) - connected again, the robot keeps running meanwhile
+     */
+    void link() throws MemTestException {
+        if (session.isConnected()) {
+            return;
+        }
+        System.err.println("memtest: the serial link dropped (USB) - connecting again");
+        try {
+            session.reopen(20_000);
+        } catch (pl.siarko.cli.CliException e) {
+            throw new MemTestException("the serial link is gone: " + e.getMessage());
+        }
+    }
+
     /** The control token (passwords in settings, settingsSet) */
     void take() throws MemTestException {
+        link();
         for (int attempt = 0; attempt < 3; attempt++) {
             session.clearReceived();
             session.send(RobotProtocol.takeControl());
@@ -86,6 +103,7 @@ final class Board {
     }
 
     RobotSettings settings() throws MemTestException {
+        link();
         session.clearReceived();
         session.send(RobotProtocol.settingsGet());
         JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settings"), ANSWER_MS);
@@ -142,6 +160,7 @@ final class Board {
 
     /** The exports on the SD card */
     List<String> exports() throws MemTestException {
+        link();
         session.clearReceived();
         session.send("{\"type\":\"settingsExports\"}");
         JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsExports"), 2 * ANSWER_MS);
@@ -186,6 +205,7 @@ final class Board {
         long end = System.currentTimeMillis() + BOOT_MS;
         sleep(1500);
         while (System.currentTimeMillis() < end) {
+            link();
             session.clearReceived();
             session.send(RobotProtocol.hello());   // the robot's serial link speaks after a first message
             JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("robotState"), 1000);
@@ -255,6 +275,7 @@ final class Board {
     }
 
     JSONObject ui() throws MemTestException {
+        link();
         JSONObject u = OledText.read(session);
         if (u == null) {
             throw new MemTestException("no ui answer from the robot");

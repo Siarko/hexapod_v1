@@ -208,16 +208,23 @@ final class PhoneClient implements AutoCloseable {
         }
     }
 
-    void send(String json) {
-        if (ws != null && !ws.isOutputClosed()) {
-            int gen = generation.get();
-            ws.sendText(json, true).exceptionally(e -> {
-                if (gen == generation.get()) {
-                    context.fail("WebSocket send: " + e.getMessage());
-                }
-                return null;
-            });
+    /** The last send: the next one waits for it (java.net.http refuses a send while one is pending) */
+    private java.util.concurrent.CompletableFuture<WebSocket> sending = null;
+
+    synchronized void send(String json) {
+        WebSocket w = ws;
+        if (w == null || w.isOutputClosed()) {
+            return;
         }
+        int gen = generation.get();
+        java.util.concurrent.CompletableFuture<WebSocket> previous =
+                sending == null ? java.util.concurrent.CompletableFuture.completedFuture(w) : sending;
+        sending = previous.handle((x, e) -> w).thenCompose(x -> x.sendText(json, true)).exceptionally(e -> {
+            if (gen == generation.get()) {
+                context.fail("WebSocket send: " + e.getMessage());
+            }
+            return w;
+        });
     }
 
     /** robotState messages since the WebSocket opened */
@@ -279,8 +286,9 @@ final class PhoneClient implements AutoCloseable {
     }
 
     /** Everything dropped at once (a refresh, the phone leaving): sockets reset, the WebSocket aborted */
-    void drop() {
+    synchronized void drop() {
         generation.incrementAndGet();
+        sending = null;
         if (ws != null) {
             ws.abort();
             ws = null;

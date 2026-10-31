@@ -96,14 +96,18 @@ final class WifiHost {
         }
     }
 
-    /** As it was: our hotspot gone, the earlier Wi-Fi connection up again (or none) */
-    void restore() {
+    /**
+     * As it was: our hotspot gone, the earlier Wi-Fi connection up again (or none). @return "" or what could not be
+     * done (the earlier network not in reach now: e.g. the robot's own hotspot, its Wi-Fi off at the end)
+     */
+    String restore() {
         stopHotspot();
         if (before.isEmpty()) {
             leave();
-        } else {
-            nm("connection", "up", before, "ifname", device);
+            return "";
         }
+        return nm("connection", "up", before, "ifname", device) != null ? ""
+                : "could not bring \"" + before + "\" up again (out of reach?) - the Wi-Fi card left disconnected";
     }
 
     private String nm(String... args) {
