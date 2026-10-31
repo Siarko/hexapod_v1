@@ -12,7 +12,9 @@ namespace RemoteSettings {
     static uint32_t getClient = 0, setClient = 0, scanClient = 0;
     static bool getSecrets = false;
     static Settings::Values setValues;
-    static char text[1024];
+    /** The answers' text (1 KB): allocated by poll() only while it answers (not kept in RAM) */
+    static const size_t TEXT_SIZE = 1024;
+    static char* text = nullptr;
 
     void requestGet(uint32_t clientId, bool secrets){
         portENTER_CRITICAL(&lock);
@@ -58,14 +60,40 @@ namespace RemoteSettings {
 
     static void sendSettings(uint32_t client, bool secrets, Control::Channels& channels){
         size_t n = Remote::settingsMessage(SettingsStore::get(), secrets, notEditable(channels), Link::status(), text,
-                                           sizeof(text));
+                                           TEXT_SIZE);
         if(n > 0){
             Websocket::sendTo(client, text, n);
         }
     }
 
+    static void pollWithText(Control::Channels& channels);
+
+    /** A Wi-Fi scan asked for by a remote is running (its results go to scanFor) */
+    static bool scanning = false;
+
+    static bool scanningNow(){
+        return scanning;
+    }
+
     void poll(Control::Channels& channels){
-        static bool scanning = false;
+        bool scanDone = false;
+        if(scanningNow()){
+            Link::ScanResults results = Link::scanResults();
+            scanDone = results.state == Link::SCAN_DONE || results.state == Link::SCAN_FAILED;
+        }
+        if(!getWanted && !setWanted && !scanDone && !(scanWanted && !scanningNow())){
+            return;   // nothing to answer: no buffer
+        }
+        text = (char*)malloc(TEXT_SIZE);
+        if(text == nullptr){
+            return;   // tried again at the next poll
+        }
+        pollWithText(channels);
+        free(text);
+        text = nullptr;
+    }
+
+    static void pollWithText(Control::Channels& channels){
         static uint32_t scanFor = 0;
         if(getWanted){
             portENTER_CRITICAL(&lock);
@@ -95,7 +123,7 @@ namespace RemoteSettings {
             }
             size_t n = Remote::settingsResult(refused == nullptr && saved, "",
                                               refused != nullptr ? refused : saved ? "" : "not saved (NVS) - used until reboot",
-                                              wifi, text, sizeof(text), board);
+                                              wifi, text, TEXT_SIZE, board);
             Websocket::sendTo(client, text, n);
             sendSettings(client, true, channels);
         }
@@ -111,7 +139,7 @@ namespace RemoteSettings {
             Link::ScanResults results = Link::scanResults();
             if(results.state == Link::SCAN_DONE || results.state == Link::SCAN_FAILED){
                 scanning = false;
-                size_t n = Remote::wifiScanMessage(results, text, sizeof(text));
+                size_t n = Remote::wifiScanMessage(results, text, TEXT_SIZE);
                 if(n > 0){
                     Websocket::sendTo(scanFor, text, n);
                 }

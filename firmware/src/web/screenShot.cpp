@@ -10,22 +10,42 @@ namespace ScreenShot {
     static uint32_t client = 0;
     static volatile bool wanted = false;
     static volatile bool captured = false;
-    static uint8_t copy[Remote::SCREEN_BYTES];
-    static char text[Remote::SCREEN_TEXT];
+    /** The copied screen (1 KB): allocated by a request, freed once sent - not kept in RAM */
+    static uint8_t* copy = nullptr;
 
     void request(uint32_t clientId){
-        portENTER_CRITICAL(&lock);
-        client = clientId;
-        captured = false;
-        wanted = true;
-        portEXIT_CRITICAL(&lock);
+        // the copy's buffer: kept while one is there (poll() frees it once sent - checked again under the lock)
+        for(int attempt = 0; attempt < 2; attempt++){
+            portENTER_CRITICAL(&lock);
+            bool have = copy != nullptr;
+            if(have){
+                client = clientId;
+                captured = false;
+                wanted = true;
+            }
+            portEXIT_CRITICAL(&lock);
+            if(have){
+                return;
+            }
+            uint8_t* buffer = (uint8_t*)malloc(Remote::SCREEN_BYTES);
+            if(buffer == nullptr){
+                return;   // no memory: no answer (the client times out)
+            }
+            portENTER_CRITICAL(&lock);
+            if(copy == nullptr){
+                copy = buffer;
+                buffer = nullptr;
+            }
+            portEXIT_CRITICAL(&lock);
+            free(buffer);
+        }
     }
 
     void capture(const uint8_t* buffer){
-        if(!wanted){
+        if(!wanted || copy == nullptr){
             return;
         }
-        memcpy(copy, buffer, sizeof(copy));
+        memcpy(copy, buffer, Remote::SCREEN_BYTES);
         portENTER_CRITICAL(&lock);
         wanted = false;
         captured = true;
@@ -70,9 +90,12 @@ namespace ScreenShot {
         if(d == nullptr){
             return;
         }
-        // the screenshot's text buffer is free here (this task sends both)
-        size_t n = Remote::uiState(*d, uiMode, text, sizeof(text));
-        Websocket::sendTo(to, text, n);
+        char* text = (char*)malloc(Remote::SCREEN_TEXT);   // only while sending
+        if(text != nullptr){
+            size_t n = Remote::uiState(*d, uiMode, text, Remote::SCREEN_TEXT);
+            Websocket::sendTo(to, text, n);
+            free(text);
+        }
         portENTER_CRITICAL(&lock);
         uiReady = nullptr;
         portEXIT_CRITICAL(&lock);
@@ -88,7 +111,18 @@ namespace ScreenShot {
         uint32_t to = client;
         captured = false;
         portEXIT_CRITICAL(&lock);
-        size_t n = Remote::screenShot(copy, text, sizeof(text));
-        Websocket::sendTo(to, text, n);
+        char* text = (char*)malloc(Remote::SCREEN_TEXT);   // only while sending
+        if(text != nullptr){
+            size_t n = Remote::screenShot(copy, text, Remote::SCREEN_TEXT);
+            Websocket::sendTo(to, text, n);
+            free(text);
+        }
+        portENTER_CRITICAL(&lock);
+        uint8_t* done = wanted ? nullptr : copy;   // kept while a newer request waits
+        if(done != nullptr){
+            copy = nullptr;
+        }
+        portEXIT_CRITICAL(&lock);
+        free(done);
     }
 }

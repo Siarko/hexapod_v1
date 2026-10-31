@@ -339,12 +339,14 @@ void Websocket::handleMessage(uint32_t clientId, const char* who, char* data){
 /** testHeapHog's blocks (512 B each - a full heap of them leaves no big block) */
 static void testHeapHog(int leaveKb){
     static const int MAX_BLOCKS = 256;
-    static void* blocks[MAX_BLOCKS] = {};
+    static void** blocks = nullptr;   // the list only while blocks are held (1 KB)
     static int count = 0;
     while(count > 0){
         free(blocks[--count]);
     }
-    if(leaveKb > 0){
+    free(blocks);
+    blocks = nullptr;
+    if(leaveKb > 0 && (blocks = (void**)malloc(sizeof(void*) * MAX_BLOCKS)) != nullptr){
         while(count < MAX_BLOCKS && heap_caps_get_free_size(MALLOC_CAP_8BIT) > (size_t)leaveKb * 1024 + 512){
             void* b = heap_caps_malloc(512, MALLOC_CAP_8BIT);
             if(b == nullptr){

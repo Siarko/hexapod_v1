@@ -480,28 +480,51 @@ void webSetup(){
 
 /** Web task: the queued telemetry samples to the clients that asked, a few ticks per message */
 void sendTelemetry(){
-    static Control::TelemetrySample batch[Control::TELEMETRY_QUEUE / 2];
-    static char text[4096];
+    // the buffers (6.5 KB) only while someone subscribes (the simulator) - not kept in RAM for the phone
+    struct Buffers{
+        Control::TelemetrySample batch[Control::TELEMETRY_QUEUE / 2];
+        char text[4096];
+        Control::ImuSample imu[Control::IMU_QUEUE];
+    };
+    static Buffers* buffers = nullptr;
     channels->telemetryWanted = Websocket::hasTelemetryClients();
-    // drained even with nobody listening - no stale samples for the next client
+    if(channels->telemetryWanted && buffers == nullptr){
+        buffers = (Buffers*)malloc(sizeof(Buffers));
+    }else if(!channels->telemetryWanted && buffers != nullptr){
+        free(buffers);
+        buffers = nullptr;
+    }
+    if(buffers == nullptr){
+        // drained even with nobody listening - no stale samples for the next client
+        Control::TelemetrySample sample;
+        while(channels->telemetry.pop(sample)){
+        }
+        Control::ImuSample imuSample;
+        while(channels->imuSamples.pop(imuSample)){
+        }
+        return;
+    }
+    Control::TelemetrySample* batch = buffers->batch;
+    char* text = buffers->text;
+    const size_t textSize = sizeof(buffers->text);
     int count;
     do{
         count = 0;
         while(count < Control::TELEMETRY_QUEUE / 2 && channels->telemetry.pop(batch[count])){
             count++;
         }
-        int length = count > 0 ? Control::formatTelemetry(text, sizeof(text), batch, count, channels->telemetryDropped) : 0;
+        int length = count > 0 ? Control::formatTelemetry(text, textSize, batch, count, channels->telemetryDropped) : 0;
         if(length > 0 && channels->telemetryWanted){
             Websocket::sendTelemetry(text, length);
         }
     }while(count == Control::TELEMETRY_QUEUE / 2);
     // the IMU while the servos are not driven: to the telemetry clients the same way
-    static Control::ImuSample imu[Control::IMU_QUEUE];
+    Control::ImuSample* imu = buffers->imu;
     int n = 0;
     while(n < Control::IMU_QUEUE && channels->imuSamples.pop(imu[n])){
         n++;
     }
-    int length = n > 0 ? Control::formatImu(text, sizeof(text), imu, n) : 0;
+    int length = n > 0 ? Control::formatImu(text, textSize, imu, n) : 0;
     if(length > 0 && channels->telemetryWanted){
         Websocket::sendTelemetry(text, length);
     }
