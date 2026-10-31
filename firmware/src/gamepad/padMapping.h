@@ -77,6 +77,16 @@ namespace Pad {
         return "-";
     }
 
+    /** A source by its sourceName ("-" = SRC_NONE); SOURCE_COUNT = no such source */
+    inline Source sourceByName(const char* name){
+        for(int s = SRC_NONE; s < SOURCE_COUNT; s++){
+            if(strcmp(sourceName((Source)s), name) == 0){
+                return (Source)s;
+            }
+        }
+        return SOURCE_COUNT;
+    }
+
     /** What the pad can be bound to: a press action has one slot, an analog / stepping one two (plus, minus) */
     enum Slot : uint8_t {
         SLOT_WALK_FORWARD, SLOT_WALK_BACK, SLOT_TURN_RIGHT, SLOT_TURN_LEFT,
@@ -85,6 +95,15 @@ namespace Pad {
         SLOT_STAND, SLOT_TILT, SLOT_LEVEL, SLOT_QUAD, SLOT_DANCE, SLOT_MODE,
         SLOT_COUNT
     };
+
+    /** A slot's name in the configuration exports (web/configFile.h) - never changes */
+    inline const char* slotKey(int slot){
+        static const char* const KEYS[SLOT_COUNT] = {
+            "walkForward", "walkBack", "turnRight", "turnLeft", "sideRight", "sideLeft", "heightUp", "heightDown",
+            "speedUp", "speedDown", "stepUp", "stepDown", "stand", "tilt", "level", "quad", "dance", "mode",
+        };
+        return slot >= 0 && slot < SLOT_COUNT ? KEYS[slot] : "";
+    }
 
     /** A row of the Buttons screen */
     struct Action{

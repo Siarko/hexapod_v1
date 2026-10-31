@@ -81,12 +81,24 @@ because the new library has ambiguous overloads (still derived from the file ext
   (`boardRestart`: the mode changed to or from `bluetooth` - the board restarts ~1.5 s later). `wifiScan {}` (token)
   -> `wifiScan {state: done|failed, networks:[{name, rssi, secured}]}` after the scan (~8 s).
 - Configuration exports (2026-10-31, `robot.py settings export|import|exports`): `settingsExport {name}` (token) writes
-  `/config/<name>.json` on the SD card - `{format: "hexapod-config", version: 1, settings: {every setting, the
-  passwords too}}` (`Remote::configExport`; .part + rename) -> `settingsExportResult {ok, name, error}`;
-  `settingsImport {name}` (token) reads it back through the settingsSet path (`Remote::configImport` ->
-  `parseSettingsValues`: all or nothing, the keys it has over the current settings; the menu only; restarts) ->
-  `settingsResult` + `settings`; `settingsExports {}` (anyone) -> `settingsExports {names}`. Names 1-24 of
-  `A-Z a-z 0-9 _ -`. Edit an export on the PC with `robot.py get / put`. The memory tests back the settings up this way.
+  `/config/<name>.json` on the SD card (`web/configFile.h`; .part + rename) -> `settingsExportResult {ok, name, error}`:
+
+  ```
+  {"format": "hexapod-config", "version": 2,
+   "settings": {every setting, the passwords too},
+   "servoOffsetsDeg": [[coxa, femur, tibia] x 6, firmware legs 1-6],
+   "pads": [{"name": "<pad name>", "buttons": {"walkForward": "LY+", "stand": "A", "dance": "-", ...}}]}
+  ```
+
+  The pads: every stored profile (Gamepad > Buttons), keys `Pad::slotKey`, values `Pad::sourceName` (`-` = not bound).
+  The IMU's level is not exported (it is calibrated again at every start). `settingsImport {name}` (token) reads it
+  back, all or nothing (`Remote::configFromJson`): every section optional (a version 1 file = settings only), the
+  settings any subset over the current ones (the settingsSet path: restarts as needed), a pad's missing buttons = its
+  defaults, pads not in the file keep their profiles, a pad with only default buttons = its profile removed. The servo
+  offsets and pads are taken over by the control loop (`RemoteSettings::applyImport`) and only in the menu (no servo
+  driven) - elsewhere the whole import is refused -> `settingsResult` + `settings`; `settingsExports {}` (anyone) ->
+  `settingsExports {names}`. Names 1-24 of `A-Z a-z 0-9 _ -`. Edit an export on the PC with `robot.py get / put`. The
+  memory tests back the configuration up this way.
 - `memReport {}` (anyone, `robot.py memreport`) -> `{staticB:{data, bss}, steps:[{name, freeB, costB}]}` - Memory below.
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time, tilt}` (axes -100..100, clamped on arrival;
   `active` = stand up / lie down, missing = lie down;

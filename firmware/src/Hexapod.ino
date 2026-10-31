@@ -25,6 +25,7 @@
 #include "diagnostics/boardUi.h"
 #include "diagnostics/statusLeds.h"
 #include "web/screenShot.h"
+#include "web/remoteSettings.h"
 #include "diagnostics/walkScreens.h"
 #include "diagnostics/gaitBench.h"
 #include "diagnostics/cpuProfile.h"
@@ -773,6 +774,7 @@ void loop() {
     boardUi.inject((Buttons::Button)remoteButton);
   }
   BoardMode::Mode mode = boardUi.update(now);
+  RemoteSettings::applyImport(mode == BoardMode::MENU);   // a configuration import's servo offsets / pads' buttons
   imuEvents(mode, imuFresh ? &imuRaw : nullptr, now);
   lap(Control::PART_UI, since);
   Websocket::setTestResetAllowed(mode == BoardMode::MENU);

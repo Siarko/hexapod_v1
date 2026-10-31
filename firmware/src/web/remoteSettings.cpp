@@ -6,6 +6,11 @@
 #include "../settings/settingsStore.h"
 #include "../hardware/sdCard.h"
 #include "sdFiles.h"
+#include "configFile.h"
+#include "../hardware/legConfig.h"
+#include "../gamepad/padProfiles.h"
+#include <atomic>
+#include <new>
 
 namespace RemoteSettings {
 
@@ -19,6 +24,20 @@ namespace RemoteSettings {
     /** The answers' text (1 KB): allocated by poll() only while it answers (not kept in RAM) */
     static const size_t TEXT_SIZE = 1024;
     static char* text = nullptr;
+
+    /**
+     * An import with servo offsets / pads: those go to the control loop (it owns LegConfig::calibration and
+     * PadProfiles) - applyImport() takes them in the menu only, poll() answers when it is done
+     */
+    struct Handed{
+        Remote::Config config;
+        uint32_t client;
+        char name[25];
+        /** Set by the loop: done, and why not (nullptr = applied) */
+        std::atomic<bool> done{false};
+        const char* error = nullptr;
+    };
+    static std::atomic<Handed*> handed{nullptr};
 
     void requestGet(uint32_t clientId, bool secrets){
         portENTER_CRITICAL(&lock);
@@ -108,8 +127,10 @@ namespace RemoteSettings {
             Link::ScanResults results = Link::scanResults();
             scanDone = results.state == Link::SCAN_DONE || results.state == Link::SCAN_FAILED;
         }
+        Handed* h = handed.load();
+        bool handedDone = h != nullptr && h->done.load();
         if(!getWanted && !setWanted && !scanDone && !(scanWanted && !scanningNow()) && !exportWanted && !importWanted
-           && !listWanted){
+           && !listWanted && !handedDone){
             return;   // nothing to answer: no buffer
         }
         text = (char*)malloc(TEXT_SIZE);
@@ -142,43 +163,107 @@ namespace RemoteSettings {
         sendSettings(client, true, channels);
     }
 
-    /** The settings to /config/<name>.json. @return nullptr, or why not */
+    static_assert(Remote::Config::LEGS == LegConfig::LEG_COUNT, "an export's legs");
+
+    /** The settings, the servo offsets and the pads' buttons to /config/<name>.json. @return nullptr, or why not */
     static const char* exportConfig(const char* name){
-        size_t n = Remote::configExport(SettingsStore::get(), text, TEXT_SIZE);
-        if(n == 0){
-            return "too big";
+        Remote::Config* config = new (std::nothrow) Remote::Config();
+        DynamicJsonDocument* doc = config != nullptr ? new (std::nothrow) DynamicJsonDocument(Remote::CONFIG_DOC_BYTES) : nullptr;
+        if(doc == nullptr || doc->capacity() == 0){
+            delete doc;
+            delete config;
+            return "no memory";
         }
-        String path = String(Remote::CONFIG_DIR) + "/" + name + ".json";
-        File file;
-        SdFiles::Outcome opened = SdFiles::openPart(path, file);
-        if(!opened.ok()){
-            return opened.message;
+        config->settings = SettingsStore::get();
+        for(int l = 0; l < LegConfig::LEG_COUNT; l++){
+            for(int j = 0; j < 3; j++){
+                config->offsetsDeg[l][j] = LegMath::offset(LegConfig::calibration[l], j) * LegMath::RAD_TO_DEG_F;
+            }
         }
-        size_t written = file.write((const uint8_t*)text, n);
-        SdFiles::Outcome done = SdFiles::finishPart(path, file, written, n);
-        return done.ok() ? nullptr : done.message;
+        config->padCount = PadProfiles::stored(config->pads, Remote::Config::MAX_PADS);
+        const char* error = nullptr;
+        if(!Remote::configToJson(*config, *doc)){
+            error = "too big";
+        }else{
+            String path = String(Remote::CONFIG_DIR) + "/" + name + ".json";
+            File file;
+            SdFiles::Outcome opened = SdFiles::openPart(path, file);
+            if(!opened.ok()){
+                error = opened.message;
+            }else{
+                size_t size = measureJsonPretty(*doc);
+                size_t written = serializeJsonPretty(*doc, file);
+                SdFiles::Outcome done = SdFiles::finishPart(path, file, written, size);
+                error = done.ok() ? nullptr : done.message;
+            }
+        }
+        delete doc;
+        delete config;
+        return error;
     }
 
-    /** /config/<name>.json read into values (over the current ones). @return nullptr, or why not (badKey: the setting) */
-    static const char* importConfig(const char* name, Settings::Values& values, const char*& badKey){
+    /**
+     * /config/<name>.json read into config (config->settings: the current ones, the file's over them). @return nullptr,
+     * or why not (badKey: the setting / section)
+     */
+    static const char* importConfig(const char* name, Remote::Config& config, const char*& badKey){
         String path = String(Remote::CONFIG_DIR) + "/" + name + ".json";
-        size_t n = 0;
+        char* fileText = nullptr;
         {
             SdCard::Guard guard;
             File file = SdCard::fs().open(path, FILE_READ);
             if(!file){
                 return "no such export";
             }
-            if(file.size() >= TEXT_SIZE){
+            size_t size = file.size();
+            fileText = size < Remote::CONFIG_MAX_BYTES ? (char*)malloc(size + 1) : nullptr;
+            if(fileText == nullptr){
                 file.close();
-                return "too big";
+                return size < Remote::CONFIG_MAX_BYTES ? "no memory" : "too big";
             }
-            n = file.read((uint8_t*)text, TEXT_SIZE - 1);
+            size_t n = file.read((uint8_t*)fileText, size);
+            fileText[n] = 0;
             file.close();
         }
-        text[n] = 0;
         const char* error = "";
-        return Remote::configImport(text, values, badKey, error) ? nullptr : error;
+        bool ok = Remote::configFromJson(fileText, config, badKey, error);
+        free(fileText);
+        return ok ? nullptr : error;
+    }
+
+
+    void applyImport(bool inMenu){
+        Handed* h = handed.load();
+        if(h == nullptr || h->done.load()){
+            return;
+        }
+        Remote::Config& c = h->config;
+        if(!inMenu){
+            h->error = "servo offsets / pad buttons only in the menu";
+        }else{
+            if(c.hasOffsets){
+                LegMath::Calibration before[LegConfig::LEG_COUNT];
+                memcpy(before, LegConfig::calibration, sizeof(before));
+                for(int l = 0; l < LegConfig::LEG_COUNT; l++){
+                    for(int j = 0; j < 3; j++){
+                        LegMath::offset(LegConfig::calibration[l], j) = c.offsetsDeg[l][j] * LegMath::DEG_TO_RAD_F;
+                    }
+                }
+                if(!LegConfig::saveCalibration()){
+                    memcpy(LegConfig::calibration, before, sizeof(before));
+                    h->error = "servo offsets not saved (NVS)";
+                }
+            }
+            for(int p = 0; h->error == nullptr && p < c.padCount; p++){
+                if(!PadProfiles::store(c.pads[p])){
+                    h->error = "pad buttons not saved (NVS)";
+                }
+            }
+            if(h->error == nullptr){
+                Serial.printf("WEB -> imported%s, %d pad profile(s)\n", c.hasOffsets ? ": servo offsets" : "", c.padCount);
+            }
+        }
+        h->done.store(true);
     }
 
     /** settingsExports: the names of /config's *.json */
@@ -239,23 +324,45 @@ namespace RemoteSettings {
             size_t n = Remote::configExportResult(error == nullptr, name, error != nullptr ? error : "", text, TEXT_SIZE);
             Websocket::sendTo(client, text, n);
         }
-        if(importWanted){
+        if(importWanted && handed.load() == nullptr){
             portENTER_CRITICAL(&lock);
             uint32_t client = importClient;
             char name[sizeof(importName)];
             memcpy(name, importName, sizeof(name));
             importWanted = false;
             portEXIT_CRITICAL(&lock);
-            Settings::Values values = SettingsStore::get();
+            Handed* h = new (std::nothrow) Handed();
             const char* key = "";
-            const char* error = importConfig(name, values, key);
+            const char* error = "no memory";
+            if(h != nullptr){
+                h->config.settings = SettingsStore::get();
+                error = importConfig(name, h->config, key);
+            }
             if(error != nullptr){
                 size_t n = Remote::settingsResult(false, key, error, false, text, TEXT_SIZE);
                 Websocket::sendTo(client, text, n);
-            }else{
+                delete h;
+            }else if(!h->config.hasOffsets && h->config.padCount == 0){
                 Serial.printf("WEB -> settings imported from %s/%s.json\n", Remote::CONFIG_DIR, name);
-                applySettings(client, values, channels);
+                applySettings(client, h->config.settings, channels);
+                delete h;
+            }else{
+                h->client = client;
+                memcpy(h->name, name, sizeof(h->name));
+                handed.store(h);   // the loop's applyImport() next, then the settings below
             }
+        }
+        Handed* h = handed.load();
+        if(h != nullptr && h->done.load()){
+            handed.store(nullptr);
+            if(h->error != nullptr){
+                size_t n = Remote::settingsResult(false, "", h->error, false, text, TEXT_SIZE);
+                Websocket::sendTo(h->client, text, n);
+            }else{
+                Serial.printf("WEB -> configuration imported from %s/%s.json\n", Remote::CONFIG_DIR, h->name);
+                applySettings(h->client, h->config.settings, channels);
+            }
+            delete h;
         }
         if(listWanted){
             portENTER_CRITICAL(&lock);

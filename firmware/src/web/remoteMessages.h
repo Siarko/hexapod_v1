@@ -143,23 +143,6 @@ namespace Remote {
         }
     }
 
-    /**
-     * A configuration export: {format: "hexapod-config", version: 1, settings: {every setting, the passwords too}} -
-     * the file robot.py settings export writes to the SD card (edit it on a computer, import it back). More sections
-     * (servo calibration...) may come with later versions
-     */
-    inline size_t configExport(const Settings::Values& v, char* out, size_t size){
-        MessageDocument doc;
-        doc["format"] = CONFIG_FORMAT;
-        doc["version"] = CONFIG_VERSION;
-        fillSettingsValues(doc.createNestedObject("settings"), v, true);
-        if(doc.overflowed()){
-            return 0;
-        }
-        size_t n = serializeJsonPretty(doc, out, size);
-        return n >= size ? 0 : n;
-    }
-
     /** settingsExports {names: [...]}: the exports on the SD card (without .json) */
     inline size_t configList(const char* const* names, int count, char* out, size_t size){
         MessageDocument doc;

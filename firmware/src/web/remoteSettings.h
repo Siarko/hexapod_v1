@@ -20,16 +20,21 @@ namespace RemoteSettings {
     /** wifiScan - from the token holder */
     void requestScan(uint32_t clientId);
     /**
-     * settingsExport {name}: the settings (the passwords too) to the SD card's /config/<name>.json (Remote::configExport)
-     * - from the token holder; settingsImport {name}: that file back into the settings (as a settingsSet: the menu only,
-     * a Wi-Fi restart / a board restart as needed); settingsExports: the files' names. The name already checked
-     * (Remote::validConfigName)
+     * settingsExport {name}: the settings (the passwords too), the servo offsets and the pads' buttons to the SD card's
+     * /config/<name>.json (web/configFile.h) - from the token holder; settingsImport {name}: that file back (the
+     * settings as a settingsSet: a Wi-Fi restart / a board restart as needed; the offsets and pads only in the menu,
+     * through applyImport); settingsExports: the files' names. The name already checked (Remote::validConfigName)
      */
     void requestExport(uint32_t clientId, const char* name);
     void requestImport(uint32_t clientId, const char* name);
     void requestList(uint32_t clientId);
     /** The web task: the waiting requests answered, a scan's results sent when it is done */
     void poll(Control::Channels& channels);
+    /**
+     * The control loop, every tick: an import's servo offsets and pads' buttons taken over and saved (they belong to
+     * the loop) - only in the menu (no servo driven), otherwise the import is refused
+     */
+    void applyImport(bool inMenu);
 }
 
 #endif

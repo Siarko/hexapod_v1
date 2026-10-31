@@ -3,6 +3,7 @@
 #include "screenShot.h"
 #include "remoteSettings.h"
 #include "remoteCommands.h"
+#include "configFile.h"
 #include "../settings/settingsStore.h"
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>

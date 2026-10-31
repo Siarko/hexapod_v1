@@ -43,8 +43,9 @@ public class RobotCli {
               settings set KEY=VALUE... change them (keys as listed; takes the token; the robot in the menu or
                                         lying in walk mode; a Wi-Fi key restarts its Wi-Fi)
               settings scan             the Wi-Fi networks around the robot (~8 s)
-              settings export NAME      the settings (with the passwords) to the SD card: /config/NAME.json
-              settings import NAME      that file back into the settings (edit it here: get / put)
+              settings export NAME      the configuration to the SD card: /config/NAME.json (the settings with
+                                        the passwords, the servo offsets, the pads' buttons)
+              settings import NAME      that file back (edit it here: get / put; offsets / pads: the menu only)
               settings exports          the exports on the card
               press BUTTON... [--screen [PNG]] [--ui]
                                         the on-board joystick: up down left right press longPress (takes the

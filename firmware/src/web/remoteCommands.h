@@ -167,49 +167,6 @@ namespace Remote {
         return true;
     }
 
-    /** A configuration export's format (the file on the SD card: /config/<name>.json) */
-    const char* const CONFIG_FORMAT = "hexapod-config";
-    const int CONFIG_VERSION = 1;
-    /** The directory of the exports */
-    const char* const CONFIG_DIR = "/config";
-
-    /** An export's name: 1-24 of A-Z a-z 0-9 _ - (a file name on any card, no path) */
-    inline bool validConfigName(const char* name){
-        size_t n = name != nullptr ? strlen(name) : 0;
-        if(n == 0 || n > 24){
-            return false;
-        }
-        for(size_t i = 0; i < n; i++){
-            char c = name[i];
-            if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')){
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * An export read back -> v (the settings it has over the current ones in v; all or nothing).
-     * @return false: error says why (not an export, a newer version, a bad value: badKey)
-     */
-    inline bool configImport(const char* text, Settings::Values& v, const char*& badKey, const char*& error){
-        badKey = "";
-        StaticJsonDocument<JSON_OBJECT_SIZE(4) + JSON_OBJECT_SIZE(Settings::FIELD_COUNT + 4) + 512> doc;
-        if(deserializeJson(doc, text) != DeserializationError::Ok){
-            error = "not JSON (or too big)";
-            return false;
-        }
-        if(strcmp(doc["format"] | "", CONFIG_FORMAT) != 0){
-            error = "not a hexapod configuration";
-            return false;
-        }
-        if((doc["version"] | 0) < 1 || (doc["version"] | 0) > CONFIG_VERSION){
-            error = "made by a newer firmware";
-            return false;
-        }
-        return parseSettingsValues(doc["settings"].as<JsonObjectConst>(), v, badKey, error);
-    }
-
 }
 
 #endif

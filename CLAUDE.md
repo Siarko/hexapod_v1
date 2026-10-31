@@ -212,7 +212,7 @@ Open (2026-10-19, in the proposed order):
    few requests starved the Wi-Fi - now ~86 KB free in the menu, ~56 walking, every critical scenario passes (task stacks
    cut, the black box's queue only while recording and 3 s, FatFs 3 files, no mDNS in hotspot mode, seldom used buffers on
    demand); `robot.py memreport` (each start step's cost); configuration exports on the SD card (`robot.py settings
-   export|import|exports`); the flash at 80 MHz QIO (the planner's tick 12 -> 5.4 ms).
+   export|import|exports`: settings, servo offsets, pads' buttons); the flash at 80 MHz QIO (the planner's tick 12 -> 5.4 ms).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 

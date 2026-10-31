@@ -4,6 +4,7 @@
 
 #include "../../src/web/remoteCommands.h"
 #include "../../src/web/remoteMessages.h"
+#include "../../src/web/configFile.h"
 
 void setUp(void){}
 void tearDown(void){}
@@ -490,41 +491,114 @@ void test_ui_state_message(void){
     TEST_ASSERT_TRUE(big["data"]["rows"].size() >= 12);
 }
 
+/** c -> pretty JSON text (as on the SD card) */
+static void exportText(const Remote::Config& c, char* text, size_t size){
+    DynamicJsonDocument doc(Remote::CONFIG_DOC_BYTES);
+    TEST_ASSERT_TRUE(Remote::configToJson(c, doc));
+    size_t n = serializeJsonPretty(doc, text, size);
+    TEST_ASSERT_TRUE(n > 0 && n < size);
+}
+
+/** configFromJson of a literal (parsed in place: a copy) */
+static bool importText(const char* json, Remote::Config& c, const char*& key, const char*& error){
+    static char copy[2048];
+    snprintf(copy, sizeof(copy), "%s", json);
+    return Remote::configFromJson(copy, c, key, error);
+}
+
 void test_config_export_import(void){
-    Settings::Values v;
-    strcpy(v.networkName, "Home net");
-    strcpy(v.networkPassword, "secret pw");
-    v.wifiMode = Settings::WIFI_NETWORK;
-    v.sleepMinutes = 5;
-    char text[1024];
-    size_t n = Remote::configExport(v, text, sizeof(text));
-    TEST_ASSERT_TRUE(n > 0);
+    Remote::Config c;
+    strcpy(c.settings.networkName, "Home net");
+    strcpy(c.settings.networkPassword, "secret pw");
+    c.settings.wifiMode = Settings::WIFI_NETWORK;
+    c.settings.sleepMinutes = 5;
+    for(int l = 0; l < Remote::Config::LEGS; l++){
+        for(int j = 0; j < 3; j++){
+            c.offsetsDeg[l][j] = l * 10 + j + 0.5f;
+        }
+    }
+    c.offsetsDeg[2][1] = -12.3f;
+    c.padCount = 2;
+    strcpy(c.pads[0].name, "Xbox Wireless Controller");
+    c.pads[0].bindings = Pad::defaultBindings();
+    Pad::bind(c.pads[0].bindings, Pad::SLOT_STAND, Pad::buttonSource(1));   // B: taken from 4 / 6 legs
+    strcpy(c.pads[1].name, "Steam Controller");
+    c.pads[1].bindings = Pad::defaultBindings();
+    static char text[8192];
+    exportText(c, text, sizeof(text));
     TEST_ASSERT_NOT_NULL(strstr(text, "\"format\": \"hexapod-config\""));
     TEST_ASSERT_NOT_NULL(strstr(text, "secret pw"));          // an export keeps the passwords
-    Settings::Values back;
+    TEST_ASSERT_NOT_NULL(strstr(text, "-12.3,"));              // not -12.30000019
+    TEST_ASSERT_NOT_NULL(strstr(text, "\"stand\": \"B\""));
+    TEST_ASSERT_NOT_NULL(strstr(text, "\"quad\": \"-\""));
+    TEST_ASSERT_TRUE(strlen(text) < Remote::CONFIG_MAX_BYTES / 2);
+    Remote::Config back;
     const char* key;
     const char* error;
-    TEST_ASSERT_TRUE_MESSAGE(Remote::configImport(text, back, key, error), error);
-    TEST_ASSERT_EQUAL_STRING("Home net", back.networkName);
-    TEST_ASSERT_EQUAL_STRING("secret pw", back.networkPassword);
-    TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, back.wifiMode);
-    TEST_ASSERT_EQUAL(5, back.sleepMinutes);
-    // a part of the settings: the rest stays as it was
-    Settings::Values part = v;
-    TEST_ASSERT_TRUE(Remote::configImport("{\"format\":\"hexapod-config\",\"version\":1,\"settings\":{\"sleepMin\":10}}",
-                                          part, key, error));
-    TEST_ASSERT_EQUAL(10, part.sleepMinutes);
-    TEST_ASSERT_EQUAL_STRING("Home net", part.networkName);
+    TEST_ASSERT_TRUE_MESSAGE(Remote::configFromJson(text, back, key, error), error);
+    TEST_ASSERT_EQUAL_STRING("Home net", back.settings.networkName);
+    TEST_ASSERT_EQUAL_STRING("secret pw", back.settings.networkPassword);
+    TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, back.settings.wifiMode);
+    TEST_ASSERT_EQUAL(5, back.settings.sleepMinutes);
+    TEST_ASSERT_TRUE(back.hasSettings && back.hasOffsets);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, -12.3f, back.offsetsDeg[2][1]);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 52.5f, back.offsetsDeg[5][2]);
+    TEST_ASSERT_EQUAL(2, back.padCount);
+    TEST_ASSERT_EQUAL_STRING("Xbox Wireless Controller", back.pads[0].name);
+    TEST_ASSERT_EQUAL_MEMORY(c.pads[0].bindings.slot, back.pads[0].bindings.slot, Pad::SLOT_COUNT);
+    TEST_ASSERT_EQUAL_MEMORY(c.pads[1].bindings.slot, back.pads[1].bindings.slot, Pad::SLOT_COUNT);
+
+    // a version 1 file / a part of the settings: the rest stays as it was, no offsets / pads
+    Remote::Config part = c;
+    part.padCount = 0;
+    TEST_ASSERT_TRUE(importText("{\"format\":\"hexapod-config\",\"version\":1,\"settings\":{\"sleepMin\":10}}",
+                                part, key, error));
+    TEST_ASSERT_EQUAL(10, part.settings.sleepMinutes);
+    TEST_ASSERT_EQUAL_STRING("Home net", part.settings.networkName);
+    TEST_ASSERT_FALSE(part.hasOffsets);
+    TEST_ASSERT_EQUAL(0, part.padCount);
+    // a pad's missing buttons: its defaults; one named onto another action is taken from its default
+    Remote::Config pads;
+    TEST_ASSERT_TRUE_MESSAGE(importText("{\"format\":\"hexapod-config\",\"version\":2,\"pads\":[{\"name\":\"P\","
+                                        "\"buttons\":{\"tilt\":\"A\",\"stand\":\"RT\",\"dance\":\"-\"}}]}",
+                                        pads, key, error), error);
+    TEST_ASSERT_FALSE(pads.hasSettings);
+    TEST_ASSERT_EQUAL(1, pads.padCount);
+    TEST_ASSERT_EQUAL(Pad::buttonSource(0), pads.pads[0].bindings.slot[Pad::SLOT_TILT]);
+    TEST_ASSERT_EQUAL(Pad::SRC_RT, pads.pads[0].bindings.slot[Pad::SLOT_STAND]);
+    TEST_ASSERT_EQUAL(Pad::SRC_NONE, pads.pads[0].bindings.slot[Pad::SLOT_DANCE]);
+    TEST_ASSERT_EQUAL(Pad::SRC_LY_POS, pads.pads[0].bindings.slot[Pad::SLOT_WALK_FORWARD]);
+    TEST_ASSERT_EQUAL(-1, Pad::slotOfSource(pads.pads[0].bindings, Pad::buttonSource(3)));   // Y: tilt's default, freed
+
     // refused, nothing changed
-    Settings::Values same = v;
-    TEST_ASSERT_FALSE(Remote::configImport("{\"format\":\"other\",\"version\":1,\"settings\":{}}", same, key, error));
+    Remote::Config same = c;
+    TEST_ASSERT_FALSE(importText("{\"format\":\"other\",\"version\":1,\"settings\":{}}", same, key, error));
     TEST_ASSERT_EQUAL_STRING("not a hexapod configuration", error);
-    TEST_ASSERT_FALSE(Remote::configImport("{\"format\":\"hexapod-config\",\"version\":9,\"settings\":{}}", same, key, error));
-    TEST_ASSERT_FALSE(Remote::configImport("not json", same, key, error));
-    TEST_ASSERT_FALSE(Remote::configImport("{\"format\":\"hexapod-config\",\"version\":1,\"settings\":{\"sleepMin\":10,\"cells\":9}}",
-                                           same, key, error));
+    TEST_ASSERT_FALSE(importText("{\"format\":\"hexapod-config\",\"version\":9,\"settings\":{}}", same, key, error));
+    TEST_ASSERT_FALSE(importText("not json", same, key, error));
+    TEST_ASSERT_FALSE(importText("{\"format\":\"hexapod-config\",\"version\":1,\"settings\":{\"sleepMin\":10,\"cells\":9}}",
+                                 same, key, error));
     TEST_ASSERT_EQUAL_STRING("cells", key);
-    TEST_ASSERT_EQUAL(5, same.sleepMinutes);                   // all or nothing
+    const char* bad[] = {
+        "{\"format\":\"hexapod-config\",\"version\":2,\"settings\":{\"sleepMin\":10},\"servoOffsetsDeg\":[[1,2,3]]}",
+        "{\"format\":\"hexapod-config\",\"version\":2,\"settings\":{\"sleepMin\":10},"
+        "\"servoOffsetsDeg\":[[1,2,3],[1,2,3],[1,2,3],[1,2,3],[1,2,3],[1,2,\"x\"]]}",
+        "{\"format\":\"hexapod-config\",\"version\":2,\"settings\":{\"sleepMin\":10},"
+        "\"servoOffsetsDeg\":[[1,2,3],[1,2,3],[1,2,3],[1,2,3],[1,2,3],[1,2,400]]}",
+        "{\"format\":\"hexapod-config\",\"version\":2,\"settings\":{\"sleepMin\":10},\"pads\":[{\"name\":\"\"}]}",
+        "{\"format\":\"hexapod-config\",\"version\":2,\"settings\":{\"sleepMin\":10},\"pads\":[{\"name\":\"P\","
+        "\"buttons\":{\"jump\":\"A\"}}]}",
+        "{\"format\":\"hexapod-config\",\"version\":2,\"settings\":{\"sleepMin\":10},\"pads\":[{\"name\":\"P\","
+        "\"buttons\":{\"stand\":\"Q\"}}]}",
+        "{\"format\":\"hexapod-config\",\"version\":2,\"settings\":{\"sleepMin\":10},\"pads\":[{\"name\":\"P\","
+        "\"buttons\":{\"stand\":\"A\",\"tilt\":\"A\"}}]}",
+    };
+    for(const char* json : bad){
+        TEST_ASSERT_FALSE_MESSAGE(importText(json, same, key, error), json);
+        TEST_ASSERT_EQUAL(5, same.settings.sleepMinutes);       // all or nothing
+        TEST_ASSERT_FLOAT_WITHIN(0.001f, -12.3f, same.offsetsDeg[2][1]);
+        TEST_ASSERT_EQUAL(2, same.padCount);
+    }
     // names
     TEST_ASSERT_TRUE(Remote::validConfigName("memtest-backup_1"));
     TEST_ASSERT_FALSE(Remote::validConfigName(""));

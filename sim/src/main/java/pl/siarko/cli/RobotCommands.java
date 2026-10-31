@@ -210,7 +210,7 @@ class RobotCommands {
                 : r.getBoolean("wifiRestart", false) ? "saved - the robot's Wi-Fi restarts" : "saved");
     }
 
-    /** settings export NAME: the settings (with the passwords) to the robot's SD card, /config/NAME.json */
+    /** settings export NAME: the configuration (the settings with the passwords, servo offsets, pads) to the SD card, /config/NAME.json */
     private void exportSettings(List<String> args) throws CliException {
         if (args.size() != 2) {
             throw new CliException(1, "settings export NAME (1-24 of A-Z a-z 0-9 _ -)");
@@ -230,7 +230,7 @@ class RobotCommands {
                 + ".json to edit it on this computer, put it back, then import)");
     }
 
-    /** settings import NAME: /config/NAME.json back into the settings (as settings set: the menu only, restarts) */
+    /** settings import NAME: /config/NAME.json back (the settings as settings set: restarts; offsets / pads: the menu only) */
     private void importSettings(List<String> args) throws CliException {
         if (args.size() != 2) {
             throw new CliException(1, "settings import NAME");
