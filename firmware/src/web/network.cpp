@@ -151,6 +151,14 @@ bool startHotspot(){
     return false;
 }
 
+/**
+ * mDNS in hotspot mode too (~6 KB of heap): off since 2026-10-31 (user) - the hotspot's address is always 192.168.4.1;
+ * on a network (wifi mode) <hostname>.local stays
+ */
+#ifndef MDNS_IN_HOTSPOT
+#define MDNS_IN_HOTSPOT 0
+#endif
+
 /** mDNS answers for <hostname>.local (the browser's address instead of the IP) */
 bool mdnsRunning = false;
 
@@ -201,10 +209,12 @@ void startLink(){
         MemReport::mark("wifi on (ap)");
         linkState = startHotspot() ? Link::HOTSPOT : Link::OFF;
         MemReport::mark("hotspot up");
+#if MDNS_IN_HOTSPOT
         if(linkState != Link::OFF){
             startMdns();
             MemReport::mark("mdns");
         }
+#endif
         return;
     }
     WiFi.mode(WIFI_STA);
@@ -275,9 +285,15 @@ void linkLoop(uint32_t now){
             WiFi.disconnect(true);
             WiFi.mode(WIFI_AP);
             linkState = startHotspot() ? Link::FALLBACK : Link::OFF;
+            if(mdnsRunning){
+                MDNS.end();   // the network's
+                mdnsRunning = false;
+            }
+#if MDNS_IN_HOTSPOT
             if(linkState != Link::OFF){
                 startMdns();
             }
+#endif
         }
     }else if(linkState == Link::CONNECTED && status != WL_CONNECTED){
         Serial.print("WEB -> WiFi => the network was lost, joining again\n");

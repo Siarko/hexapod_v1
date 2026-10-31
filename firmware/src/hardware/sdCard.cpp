@@ -21,7 +21,12 @@ namespace SdCard {
     static const char* const MOUNT_POINT = "/sd";
     /** VSPI - the board's wiring (SD_MMC's fixed pins are not available) */
     static const spi_host_device_t HOST = SPI3_HOST;
-    static const int MAX_FILES = 5;   // as the Arduino library's default
+    /**
+     * Files open at once: the black box's, one web response's (SENDING_MAX), one more (an upload, the recordings'
+     * listing, a serial transfer). FatFs reserves a 4 KB sector buffer for each at the mount (FF_MAX_SS 4096 with a
+     * per-file cache): 5 (the Arduino default) until 2026-10-31 cost ~9 KB more
+     */
+    static const int MAX_FILES = 3;
     static const uint32_t MOUNT_STACK = 4096;
 
     /** fs::FS over the VFS mount - File, open, exists, openNextFile... as with the Arduino SD library */
@@ -168,7 +173,7 @@ namespace SdCard {
      * instead, the waiting responses held the memory they waited for and no file was ever sent (the web app did
      * not load).
      */
-    static const int SENDING_MAX = 2;
+    static const int SENDING_MAX = 1;   // 2 until 2026-10-31 (MAX_FILES: one file less)
     /**
      * A file is opened for sending only with this much heap free (MALLOC_CAP_8BIT) and a block this big (2026-10-26):
      * a sending response costs ~13 KB until its last ACK (the open file, the library's send buffer of 2 MSS, the

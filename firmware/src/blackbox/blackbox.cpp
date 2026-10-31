@@ -11,8 +11,12 @@
 
 namespace Blackbox {
 
-    /** Records the queue holds - 336 x 96 B = 32 KB, ~6.7 s of ticks: covers the SD card's stalls */
-    static const int QUEUE_RECORDS = 336;
+    /**
+     * Records the queue holds - 160 x 96 B = 15 KB, ~3 s of ticks: covers the SD card's stalls (the slowest seen: ~0.5
+     * s). 336 (6.7 s, 32 KB, always allocated) until 2026-10-31 - the queue now exists only while a session records
+     * (start() creates it, the writer frees it after the session's end): the menu has the memory for the web pages
+     */
+    static const int QUEUE_RECORDS = 160;
     /** Written in blocks of this many bytes (whole sectors) */
     static const int BLOCK = 4096;
     static const uint32_t FLUSH_MS = 1000;
@@ -20,11 +24,17 @@ namespace Blackbox {
     static const uint32_t RETRY_MS = 3000;
     /** Below the web task (6) and the Wi-Fi / AsyncTCP tasks; core 0, away from the control loop */
     static const UBaseType_t PRIORITY = 2;
-    static const uint32_t STACK = 8192;
+    /** 8192 until 2026-10-31; opening a file (the directory listed, FatFs) takes ~3.9 KB: at 4096 160 B were left
+     * (robotState stackFreeB[2]) */
+    static const uint32_t STACK = 6144;
     /** stop()'s marker in the queue (not a record type): the file ends after the records before it */
     static const uint8_t END_OF_SESSION = 0xFF;
 
-    static QueueHandle_t queue = nullptr;
+    /** Only while a session records (start() .. the writer after the end marker); nullptr otherwise */
+    static std::atomic<QueueHandle_t> queue(nullptr);
+    /** log() calls using the queue now - the writer deletes it only when none is */
+    static std::atomic<int> queueUsers(0);
+    static portMUX_TYPE queueLock = portMUX_INITIALIZER_UNLOCKED;
     static Header headerTemplate;
     static std::atomic<int> state(NO_CARD);
     static std::atomic<bool> started(false);
@@ -113,7 +123,15 @@ namespace Blackbox {
             Serial.print("BLACKBOX -> can't create /blackbox\n");
             return false;
         }
-        static FileInfo files[MAX_FILES];
+        // the directory's files (4 KB) only while a file is opened
+        FileInfo* files = (FileInfo*)malloc(sizeof(FileInfo) * MAX_FILES);
+        bool* remove = (bool*)malloc(sizeof(bool) * MAX_FILES);
+        if(files == nullptr || remove == nullptr){
+            free(files);
+            free(remove);
+            Serial.print("BLACKBOX -> no memory to list /blackbox\n");
+            return false;
+        }
         int count = 0;
         File dir = SdCard::fs().open(DIRECTORY);
         for(File entry = dir.openNextFile(); entry && count < MAX_FILES; entry = dir.openNextFile()){
@@ -124,7 +142,6 @@ namespace Blackbox {
             entry.close();
         }
         dir.close();
-        static bool remove[MAX_FILES];
         uint64_t total = SdCard::totalBytes();
         uint64_t freeBytes = total - SdCard::usedBytes();
         if(chooseDeletions(files, count, freeBytes, total, remove) > 0){
@@ -138,6 +155,8 @@ namespace Blackbox {
             }
         }
         uint32_t number = nextNumber(files, count);
+        free(files);
+        free(remove);
         char path[32];
         pathOf(number, path, sizeof(path));
         file = SdCard::fs().open(path, FILE_WRITE);
@@ -236,6 +255,26 @@ namespace Blackbox {
         state = IDLE;
     }
 
+    /**
+     * After a session's end: the queue freed (nothing records until the next start() creates it). Taken from the
+     * shared pointer first, deleted once no log() call is inside it (a log() after that sees nullptr)
+     */
+    static void releaseQueue(){
+        QueueHandle_t q = nullptr;
+        portENTER_CRITICAL(&queueLock);
+        if(!started){
+            q = queue.exchange(nullptr);
+        }
+        portEXIT_CRITICAL(&queueLock);
+        if(q == nullptr){
+            return;
+        }
+        while(queueUsers.load() > 0){
+            vTaskDelay(1);
+        }
+        vQueueDelete(q);
+    }
+
     static void writerTask(void*){
         File file;
         uint8_t record[RECORD_SIZE];
@@ -265,13 +304,21 @@ namespace Blackbox {
                     fail(file, "no file");
                 }
             }
-            bool got = xQueueReceive(queue, record, pdMS_TO_TICKS(100)) == pdTRUE;
-            if(state != RECORDING){
-                continue;   // not started yet (nothing is queued then) or failed: dropped (none queued since)
-            }
-            if(got && record[0] == END_OF_SESSION){
-                endSession(file);
+            QueueHandle_t q = queue.load();   // only this task deletes it
+            if(q == nullptr){
+                vTaskDelay(pdMS_TO_TICKS(100));   // no session
                 continue;
+            }
+            bool got = xQueueReceive(q, record, pdMS_TO_TICKS(100)) == pdTRUE;
+            if(got && record[0] == END_OF_SESSION){
+                if(state == RECORDING){
+                    endSession(file);
+                }
+                releaseQueue();
+                continue;
+            }
+            if(state != RECORDING){
+                continue;   // not started yet or failed: dropped (none queued since)
             }
             if(got && packer.add(record, RECORD_SIZE)){
                 uint32_t began = millis();
@@ -335,12 +382,7 @@ namespace Blackbox {
             state = NO_CARD;
             return;
         }
-        queue = xQueueCreate(QUEUE_RECORDS, RECORD_SIZE);
-        if(queue == nullptr){
-            state = FAILED;
-            return;
-        }
-        state = IDLE;
+        state = IDLE;   // the queue comes with the first session (start())
         xTaskCreatePinnedToCore(writerTask, "Blackbox", STACK, nullptr, PRIORITY, nullptr, 0);
     }
 
@@ -355,8 +397,32 @@ namespace Blackbox {
 
     void start(const Header& header){
         if(!started){
+            if(state == NO_CARD){
+                return;
+            }
+            // the session's queue (the previous one may still be there: the writer frees it after its end marker)
+            QueueHandle_t created = nullptr;
+            if(queue.load() == nullptr){
+                created = xQueueCreate(QUEUE_RECORDS, RECORD_SIZE);
+                if(created == nullptr){
+                    Serial.printf("BLACKBOX -> no memory for the queue (%u B) - not recording\n",
+                                  (unsigned)(QUEUE_RECORDS * RECORD_SIZE));
+                    return;
+                }
+            }
             headerTemplate = header;
-            started = true;   // the writer reads the header after this
+            portENTER_CRITICAL(&queueLock);
+            if(created != nullptr){
+                if(queue.load() == nullptr){
+                    queue = created;
+                    created = nullptr;
+                }
+            }
+            started = true;   // the writer reads the header after this; it keeps the queue now
+            portEXIT_CRITICAL(&queueLock);
+            if(created != nullptr){
+                vQueueDelete(created);   // another one appeared meanwhile (can't: only the loop starts)
+            }
             // the held link events, oldest first (one at a time: a record is ~100 B of the loop's stack)
             portENTER_CRITICAL(&heldLock);
             int count = heldCount, first = (heldNext - heldCount + HELD_MAX) % HELD_MAX;
@@ -377,7 +443,8 @@ namespace Blackbox {
             return true;
         }
         uint8_t marker[RECORD_SIZE] = {END_OF_SESSION};
-        if(queue != nullptr && xQueueSend(queue, marker, 0) != pdTRUE){
+        QueueHandle_t q = queue.load();   // the writer frees it only after this marker
+        if(q != nullptr && xQueueSend(q, marker, 0) != pdTRUE){
             return false;
         }
         started = false;   // log() takes nothing more; the writer closes the file at the marker
@@ -395,12 +462,17 @@ namespace Blackbox {
             }
             return;
         }
-        if(xQueueSend(queue, record, 0) != pdTRUE){
-            dropped++;
+        queueUsers++;   // before the pointer is read: the writer deletes the queue only with no user inside
+        QueueHandle_t q = queue.load();
+        if(q != nullptr && started){
+            if(xQueueSend(q, record, 0) != pdTRUE){
+                dropped++;
+            }
+            uint32_t waiting = uxQueueMessagesWaiting(q), seen = queueMax.load();
+            while(waiting > seen && !queueMax.compare_exchange_weak(seen, waiting)){
+            }
         }
-        uint32_t waiting = uxQueueMessagesWaiting(queue), seen = queueMax.load();
-        while(waiting > seen && !queueMax.compare_exchange_weak(seen, waiting)){
-        }
+        queueUsers--;
         portENTER_CRITICAL(&tailLock);
         tailAdd(rtcTail, record);
         portEXIT_CRITICAL(&tailLock);
