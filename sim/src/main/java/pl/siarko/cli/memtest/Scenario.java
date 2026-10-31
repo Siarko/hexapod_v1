@@ -5,9 +5,10 @@ import java.util.List;
 
 /**
  * One memory test: the robot booted fresh into wifiMode, then body runs while every robotState is sampled.
+ * pc = the PC's Wi-Fi joins the robot (hotspot) / the robot joins the PC's hotspot (wifi) first - Context.robotIp.
  * margin = harsher than a phone would be: reported, fails the run only with --strict.
  */
-record Scenario(String name, String wifiMode, boolean margin, String description, Body body) {
+record Scenario(String name, String wifiMode, boolean pc, boolean margin, String description, Body body) {
 
     interface Body {
         void run(Context c) throws MemTestException;
@@ -19,6 +20,10 @@ record Scenario(String name, String wifiMode, boolean margin, String description
         final HeapMonitor monitor;
         /** The robot's IP on the PC's Wi-Fi (the Wi-Fi scenarios; null in the others) */
         String robotIp;
+        /** The PC's Wi-Fi (the pc scenarios) */
+        WifiHost wifi;
+        /** The robot's hotspot (to join it again: rejoin) */
+        String apName, apPass;
         private final List<String> failures = new ArrayList<>();
 
         Context(Board board, HeapMonitor monitor) {

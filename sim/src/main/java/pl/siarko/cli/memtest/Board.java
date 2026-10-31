@@ -52,8 +52,23 @@ final class Board {
                 return;
             }
         }
+        if (!recovering && mode().equals("menu")) {
+            // stuck (seen in the memory tests: no answers once the heap ran out) - a restart, then once more
+            recovering = true;
+            try {
+                long before = uptime();
+                session.send("{\"type\":\"testReset\"}");
+                waitRestart(before);
+                take();
+                return;
+            } finally {
+                recovering = false;
+            }
+        }
         throw new MemTestException("the robot did not give the control token");
     }
+
+    private boolean recovering = false;
 
     void free() {
         session.send(RobotProtocol.tokenFree());

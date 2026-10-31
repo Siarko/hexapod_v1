@@ -27,6 +27,8 @@ public final class MemTest {
     private RobotSettings saved;
     private volatile boolean restored = false;
     private final java.util.Deque<String> log = new java.util.ArrayDeque<>();
+    /** The PC's Wi-Fi, opened by the first pc scenario; put back with the settings */
+    private WifiHost wifi;
 
     public MemTest(RobotSession session, PrintStream out) {
         this.session = session;
@@ -144,13 +146,21 @@ public final class MemTest {
         out.printf("%-16s booting into %s...%n", s.name(), s.wifiMode());
         HeapMonitor.Summary summary;
         try {
-            board.bootInto(s.wifiMode(), null);
+            if (s.pc()) {
+                bootWithPc(s, c);
+            } else {
+                board.bootInto(s.wifiMode(), null);
+            }
             monitor.start();
             s.body().run(c);
         } catch (MemTestException | RuntimeException e) {
             c.fail(e.getMessage() == null ? e.toString() : e.getMessage());
         } finally {
             summary = monitor.stop();
+            if (s.pc() && wifi != null) {
+                wifi.leave();
+                wifi.stopHotspot();
+            }
         }
         try {
             board.toMenu();
@@ -164,12 +174,44 @@ public final class MemTest {
         return new Report.Result(s, summary, why, System.currentTimeMillis() - start);
     }
 
+    /**
+     * hotspot: the robot booted, the PC joins its AP; wifi: the PC's own hotspot first, the robot set to join it and
+     * booted. Context.robotIp set, the web server answering
+     */
+    private void bootWithPc(Scenario s, Scenario.Context c) throws MemTestException {
+        if (wifi == null) {
+            wifi = WifiHost.open();
+            out.println("the PC's Wi-Fi: " + wifi.device() + " (only this device is switched; put back at the end)");
+        }
+        c.wifi = wifi;
+        if (s.wifiMode().equals("hotspot")) {
+            board.bootInto("hotspot", null);
+            c.robotIp = board.waitLink("hotspot", 20_000);
+            c.apName = saved.get(RobotSettings.Field.AP_NAME);
+            c.apPass = saved.get(RobotSettings.Field.AP_PASS);
+            wifi.join(c.apName, c.apPass);
+        } else {
+            String ssid = "hexapod-memtest", pass = "mt" + Long.toHexString(System.nanoTime() & 0xFFFFFFFFL) + "x";
+            wifi.startHotspot(ssid, pass);
+            JSONObject join = new JSONObject();
+            join.setString(RobotSettings.Field.NET_NAME.key, ssid);
+            join.setString(RobotSettings.Field.NET_PASS.key, pass);
+            board.bootInto("wifi", join);
+            c.robotIp = board.waitLink("wifi", 40_000);
+        }
+        PhoneScenarios.waitReachable(c.robotIp, 30_000);
+    }
+
     /** The robot's settings as they were before the run (its Wi-Fi mode, network...) */
     private synchronized void restore() {
         if (restored || saved == null) {
             return;
         }
         restored = true;
+        if (wifi != null) {
+            wifi.restore();
+            out.println("the PC's Wi-Fi put back (" + wifi.device() + ")");
+        }
         try {
             board.toMenu();
             board.take();

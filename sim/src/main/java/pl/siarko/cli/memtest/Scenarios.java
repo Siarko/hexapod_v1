@@ -18,15 +18,34 @@ final class Scenarios {
         list.add(idle("hotspot"));
         list.add(idle("bluetooth"));
         list.add(idle("disabled"));
-        list.add(new Scenario("oled", "hotspot", false,
+        list.add(new Scenario("oled", "hotspot", false, false,
                 "every settings screen visited with the joystick (+ the Wi-Fi scan), back to the menu", Scenarios::oled));
-        list.add(new Scenario("bt-scan", "bluetooth", false,
+        list.add(new Scenario("bt-scan", "bluetooth", false, false,
                 "Gamepad > Pair new open 20 s, closed - 4x", Scenarios::btScan));
+        for (String mode : new String[]{"hotspot", "wifi"}) {
+            list.add(new Scenario("join-" + mode, mode, true, false, "the PC on the robot's link, 30 s idle",
+                    c -> c.sleep(IDLE_MS)));
+            list.add(new Scenario("page-" + mode, mode, true, false, "one phone: the page + the WebSocket, 60 s",
+                    PhoneScenarios::page));
+            list.add(new Scenario("refresh-" + mode, mode, true, false, "30 refreshes, 2 s apart (2026-10-30's failure)",
+                    PhoneScenarios::refresh));
+            list.add(new Scenario("drive-" + mode, mode, true, false,
+                    "the phone takes control, walk mode, controlUpdate 20 Hz for 2 min, the menu again", PhoneScenarios::drive));
+            list.add(new Scenario("files-" + mode, mode, true, false,
+                    "with the WebSocket open: a recording downloaded, 100 KB uploaded + removed, ls, the recordings' list",
+                    PhoneScenarios::files));
+            list.add(new Scenario("rejoin-" + mode, mode, true, false, "the PC's Wi-Fi off / on 8x, the page each time",
+                    PhoneScenarios::rejoin));
+        }
+        list.add(new Scenario("margin-burst", "hotspot", true, true,
+                "10 pages at once (60 connections), 10 rounds without a pause", PhoneScenarios::burst));
+        list.add(new Scenario("margin-slow", "hotspot", true, true,
+                "a recording read at 2 KB/s while refreshing", PhoneScenarios::slow));
         return list;
     }
 
     private static Scenario idle(String mode) {
-        return new Scenario("idle-" + mode, mode, false, "booted into " + mode + ", 30 s in the menu",
+        return new Scenario("idle-" + mode, mode, false, false, "booted into " + mode + ", 30 s in the menu",
                 c -> c.sleep(IDLE_MS));
     }
 
