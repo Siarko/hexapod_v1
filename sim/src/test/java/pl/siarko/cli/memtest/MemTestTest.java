@@ -74,7 +74,8 @@ class MemTestTest {
 
     private static JSONObject state(int free, int block, int fails, long uptime, String... problems) {
         JSONObject d = new JSONObject().setInt("heap8Kb", free).setInt("heapLargestKb", block).setInt("heapMinKb", free - 1)
-                .setInt("heapFails", fails).setInt("overruns", 1).setLong("uptimeS", uptime);
+                .setInt("heapFails", fails).setInt("overruns", 1).setLong("uptimeS", uptime)
+                .setJSONArray("stackFreeB", processing.data.JSONArray.parse("[4000," + (free > 10 ? 3000 : 900) + ",-1,7000,1800]"));
         if (problems.length > 0) {
             processing.data.JSONArray p = new processing.data.JSONArray();
             for (String s : problems) {
@@ -111,5 +112,7 @@ class MemTestTest {
         assertTrue(why.contains("free heap 5 KB < 12"));
         assertTrue(why.contains("problem lowMemory"));
         assertTrue(why.contains("problem wifiStarved"));
+        assertTrue(why.contains("web stack: 900 B left < 1024"), why.toString());
+        assertFalse(why.stream().anyMatch(w -> w.startsWith("blackbox")), "no such task (-1): not judged");
     }
 }

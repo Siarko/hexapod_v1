@@ -12,6 +12,8 @@ import java.util.List;
  */
 final class Limits {
     static final int DEFAULT_MIN_FREE_KB = 12, DEFAULT_MIN_BLOCK_KB = 6, DEFAULT_MAX_OVERRUNS = 10;
+    /** A task's stack never this close to its end, bytes (the stacks were cut to what they use: 2026-10-31) */
+    static final int DEFAULT_MIN_STACK_B = 1024;
     /** Problems that fail a scenario (the others are only reported; "restarted" follows the test's own restart) */
     static final List<String> FATAL_PROBLEMS = List.of("lowMemory", "wifiStarved");
 
@@ -41,6 +43,10 @@ final class Limits {
 
     int minBlockKb(String scenario) {
         return get(scenario, "minBlockKb", DEFAULT_MIN_BLOCK_KB);
+    }
+
+    int minStackB(String scenario) {
+        return get(scenario, "minStackB", DEFAULT_MIN_STACK_B);
     }
 
     int maxOverruns(String scenario) {
@@ -78,6 +84,11 @@ final class Limits {
         for (String p : s.problems()) {
             if (FATAL_PROBLEMS.contains(p)) {
                 why.add("problem " + p);
+            }
+        }
+        for (int i = 0; s.minStackB() != null && i < s.minStackB().length; i++) {
+            if (s.minStackB()[i] >= 0 && s.minStackB()[i] < minStackB(scenario)) {
+                why.add(HeapMonitor.Summary.TASKS[i] + " stack: " + s.minStackB()[i] + " B left < " + minStackB(scenario));
             }
         }
         if (s.overruns() > maxOverruns(scenario)) {

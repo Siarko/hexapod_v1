@@ -43,6 +43,11 @@ final class Report {
             o.setInt("overruns", s.overruns());
             o.setInt("restarts", s.restarts());
             o.setInt("samples", s.samples());
+            JSONObject stacks = new JSONObject();
+            for (int i = 0; s.minStackB() != null && i < s.minStackB().length; i++) {
+                stacks.setInt(HeapMonitor.Summary.TASKS[i], s.minStackB()[i]);
+            }
+            o.setJSONObject("minStackB", stacks);
             o.setInt("seconds", (int) (r.durationMs() / 1000));
             JSONArray problems = new JSONArray();
             s.problems().forEach(problems::append);

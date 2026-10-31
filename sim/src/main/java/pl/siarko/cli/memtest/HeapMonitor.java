@@ -15,13 +15,16 @@ final class HeapMonitor implements Consumer<JSONObject> {
 
     /** What a scenario's window saw */
     record Summary(int samples, int minFreeKb, int minBlockKb, int lastFreeKb, int watermarkKb, int fails, int failMax,
-                   int overruns, int restarts, Set<String> problems) {
+                   int overruns, int restarts, Set<String> problems, int[] minStackB) {
+        /** The watched tasks, in robotState stackFreeB's order */
+        static final String[] TASKS = {"loop", "web", "blackbox", "asyncTcp", "imu"};
     }
 
     private int samples, minFree, minBlock, lastFree, watermark, fails, failMax, restarts;
     private int firstOverruns = -1, lastOverruns;
     private long lastUptime = -1;
     private final Set<String> problems = new TreeSet<>();
+    private final int[] minStack = new int[HeapMonitor.Summary.TASKS.length];
     private boolean running;
 
     synchronized void start() {
@@ -33,6 +36,7 @@ final class HeapMonitor implements Consumer<JSONObject> {
         lastOverruns = 0;
         lastUptime = -1;
         problems.clear();
+        java.util.Arrays.fill(minStack, -1);
         running = true;
     }
 
@@ -66,6 +70,13 @@ final class HeapMonitor implements Consumer<JSONObject> {
             firstOverruns = overruns;   // counted again from the new boot
         }
         lastUptime = uptime;
+        JSONArray stacks = d.getJSONArray("stackFreeB");
+        for (int i = 0; stacks != null && i < Math.min(stacks.size(), minStack.length); i++) {
+            int free = stacks.getInt(i);
+            if (free >= 0 && (minStack[i] < 0 || free < minStack[i])) {
+                minStack[i] = free;
+            }
+        }
         JSONArray p = d.getJSONArray("problems");
         for (int i = 0; p != null && i < p.size(); i++) {
             problems.add(p.getString(i));
@@ -76,7 +87,7 @@ final class HeapMonitor implements Consumer<JSONObject> {
         running = false;
         boolean any = samples > 0;
         return new Summary(samples, any ? minFree : 0, minBlock == Integer.MAX_VALUE ? 0 : minBlock, lastFree, any ? watermark : 0, fails, failMax,
-                firstOverruns < 0 ? 0 : lastOverruns - firstOverruns, restarts, new TreeSet<>(problems));
+                firstOverruns < 0 ? 0 : lastOverruns - firstOverruns, restarts, new TreeSet<>(problems), minStack.clone());
     }
 
     /** Free now (the last sample) - the scenarios' own checks */
