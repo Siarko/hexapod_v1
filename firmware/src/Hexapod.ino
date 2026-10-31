@@ -211,6 +211,7 @@ void setup() {
   // which stalled the control loop - e.g. the battery log every 5 s)
   Serial.setTxBufferSize(SerialLink::TX_BUFFER);
   Serial.setRxBufferSize(SerialLink::RX_BUFFER);
+  SystemStats::watchAllocations();   // from the very start: Wi-Fi / Bluetooth set-up failures count too
   Serial.begin(SerialLink::BAUD);   // the remote protocol over USB too (web/serialLink.h)
   uart_set_rx_full_threshold(UART_NUM_0, SerialLink::RX_FIFO_THRESHOLD);
   // the status LEDs first (diagnostics/statusLeds.h): red = setup() started - before the display, whose I2C bus is the
@@ -428,6 +429,20 @@ void healthCheck(BoardMode::Mode mode, uint32_t now){
   }
 }
 
+/** A failed allocation on the serial log - at most once a second (they come in bursts) */
+void logAllocFailures(uint32_t now){
+  static uint32_t logged = 0, lastMs = 0;
+  SystemStats::AllocFailures fails = SystemStats::allocFailures();
+  if(fails.count != logged && now - lastMs >= 1000){
+    Serial.printf("HEAP -> %u failed allocations (+%u), the last %u B caps 0x%x, the biggest %u B; free %u B, block %u B\n",
+                  (unsigned)fails.count, (unsigned)(fails.count - logged), (unsigned)fails.lastSize,
+                  (unsigned)fails.lastCaps, (unsigned)fails.biggest, (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+    logged = fails.count;
+    lastMs = now;
+  }
+}
+
 /** Snapshot for the remotes - a plain copy every tick, the web task turns it into JSON */
 void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   Control::RobotState state;
@@ -447,6 +462,13 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.blackboxErrors = blackbox.errors;
   state.freeHeap = ESP.getFreeHeap();
   state.heapLargest = SystemStats::heapLargestNow();
+  state.heap8 = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+  state.heapMin = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+  SystemStats::AllocFailures fails = SystemStats::allocFailures();
+  state.heapFails = fails.count;
+  state.heapFailMax = fails.biggest;
+  state.uptimeS = now / 1000;
+  state.serialDropped = SerialLink::dropped();
   state.problems = health.active();
   state.idle[0] = SystemStats::idleNow(0);
   state.idle[1] = SystemStats::idleNow(1);
@@ -819,6 +841,7 @@ void loop() {
   // fresh from the remote: its pose in manual, its command otherwise
   bool remoteFresh = mode == BoardMode::MANUAL ? poseFresh : fresh;
   healthCheck(mode, now);
+  logAllocFailures(now);
   boardUi.problems().update(health, now);
   updateStatusLeds(mode, remoteFresh, now);
   postState(mode, remoteFresh, now);

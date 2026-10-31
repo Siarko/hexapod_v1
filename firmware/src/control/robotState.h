@@ -64,6 +64,14 @@ namespace Control {
         uint32_t freeHeap = 0;
         /** The largest free heap block, bytes; each core's idle share over the last second, 1/1000 (SystemStats) */
         uint32_t heapLargest = 0;
+        /** The 8-bit capable heap (what malloc uses): free now, the least since boot (bytes); failed allocations since
+         * boot, the biggest one that failed (SystemStats::allocFailures); seconds since boot; serial lines dropped */
+        uint32_t heap8 = 0;
+        uint32_t heapMin = 0;
+        uint32_t heapFails = 0;
+        uint32_t heapFailMax = 0;
+        uint32_t uptimeS = 0;
+        uint32_t serialDropped = 0;
         /** What is wrong now (diagnostics/health.h), a bit per Health::Problem */
         uint32_t problems = 0;
         uint16_t idle[2] = {1000, 1000};

@@ -294,6 +294,14 @@ namespace Remote {
         blackbox["errors"] = state.blackboxErrors;
         data["heapKb"] = state.freeHeap / 1024;
         data["heapLargestKb"] = state.heapLargest / 1024;
+        data["heap8Kb"] = state.heap8 / 1024;
+        data["heapMinKb"] = state.heapMin / 1024;
+        data["heapFails"] = state.heapFails;
+        if(state.heapFails > 0){
+            data["heapFailMax"] = state.heapFailMax;
+        }
+        data["uptimeS"] = state.uptimeS;
+        data["serialDropped"] = state.serialDropped;
         if(state.problems != 0){
             JsonArray problems = data.createNestedArray("problems");
             for(int p = 0; p < Health::PROBLEM_COUNT; p++){

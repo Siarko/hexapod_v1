@@ -36,6 +36,23 @@ namespace SystemStats {
              : strcmp(name, "gamepad") == 0 ? 4 : 0;
     }
 
+    /** What failed to be allocated since boot (allocFailures) */
+    struct AllocFailures{
+        uint32_t count = 0;
+        /** The biggest request that failed, bytes */
+        uint32_t biggest = 0;
+        /** The last one: its size, bytes, and the capabilities asked (MALLOC_CAP_*) */
+        uint32_t lastSize = 0;
+        uint32_t lastCaps = 0;
+    };
+
+    /**
+     * setup(), first thing: every failed heap allocation counted (heap_caps_register_failed_alloc_callback) - the most
+     * sensitive sign of memory trouble (robotState heapFails, the memory tests: robot.py memtest)
+     */
+    void watchAllocations();
+    AllocFailures allocFailures();
+
     /** The idle hooks and the 1 Hz task (core 0, low priority) - after Blackbox::begin */
     void begin();
     /** The control loop, at the end of every tick: its work, us, and the overruns since boot */

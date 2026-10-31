@@ -275,6 +275,12 @@ void test_robot_state_walking(){
     s.imuPitch = (float)(19.25 * M_PI / 180);
     s.imuYawRate = (float)(-7 * M_PI / 180);
     s.imuLevel = true;
+    s.heap8 = 30 * 1024;
+    s.heapMin = 12 * 1024 + 100;
+    s.heapFails = 2;
+    s.heapFailMax = 1600;
+    s.uptimeS = 75;
+    s.serialDropped = 1;
     char text[1536];
     size_t n = Remote::robotState(s, "simulator", text, sizeof(text));
     TEST_ASSERT_TRUE(n > 0);
@@ -300,6 +306,12 @@ void test_robot_state_walking(){
     TEST_ASSERT_EQUAL(4, d["blackbox"]["kb"].as<int>());
     TEST_ASSERT_EQUAL(90, d["heapKb"].as<int>());
     TEST_ASSERT_EQUAL(40, d["heapLargestKb"].as<int>());
+    TEST_ASSERT_EQUAL(30, d["heap8Kb"].as<int>());
+    TEST_ASSERT_EQUAL(12, d["heapMinKb"].as<int>());
+    TEST_ASSERT_EQUAL(2, d["heapFails"].as<int>());
+    TEST_ASSERT_EQUAL(1600, d["heapFailMax"].as<int>());
+    TEST_ASSERT_EQUAL(75, d["uptimeS"].as<int>());
+    TEST_ASSERT_EQUAL(1, d["serialDropped"].as<int>());
     TEST_ASSERT_EQUAL(25, d["cpu"][0].as<int>());   // idle 750 / 1000
     TEST_ASSERT_EQUAL(62, d["cpu"][1].as<int>());   // idle 384: 100 - 38
     TEST_ASSERT_EQUAL_FLOAT(-16.5f, d["imu"]["roll"].as<float>());
@@ -413,8 +425,36 @@ void test_robot_state_menu_without_battery(){
 }
 
 
+/** Everything robotState can say at once still fits its document (a field that doesn't fit is silently left out) */
+void test_robot_state_everything_fits(void){
+    Control::RobotState s;
+    s.mode = BoardMode::WALK;
+    s.batteryValid = true;
+    s.imuValid = true;
+    s.imuUsable = true;
+    s.imuLevelAuto = true;
+    s.imuLevel = true;
+    s.levelOn = true;
+    s.servosOff = 1;
+    s.imuCalState = 3;
+    s.imuCalReason = 2;
+    s.problems = 0xFFFFFFFFu >> (32 - Health::PROBLEM_COUNT);
+    s.heapFails = 3;
+    char text[1536];
+    TEST_ASSERT_TRUE(Remote::robotState(s, "simulator", text, sizeof(text)) > 0);
+    StaticJsonDocument<4096> back;
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    JsonObject d = back["data"];
+    TEST_ASSERT_EQUAL(Health::PROBLEM_COUNT, d["problems"].size());
+    TEST_ASSERT_TRUE(d.containsKey("heapFailMax"));
+    TEST_ASSERT_TRUE(d["levelling"].containsKey("slopePitch"));
+    TEST_ASSERT_TRUE(d["servosOff"].containsKey("angle"));
+    TEST_ASSERT_TRUE(d["imuCalibration"].containsKey("reason"));   // the last one written
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
+    RUN_TEST(test_robot_state_everything_fits);
     RUN_TEST(test_control_update_full);
     RUN_TEST(test_control_update_missing_fields);
     RUN_TEST(test_set_mode);

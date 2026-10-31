@@ -112,6 +112,33 @@ namespace SystemStats {
         return lastIdle[core & 1];
     }
 
+    namespace {
+        // written by the failing allocation's context (any task, maybe an ISR): plain stores of 32-bit words
+        volatile uint32_t failCount = 0, failBiggest = 0, failLastSize = 0, failLastCaps = 0;
+
+        void IRAM_ATTR onAllocFailed(size_t size, uint32_t caps, const char*){
+            failLastSize = size;
+            failLastCaps = caps;
+            if(size > failBiggest){
+                failBiggest = size;
+            }
+            failCount = failCount + 1;
+        }
+    }
+
+    void watchAllocations(){
+        heap_caps_register_failed_alloc_callback(onAllocFailed);
+    }
+
+    AllocFailures allocFailures(){
+        AllocFailures f;
+        f.count = failCount;
+        f.biggest = failBiggest;
+        f.lastSize = failLastSize;
+        f.lastCaps = failLastCaps;
+        return f;
+    }
+
     uint32_t heapLargestNow(){
         return lastLargest;
     }
