@@ -33,6 +33,8 @@ public class RobotSession extends RobotChannel implements AutoCloseable {
     private volatile String error = null;
     /** The robot's log lines go here (the default: dropped - commands print only their answer) */
     private volatile Consumer<String> log = line -> { };
+    /** Every message also goes to these (the memory tests' heap monitor), whoever awaits answers */
+    private final java.util.List<Consumer<processing.data.JSONObject>> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /** @param host the robot over Wi-Fi (its WebSocket), null = the serial port */
     public RobotSession(String host) {
@@ -63,6 +65,9 @@ public class RobotSession extends RobotChannel implements AutoCloseable {
         connection.setJsonMessageHandler((json, port) -> {
             // queued first: whatever RobotLink makes of it, the command waiting for it gets it
             receive(json);
+            for (Consumer<processing.data.JSONObject> l : listeners) {
+                l.accept(json);
+            }
             try {
                 robot.handle(json);
             } catch (RuntimeException e) {
@@ -123,6 +128,15 @@ public class RobotSession extends RobotChannel implements AutoCloseable {
     @Override
     public void send(String json) {
         connection.sendText(json);
+    }
+
+    /** Every message from now on also to listener (it runs on the connection's thread: keep it short) */
+    public void addListener(Consumer<processing.data.JSONObject> listener) {
+        listeners.add(listener);
+    }
+
+    public void removeListener(Consumer<processing.data.JSONObject> listener) {
+        listeners.remove(listener);
     }
 
     /** The robot's log lines (not messages) from now on to handler */

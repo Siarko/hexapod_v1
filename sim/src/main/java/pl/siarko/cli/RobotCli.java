@@ -45,6 +45,12 @@ public class RobotCli {
               press BUTTON... [--screen [PNG]] [--ui]
                                         the on-board joystick: up down left right press longPress (takes the
                                         control token); --screen / --ui: the OLED after the presses
+            Memory tests (the board on USB, the servo battery unplugged; docs/simulator.md Memory tests):
+              memtest list              the scenarios
+              memtest run [NAME...|all] [--strict] [--keep-going] [--repeat N]
+                                        each: the board restarted into its Wi-Fi mode, the scenario run, every
+                                        robotState's heap judged (sim/memtest/limits.json); results in
+                                        sim/memtest/results; the robot's settings put back at the end
             A command that took the token gives it up before exiting, unless --keep (a serial client never
             disconnects - the phone would stay locked out).
 
@@ -95,6 +101,8 @@ public class RobotCli {
                 rest.add(a);   // settings' own option
             } else if ((a.equals("--screen") || a.equals("--ui")) && !rest.isEmpty() && rest.get(0).equals("press")) {
                 rest.add(a);   // press's own option
+            } else if (a.startsWith("--") && !rest.isEmpty() && rest.get(0).equals("memtest")) {
+                rest.add(a);   // memtest's own options
             } else if (a.startsWith("--")) {
                 System.err.println("unknown option " + a);
                 return 1;
@@ -117,6 +125,8 @@ public class RobotCli {
                 session.open();
                 if (FileCommands.COMMANDS.contains(command)) {
                     new FileCommands(new SerialFiles(session), OUT).run(command, rest);
+                } else if (command.equals("memtest")) {
+                    new pl.siarko.cli.memtest.MemTest(session, OUT).run(rest);
                 } else {
                     new RobotCommands(session, keep).run(command, rest);
                 }
