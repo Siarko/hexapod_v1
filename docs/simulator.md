@@ -376,8 +376,11 @@ tools/robot.py memtest run all --keep-going        # ~30 min; run [NAME...] [--s
   a phone) fails the run only with `--strict`.
 - Results: a table (the change against the newest earlier run in brackets) + `sim/memtest/results/<time>-<git>.json`
   (`+dirty` with uncommitted firmware), a failed scenario's serial log beside it.
-- Put back at the end (also after an error / Ctrl+C): the robot's settings as read at the start (with the token: the
-  passwords), the PC's Wi-Fi connection.
+- Put back at the end (also after an error / Ctrl+C): the robot's settings - backed up on its SD card first
+  (`settings export memtest-backup`, imported back and removed at the end; a backup found at the start = an unfinished
+  run's: imported first - 2026-10-31 a failed restore had left the robot on the test network), the PC's Wi-Fi connection.
+- A scenario whose setup fails reports "setup: ..." with nothing measured; the stacks are judged too (`minStackB`,
+  default 1024 B). `MEMTEST_DEBUG=1` prints the token requests' answers.
 - **The PC's Wi-Fi** (`WifiHost`, nmcli): only the Wi-Fi device (every device command with its `ifname`), only the
   `hexapod-test` hotspot profile it makes or the connection the card had - checked before every call, never ethernet or
   bridges (user, 2026-10-31). hotspot mode: the PC joins the robot's AP; wifi mode: the PC's own 2.4 GHz hotspot,
@@ -390,6 +393,9 @@ tools/robot.py memtest run all --keep-going        # ~30 min; run [NAME...] [--s
   (60 s), `refresh` (30 x), `drive` (the phone takes control, walk mode, 2 min of sticks), `files` (a recording
   downloaded, 100 KB up + back + removed, ls, the recordings' list), `rejoin` (the PC's Wi-Fi off / on 8 x); margin:
   `margin-burst` (10 pages at once, 10 rounds), `margin-slow` (a file read at 2 KB/s while refreshing).
+- After the memory work (2026-10-31, docs/firmware.md Memory): every critical scenario passes in both Wi-Fi modes, the
+  least free 36 KB (files-hotspot), no failed allocation; the margin ones time out (one file sent at a time: 60
+  requests queue longer than the client's 10 s) - not a requirement.
 - First runs (2026-10-31, `86c52b8`): the serial-only ones pass (hotspot idle 15 KB free / 14 KB block, oled 12 / 12,
   bluetooth 27 / 26, disabled 89 / 51); every hotspot Wi-Fi scenario fails - **no file of the page is ever sent**: a
   file response waits for 20 KB free / an 8 KB block before opening the file (`SdCard::fileResponse` OPEN_MIN_FREE /

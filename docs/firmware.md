@@ -80,6 +80,14 @@ because the new library has ambiguous overloads (still derived from the file ext
   field restarts the Wi-Fi; `settingsResult {ok, key, error, wifiRestart, boardRestart}` then a fresh `settings`
   (`boardRestart`: the mode changed to or from `bluetooth` - the board restarts ~1.5 s later). `wifiScan {}` (token)
   -> `wifiScan {state: done|failed, networks:[{name, rssi, secured}]}` after the scan (~8 s).
+- Configuration exports (2026-10-31, `robot.py settings export|import|exports`): `settingsExport {name}` (token) writes
+  `/config/<name>.json` on the SD card - `{format: "hexapod-config", version: 1, settings: {every setting, the
+  passwords too}}` (`Remote::configExport`; .part + rename) -> `settingsExportResult {ok, name, error}`;
+  `settingsImport {name}` (token) reads it back through the settingsSet path (`Remote::configImport` ->
+  `parseSettingsValues`: all or nothing, the keys it has over the current settings; the menu only; restarts) ->
+  `settingsResult` + `settings`; `settingsExports {}` (anyone) -> `settingsExports {names}`. Names 1-24 of
+  `A-Z a-z 0-9 _ -`. Edit an export on the PC with `robot.py get / put`. The memory tests back the settings up this way.
+- `memReport {}` (anyone, `robot.py memreport`) -> `{staticB:{data, bss}, steps:[{name, freeB, costB}]}` - Memory below.
 - `controlUpdate`: `{joyLeft:{x,y}, joyRight:{x,y}, maxSpeed, active, time, tilt}` (axes -100..100, clamped on arrival;
   `active` = stand up / lie down, missing = lie down;
   `maxSpeed` = walking speed at full stick in mm/s, clamped to 20..160 by `GaitDriver`, missing = 160;
@@ -326,6 +334,27 @@ port): every walk tick through `GaitDriver` with the recording's commands and ca
 the replay compared with the recording; without the file the Java trace as before. The profiler changes the timing
 itself (code layout in flash): compare times between builds of the same env only.
 
+## Memory (2026-10-31, `diagnostics/memReport.*`, `robot.py memreport` / `memtest`)
+The ESP32 has ~320 KB of RAM: ~93 KB static (data + bss, `pio run` prints it), the rest the heap the start eats into.
+`robot.py memreport` shows each start step's cost (`MemReport::mark`; also a `MEM -> boot` serial line 4 s after the
+start). Hotspot mode, 2026-10-31, after the changes below: start 157 KB free (Bluetooth's controller memory +40 when
+released), the SD card 25 (FatFs: a 4 KB sector buffer per file allowed open, at the mount), the web task 15 (its 8 KB
+stack...), the Wi-Fi 36, the server 9 (AsyncTCP's 8 KB stack), the IMU / statistics tasks 3.4 each -> **~86 KB free in
+the menu** (was 25), ~56 KB while walking (the black box's queue), the least in the memory tests 36 KB (files-hotspot).
+What was done (the memory tests found page loads in hotspot mode never sending a file - a file waits for 20 KB free -
+and the Wi-Fi starving under a few requests):
+- task stacks cut to what they use (robotState `stackFreeB` = the least free of the loop, web, black box, AsyncTCP, IMU
+  tasks, measured every second; the memory tests fail under 1 KB): AsyncTCP 16 -> 8 KB (`CONFIG_ASYNC_TCP_STACK_SIZE`),
+  web 10000 -> 8192, black box writer 8192 -> 6144 (opening a file takes ~3.9 KB)
+- the black box's queue only while recording, 3 s (Black box above)
+- FatFs files at once 5 -> 3 (`SdCard::MAX_FILES`), one web file sent at a time (`SENDING_MAX` 1)
+- no mDNS in hotspot mode (`MDNS_IN_HOTSPOT`)
+- seldom used buffers allocated only while used: the telemetry's (6.5 KB, while a client subscribes), the screenshot's
+  and the ui text (2.4 KB), the settings answers' (1 KB), testHeapHog's list (1 KB), the black box's directory listing
+  (4 KB, while a file is opened)
+Still there: Bluetooth's static data (~13 KB: NimBLE + the controller, linked in every mode), the serial link's 4 KB
+frame (whole lines never mix with other tasks' logs), the planner (7 KB).
+
 ## Black box (2026-10-19, `blackbox/`)
 A flight recorder of the walking sessions on the SD card, for diagnosis (stalls, "the legs lose strength").
 - **When**: one file per session, `/blackbox/NNNNN.hbb`: created when walk or manual mode begins (just powering on
@@ -359,8 +388,10 @@ A flight recorder of the walking sessions on the SD card, for diagnosis (stalls,
   (2026-10-24, walk resting, servos unpowered): heap 47 KB free (42 least), idle 93 / 83 %, stacks 4.9 / 6.9 / 4.3
   / 15.9 KB free, the slowest tick 10 ms, the queue at most 14 records. `tools/blackbox.py summary` sums them up,
   `csv` writes `-system.csv`; the simulator reads them (`BlackboxFile.getSystem`).
-- **Never in the way of the control loop**: the loop copies a record into a 336-record queue (32 KB, ~6.7 s)
-  and never waits - a full queue drops and counts. A priority 2 task on core 0 writes 4 KB blocks and
+- **Never in the way of the control loop**: the loop copies a record into a 160-record queue (15 KB, ~3 s; 336 / 32 KB
+  / 6.7 s and always allocated until 2026-10-31 - now created by `start()` and freed by the writer after the session's
+  end marker, `log()` counting its users so the queue is deleted with none inside: the menu has the memory) and never
+  waits - a full queue drops and counts. A priority 2 task on core 0 writes 4 KB blocks and
   flushes every second (a power loss costs at most ~1 s). FatFs locks the card, so the web
   file API can work at the same time. No card or a write error: nothing is recorded, the robot works on.
 - **Retention** (`retention.h`): before a new file the oldest go while the logs take more than 1 GB minus
@@ -502,7 +533,8 @@ values for every task (a copy under a lock + a version number). Changes go to th
   a reboot with it off, back to the network -> the web app answered at once.
 - **Recovery**: PRESS held while powering on -> the Wi-Fi settings back to the defaults (toast "Wi-Fi: hotspot again").
 - **mDNS** (2026-10-27, user: a name to type into the browser instead of the IP): `<Robot name>.local` (default
-  `http://hexapod.local`) announced on the hotspot and on the network (`ESPmDNS`, an `_http._tcp` service), shown under
+  `http://hexapod.local`) announced on the network (on the hotspot only with `MDNS_IN_HOTSPOT 1` in `network.cpp` - off
+  since 2026-10-31, user: ~6 KB of heap, the hotspot's address is always 192.168.4.1) (`ESPmDNS`, an `_http._tcp` service), shown under
   the IP on Wi-Fi > Status. Phones / browsers resolve `.local` themselves; Linux needs Avahi + nss-mdns (this PC has no
   Avahi daemon - a raw query got `192.168.1.47` back). Free heap with it on the network: 65 KB, largest block 21 KB.
 - In wifi mode the robot's address is on Connection > Status and Info: `robot.py --wifi IP`, the simulator's address field.
@@ -710,6 +742,11 @@ heap, AsyncTCP's queue (needs a one-line probe in that env's library copy, see `
 reads, the black box's slowest write / flush.
 
 ## Control loop
+**Flash speed (2026-10-31)**: 80 MHz QIO (`board_build.f_flash` / `flash_mode` in `[esp32]`; was esp32dev's 40 MHz
+DIO). The code runs from the flash through a 32 KB cache: on the slow bus the planner's tick took 4.8 / 8.5 / 12.1 ms on
+three builds that never changed it (where the code landed in the cache); at 80 MHz QIO 5.4 ms, the IMU read 3.8 -> 2.2,
+the overruns while walking 10 -> 0 a minute (`walkbench`: 60 s over serial, the memory tests' drive sticks).
+
 `loop()` (core 1) runs at a fixed 50 Hz (`ControlLoop`, `xTaskDelayUntil`; an overrun is counted and the
 schedule restarts from now). Each tick:
 1. latest command from `CommandMailbox` (FreeRTOS queue of length 1: the WebSocket handler in the AsyncTCP

@@ -207,7 +207,12 @@ Open (2026-10-19, in the proposed order):
    bluetooth restarts the board (the memory is chosen at boot); NimBLE, pairing on the OLED, the Xbox (BLE firmware 5.17)
    and the Steam Controller 2026 reports, the buttons like the web app. The user's Xbox pad paired (2026-10-27); Gamepad > Input
    (what the pad sends), Gamepad > Buttons (every action rebound from the pad, per pad name in NVS) - the user drives
-   with it (servos unpowered first).
+   with it (servos unpowered first). Memory work (2026-10-31, `docs/firmware.md` Memory; the memory tests `robot.py
+   memtest`): hotspot page loads never sent a file (a file waits for 20 KB free; 12-15 KB were left since NimBLE) and a
+   few requests starved the Wi-Fi - now ~86 KB free in the menu, ~56 walking, every critical scenario passes (task stacks
+   cut, the black box's queue only while recording and 3 s, FatFs 3 files, no mDNS in hotspot mode, seldom used buffers on
+   demand); `robot.py memreport` (each start step's cost); configuration exports on the SD card (`robot.py settings
+   export|import|exports`); the flash at 80 MHz QIO (the planner's tick 12 -> 5.4 ms).
 
 ## Next steps (agreed with the user 2026-10-20, in this order)
 
