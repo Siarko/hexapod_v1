@@ -490,8 +490,52 @@ void test_ui_state_message(void){
     TEST_ASSERT_TRUE(big["data"]["rows"].size() >= 12);
 }
 
+void test_config_export_import(void){
+    Settings::Values v;
+    strcpy(v.networkName, "Home net");
+    strcpy(v.networkPassword, "secret pw");
+    v.wifiMode = Settings::WIFI_NETWORK;
+    v.sleepMinutes = 5;
+    char text[1024];
+    size_t n = Remote::configExport(v, text, sizeof(text));
+    TEST_ASSERT_TRUE(n > 0);
+    TEST_ASSERT_NOT_NULL(strstr(text, "\"format\": \"hexapod-config\""));
+    TEST_ASSERT_NOT_NULL(strstr(text, "secret pw"));          // an export keeps the passwords
+    Settings::Values back;
+    const char* key;
+    const char* error;
+    TEST_ASSERT_TRUE_MESSAGE(Remote::configImport(text, back, key, error), error);
+    TEST_ASSERT_EQUAL_STRING("Home net", back.networkName);
+    TEST_ASSERT_EQUAL_STRING("secret pw", back.networkPassword);
+    TEST_ASSERT_EQUAL(Settings::WIFI_NETWORK, back.wifiMode);
+    TEST_ASSERT_EQUAL(5, back.sleepMinutes);
+    // a part of the settings: the rest stays as it was
+    Settings::Values part = v;
+    TEST_ASSERT_TRUE(Remote::configImport("{\"format\":\"hexapod-config\",\"version\":1,\"settings\":{\"sleepMin\":10}}",
+                                          part, key, error));
+    TEST_ASSERT_EQUAL(10, part.sleepMinutes);
+    TEST_ASSERT_EQUAL_STRING("Home net", part.networkName);
+    // refused, nothing changed
+    Settings::Values same = v;
+    TEST_ASSERT_FALSE(Remote::configImport("{\"format\":\"other\",\"version\":1,\"settings\":{}}", same, key, error));
+    TEST_ASSERT_EQUAL_STRING("not a hexapod configuration", error);
+    TEST_ASSERT_FALSE(Remote::configImport("{\"format\":\"hexapod-config\",\"version\":9,\"settings\":{}}", same, key, error));
+    TEST_ASSERT_FALSE(Remote::configImport("not json", same, key, error));
+    TEST_ASSERT_FALSE(Remote::configImport("{\"format\":\"hexapod-config\",\"version\":1,\"settings\":{\"sleepMin\":10,\"cells\":9}}",
+                                           same, key, error));
+    TEST_ASSERT_EQUAL_STRING("cells", key);
+    TEST_ASSERT_EQUAL(5, same.sleepMinutes);                   // all or nothing
+    // names
+    TEST_ASSERT_TRUE(Remote::validConfigName("memtest-backup_1"));
+    TEST_ASSERT_FALSE(Remote::validConfigName(""));
+    TEST_ASSERT_FALSE(Remote::validConfigName("../x"));
+    TEST_ASSERT_FALSE(Remote::validConfigName("a name"));
+    TEST_ASSERT_FALSE(Remote::validConfigName("abcdefghijklmnopqrstuvwxy"));   // 25
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
+    RUN_TEST(test_config_export_import);
     RUN_TEST(test_ui_state_message);
     RUN_TEST(test_robot_state_everything_fits);
     RUN_TEST(test_control_update_full);

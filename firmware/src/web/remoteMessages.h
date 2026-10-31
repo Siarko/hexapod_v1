@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <ArduinoJson.h>
+#include "remoteCommands.h"
 #include "../diagnostics/health.h"
 #include "../control/robotState.h"
 #include "../hardware/imu/imuFrame.h"
@@ -123,19 +124,8 @@ namespace Remote {
         return doc.overflowed() || n >= size ? 0 : n;
     }
 
-    /**
-     * settings {values:{<the NVS keys of Settings::spec>}, secrets, editable, reason, link:{state, name, ip, host, rssi}},
-     * the answer to settingsGet / after a settingsSet: wifiMode "hotspot" | "wifi" | "bluetooth" | "disabled", texts as strings, the
-     * rest numbers;
-     * the passwords (secret fields) only when `secrets` (the client holds the control token)
-     * @param notEditable why settingsSet is refused now (nullptr = it is accepted)
-     */
-    inline size_t settingsMessage(const Settings::Values& v, bool secrets, const char* notEditable, const Link::Status& link,
-                                  char* out, size_t size){
-        MessageDocument doc;
-        doc["type"] = "settings";
-        JsonObject data = doc.createNestedObject("data");
-        JsonObject values = data.createNestedObject("values");
+    /** The settings as {key: value} (the NVS keys of Settings::spec; wifiMode by name, texts, numbers); secrets: the passwords too */
+    inline void fillSettingsValues(JsonObject values, const Settings::Values& v, bool secrets){
         for(int i = 0; i < Settings::FIELD_COUNT; i++){
             Settings::Field f = (Settings::Field)i;
             const Settings::Spec& s = Settings::spec(f);
@@ -151,6 +141,60 @@ namespace Remote {
                 values[s.key] = s.kind == Settings::U16 ? *(const uint16_t*)value : *(const uint8_t*)value;
             }
         }
+    }
+
+    /**
+     * A configuration export: {format: "hexapod-config", version: 1, settings: {every setting, the passwords too}} -
+     * the file robot.py settings export writes to the SD card (edit it on a computer, import it back). More sections
+     * (servo calibration...) may come with later versions
+     */
+    inline size_t configExport(const Settings::Values& v, char* out, size_t size){
+        MessageDocument doc;
+        doc["format"] = CONFIG_FORMAT;
+        doc["version"] = CONFIG_VERSION;
+        fillSettingsValues(doc.createNestedObject("settings"), v, true);
+        if(doc.overflowed()){
+            return 0;
+        }
+        size_t n = serializeJsonPretty(doc, out, size);
+        return n >= size ? 0 : n;
+    }
+
+    /** settingsExports {names: [...]}: the exports on the SD card (without .json) */
+    inline size_t configList(const char* const* names, int count, char* out, size_t size){
+        MessageDocument doc;
+        doc["type"] = "settingsExports";
+        JsonArray list = doc.createNestedObject("data").createNestedArray("names");
+        for(int i = 0; i < count; i++){
+            list.add(names[i]);
+        }
+        return write(doc, out, size);
+    }
+
+    /** settingsExportResult {ok, name, error}: the answer to settingsExport */
+    inline size_t configExportResult(bool ok, const char* name, const char* error, char* out, size_t size){
+        MessageDocument doc;
+        doc["type"] = "settingsExportResult";
+        JsonObject data = doc.createNestedObject("data");
+        data["ok"] = ok;
+        data["name"] = name;
+        data["error"] = error;
+        return write(doc, out, size);
+    }
+
+    /**
+     * settings {values:{<the NVS keys of Settings::spec>}, secrets, editable, reason, link:{state, name, ip, host, rssi}},
+     * the answer to settingsGet / after a settingsSet: wifiMode "hotspot" | "wifi" | "bluetooth" | "disabled", texts as strings, the
+     * rest numbers;
+     * the passwords (secret fields) only when `secrets` (the client holds the control token)
+     * @param notEditable why settingsSet is refused now (nullptr = it is accepted)
+     */
+    inline size_t settingsMessage(const Settings::Values& v, bool secrets, const char* notEditable, const Link::Status& link,
+                                  char* out, size_t size){
+        MessageDocument doc;
+        doc["type"] = "settings";
+        JsonObject data = doc.createNestedObject("data");
+        fillSettingsValues(data.createNestedObject("values"), v, secrets);
         data["secrets"] = secrets;
         data["editable"] = notEditable == nullptr;
         data["reason"] = notEditable != nullptr ? notEditable : "";

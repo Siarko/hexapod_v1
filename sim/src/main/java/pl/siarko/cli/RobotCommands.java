@@ -125,14 +125,17 @@ class RobotCommands {
     private void settings(List<String> args) throws CliException {
         String sub = args.isEmpty() || args.get(0).equals("--show") ? "get" : args.get(0);
         boolean show = args.contains("--show");
-        boolean needToken = show || !sub.equals("get");
+        boolean needToken = show || !sub.equals("get") && !sub.equals("exports");
         boolean took = needToken && take();
         try {
             switch (sub) {
                 case "get" -> printSettings(fetchSettings(), show);
                 case "set" -> setSettings(args.subList(1, args.size()));
                 case "scan" -> scan();
-                default -> throw new CliException(1, "settings [--show] | settings set KEY=VALUE... | settings scan");
+                case "export" -> exportSettings(args);
+                case "import" -> importSettings(args);
+                case "exports" -> listExports();
+                default -> throw new CliException(1, "settings [--show] | set KEY=VALUE... | scan | export NAME | import NAME | exports");
             }
         } finally {
             if (took && !keep) {
@@ -205,6 +208,60 @@ class RobotCommands {
         }
         RobotCli.OUT.println(r.getBoolean("boardRestart", false) ? "saved - the robot restarts (Bluetooth is set up at boot)"
                 : r.getBoolean("wifiRestart", false) ? "saved - the robot's Wi-Fi restarts" : "saved");
+    }
+
+    /** settings export NAME: the settings (with the passwords) to the robot's SD card, /config/NAME.json */
+    private void exportSettings(List<String> args) throws CliException {
+        if (args.size() != 2) {
+            throw new CliException(1, "settings export NAME (1-24 of A-Z a-z 0-9 _ -)");
+        }
+        session.clearReceived();
+        session.send("{\"type\":\"settingsExport\",\"data\":{\"name\":" + JSONObject.quote(args.get(1)) + "}}");
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsExportResult")
+                || x.getString("type", "").equals("settingsResult"), ANSWER_MS * 2);
+        if (m == null) {
+            throw new CliException(1, "no answer from the robot (firmware before 2026-10-31?)");
+        }
+        JSONObject r = m.getJSONObject("data");
+        if (!r.getBoolean("ok", false)) {
+            throw new CliException(1, "not exported: " + r.getString("error", ""));
+        }
+        RobotCli.OUT.println("exported to /config/" + args.get(1) + ".json (robot.py get /config/" + args.get(1)
+                + ".json to edit it on this computer, put it back, then import)");
+    }
+
+    /** settings import NAME: /config/NAME.json back into the settings (as settings set: the menu only, restarts) */
+    private void importSettings(List<String> args) throws CliException {
+        if (args.size() != 2) {
+            throw new CliException(1, "settings import NAME");
+        }
+        session.clearReceived();
+        session.send("{\"type\":\"settingsImport\",\"data\":{\"name\":" + JSONObject.quote(args.get(1)) + "}}");
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsResult"), ANSWER_MS * 2);
+        if (m == null) {
+            throw new CliException(1, "no answer from the robot (firmware before 2026-10-31?)");
+        }
+        JSONObject r = m.getJSONObject("data");
+        if (!r.getBoolean("ok", false)) {
+            String key = r.getString("key", "");
+            throw new CliException(1, "not imported: " + (key.isEmpty() ? "" : key + ": ") + r.getString("error", ""));
+        }
+        RobotCli.OUT.println(r.getBoolean("boardRestart", false) ? "imported - the robot restarts (Bluetooth is set up at boot)"
+                : r.getBoolean("wifiRestart", false) ? "imported - the robot's Wi-Fi restarts" : "imported");
+    }
+
+    private void listExports() throws CliException {
+        session.clearReceived();
+        session.send("{\"type\":\"settingsExports\"}");
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsExports"), ANSWER_MS * 2);
+        if (m == null) {
+            throw new CliException(1, "no answer from the robot (firmware before 2026-10-31?)");
+        }
+        processing.data.JSONArray names = m.getJSONObject("data").getJSONArray("names");
+        for (int i = 0; i < names.size(); i++) {
+            RobotCli.OUT.println(names.getString(i));
+        }
+        RobotCli.OUT.println(names.size() + " exports in /config");
     }
 
     private void scan() throws CliException {

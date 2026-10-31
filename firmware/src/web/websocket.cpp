@@ -415,8 +415,14 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         RemoteSettings::requestGet(clientId, token.isOwner(clientId));
         return;
     }
-    // a change / a scan: the token holder, or a client taking a free token (as a command)
-    if(doc["type"] == "settingsSet" || doc["type"] == "wifiScan"){
+    // the configuration exports on the SD card: anyone may list them
+    if(doc["type"] == "settingsExports"){
+        RemoteSettings::requestList(clientId);
+        return;
+    }
+    // a change / a scan / an export (the passwords) / an import: the token holder, or a client taking a free token
+    if(doc["type"] == "settingsSet" || doc["type"] == "wifiScan" || doc["type"] == "settingsExport"
+       || doc["type"] == "settingsImport"){
         if(!token.isOwner(clientId)){
             if(!token.takeIfFree(clientId)){
                 char text[160];
@@ -429,6 +435,20 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         }
         if(doc["type"] == "wifiScan"){
             RemoteSettings::requestScan(clientId);
+            return;
+        }
+        if(doc["type"] == "settingsExport" || doc["type"] == "settingsImport"){
+            const char* name = doc["data"]["name"] | "";
+            if(!Remote::validConfigName(name)){
+                char text[160];
+                sendTo(clientId, text, Remote::settingsResult(false, "name", "1-24 of A-Z a-z 0-9 _ -", false, text, sizeof(text)));
+                return;
+            }
+            if(doc["type"] == "settingsExport"){
+                RemoteSettings::requestExport(clientId, name);
+            }else{
+                RemoteSettings::requestImport(clientId, name);
+            }
             return;
         }
         Settings::Values values = SettingsStore::get();
