@@ -37,6 +37,7 @@ public class RobotCli {
                                         tools/gaitrun.py --limits FILE
               screen [PNG]              what the OLED shows (on the terminal; PNG: a 4x picture)
               ui                        the OLED's screen as text: title, rows (the selected one marked), toast
+              memreport                 what each step of the robot's start took from the heap
               settings [--show]         the robot's settings (Wi-Fi, battery, display) and its link; --show:
                                         the passwords (takes the control token)
               settings set KEY=VALUE... change them (keys as listed; takes the token; the robot in the menu or

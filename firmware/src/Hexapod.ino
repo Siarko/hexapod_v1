@@ -41,6 +41,7 @@
 #include "gamepad/bluetoothPad.h"
 #include "gamepad/padMapping.h"
 #include "gamepad/padProfiles.h"
+#include "diagnostics/memReport.h"
 #include <WiFi.h>
 #include "hardware/displayPager.h"
 #include "hardware/battery.h"
@@ -212,6 +213,7 @@ void setup() {
   Serial.setTxBufferSize(SerialLink::TX_BUFFER);
   Serial.setRxBufferSize(SerialLink::RX_BUFFER);
   SystemStats::watchAllocations();   // from the very start: Wi-Fi / Bluetooth set-up failures count too
+  MemReport::mark("start");
   Serial.begin(SerialLink::BAUD);   // the remote protocol over USB too (web/serialLink.h)
   uart_set_rx_full_threshold(UART_NUM_0, SerialLink::RX_FIFO_THRESHOLD);
   // the status LEDs first (diagnostics/statusLeds.h): red = setup() started - before the display, whose I2C bus is the
@@ -224,12 +226,14 @@ void setup() {
   StatusLeds::Stage stages[StatusLeds::COUNT] = {StatusLeds::OK, StatusLeds::PENDING, StatusLeds::PENDING, StatusLeds::PENDING};
   digitalWrite(Board::LED_RED, HIGH);
   Serial.print("==== HEX INIT ====\n");
+  MemReport::mark("serial");
 
   // green 1: the I2C bus - the display, the IMU, the PCA9685 started, each answering at its address
   display.begin();
   Serial.print(imu.begin() ? "[IMU]...OK\n" : "[IMU]...ERR\n");
   pwm.begin();
   pwm.setPWMFreq(Board::SERVO_FREQUENCY_HZ);
+  MemReport::mark("i2c devices");
   stages[StatusLeds::GREEN_1] = probeI2c() ? StatusLeds::OK : StatusLeds::FAILED;
   digitalWrite(Board::LED_GREEN_1, HIGH);
 #ifndef IMU_PROBE
@@ -241,7 +245,9 @@ void setup() {
 #endif
 
   // green 2: storage - the settings, the calibrations (NVS), the SD card, the black box
+  MemReport::mark("imu task");
   SettingsStore::begin();
+  MemReport::mark("settings");
   pinMode(Board::JOY_PRESS, INPUT);   // pulled down on the board
   if(digitalRead(Board::JOY_PRESS) == HIGH){
     // PRESS held at power on: the Wi-Fi back to the robot's own hotspot (a network that locked us out)
@@ -255,23 +261,30 @@ void setup() {
   if(!bluetooth){
     BluetoothPad::releaseMemory();
   }
+  MemReport::mark("bt released");
   sdAvailable = SdCard::begin(Blackbox::SD_SPI_HZ);
+  MemReport::mark("sd card");
   Serial.print(sdAvailable ? "SD card -> OK\n" : "SD card -> Error\n");
   imuLevel = ImuLevelStore::load();
   Serial.printf("[IMU] level reference: %s\n", imuLevel.valid ? "saved (NVS)" : "none - imuLevel calibrates it");
   Serial.printf("Servo calibration -> %s\n", LegConfig::loadCalibration() ? "saved (NVS)" : "defaults (boardConfig.h)");
+  MemReport::mark("nvs data");
   Blackbox::begin(sdAvailable);
+  MemReport::mark("blackbox");
   stages[StatusLeds::GREEN_2] = sdAvailable ? StatusLeds::OK : StatusLeds::FAILED;
   digitalWrite(Board::LED_GREEN_2, HIGH);
 
   // yellow: the rest - the web task, the battery, the servos, the menu
   Serial.print("WEB -> Registering web thread\n");
   SystemStats::begin();
+  MemReport::mark("system stats");
   Network::start(sdAvailable, channels);
+  MemReport::mark("web task");
 
   Settings::Values settings = SettingsStore::get();
   if(bluetooth){
     BluetoothPad::begin();
+    MemReport::mark("bluetooth");
   }
   BatterySense::begin(settings.batteryCells, settings.lowCellMv / 1000.0f);
 
@@ -281,6 +294,7 @@ void setup() {
     Servo::addInternalPwm(Board::INTERNAL_PWM[i].servo, Board::INTERNAL_PWM[i].pin);
   }
 
+  MemReport::mark("servos");
   boardUi.begin(sdAvailable);   // start menu - no servo is driven until a mode is picked
   if(wifiRecovered){
     boardUi.toast("Wi-Fi: hotspot again", millis());
@@ -294,6 +308,7 @@ void setup() {
 #endif
 
   health.begin(RestartNote::take());
+  MemReport::mark("setup end");
   Serial.print("==== MAIN SETUP COMPLETE ====\n");
 
   stages[StatusLeds::YELLOW] = StatusLeds::OK;

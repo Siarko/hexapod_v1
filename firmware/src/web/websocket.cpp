@@ -1,3 +1,4 @@
+#include "../diagnostics/memReport.h"
 #include "websocket.h"
 #include "screenShot.h"
 #include "remoteSettings.h"
@@ -393,6 +394,16 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         return;
     }
     // the screen as text (robot.py ui): anyone may, read-only
+    // what the start took from the heap, step by step (robot.py memreport): anyone may, read-only
+    if(doc["type"] == "memReport"){
+        const size_t SIZE = 2048;
+        char* text = (char*)malloc(SIZE);   // only for the answer
+        if(text != nullptr){
+            sendTo(clientId, text, MemReport::json(text, SIZE));
+            free(text);
+        }
+        return;
+    }
     if(doc["type"] == "ui"){
         ScreenShot::requestUi(clientId);
         return;

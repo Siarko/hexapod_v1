@@ -1,3 +1,4 @@
+#include "../diagnostics/memReport.h"
 #include "../diagnostics/restartNote.h"
 #include "network.h"
 #include <WiFi.h>
@@ -197,13 +198,17 @@ void startLink(){
     bool network = linkSettings.wifiMode == Settings::WIFI_NETWORK && linkSettings.networkName[0] != 0;
     if(!network){
         WiFi.mode(WIFI_AP);
+        MemReport::mark("wifi on (ap)");
         linkState = startHotspot() ? Link::HOTSPOT : Link::OFF;
+        MemReport::mark("hotspot up");
         if(linkState != Link::OFF){
             startMdns();
+            MemReport::mark("mdns");
         }
         return;
     }
     WiFi.mode(WIFI_STA);
+    MemReport::mark("wifi on (sta)");
     WiFi.setHostname(linkSettings.hostname);
     WiFi.begin(linkSettings.networkName, linkSettings.networkPassword[0] != 0 ? linkSettings.networkPassword : nullptr);
     Serial.printf("WEB -> WiFi => joining %s as %s...\n", linkSettings.networkName, linkSettings.hostname);
@@ -450,7 +455,9 @@ void webSetup(){
         });
 
     }
+    MemReport::mark("handlers");
     beginServer();
+    MemReport::mark("server");
 
     Serial.print("WEB -> Initialization complete\n");
 }
@@ -552,6 +559,13 @@ void selfRepair(){
 
 void webLoop(){
     static uint32_t lastStateMs = 0, lastTelemetryMs = 0, lastLimitsMs = 0;
+    static bool memReported = false;
+    if(!memReported && millis() > 4000){
+        // what followed the start too (AsyncTCP's task, the first events)
+        memReported = true;
+        MemReport::mark("settled (4 s)");
+        MemReport::print();
+    }
     uint32_t now = millis();
     AsyncWebSocket* ws = Websocket::getServer();
     selfRepair();

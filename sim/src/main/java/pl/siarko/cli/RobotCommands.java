@@ -47,6 +47,7 @@ class RobotCommands {
             case "limits" -> limits(args);
             case "screen" -> screen(args.isEmpty() ? null : args.get(0));
             case "ui" -> ui();
+            case "memreport" -> memReport();
             case "settings" -> settings(args);
             case "press" -> press(args);
             default -> throw new CliException(1, "unknown command: " + command + " (-h for the list)");
@@ -275,6 +276,26 @@ class RobotCommands {
         }
         if (ui) {
             ui();
+        }
+    }
+
+    /** memreport: what each step of the robot's start took from the heap, the static data */
+    private void memReport() throws CliException {
+        session.clearReceived();
+        session.send("{\"type\":\"memReport\"}");
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("memReport"), ANSWER_MS);
+        if (m == null) {
+            throw new CliException(1, "no memReport from the robot (firmware before 2026-10-31?)");
+        }
+        JSONObject d = m.getJSONObject("data");
+        JSONObject st = d.getJSONObject("staticB");
+        RobotCli.OUT.printf("static RAM: data %.1f KB, bss %.1f KB%n", st.getInt("data") / 1024.0, st.getInt("bss") / 1024.0);
+        RobotCli.OUT.printf("%-18s %9s %9s%n", "after", "taken KB", "free KB");
+        processing.data.JSONArray steps = d.getJSONArray("steps");
+        for (int i = 0; i < steps.size(); i++) {
+            JSONObject s = steps.getJSONObject(i);
+            RobotCli.OUT.printf(java.util.Locale.ROOT, "%-18s %9.1f %9.1f%n", s.getString("name"), s.getInt("costB") / 1024.0,
+                    s.getInt("freeB") / 1024.0);
         }
     }
 
