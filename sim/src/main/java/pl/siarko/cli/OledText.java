@@ -42,6 +42,9 @@ public final class OledText {
         if (!title.isEmpty()) {
             sb.append(" | ").append(title);
         }
+        if (ui.getBoolean("asleep", false)) {
+            sb.append(" | screen saver on (a button only wakes it)");
+        }
         if (ui.getBoolean("editing", false)) {
             sb.append(" | editing");
         }

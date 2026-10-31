@@ -86,12 +86,12 @@ namespace Remote {
     }
 
     /**
-     * ui {mode, kind, title, selected, editing, toast, total, rows:[{label, value, greyed}], truncated}: the OLED's top
+     * ui {mode, kind, title, selected, editing, toast, total, asleep, rows:[{label, value, greyed}], truncated}: the OLED's top
      * screen as text, the answer to {"type":"ui"} (robot.py ui) - Ui::Description; rows that don't fit `size` are left
      * out from the end (truncated: true)
      */
     inline size_t uiState(const Ui::Description& d, const char* mode, char* out, size_t size){
-        StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(9) + JSON_ARRAY_SIZE(Ui::Description::ROWS)
+        StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(10) + JSON_ARRAY_SIZE(Ui::Description::ROWS)
                            + Ui::Description::ROWS * JSON_OBJECT_SIZE(3)> doc;
         doc["type"] = "ui";
         JsonObject data = doc.createNestedObject("data");
@@ -102,6 +102,9 @@ namespace Remote {
         data["editing"] = d.editing;
         data["toast"] = (const char*)d.toast;
         data["total"] = d.total;
+        if(d.asleep){
+            data["asleep"] = true;
+        }
         JsonArray rows = data.createNestedArray("rows");
         for(int i = 0; i < d.count; i++){
             JsonObject r = rows.createNestedObject();

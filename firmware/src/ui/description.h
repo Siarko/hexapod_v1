@@ -26,6 +26,8 @@ namespace Ui {
         char value[ROWS][TEXT] = {};
         bool greyed[ROWS] = {};
         char toast[TEXT] = "";
+        /** The screen saver is on (the next button only wakes the display) */
+        bool asleep = false;
 
         void setTitle(const char* text){ snprintf(title, sizeof(title), "%s", text != nullptr ? text : ""); }
 

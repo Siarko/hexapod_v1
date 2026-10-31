@@ -176,6 +176,7 @@ int BoardUi::repeatMaskFor(BoardMode::Mode mode) const {
 }
 
 void BoardUi::describe(Ui::Description& out){
+    out.asleep = asleep;
     BoardMode::Mode mode = modes.getMode();
     if(mode == BoardMode::MENU || mode == BoardMode::SETTINGS){
         stack.describe(out);

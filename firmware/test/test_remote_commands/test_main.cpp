@@ -460,6 +460,7 @@ void test_ui_state_message(void){
     d.add("Walk", "LY");
     d.add("Stand / lie", "-", true);
     snprintf(d.toast, sizeof(d.toast), "Bound");
+    d.asleep = true;
     char text[1536];
     size_t n = Remote::uiState(d, "settings", text, sizeof(text));
     TEST_ASSERT_TRUE(n > 0);
@@ -471,6 +472,7 @@ void test_ui_state_message(void){
     TEST_ASSERT_EQUAL_STRING("Gamepad>Buttons", data["title"]);
     TEST_ASSERT_EQUAL(1, data["selected"].as<int>());
     TEST_ASSERT_EQUAL_STRING("Bound", data["toast"]);
+    TEST_ASSERT_TRUE(data["asleep"]);
     TEST_ASSERT_EQUAL_STRING("LY", data["rows"][0]["value"]);
     TEST_ASSERT_TRUE(data["rows"][1]["greyed"]);
     TEST_ASSERT_FALSE(data["rows"][0].containsKey("greyed"));
