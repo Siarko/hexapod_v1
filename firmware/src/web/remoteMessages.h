@@ -341,6 +341,10 @@ namespace Remote {
         }
         data["uptimeS"] = state.uptimeS;
         data["serialDropped"] = state.serialDropped;
+        JsonArray stacks = data.createNestedArray("stackFreeB");   // loop, web, blackbox, asyncTcp, imu; -1 = none
+        for(int i = 0; i < 5; i++){
+            stacks.add(state.stackFree[i] == 0xFFFF ? -1 : (int)state.stackFree[i]);
+        }
         if(state.problems != 0){
             JsonArray problems = data.createNestedArray("problems");
             for(int p = 0; p < Health::PROBLEM_COUNT; p++){

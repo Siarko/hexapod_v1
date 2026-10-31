@@ -72,6 +72,8 @@ namespace Control {
         uint32_t heapFailMax = 0;
         uint32_t uptimeS = 0;
         uint32_t serialDropped = 0;
+        /** The least free stack of loopTask, WebThread, Blackbox, async_tcp, Imu, bytes (0xFFFF = no such task) */
+        uint16_t stackFree[5] = {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
         /** What is wrong now (diagnostics/health.h), a bit per Health::Problem */
         uint32_t problems = 0;
         uint16_t idle[2] = {1000, 1000};

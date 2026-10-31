@@ -33,8 +33,9 @@ Control::Channels* channels = nullptr;
 /** The web task: how often it polls (the serial link, robotState / telemetry timers), ms - 11 ticks until 2026-10-24
  * (the tick is 1 ms: the same) */
 const uint32_t WEB_POLL_MS = 11;
-/** Its stack, bytes; its priority - below the control loop (12) and AsyncTCP (10); core 0 with the network */
-const uint32_t WEB_TASK_STACK = 10000;
+/** Its stack, bytes (10000 until 2026-10-31; at 6144 only 1.2 KB were left - robotState stackFreeB[1]); its priority -
+ * below the control loop (12) and AsyncTCP (10); core 0 with the network */
+const uint32_t WEB_TASK_STACK = 8192;
 const UBaseType_t WEB_TASK_PRIORITY = 6;
 const BaseType_t WEB_TASK_CORE = 0;
 

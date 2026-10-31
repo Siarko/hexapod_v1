@@ -61,6 +61,10 @@ namespace SystemStats {
     uint16_t idleNow(int core);
     /** The largest free heap block at the last second, bytes (robotState heapLargestKb) */
     uint32_t heapLargestNow();
+    /** The watched tasks (robotState stackFreeB, in this order): loopTask, WebThread, Blackbox, async_tcp, Imu */
+    const int STACK_TASKS = 5;
+    /** A watched task's least free stack since it started, bytes, as of the last second; 0xFFFF = no such task */
+    uint16_t stackFreeNow(int task);
     /** The free heap (MALLOC_CAP_8BIT) at the last second, bytes */
     uint32_t heapFreeNow();
 }

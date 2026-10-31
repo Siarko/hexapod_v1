@@ -26,6 +26,8 @@ namespace SystemStats {
     static std::atomic<uint16_t> lastIdle[2] = {{1000}, {1000}};
     static std::atomic<uint32_t> lastLargest(0);
     static std::atomic<uint32_t> lastFree(0xFFFFFFFF);
+    /** Each watched task's least free stack, bytes (0xFFFF = no such task) - measured every second */
+    static std::atomic<uint16_t> lastStack[TASK_COUNT] = {{0xFFFF}, {0xFFFF}, {0xFFFF}, {0xFFFF}, {0xFFFF}};
 
     /** On its own core only (the cycle counter is per core); false: the idle task loops instead of sleeping */
     static bool idleHook(int core){
@@ -71,6 +73,13 @@ namespace SystemStats {
             lastLargest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
             lastFree = heap_caps_get_free_size(MALLOC_CAP_8BIT);
             s.loopMaxUs = (uint16_t)min(loopMaxUs.exchange(0), (uint32_t)65535);
+            for(int i = 0; i < TASK_COUNT; i++){
+                if(handles[i] == nullptr){
+                    handles[i] = xTaskGetHandle(TASKS[i]);
+                }
+                lastStack[i] = handles[i] != nullptr
+                    ? (uint16_t)min(uxTaskGetStackHighWaterMark(handles[i]), (UBaseType_t)65534) : 0xFFFF;
+            }
             if(!Blackbox::isStarted()){
                 continue;   // measured anyway: the first record covers one second
             }
@@ -80,10 +89,7 @@ namespace SystemStats {
             s.heapMin = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
             s.heapLargest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
             for(int i = 0; i < TASK_COUNT; i++){
-                if(handles[i] == nullptr){
-                    handles[i] = xTaskGetHandle(TASKS[i]);
-                }
-                uint16_t free = handles[i] != nullptr ? (uint16_t)min(uxTaskGetStackHighWaterMark(handles[i]), (UBaseType_t)65534) : 0xFFFF;
+                uint16_t free = lastStack[i];
                 if(i < 4){
                     s.stackFree[i] = free;
                 }else{
@@ -137,6 +143,10 @@ namespace SystemStats {
         f.lastSize = failLastSize;
         f.lastCaps = failLastCaps;
         return f;
+    }
+
+    uint16_t stackFreeNow(int task){
+        return task >= 0 && task < TASK_COUNT ? lastStack[task].load() : 0xFFFF;
     }
 
     uint32_t heapLargestNow(){

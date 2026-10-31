@@ -286,7 +286,7 @@ void test_robot_state_walking(){
     TEST_ASSERT_TRUE(n > 0);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(text, "\"height\":80.0,"), text);   // short numbers, not 80.04000092
     // (deserializeJson below parses the buffer in place)
-    StaticJsonDocument<2048> back;
+    StaticJsonDocument<3072> back;
     TEST_ASSERT_FALSE(deserializeJson(back, text));
     TEST_ASSERT_EQUAL_STRING("robotState", back["type"]);
     JsonObject d = back["data"];
@@ -312,6 +312,8 @@ void test_robot_state_walking(){
     TEST_ASSERT_EQUAL(1600, d["heapFailMax"].as<int>());
     TEST_ASSERT_EQUAL(75, d["uptimeS"].as<int>());
     TEST_ASSERT_EQUAL(1, d["serialDropped"].as<int>());
+    TEST_ASSERT_EQUAL(5, d["stackFreeB"].size());
+    TEST_ASSERT_EQUAL(-1, d["stackFreeB"][0].as<int>());   // not measured: no such task
     TEST_ASSERT_EQUAL(25, d["cpu"][0].as<int>());   // idle 750 / 1000
     TEST_ASSERT_EQUAL(62, d["cpu"][1].as<int>());   // idle 384: 100 - 38
     TEST_ASSERT_EQUAL_FLOAT(-16.5f, d["imu"]["roll"].as<float>());
@@ -342,7 +344,7 @@ void test_robot_state_imu_upside_down(){
     s.imuLevelAuto = true;
     char text[1536];
     TEST_ASSERT_TRUE(Remote::robotState(s, "simulator", text, sizeof(text)) > 0);
-    StaticJsonDocument<2048> back;
+    StaticJsonDocument<3072> back;
     TEST_ASSERT_FALSE(deserializeJson(back, text));
     JsonObject imu = back["data"]["imu"];
     TEST_ASSERT_EQUAL_STRING("upsideDown", imu["state"]);

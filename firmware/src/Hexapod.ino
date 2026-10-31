@@ -469,6 +469,9 @@ void postState(BoardMode::Mode mode, bool fresh, uint32_t now){
   state.heapFailMax = fails.biggest;
   state.uptimeS = now / 1000;
   state.serialDropped = SerialLink::dropped();
+  for(int i = 0; i < SystemStats::STACK_TASKS; i++){
+    state.stackFree[i] = SystemStats::stackFreeNow(i);
+  }
   state.problems = health.active();
   state.idle[0] = SystemStats::idleNow(0);
   state.idle[1] = SystemStats::idleNow(1);
