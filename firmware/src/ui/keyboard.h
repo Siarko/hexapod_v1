@@ -48,6 +48,11 @@ namespace Ui {
         void onShow(uint32_t nowMs) override { (void)nowMs; }
 
         const char* text() const { return buffer; }
+        void describe(Description& out) override {
+            out.kind = "keyboard";
+            out.setTitle(title);
+            out.add("text", buffer);
+        }
         int layer() const { return currentLayer; }
         /** The cursor: GRID_ROWS = the function row */
         int cursorRow() const { return row; }

@@ -1,6 +1,7 @@
 #ifndef WEB_REMOTE_MESSAGES_H2S_H
 #define WEB_REMOTE_MESSAGES_H2S_H
 
+#include "../ui/description.h"
 #include <math.h>
 #include <stdio.h>
 #include <ArduinoJson.h>
@@ -82,6 +83,41 @@ namespace Remote {
         n += SerialUpload::base64Encode(buffer, SCREEN_BYTES, out + n);
         n += snprintf(out + n, size - n, "\"}}");
         return n;
+    }
+
+    /**
+     * ui {mode, kind, title, selected, editing, toast, total, rows:[{label, value, greyed}], truncated}: the OLED's top
+     * screen as text, the answer to {"type":"ui"} (robot.py ui) - Ui::Description; rows that don't fit `size` are left
+     * out from the end (truncated: true)
+     */
+    inline size_t uiState(const Ui::Description& d, const char* mode, char* out, size_t size){
+        StaticJsonDocument<JSON_OBJECT_SIZE(2) + JSON_OBJECT_SIZE(9) + JSON_ARRAY_SIZE(Ui::Description::ROWS)
+                           + Ui::Description::ROWS * JSON_OBJECT_SIZE(3)> doc;
+        doc["type"] = "ui";
+        JsonObject data = doc.createNestedObject("data");
+        data["mode"] = mode;
+        data["kind"] = d.kind;
+        data["title"] = (const char*)d.title;   // pointers: d outlives the writing
+        data["selected"] = d.selected;
+        data["editing"] = d.editing;
+        data["toast"] = (const char*)d.toast;
+        data["total"] = d.total;
+        JsonArray rows = data.createNestedArray("rows");
+        for(int i = 0; i < d.count; i++){
+            JsonObject r = rows.createNestedObject();
+            r["label"] = (const char*)d.label[i];
+            r["value"] = (const char*)d.value[i];
+            if(d.greyed[i]){
+                r["greyed"] = true;
+            }
+        }
+        // too long for the buffer: the last rows left out (marked)
+        while(rows.size() > 0 && measureJson(doc) >= size){
+            rows.remove(rows.size() - 1);
+            data["truncated"] = true;
+        }
+        size_t n = serializeJson(doc, out, size);
+        return doc.overflowed() || n >= size ? 0 : n;
     }
 
     /**

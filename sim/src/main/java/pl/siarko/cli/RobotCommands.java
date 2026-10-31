@@ -46,6 +46,7 @@ class RobotCommands {
             case "send" -> send(args);
             case "limits" -> limits(args);
             case "screen" -> screen(args.isEmpty() ? null : args.get(0));
+            case "ui" -> ui();
             case "settings" -> settings(args);
             case "press" -> press(args);
             default -> throw new CliException(1, "unknown command: " + command + " (-h for the list)");
@@ -237,11 +238,13 @@ class RobotCommands {
     /** press BUTTON... [--screen [PNG]]: the on-board joystick from here (takes the control token) */
     private void press(List<String> args) throws CliException {
         java.util.List<String> buttons = new java.util.ArrayList<>();
-        boolean screen = false;
+        boolean screen = false, ui = false;
         String png = null;
         for (int i = 0; i < args.size(); i++) {
             String a = args.get(i);
-            if (a.equals("--screen")) {
+            if (a.equals("--ui")) {
+                ui = true;
+            } else if (a.equals("--screen")) {
                 screen = true;
                 if (i + 1 < args.size() && !BUTTONS.contains(args.get(i + 1))) {
                     png = args.get(++i);
@@ -249,7 +252,7 @@ class RobotCommands {
             } else if (BUTTONS.contains(a)) {
                 buttons.add(a);
             } else {
-                throw new CliException(1, "press up|down|left|right|press|longPress... [--screen [PNG]] - not: " + a);
+                throw new CliException(1, "press up|down|left|right|press|longPress... [--screen [PNG]] [--ui] - not: " + a);
             }
         }
         boolean took = take();
@@ -264,10 +267,24 @@ class RobotCommands {
             }
         }
         RobotCli.OUT.println("pressed: " + String.join(" ", buttons));
-        if (screen) {
+        if (screen || ui) {
             sleep(SCREEN_SETTLE_MS);
+        }
+        if (screen) {
             screen(png);
         }
+        if (ui) {
+            ui();
+        }
+    }
+
+    /** ui: the OLED's top screen as text (title, rows, the selected one, the toast) */
+    private void ui() throws CliException {
+        JSONObject data = OledText.read(session);
+        if (data == null) {
+            throw new CliException(1, "no ui answer from the robot (firmware before 2026-10-31?)");
+        }
+        RobotCli.OUT.println(OledText.format(data));
     }
 
     /** screen [PNG]: what the OLED shows - on the terminal (2 pixel rows per line) and optionally a PNG (4x) */

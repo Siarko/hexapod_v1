@@ -16,6 +16,16 @@ namespace Ui {
         int repeatMask() const override { return Buttons::mask(Buttons::UP) | Buttons::mask(Buttons::DOWN); }
         bool isRightFree() const override { return true; }
         void onShow(uint32_t nowMs) override { first = 0; shownMs = nowMs; }
+        void describe(Description& out) override {
+            out.kind = "text";
+            out.setTitle(title());
+            char text[40];
+            for(int i = 0; i < lineCount(); i++){
+                text[0] = 0;
+                line(i, text, sizeof(text));
+                out.add(text);
+            }
+        }
 
     protected:
         virtual const char* title() = 0;

@@ -54,6 +54,7 @@ namespace Ui {
         bool wantsLongPress() const override { return edited >= 0; }
         bool isRightFree() const override;
         void onShow(uint32_t nowMs) override;
+        void describe(Description& out) override;
 
         int selected() const { return sel; }
         void select(int i);

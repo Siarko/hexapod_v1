@@ -136,6 +136,27 @@ namespace Ui {
         return self->rowCount() == 0 || (edited < 0 && self->kindOf(sel) != ROW_SUBMENU);
     }
 
+    void ListScreen::describe(Description& out){
+        out.kind = "list";
+        out.setTitle(title());
+        out.selected = sel;
+        out.editing = edited >= 0;
+        int n = rowCount();
+        for(int i = 0; i < n; i++){
+            Row r = {};
+            row(i, r);
+            const char* value = r.value;
+            if(r.kind == ROW_CHECKBOX){
+                value = r.checked ? "on" : "off";
+            }else if(r.kind == ROW_SECRET){
+                value = r.value[0] != 0 ? "********" : "-";
+            }else if(r.kind == ROW_SUBMENU && r.value[0] == 0){
+                value = ">";
+            }
+            out.add(r.label, value, r.disabledWhy != nullptr);
+        }
+    }
+
     Result ListScreen::onButton(Button button, uint32_t nowMs){
         int n = rowCount();
         if(edited >= 0){

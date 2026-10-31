@@ -175,6 +175,15 @@ int BoardUi::repeatMaskFor(BoardMode::Mode mode) const {
     }
 }
 
+void BoardUi::describe(Ui::Description& out){
+    BoardMode::Mode mode = modes.getMode();
+    if(mode == BoardMode::MENU || mode == BoardMode::SETTINGS){
+        stack.describe(out);
+    }else{
+        out.kind = "mode";
+    }
+}
+
 void BoardUi::draw(uint32_t now, U8G2& display){
     switch(modes.getMode()){
         case BoardMode::CALIBRATION:

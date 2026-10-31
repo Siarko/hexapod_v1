@@ -61,6 +61,14 @@ namespace Ui {
         }
         const char* toastShown() const { return toastText; }
 
+        /** The top screen (a dialog itself, not what is under it) and the toast shown */
+        void describe(Description& out){
+            if(count > 0){
+                top()->describe(out);
+            }
+            snprintf(out.toast, sizeof(out.toast), "%s", toastText);
+        }
+
         int repeatMask() const { return count > 0 ? top()->repeatMask() : 0; }
         bool isRightFree() const { return count > 0 && top()->isRightFree(); }
         bool keepsAwake() const { return count > 0 && top()->keepsAwake(); }

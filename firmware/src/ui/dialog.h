@@ -26,6 +26,14 @@ namespace Ui {
         void draw(Canvas& canvas, uint32_t nowMs) override;
         bool isOverlay() const override { return true; }
         void onShow(uint32_t nowMs) override { (void)nowMs; sel = 0; }
+        void describe(Description& out) override {
+            out.kind = "dialog";
+            out.setTitle(question);
+            for(int i = 0; i < count; i++){
+                out.add(options[i]);
+            }
+            out.selected = sel;
+        }
 
     private:
         DialogListener* listener = nullptr;

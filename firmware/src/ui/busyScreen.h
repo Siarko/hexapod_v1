@@ -22,6 +22,7 @@ namespace Ui {
         Result onButton(Button button, uint32_t nowMs) override;
         Result update(uint32_t nowMs) override;
         void draw(Canvas& canvas, uint32_t nowMs) override;
+        void describe(Description& out) override { out.kind = "busy"; out.setTitle(text); }
 
     private:
         BusyTask* task = nullptr;

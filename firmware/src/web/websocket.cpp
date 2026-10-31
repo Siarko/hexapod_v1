@@ -392,6 +392,11 @@ void Websocket::handleMessageLocked(uint32_t clientId, const char* who, char* da
         ScreenShot::request(clientId);
         return;
     }
+    // the screen as text (robot.py ui): anyone may, read-only
+    if(doc["type"] == "ui"){
+        ScreenShot::requestUi(clientId);
+        return;
+    }
     // the robot's settings (docs/firmware.md Protocol): anyone may read them, the passwords only the token holder
     if(doc["type"] == "settingsGet"){
         RemoteSettings::requestGet(clientId, token.isOwner(clientId));

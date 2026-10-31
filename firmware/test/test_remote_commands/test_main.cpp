@@ -452,8 +452,43 @@ void test_robot_state_everything_fits(void){
     TEST_ASSERT_TRUE(d["imuCalibration"].containsKey("reason"));   // the last one written
 }
 
+void test_ui_state_message(void){
+    Ui::Description d;
+    d.kind = "list";
+    d.setTitle("Gamepad>Buttons");
+    d.selected = 1;
+    d.add("Walk", "LY");
+    d.add("Stand / lie", "-", true);
+    snprintf(d.toast, sizeof(d.toast), "Bound");
+    char text[1536];
+    size_t n = Remote::uiState(d, "settings", text, sizeof(text));
+    TEST_ASSERT_TRUE(n > 0);
+    StaticJsonDocument<2048> back;
+    TEST_ASSERT_FALSE(deserializeJson(back, text));
+    JsonObject data = back["data"];
+    TEST_ASSERT_EQUAL_STRING("ui", back["type"]);
+    TEST_ASSERT_EQUAL_STRING("settings", data["mode"]);
+    TEST_ASSERT_EQUAL_STRING("Gamepad>Buttons", data["title"]);
+    TEST_ASSERT_EQUAL(1, data["selected"].as<int>());
+    TEST_ASSERT_EQUAL_STRING("Bound", data["toast"]);
+    TEST_ASSERT_EQUAL_STRING("LY", data["rows"][0]["value"]);
+    TEST_ASSERT_TRUE(data["rows"][1]["greyed"]);
+    TEST_ASSERT_FALSE(data["rows"][0].containsKey("greyed"));
+    // a full description in the buffer the web task uses (the screenshot's): the last rows left out
+    Ui::Description full;
+    for(int i = 0; i < Ui::Description::ROWS; i++){
+        full.add("a label of 23 chars....", "a value of 23 chars....", true);
+    }
+    TEST_ASSERT_TRUE(Remote::uiState(full, "settings", text, Remote::SCREEN_TEXT) > 0);
+    StaticJsonDocument<4096> big;   // the strings copied
+    TEST_ASSERT_FALSE(deserializeJson(big, text));
+    TEST_ASSERT_TRUE(big["data"]["truncated"]);
+    TEST_ASSERT_TRUE(big["data"]["rows"].size() >= 12);
+}
+
 int main(int argc, char** argv){
     UNITY_BEGIN();
+    RUN_TEST(test_ui_state_message);
     RUN_TEST(test_robot_state_everything_fits);
     RUN_TEST(test_control_update_full);
     RUN_TEST(test_control_update_missing_fields);

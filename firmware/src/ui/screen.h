@@ -1,6 +1,7 @@
 #ifndef UI_SCREEN_H2S_H
 #define UI_SCREEN_H2S_H
 
+#include "description.h"
 #include <stdint.h>
 #include "canvas.h"
 #include "../diagnostics/buttonEvents.h"
@@ -62,6 +63,8 @@ namespace Ui {
         virtual bool isRightFree() const { return false; }
         /** Watched without touching the buttons (a live view): no screen saver while shown */
         virtual bool keepsAwake() const { return false; }
+        /** What it shows, as text (the remote `ui` message); the default: only that it is some screen */
+        virtual void describe(Description& out){ (void)out; }
 
         /** How far PRESS is held towards a long press, 0..1 (only for a screen that wantsLongPress; ScreenStack) */
         void setHold(float progress){ hold = progress; }

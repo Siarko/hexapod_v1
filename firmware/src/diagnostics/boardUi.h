@@ -23,6 +23,7 @@ public:
     explicit MenuScreen(BoardMode::Logic& modes) : modes(modes){}
     Ui::Result onButton(Ui::Button button, uint32_t nowMs) override { (void)button; (void)nowMs; return Ui::Result::none(); }
     void draw(Ui::Canvas& canvas, uint32_t nowMs) override;
+    void describe(Ui::Description& out) override { select(modes.getSelected()); ListScreen::describe(out); }
 
 protected:
     const char* title() override { return "HEXAPOD"; }
@@ -52,6 +53,8 @@ public:
     BoardMode::Mode update(uint32_t nowMs);
     /** Draw the active screen into the display buffer (not sent) - everything except WALK */
     void draw(uint32_t nowMs, U8G2& display);
+    /** The active screen as text (the remote ui message): the menu / settings screens; a mode's own screen: kind "mode" */
+    void describe(Ui::Description& out);
     /** The remote asks for walk or manual (BoardMode::Logic::requestMode). @return false if not allowed now */
     bool requestMode(BoardMode::Mode mode, uint32_t nowMs){ return modes.requestMode(mode, nowMs); }
     /** WALK_STARTING / MANUAL_STARTING: time left before the legs move, ms */

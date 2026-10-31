@@ -889,6 +889,14 @@ void loop() {
     }
     displayPager.drawn(display);   // the changed pieces from the next tick on
     ScreenShot::capture(display.getBufferPtr());
+    if(ScreenShot::uiWanted()){
+      // allocated only for the request (not kept in RAM)
+      Ui::Description* description = new (std::nothrow) Ui::Description();
+      if(description != nullptr){
+        boardUi.describe(*description);
+        ScreenShot::captureUi(description, Control::modeName(mode));
+      }
+    }
     lap(Control::PART_DRAW, since);
   }else if(displayPager.hasPending() && (elapsedUs < DISPLAY_SEND_BEFORE_US || displayForced)){
     displayWaited = 0;

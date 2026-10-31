@@ -32,7 +32,55 @@ namespace ScreenShot {
         portEXIT_CRITICAL(&lock);
     }
 
+    static uint32_t uiClient = 0;
+    static volatile bool uiAsked = false;
+    static Ui::Description* uiReady = nullptr;
+    static const char* uiMode = "";
+
+    void requestUi(uint32_t clientId){
+        portENTER_CRITICAL(&lock);
+        uiClient = clientId;
+        uiAsked = true;
+        portEXIT_CRITICAL(&lock);
+    }
+
+    bool uiWanted(){
+        return uiAsked;
+    }
+
+    void captureUi(Ui::Description* description, const char* mode){
+        portENTER_CRITICAL(&lock);
+        bool take = uiAsked && uiReady == nullptr;
+        if(take){
+            uiReady = description;
+            uiMode = mode;
+            uiAsked = false;
+        }
+        portEXIT_CRITICAL(&lock);
+        if(!take){
+            delete description;
+        }
+    }
+
+    static void pollUi(){
+        portENTER_CRITICAL(&lock);
+        Ui::Description* d = uiReady;
+        uint32_t to = uiClient;
+        portEXIT_CRITICAL(&lock);
+        if(d == nullptr){
+            return;
+        }
+        // the screenshot's text buffer is free here (this task sends both)
+        size_t n = Remote::uiState(*d, uiMode, text, sizeof(text));
+        Websocket::sendTo(to, text, n);
+        portENTER_CRITICAL(&lock);
+        uiReady = nullptr;
+        portEXIT_CRITICAL(&lock);
+        delete d;
+    }
+
     void poll(){
+        pollUi();
         if(!captured){
             return;
         }

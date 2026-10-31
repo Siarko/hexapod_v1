@@ -622,8 +622,59 @@ void test_scroll_text_stays_in_its_window(void){
     TEST_ASSERT_TRUE(d.count(100, 50, 127, 63) > 0);
 }
 
+void test_screens_describe_themselves(void){
+    Rows list;
+    list.count = 6;
+    list.onShow(0);
+    list.select(2);
+    list.on = true;
+    Description d;
+    list.describe(d);
+    TEST_ASSERT_EQUAL_STRING("list", d.kind);
+    TEST_ASSERT_EQUAL_STRING("Settings>Wi-Fi", d.title);
+    TEST_ASSERT_EQUAL(6, d.count);
+    TEST_ASSERT_EQUAL(2, d.selected);
+    TEST_ASSERT_EQUAL_STRING("Hotspot", d.label[0]);
+    TEST_ASSERT_EQUAL_STRING(">", d.value[0]);           // a submenu without a value
+    TEST_ASSERT_EQUAL_STRING("on", d.value[1]);          // a checkbox
+    TEST_ASSERT_EQUAL_STRING("5", d.value[2]);
+    TEST_ASSERT_EQUAL_STRING("********", d.value[4]);    // a secret never shown
+    TEST_ASSERT_FALSE(d.editing);
+    Lines text;
+    Description t;
+    text.describe(t);
+    TEST_ASSERT_EQUAL_STRING("text", t.kind);
+    TEST_ASSERT_EQUAL(8, t.count);
+    TEST_ASSERT_EQUAL_STRING("line 7", t.label[7]);
+    // a dialog over the list: the dialog; the toast with it
+    static const char* const OPTIONS[] = {"No", "Yes"};
+    Answers answers;
+    Dialog dialog;
+    ScreenStack stack;
+    stack.reset(&list, 0);
+    dialog.setup(&answers, 1, "Reset?", OPTIONS, 2);
+    stack.apply(Result::push(&dialog), 0);
+    stack.onButton(DOWN, 0);
+    stack.toast("Saved", 0);
+    Description s;
+    stack.describe(s);
+    TEST_ASSERT_EQUAL_STRING("dialog", s.kind);
+    TEST_ASSERT_EQUAL_STRING("Reset?", s.title);
+    TEST_ASSERT_EQUAL(1, s.selected);
+    TEST_ASSERT_EQUAL_STRING("Yes", s.label[1]);
+    TEST_ASSERT_EQUAL_STRING("Saved", s.toast);
+    // more rows than it holds: the total still counted
+    Description many;
+    for(int i = 0; i < Description::ROWS + 3; i++){
+        many.add("row");
+    }
+    TEST_ASSERT_EQUAL(Description::ROWS, many.count);
+    TEST_ASSERT_EQUAL(Description::ROWS + 3, many.total);
+}
+
 int main(int, char**){
     UNITY_BEGIN();
+    RUN_TEST(test_screens_describe_themselves);
     RUN_TEST(test_long_text_scrolls_in_the_selected_row);
     RUN_TEST(test_scroll_text_stays_in_its_window);
     RUN_TEST(test_canvas_draws_with_the_robots_font);
