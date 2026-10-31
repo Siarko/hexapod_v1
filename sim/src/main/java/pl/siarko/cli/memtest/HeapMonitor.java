@@ -18,6 +18,8 @@ final class HeapMonitor implements Consumer<JSONObject> {
                    int overruns, int restarts, Set<String> problems, int[] minStackB) {
         /** The watched tasks, in robotState stackFreeB's order */
         static final String[] TASKS = {"loop", "web", "blackbox", "asyncTcp", "imu"};
+        /** A scenario whose setup failed: nothing measured */
+        static final Summary EMPTY = new Summary(0, 0, 0, 0, 0, 0, 0, 0, 0, new TreeSet<>(), new int[]{-1, -1, -1, -1, -1});
     }
 
     private int samples, minFree, minBlock, lastFree, watermark, fails, failMax, restarts;

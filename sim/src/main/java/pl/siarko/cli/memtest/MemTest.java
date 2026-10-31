@@ -25,6 +25,10 @@ public final class MemTest {
     private final Board board;
     private final HeapMonitor monitor = new HeapMonitor();
     private RobotSettings saved;
+    /** The settings' backup on the robot's SD card (Board.exportSettings) - left there when the restore fails, so the
+     * next run puts them back first */
+    static final String BACKUP = "memtest-backup";
+    private boolean backedUp = false;
     private volatile boolean restored = false;
     private final java.util.Deque<String> log = new java.util.ArrayDeque<>();
     /** The PC's Wi-Fi, opened by the first pc scenario; put back with the settings */
@@ -126,11 +130,19 @@ public final class MemTest {
         }
         try {
             board.toMenu();
+            if (board.exports().contains(BACKUP)) {
+                // an earlier run could not put the settings back: first that
+                out.println("the robot's settings from an unfinished run's backup (/config/" + BACKUP + ".json) put back");
+                board.importSettings(BACKUP);
+                board.toMenu();
+            }
             board.take();
             saved = board.settings();
+            board.exportSettings(BACKUP);
+            backedUp = true;
             board.free();
         } catch (MemTestException e) {
-            throw new CliException(1, "cannot read the robot's settings: " + e.getMessage());
+            throw new CliException(1, "cannot read / back up the robot's settings: " + e.getMessage());
         }
         if (!saved.secrets) {
             throw new CliException(1, "the robot did not send its passwords (needed to put the settings back)");
@@ -145,18 +157,24 @@ public final class MemTest {
         }
         out.printf("%-16s booting into %s...%n", s.name(), s.wifiMode());
         HeapMonitor.Summary summary;
+        boolean ready = false;
+        monitor.start();   // nothing from an earlier scenario, whatever fails below
         try {
             if (s.pc()) {
                 bootWithPc(s, c);
             } else {
                 board.bootInto(s.wifiMode(), null);
             }
+            ready = true;
             monitor.start();
             s.body().run(c);
         } catch (MemTestException | RuntimeException e) {
-            c.fail(e.getMessage() == null ? e.toString() : e.getMessage());
+            c.fail((ready ? "" : "setup: ") + (e.getMessage() == null ? e.toString() : e.getMessage()));
         } finally {
             summary = monitor.stop();
+            if (!ready) {
+                summary = HeapMonitor.Summary.EMPTY;
+            }
             if (s.pc() && wifi != null) {
                 wifi.leave();
                 wifi.stopHotspot();
@@ -167,7 +185,7 @@ public final class MemTest {
         } catch (MemTestException e) {
             c.fail("back to the menu: " + e.getMessage());
         }
-        List<String> why = limits.judge(s.name(), summary, c.failures());
+        List<String> why = ready ? limits.judge(s.name(), summary, c.failures()) : c.failures();
         if (!why.isEmpty()) {
             saveLog(s.name());
         }
@@ -214,6 +232,13 @@ public final class MemTest {
         }
         try {
             board.toMenu();
+            if (backedUp) {
+                board.importSettings(BACKUP);
+                new pl.siarko.cli.files.SerialFiles(session).remove("/config/" + BACKUP + ".json");
+                out.println("the robot's settings put back (from /config/" + BACKUP + ".json)");
+                board.free();
+                return;
+            }
             board.take();
             RobotSettings now = board.settings();
             JSONObject values = new JSONObject();
@@ -236,8 +261,10 @@ public final class MemTest {
                 out.println("the robot's settings put back: " + String.join(", ", values.keys()));
             }
             board.free();
-        } catch (MemTestException | RuntimeException e) {
-            out.println("COULD NOT PUT THE ROBOT'S SETTINGS BACK: " + e.getMessage() + " - check: robot.py settings");
+        } catch (MemTestException | java.io.IOException | RuntimeException e) {
+            out.println("COULD NOT PUT THE ROBOT'S SETTINGS BACK: " + e.getMessage() + (backedUp
+                    ? " - the backup stays on the SD card: the next memtest run (or robot.py settings import " + BACKUP
+                      + ") puts them back" : " - check: robot.py settings"));
         }
     }
 

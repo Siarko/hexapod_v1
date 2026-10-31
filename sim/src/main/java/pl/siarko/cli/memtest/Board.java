@@ -22,6 +22,7 @@ final class Board {
     private static final long SETTLED_S = 5;
 
     private final RobotSession session;
+    private static final boolean DEBUG = System.getenv("MEMTEST_DEBUG") != null;
 
     Board(RobotSession session) {
         this.session = session;
@@ -46,8 +47,18 @@ final class Board {
         for (int attempt = 0; attempt < 3; attempt++) {
             session.clearReceived();
             session.send(RobotProtocol.takeControl());
-            JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("tokenInfo")
-                    && x.getJSONObject("data").getInt("token", 0) == 1, ANSWER_MS);
+            java.util.concurrent.atomic.AtomicInteger seen = new java.util.concurrent.atomic.AtomicInteger();
+            JSONObject m = session.awaitMessage(x -> {
+                seen.incrementAndGet();
+                if (DEBUG && !x.getString("type", "").equals("robotState")) {
+                    System.err.println("DEBUG take got: " + x.toString().replace("\n", " "));
+                }
+                return x.getString("type", "").equals("tokenInfo") && x.getJSONObject("data").getInt("token", 0) == 1;
+            }, ANSWER_MS);
+            if (DEBUG && m == null) {
+                System.err.println("DEBUG take: no token in " + ANSWER_MS + " ms, " + seen.get() + " messages seen, connected "
+                        + session.isConnected());
+            }
             if (m != null) {
                 return;
             }
@@ -98,6 +109,51 @@ final class Board {
             throw new MemTestException("settings refused: " + r.getString("key", "") + " " + r.getString("error", ""));
         }
         return r;
+    }
+
+    /** settingsExport: the settings to the SD card's /config/NAME.json. @throws MemTestException not exported */
+    void exportSettings(String name) throws MemTestException {
+        take();
+        session.clearReceived();
+        session.send("{\"type\":\"settingsExport\",\"data\":{\"name\":\"" + name + "\"}}");
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsExportResult")
+                || x.getString("type", "").equals("settingsResult"), 2 * ANSWER_MS);
+        if (m == null || !m.getJSONObject("data").getBoolean("ok", false)) {
+            throw new MemTestException("settings not exported to the SD card: "
+                    + (m == null ? "no answer" : m.getJSONObject("data").getString("error", "")));
+        }
+    }
+
+    /** settingsImport (the robot restarts by itself if Bluetooth changes - waited for). @throws MemTestException not imported */
+    void importSettings(String name) throws MemTestException {
+        take();
+        long before = uptime();
+        session.clearReceived();
+        session.send("{\"type\":\"settingsImport\",\"data\":{\"name\":\"" + name + "\"}}");
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsResult"), 2 * ANSWER_MS);
+        if (m == null || !m.getJSONObject("data").getBoolean("ok", false)) {
+            throw new MemTestException("settings not imported from the SD card: "
+                    + (m == null ? "no answer" : m.getJSONObject("data").getString("error", "")));
+        }
+        if (m.getJSONObject("data").getBoolean("boardRestart", false)) {
+            waitRestart(before);
+        }
+    }
+
+    /** The exports on the SD card */
+    List<String> exports() throws MemTestException {
+        session.clearReceived();
+        session.send("{\"type\":\"settingsExports\"}");
+        JSONObject m = session.awaitMessage(x -> x.getString("type", "").equals("settingsExports"), 2 * ANSWER_MS);
+        if (m == null) {
+            throw new MemTestException("no list of the exports");
+        }
+        List<String> names = new java.util.ArrayList<>();
+        processing.data.JSONArray a = m.getJSONObject("data").getJSONArray("names");
+        for (int i = 0; a != null && i < a.size(); i++) {
+            names.add(a.getString(i));
+        }
+        return names;
     }
 
     /** The robot in the menu (it takes a restart only there) */
