@@ -46,3 +46,7 @@ pio run -e servo-test -t upload   # servo test firmware
 ```
 
 See [docs/firmware.md](docs/firmware.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The code, PCB files and 3D models are covered.
