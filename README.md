@@ -6,7 +6,7 @@ Six-legged robot: simulator/controller, firmware and PCB files.
 |-------------|----------|
 | `sim/`      | Simulator and controller (Java 17+, Processing 4, Maven) |
 | `firmware/` | Control board firmware (ESP32, Arduino framework, PlatformIO) |
-| `hardware/` | PCB fabrication files (Gerber, NC drill) and board photos |
+| `hardware/` | PCB fabrication files (Gerber, NC drill) and the schematic |
 | `docs/`     | [Free gait](docs/gait.md), [firmware](docs/firmware.md), [simulator](docs/simulator.md) |
 
 ## Simulator
